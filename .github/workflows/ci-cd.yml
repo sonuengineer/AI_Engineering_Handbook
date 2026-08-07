@@ -1,0 +1,121 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # Lint and validate HTML/CSS
+  lint:
+    name: Lint & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Validate HTML
+        uses: Cyb3r-Jak3/html5validator-action@v7.2.0
+        with:
+          root: .
+          ignore: |
+            .github/*
+      
+      - name: Lint CSS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install stylelint
+        run: npm install -g stylelint stylelint-config-standard
+      
+      - name: Run stylelint
+        run: stylelint "**/*.css"
+
+  # Check for broken links
+  link-check:
+    name: Check Links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Link Checker
+        uses: lycheeverse/lychee-action@v1.10.0
+        with:
+          args: --verbose --no-progress '**/*.html'
+
+  # Test deployment preview
+  test-deploy:
+    name: Test Deployment
+    runs-on: ubuntu-latest
+    needs: [lint, link-check]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+      
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      
+      - name: Deploy to GitHub Pages (Preview)
+        uses: actions/deploy-pages@v4
+        if: github.event_name != 'pull_request'
+        id: deployment
+        with:
+          environment: github-pages-preview
+
+  # Production deployment
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [lint, link-check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+      
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Notify on completion
+  notify:
+    name: Notify
+    runs-on: ubuntu-latest
+    needs: [deploy]
+    if: always()
+    steps:
+      - name: Success notification
+        if: success()
+        run: echo "✅ Deployment successful! Site is live at https://sonuengineer.github.io/AI_Engineering_Handbook/"
+      
+      - name: Failure notification
+        if: failure()
+        run: echo "❌ Deployment failed. Check the Actions tab for details."
