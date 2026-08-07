@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: System Design Questions - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part17">Part 17 &middot; Production Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: System Design Questions</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 17: Production Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Backend Interview Questions</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Frontend Interview Questions</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: System Design Questions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: API Design &amp; REST</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Database &amp; Data Modeling</a></li>
+                    <li><a href="chapter6.html">Chapter 6: DevOps &amp; Infrastructure</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Performance &amp; Scalability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Security &amp; Authentication</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Observability &amp; Monitoring</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Incident Response &amp; Debugging</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Behavioral &amp; Leadership Questions</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Production Coding Challenges</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: System Design Questions</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>System Design interview kya hai?</h3>
+                <p><strong>System Design</strong> interview mein tumhe ek <strong>large-scale system</strong> design karna hota hai — jaise YouTube, WhatsApp, Twitter, ya Uber. Yeh tumhara <strong>architecture thinking</strong> test karta hai.</p>
+
+                <h3>System Design Framework (4-Step Process)</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────┐
+│           SYSTEM DESIGN FRAMEWORK                     │
+├──────────────────────────────────────────────────────┤
+│                                                      │
+│  Step 1: Requirements Clarification (5 min)           │
+│     └── Functional + Non-functional requirements     │
+│                                                      │
+│  Step 2: High-Level Design (10 min)                  │
+│     └── Draw boxes (Client, Server, DB, Cache)       │
+│                                                      │
+│  Step 3: Deep Dive (20 min)                          │
+│     └── Database schema, API design, algorithms      │
+│                                                      │
+│  Step 4: Wrap Up (5 min)                             │
+│     └── Bottlenecks, scaling, trade-offs             │
+│                                                      │
+└──────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Non-Functional Requirements (NFRs)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">NFR</th>
+                            <th scope="col">What to Ask</th>
+                            <th scope="col">Typical Answer</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Availability</td>
+                            <td>Uptime needed?</td>
+                            <td>99.9% (8.76 hours downtime/year)</td>
+                        </tr>
+                        <tr>
+                            <td>Scalability</td>
+                            <td>How many users?</td>
+                            <td>10M DAU, 100M reads/day</td>
+                        </tr>
+                        <tr>
+                            <td>Latency</td>
+                            <td>Response time?</td>
+                            <td>&lt;200ms for 95th percentile</td>
+                        </tr>
+                        <tr>
+                            <td>Consistency</td>
+                            <td>Strong or eventual?</td>
+                            <td>Eventual for social, strong for payments</td>
+                        </tr>
+                        <tr>
+                            <td>Durability</td>
+                            <td>Data loss tolerance?</td>
+                            <td>Zero data loss (replication)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>System Design = City Planning</h3>
+                <p>Soch ek <strong>sheher (city)</strong> plan karna hai. Tumhe sochna padega:</p>
+                <ul>
+                    <li><strong>Roads (Network):</strong> Kitne log aayenge? (Traffic)</li>
+                    <li><strong>Buildings (Servers):</strong> Kitni buildings chahiye? (Scalability)</li>
+                    <li><strong>Parking (Database):</strong> Data kahan store hoga?</li>
+                    <li><strong>Hospitals (Failover):</strong> Kuch bigad jaaye toh kya hoga?</li>
+                    <li><strong>Electricity (Power):</strong> Kabhi light jaaye toh backup?</li>
+                </ul>
+
+                <div class="ascii-diagram">
+        CITY = SYSTEM DESIGN
+        
+        ┌─────────────────────────────────┐
+        │           CITY                   │
+        │  ┌──────┐  ┌──────┐  ┌──────┐  │
+        │  │Road 1│  │Road 2│  │Road 3│  │  ← Network
+        │  └──┬───┘  └──┬───┘  └──┬───┘  │
+        │     │         │         │       │
+        │  ┌──┴───┐  ┌──┴───┐  ┌──┴───┐  │
+        │  │Build │  │Build │  │Build │  │  ← Servers
+        │  │  A   │  │  B   │  │  C   │  │
+        │  └──────┘  └──────┘  └──────┘  │
+        │        ┌──────────┐            │
+        │        │ Parking  │            │  ← Database
+        │        │  (DB)    │            │
+        │        └──────────┘            │
+        └─────────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">System Design Became Important</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Google, Amazon scale problems emerge</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>System Design becomes mandatory in FAANG interviews</td>
+                        </tr>
+                        <tr>
+                            <td>2015+</td>
+                            <td>Microservices, distributed systems become standard</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>AI/ML system design (RAG, LLM serving) added</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Building Blocks — har system design mein use hote hain</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Building Block</th>
+                            <th scope="col">Purpose</th>
+                            <th scope="col">When to Use</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Load Balancer</td>
+                            <td>Traffic distribute across servers</td>
+                            <td>Always (single point of failure hatao)</td>
+                        </tr>
+                        <tr>
+                            <td>Cache (Redis)</td>
+                            <td>Frequently accessed data fast serve karo</td>
+                            <td>Read-heavy workloads, repeated queries</td>
+                        </tr>
+                        <tr>
+                            <td>Message Queue</td>
+                            <td>Asynchronous processing, decoupling</td>
+                            <td>Email sending, notifications, logs</td>
+                        </tr>
+                        <tr>
+                            <td>CDN</td>
+                            <td>Static content close to users serve karo</td>
+                            <td>Images, videos, CSS/JS files</td>
+                        </tr>
+                        <tr>
+                            <td>Database Replication</td>
+                            <td>Read scaling + redundancy</td>
+                            <td>Read-heavy apps, high availability</td>
+                        </tr>
+                        <tr>
+                            <td>Database Sharding</td>
+                            <td>Write scaling across multiple DBs</td>
+                            <td>Very large datasets (billions of rows)</td>
+                        </tr>
+                        <tr>
+                            <td>API Gateway</td>
+                            <td>Single entry point, auth, rate limiting</td>
+                            <td>Microservices architecture</td>
+                        </tr>
+                        <tr>
+                            <td>Service Mesh</td>
+                            <td>Service-to-service communication</td>
+                            <td>Complex microservices (Istio, Linkerd)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Top 20 System Design Questions</h3>
+                <ol>
+                    <li>Design URL Shortener (bit.ly)</li>
+                    <li>Design WhatsApp / Chat System</li>
+                    <li>Design Instagram / Photo Sharing</li>
+                    <li>Design YouTube / Video Streaming</li>
+                    <li>Design Twitter / News Feed</li>
+                    <li>Design Uber / Ride Sharing</li>
+                    <li>Design Netflix / Video on Demand</li>
+                    <li>Design Dropbox / File Storage</li>
+                    <li>Design Google Search / Autocomplete</li>
+                    <li>Design Payment System (Stripe)</li>
+                    <li>Design Ticket Booking (BookMyShow)</li>
+                    <li>Design Rate Limiter</li>
+                    <li>Design Key-Value Store</li>
+                    <li>Design Notification System</li>
+                    <li>Design Web Crawler</li>
+                    <li>Design Proximity Service (Nearby)</li>
+                    <li>Design Google Maps</li>
+                    <li>Design E-commerce (Amazon)</li>
+                    <li>Design Distributed Cache</li>
+                    <li>Design Real-time Analytics</li>
+                </ol>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Capacity Estimation — interview mein zaroori</h3>
+                <div class="math">
+Example: Design WhatsApp
+
+Users: 500M daily active
+Messages per user: 40/day
+Message size: 100 bytes average
+
+Storage per day:
+  500M × 40 × 100 bytes = 2,000 GB = 2 TB/day
+
+Storage per year:
+  2 TB × 365 = 730 TB/year
+
+Bandwidth:
+  Write: 500M × 40 = 20B messages/day
+        = 20B / 86400 = ~230K messages/second
+  Read: 230K × 5 (5x read-heavy) = 1.15M reads/second
+                </div>
+
+                <h3>Availability Math</h3>
+                <div class="math">
+99%   availability = 3.65 days downtime/year
+99.9% availability = 8.76 hours downtime/year
+99.99% availability = 52.6 minutes downtime/year
+99.999% availability = 5.26 minutes downtime/year
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. URL Shortener Architecture</h3>
+                <div class="ascii-diagram">
+┌─────────┐     ┌──────────┐     ┌──────────┐
+│ Client   │────►│  Load    │────►│  App     │
+│          │     │ Balancer │     │  Servers │
+└─────────┘     └──────────┘     └────┬─────┘
+                                      │
+                              ┌───────┴───────┐
+                              │               │
+                         ┌────┴────┐    ┌─────┴─────┐
+                         │ Cache   │    │ Database  │
+                         │ (Redis) │    │ (ID Gen + │
+                         │         │    │  URL Map) │
+                         └─────────┘    └───────────┘
+
+Flow:
+1. Client sends long URL
+2. App generates short code (base62 encoding)
+3. Store mapping in DB
+4. Cache hot URLs in Redis
+5. Redirect: short URL → lookup → redirect to long URL
+                </div>
+
+                <h3>2. Chat System Architecture</h3>
+                <div class="ascii-diagram">
+┌────────┐                              ┌────────┐
+│ User A │◄──── WebSocket ────►┌────────┐│ User B │
+└────────┘                    │  Chat  ││────────┘
+                              │  Server││
+                              └───┬────┘│
+                                  │     │
+                    ┌─────────────┼─────────────┐
+                    │             │             │
+              ┌─────┴─────┐ ┌────┴────┐ ┌──────┴──────┐
+              │ Message   │ │ User    │ │ Notification│
+              │ Store     │ │ Session │ │ Service     │
+              │ (Cassandra│ │ (Redis) │ │             │
+              └───────────┘ └─────────┘ └─────────────┘
+
+Key Decisions:
+- WebSocket for real-time (not HTTP polling)
+- Cassandra for message storage (write-heavy, time-ordered)
+- Redis for online status / session data
+- Separate notification service (email, push, SMS)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Design URL Shortener</h3>
+                <p><strong>Requirements:</strong> Shorten URLs, redirect, custom aliases, analytics.</p>
+                <p><strong>Key Design Decisions:</strong></p>
+                <ul>
+                    <li><strong>ID Generation:</strong> Base62 encoding of auto-increment ID or MD5 hash</li>
+                    <li><strong>Storage:</strong> Key-value store (short_code → long_url)</li>
+                    <li><strong>Caching:</strong> Top 20% URLs in Redis (80/20 rule)</li>
+                    <li><strong>Database:</strong> NoSQL for read-heavy workload</li>
+                </ul>
+
+                <h3>Example 2: Design Rate Limiter</h3>
+                <p><strong>Algorithms:</strong></p>
+                <ul>
+                    <li><strong>Token Bucket:</strong> Tokens refill at fixed rate, each request consumes one</li>
+                    <li><strong>Sliding Window:</strong> Count requests in rolling time window</li>
+                    <li><strong>Leaky Bucket:</strong> Requests queue, processed at fixed rate</li>
+                    <li><strong>Fixed Window:</strong> Reset counter at fixed intervals (simple but has boundary issue)</li>
+                </ul>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Load Balancer = ATM Queue Manager</h3>
+                <p>Bank mein jab 5 ATMs hain, toh queue manager tumhe sabse kam wali ATM pe bhejta hai. Load balancer bhi servers ke beech traffic distribute karta hai.</p>
+
+                <h3>2. Cache = Fridge</h3>
+                <p>Daily use ki cheezein (milk, butter) fridge (cache) mein rakhte ho. Baar baar store jaake lana padta hai toh time waste hota hai. Cache se frequently accessed data fast milta hai.</p>
+
+                <h3>3. Database Sharding = Library Branches</h3>
+                <p>Ek hi library mein sab kitabein rakho toh crowd ho jaayega. Alag alag branches (shards) mein kitabein distribute karo — har branch pe sirf kuch kitabein.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: URL Shortener</h3>
+                <pre><code>import hashlib
+import string
+
+class URLShortener:
+    """Simple URL shortener using base62 encoding."""
+
+    BASE62 = string.ascii_letters + string.digits  # a-zA-Z0-9
+
+    def __init__(self):
+        self.url_map = {}
+        self.counter = 0
+
+    def _encode_base62(self, num: int) -> str:
+        """Convert number to base62 string."""
+        if num == 0:
+            return self.BASE62[0]
+        result = []
+        while num:
+            result.append(self.BASE62[num % 62])
+            num //= 62
+        return ''.join(reversed(result))
+
+    def shorten(self, long_url: str) -> str:
+        """Create a short URL."""
+        self.counter += 1
+        short_code = self._encode_base62(self.counter)
+        self.url_map[short_code] = long_url
+        return f"https://short.ly/{short_code}"
+
+    def resolve(self, short_url: str) -> str:
+        """Resolve short URL to original."""
+        short_code = short_url.split('/')[-1]
+        return self.url_map.get(short_code, "Not found")
+
+# Usage
+shortener = URLShortener()
+short = shortener.shorten("https://www.example.com/very/long/url")
+print(short)          # https://short.ly/1
+print(shortener.resolve(short))  # https://www.example.com/very/long/url
+</code></pre>
+
+                <h3>Python: Token Bucket Rate Limiter</h3>
+                <pre><code>import time
+
+class TokenBucket:
+    """Token bucket rate limiter."""
+
+    def __init__(self, capacity: int, refill_rate: float):
+        self.capacity = capacity
+        self.refill_rate = refill_rate  # tokens per second
+        self.tokens = capacity
+        self.last_refill = time.time()
+
+    def _refill(self):
+        now = time.time()
+        elapsed = now - self.last_refill
+        new_tokens = elapsed * self.refill_rate
+        self.tokens = min(self.capacity, self.tokens + new_tokens)
+        self.last_refill = now
+
+    def allow(self) -> bool:
+        self._refill()
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+# Usage
+bucket = TokenBucket(capacity=10, refill_rate=2)  # 10 tokens, 2/sec refill
+
+for i in range(15):
+    result = bucket.allow()
+    print(f"Request {i+1}: {'Allowed' if result else 'Blocked'}")
+    time.sleep(0.1)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>System Design interview mein pehla step kya hai?
+                        <ol type="a">
+                            <li>Draw architecture diagram</li>
+                            <li>Clarify requirements</li>
+                            <li>Write code</li>
+                            <li>Choose database</li>
+                        </ol>
+                    </li>
+                    <li>Load balancer kya karta hai?
+                        <ol type="a">
+                            <li>Data store karta hai</li>
+                            <li>Traffic distribute karta hai</li>
+                            <li>Code compile karta hai</li>
+                            <li>Email bhejta hai</li>
+                        </ol>
+                    </li>
+                    <li>CDN kyun use karte hain?
+                        <ol type="a">
+                            <li>Dynamic content ke liye</li>
+                            <li>Static content close to users serve karne ke liye</li>
+                            <li>Database queries ke liye</li>
+                            <li>Authentication ke liye</li>
+                        </ol>
+                    </li>
+                    <li>Sharding kya hai?
+                        <ol type="a">
+                            <li>Data encryption</li>
+                            <li>Data ko multiple databases mein split karna</li>
+                            <li>Data backup</li>
+                            <li>Data compression</li>
+                        </ol>
+                    </li>
+                    <li>Consistency vs Availability trade-off kya hai?
+                        <ol type="a">
+                            <li>Koi trade-off nahi hai</li>
+                            <li>Dono ek saath maximize ho sakte hain</li>
+                            <li>Strong consistency = lower availability</li>
+                            <li>High availability = no consistency</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(c)</p>
+
+                <h3>Practice Problems</h3>
+                <ol>
+                    <li>Design a chat system for 10M concurrent users.</li>
+                    <li>Design a notification system (email, push, SMS).</li>
+                    <li>Design a distributed file storage system.</li>
+                    <li>Design a real-time analytics dashboard.</li>
+                    <li>Design a content delivery network (CDN).</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Vertical scaling vs Horizontal scaling — when to use which?</li>
+                    <li>SQL vs NoSQL — design decisions?</li>
+                    <li>Synchronous vs Asynchronous communication?</li>
+                    <li>Pull model vs Push model?</li>
+                    <li>Strong consistency vs Eventual consistency?</li>
+                    <li>What is CAP theorem? How does it affect design?</li>
+                </ol>
+
+                <h3>Design Questions</h3>
+                <ol>
+                    <li>Design a URL shortener with analytics.</li>
+                    <li>Design WhatsApp with group chats and media.</li>
+                    <li>Design Instagram with stories and reels.</li>
+                    <li>Design Uber with real-time tracking.</li>
+                    <li>Design Netflix with personalized recommendations.</li>
+                    <li>Design a payment system with PCI compliance.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Jumping to design without requirements</td>
+                            <td>Bina samjhe architecture banana</td>
+                            <td>5 min requirements clarify karo</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring scalability</td>
+                            <td>1M users pe kaam kare, 100M pe nahi</td>
+                            <td>Capacity estimation pehle karo</td>
+                        </tr>
+                        <tr>
+                            <td>Over-engineering</td>
+                            <td>Zaroorat se zyada complexity add karna</td>
+                            <td>Start simple, then optimize</td>
+                        </tr>
+                        <tr>
+                            <td>No discussion of trade-offs</td>
+                            <td>Ek approach hi choose kar liya</td>
+                            <td>Hamesha pros/cons discuss karo</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting about failures</td>
+                            <td>Sab kuch perfect assume karna</td>
+                            <td>Failure scenarios discuss karo</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────┐
+│         SYSTEM DESIGN CHEAT SHEET                     │
+├──────────────────────────────────────────────────────┤
+│  Framework: Requirements → High-Level → Deep-Dive    │
+│  Building Blocks: LB, Cache, Queue, CDN, DB, Shards  │
+│  NFRs: Availability, Scalability, Latency, Consistency│
+│  Trade-offs: CAP, Cost vs Performance, Complexity     │
+│  Patterns: CQRS, Event Sourcing, Saga, Circuit Breaker│
+│  Storage: SQL (strong consistency), NoSQL (scale)     │
+│  Scaling: Vertical (bigger machine), Horizontal (more)│
+│  Failover: Replication, Backup, Multi-AZ              │
+└──────────────────────────────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Frontend Interview Questions</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - API Design &amp; REST &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

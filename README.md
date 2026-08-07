@@ -68,15 +68,15 @@ This handbook is organized into 15 parts with multiple chapters each:
 - Chapter 10: LSTM
 - Chapter 11: GRU
 
-### Part 6 - ImageNet Story (Placeholder)
-- Chapter 1: Why ImageNet changed AI
-- Chapter 2: AlexNet
-- Chapter 3: CNN Revolution
+### Part 6 - ImageNet Story (Complete)
+- [x] Chapter 1: Why ImageNet changed AI - **COMPLETED**
+- [x] Chapter 2: AlexNet - **COMPLETED**
+- [x] Chapter 3: CNN Revolution - **COMPLETED**
 
-### Part 7 - Transformers (Placeholder)
-- Chapter 1: Tokenizer
-- Chapter 2: Tokens & Vocabulary
-- Chapter 3: Embeddings
+### Part 7 - Transformers (In Progress)
+- [x] Chapter 1: Tokenizer - **COMPLETED**
+- [x] Chapter 2: Tokens & Vocabulary - **COMPLETED**
+- [x] Chapter 3: Embeddings - **COMPLETED**
 - Chapter 4: Positional Encoding
 - Chapter 5: Attention
 - Chapter 6: Self Attention
@@ -153,3 +153,34 @@ This handbook is organized into 15 parts with multiple chapters each:
 - Chapter 2: Daily Schedule
 - Chapter 3: Weekly Practice
 - Chapter 4: Monthly Projects
+
+### Part 16 - Forward Deploy Engineer (Complete)
+- [x] Chapter 1: FDE Role & Mindset - **COMPLETED**
+- [x] Chapter 2: Customer Discovery - **COMPLETED**
+- [x] Chapter 3: Rapid Prototyping - **COMPLETED**
+- [x] Chapter 4: RAG in Production - **COMPLETED**
+- [x] Chapter 5: AI Agents - **COMPLETED**
+- [x] Chapter 6: Evals & Quality - **COMPLETED**
+- [x] Chapter 7: Deployment & Integration - **COMPLETED**
+- [x] Chapter 8: Monitoring - **COMPLETED**
+- [x] Chapter 9: Security & Compliance - **COMPLETED**
+- [x] Chapter 10: Communication & Scaling - **COMPLETED**
+- [x] Chapter 11: Pricing & Engagement - **COMPLETED**
+- [x] Chapter 12: FDE Career & Interviews - **COMPLETED**
+
+## Current Status
+
+- **Part 1 (Computer Fundamentals)**: 9 chapters completed
+- **Part 2 (Mathematics)**: 13 chapters completed
+- **Part 3 (Python)**: 9 chapters completed
+- **Part 4 (Machine Learning)**: 10 chapters completed
+- **Part 5 (Deep Learning)**: 4 chapters completed
+- **Part 6 (ImageNet Story)**: 3 chapters completed
+- **Part 16 (Forward Deploy Engineer)**: 12 chapters completed - **NEW**
+- **68 of 130 chapters published** (118 planned + 12 FDE + Transformers in progress)
+- **All other chapters**: Placeholder pages created, ready to be filled
+- **Navigation**: Fully functional between all parts and chapters
+
+## Next Steps
+
+Type **NEXT** to continue to Part 7 (Transformers).

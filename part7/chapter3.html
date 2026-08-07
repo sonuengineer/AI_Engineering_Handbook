@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: Embeddings - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Embeddings</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Embeddings</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>From Token IDs to Vectors</h3>
+                <p>Chapter 1 gave us a tokenizer that maps text to token IDs; Chapter 2 described the vocabulary <code>V</code> those IDs index. But a Transformer computes with <strong>floating-point numbers</strong>, not integers. The <strong>embedding layer</strong> is the very first trainable operation: it looks up each token ID in a table and returns a dense, low-dimensional real-valued vector.</p>
+
+                <p>Formally, an embedding is a linear map from a discrete, sparse space (the one-hot encoding of token IDs) to a dense continuous space:</p>
+
+                <div class="math">
+E : {0, 1, ..., |V|-1} → R^d
+    token_id  ↦  row of the embedding matrix
+
+Embedding matrix W_E ∈ R^(|V| × d)
+
+    |V| = vocabulary size (e.g. 50,257 for GPT-2)
+    d   = embedding dimension (e.g. 768 for GPT-2 base)
+                </div>
+
+                <h3>What the Embedding Layer Is Not</h3>
+                <p>A crucial distinction: the transformer's input embedding is <strong>learned from scratch during training</strong> — it is <em>not</em> a pre-trained word vector like word2vec or GloVe loaded from disk. It starts as random values and is shaped by gradient descent, end-to-end, alongside every other weight in the network. Chapter 3 of Part 7 (this chapter) is about that table and how it behaves; the "embedding models" used for RAG (Part 9) are a related but different artifact — a dedicated encoder network whose outputs are used for similarity search, not for generation.</p>
+
+                <h3>One Row per Token</h3>
+                <p>Each row of <code>W_E</code> is one token's embedding: <code>e_i ∈ R^d</code> for token <code>i</code>. The layer has <code>|V| × d</code> parameters. GPT-2 base: <code>50,257 × 768 ≈ 38.6M</code> parameters — a substantial fraction of the model's total (~124M). Embeddings are often the largest single tensor in a decoder-only model.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>The embedding layer is a <strong>lookup table</strong>: it does not transform the vector beyond retrieving it. All the "meaning" is learned in the weights — the table itself is where the model stores a point in semantic space for every token it knows.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Words as Coordinates on a Map</h3>
+                <p>Imagine every token is a <strong>city</strong>, and its embedding is a <strong>(latitude, longitude)</strong>-style coordinate in a high-dimensional map. Cities that are semantically close — "cat" and "kitten" — live near each other; unrelated tokens — "cat" and "voltage" — are far apart. The model never sees "meaning"; it sees coordinates, and during training it keeps nudging the coordinates until tokens that appear in similar contexts end up close together.</p>
+
+                <h3>Why Random Vectors Fail</h3>
+                <p>If the table were random and frozen, "cat" and "kitten" would be no closer than "cat" and "voltage" — the model would have no way to share what it learns about similar words. The whole point of <em>learning</em> embeddings is that similar tokens get similar vectors, and the rest of the network can rely on that geometry.</p>
+
+                <h3>The Two Directions of Meaning</h3>
+                <p>Embeddings carry <strong>two kinds of structure</strong>:</p>
+                <ul>
+                    <li><strong>Similarity:</strong> nearby vectors ↔ similar tokens (cosine similarity is high)</li>
+                    <li><strong>Directions:</strong> vector <em>differences</em> encode relationships (the famous <code>king − man + woman ≈ queen</code> pattern)</li>
+                </ul>
+
+                <div class="ascii-diagram">
+Semantic map (2D sketch of a 768-D space):
+
+        cat ●───────────────● kitten
+             │
+        dog ●─┘
+             │
+        car ●─────────────● truck
+
+             (far away)
+        voltage ●
+
+Learning moves these points so similar words cluster.
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2003</td>
+                            <td>Bengio's neural language model learns word embeddings jointly with the model (first "modern" embedding)</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>word2vec (Mikolov et al.) — embeddings via prediction tasks; <code>king − man + woman ≈ queen</code> becomes famous</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>GloVe (Pennington et al.) — embeddings from global co-occurrence statistics</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>"Attention Is All You Need" — transformer trains its own input + output embeddings end-to-end</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>BERT (contextual embeddings) — the same token gets different vectors depending on context</td>
+                        </tr>
+                        <tr>
+                            <td>2019+</td>
+                            <td>Scaling laws: bigger vocab × bigger dim = better models; tokenizer/embedding research (BPE variants) continues</td>
+                        </tr>
+                        <tr>
+                            <td>2021+</td>
+                            <td>Sentence/embedding models (e.g. SBERT, E5, OpenAI embeddings) for retrieval — a separate lineage used by RAG</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The embedding dimension <code>d</code> was set by practical constraints in early transformers (512–768) and has grown with model scale (up to 12,288 in GPT-4-class models). Bigger <code>d</code> means more room for semantic geometry — but more memory too.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Shape and Layout</h3>
+                <p>A batch of <code>B</code> sequences, each of length <code>T</code>, becomes a tensor of shape <code>(B, T, d)</code> after the embedding lookup. The batch dimension and sequence dimension stay untouched — the embedding layer is applied <em>per token position</em>, identically, by a single table lookup.</p>
+
+                <div class="ascii-diagram">
+Input tensor of token IDs:            After embedding:
+┌──────────┐                          ┌────────────────────┐
+│ B × T    │  ── W_E lookup ──►       │ B × T × d         │
+│ (int64)  │                          │ (float32)          │
+└──────────┘                          └────────────────────┘
+  ids in [0, |V|)                      dense vectors
+                </div>
+
+                <h3>Special Tokens Get Rows Too</h3>
+                <p>Special tokens from Chapter 2 — <code>&lt;bos&gt;</code>, <code>&lt;eos&gt;</code>, <code>&lt;pad&gt;</code>, <code>&lt;unk&gt;</code> — each occupy a row of <code>W_E</code> like ordinary tokens. Their vectors are learned too, and models often reserve dedicated rows so the network can recognize "beginning" vs "padding" purely from the vector.</p>
+
+                <h3>Weight Tying</h3>
+                <p>Decoder-only models frequently <strong>tie</strong> the output projection weights to the input embedding matrix (more on this in Chapter 11, Softmax &amp; Logits). Tying means the same <code>|V| × d</code> tensor is used both to embed input tokens and to score output tokens — halving the parameter count of the head and improving sample efficiency.</p>
+
+                <h3>Memory and Performance</h3>
+                <ul>
+                    <li><strong>Memory:</strong> <code>|V| × d × 4 bytes</code> (fp32). GPT-2: ~155 MB. This is a big tensor to keep in VRAM.</li>
+                    <li><strong>Speed:</strong> a lookup is a gather, not a matmul — but gradients flow into every row that was used.</li>
+                    <li><strong>Regularization:</strong> some models tie embeddings + add small <code>L2</code> penalties or use <code>embedding dropout</code> (zero out random rows during training).</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Embedding as a Matrix Product</h3>
+                <p>Lookups are mathematically a multiplication by a one-hot vector. Let <code>onehot(i) ∈ R^|V|</code> be the vector with a 1 at position <code>i</code> and 0 elsewhere. Then:</p>
+
+                <div class="math">
+e_i = onehot(i)ᵀ · W_E
+
+   [0 0 ... 1 ... 0]   ┌  ─  e_0  ─  ┐
+                       │  ─  e_1  ─  │
+                       │    ...      │
+                       │  ─  e_i  ─  │   ← row i pulled out
+                       │    ...      │
+                       └  ─  e_V  ─  ┘
+
+= the i-th row of W_E, verbatim.
+                </div>
+
+                <p>This one-hot formulation explains why an embedding layer is sometimes described as "a linear layer with no bias" — but in practice it is implemented as a gather, never as a full one-hot matmul (which would be wasteful).</p>
+
+                <h3>Cosine Similarity in the Embedding Space</h3>
+                <div class="math">
+cos_sim(e_a, e_b) = (e_a · e_b) / (|e_a| · |e_b|)
+
+Range: [-1, 1]
+  ≈ 1    → same direction (semantically similar)
+  ≈ 0    → orthogonal (unrelated)
+  ≈ -1   → opposite (rare for learned embeddings)
+
+Common in analysis, even though the network itself
+mostly consumes raw vectors (or their dot products).
+                </div>
+
+                <h3>Gradient of the Embedding Layer</h3>
+                <p>Let <code>L</code> be the loss. The gradient with respect to the embedding matrix is sparse — only the rows of tokens that appeared in the batch get a nonzero gradient:</p>
+
+                <div class="math">
+∂L/∂W_E = Σ over all positions t in batch of:
+            onehot(id_t) ⊗ (∂L/∂e_{id_t})
+
+  ⊗ = outer product
+  Only rows seen in this batch are updated.
+  Rows of unused tokens keep their previous values.
+                </div>
+
+                <h3>Why Random Init Matters</h3>
+                <div class="math">
+If W_E were initialized to zeros:
+  → all tokens map to the zero vector
+  → gradient to W_E is zero for every row
+  → the layer can never learn (dead start)
+
+Standard init: each row ~ N(0, 1/d) or similar small scale,
+so dot products start O(1) and gradients flow.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Embedding Table</h3>
+                <div class="ascii-diagram">
+                    d columns
+     ┌──────────────────────────────┐
+     │  token 0 │  0.2 -0.1 0.5 ... │
+     │  token 1 │ -0.3  0.7 0.1 ... │
+ V   │  token 2 │  0.0  0.4 0.9 ... │
+ r   │   ...    │        ...        │
+ o   │  token i │  [e_i = row i]    │
+ w   │   ...    │        ...        │
+ s   │  token V │  0.8 -0.2 0.3 ... │
+     └──────────────────────────────┘
+        W_E ∈ R^(|V| × d)
+                </div>
+
+                <h3>2. Lookup in the Pipeline</h3>
+                <div class="ascii-diagram">
+"the cat sat"  ──tokenizer──►  [2848, 3797, 1026]
+                                    │
+                                    ▼  W_E lookup (gather)
+                            ┌──────────────────┐
+                            │ e_2848 e_3797 e_1026 │
+                            │ (B, T=3, d)         │
+                            └────────┬─────────┘
+                                     ▼
+                        positional encoding (Ch 4) → attention (Ch 5+)
+                </div>
+
+                <h3>3. Similarity Geometry</h3>
+                <div class="ascii-diagram">
+      e_king ────────── e_queen
+        │                  │
+      e_man ──────────── e_woman
+
+  e_king - e_man ≈ e_queen - e_woman
+  (direction of "royalty" is consistent)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Tiny Concrete Embedding</h3>
+                <p>Vocabulary <code>V = {cat, dog, car, truck}</code> with <code>d = 4</code>. A possible (trained) embedding matrix:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Token</th>
+                            <th scope="col">id</th>
+                            <th scope="col">e[0]</th>
+                            <th scope="col">e[1]</th>
+                            <th scope="col">e[2]</th>
+                            <th scope="col">e[3]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>cat</td>
+                            <td>0</td>
+                            <td>0.9</td>
+                            <td>0.1</td>
+                            <td>0.0</td>
+                            <td>0.0</td>
+                        </tr>
+                        <tr>
+                            <td>dog</td>
+                            <td>1</td>
+                            <td>0.8</td>
+                            <td>0.2</td>
+                            <td>0.0</td>
+                            <td>0.0</td>
+                        </tr>
+                        <tr>
+                            <td>car</td>
+                            <td>2</td>
+                            <td>0.0</td>
+                            <td>0.0</td>
+                            <td>0.9</td>
+                            <td>0.2</td>
+                        </tr>
+                        <tr>
+                            <td>truck</td>
+                            <td>3</td>
+                            <td>0.0</td>
+                            <td>0.0</td>
+                            <td>0.7</td>
+                            <td>0.5</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Cosine similarity <code>cat</code> vs <code>dog</code> is high (both ≈ (0.9,0.1,0,0)); <code>cat</code> vs <code>truck</code> is near zero. Pets cluster; vehicles cluster.</p>
+
+                <h3>Example 2: Batch Lookup Shapes</h3>
+                <p>A batch of 2 sequences, lengths 5 and 3 (padded to 5): input shape <code>(2, 5)</code> of int64 → output shape <code>(2, 5, d)</code>. The padding token's row is looked up like any other — the network later learns to ignore it (attention masking, Chapter 5+).</p>
+
+                <h3>Example 3: Embedding Dropout in Action</h3>
+                <p>During training with <code>p = 0.1</code>, ~10% of positions have their embedding vector zeroed. This forces the network not to rely on any single position, acting as a light regularizer. At inference, dropout is off.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. City Map Analogy</h3>
+                <p>Embeddings are a <strong>map</strong>: each token is a city, each vector is its coordinates. Nearby cities (similar meanings) cluster. The "royalty direction" is like a consistent compass bearing — every royal pair sits at the same offset on the map.</p>
+
+                <h3>2. Library Card Catalog Analogy</h3>
+                <p>The embedding table is like a <strong>card catalog</strong>: each card (token) has a reference number (vector) that tells you where the concept "lives" in a high-dimensional space. Similar books get neighboring shelf references.</p>
+
+                <h3>3. Nationality/Age Attribute Analogy</h3>
+                <p>Think of embedding dimensions as <em>continuous attributes</em> — not fixed meanings like "has fur", but soft directions the model can combine. Just as you describe a person with many continuous attributes (height, age, accent), the model describes a token with <code>d</code> continuous values, all learned.</p>
+
+                <div class="ascii-diagram">
+Card catalog:
+ ┌──────────────────────────────┐
+ │ "cat"      → row 17          │
+ │ "kitten"   → row 18  (nearby)│
+ │ "car"      → row 204         │
+ │ "voltage"  → row 901  (far)  │
+ └──────────────────────────────┘
+ The numbers encode proximity of meaning.
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: The Embedding Layer from First Principles</h3>
+                <pre><code># Part 7, Chapter 3 - Embeddings
+# We build the embedding layer two ways: (1) a manual lookup
+# that exposes the math, and (2) the production nn.Embedding.
+
+import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+V = 50_257          # vocabulary size (GPT-2 style)
+d = 768             # embedding dimension
+B, T = 2, 8         # batch of 2 sequences, length 8
+
+# ---- 1. Manual embedding: one-hot @ W_E ----
+W_E = torch.randn(V, d) * (d ** -0.5)   # scaled init
+
+ids = torch.randint(0, V, (B, T))       # random token ids
+print("token ids shape:", ids.shape)    # (2, 8)
+
+# one-hot (B, T, V) @ W_E (V, d) -> (B, T, d)
+onehot = torch.nn.functional.one_hot(ids, num_classes=V).float()
+manual = onehot @ W_E
+print("manual embedding shape:", manual.shape)
+
+# ---- 2. Same result with a gather ----
+gathered = W_E[ids]                     # advanced indexing
+assert torch.allclose(manual, gathered), "must match"
+print("gather matches one-hot matmul: True")
+
+# ---- 3. Production layer ----
+embed = nn.Embedding(V, d)
+out = embed(ids)
+print("nn.Embedding output shape:", out.shape)
+print("nn.Embedding params:", sum(p.numel() for p in embed.parameters()))
+</code></pre>
+
+                <h3>PyTorch: Training a Tiny Embedding to Cluster Similar Words</h3>
+                <pre><code># A minimal demonstration: learn 2D embeddings so that
+# "cat"/"kitten"/"dog" cluster, "car"/"truck" cluster,
+# using a skip-gram-ish objective on toy pairs.
+
+import torch
+import torch.nn as nn
+
+VOCAB = ["cat", "kitten", "dog", "car", "truck"]
+word_to_id = {w: i for i, w in enumerate(VOCAB)}
+V = len(VOCAB)
+
+# Pairs that should become similar (same cluster)
+pairs = [
+    ("cat", "kitten"), ("kitten", "cat"),
+    ("cat", "dog"), ("dog", "cat"),
+    ("car", "truck"), ("truck", "car"),
+]
+# Anti-pairs we want far apart
+anti = [("cat", "car"), ("kitten", "truck")]
+
+ids = [(word_to_id[a], word_to_id[b]) for a, b in pairs]
+anti_ids = [(word_to_id[a], word_to_id[b]) for a, b in anti]
+
+embed = nn.Embedding(V, 2)          # 2-D so we can plot
+opt = torch.optim.Adam(embed.parameters(), lr=0.1)
+
+for step in range(300):
+    opt.zero_grad()
+    loss = torch.tensor(0.0)
+    for a, b in ids:
+        loss = loss + -torch.log(
+            torch.sigmoid((embed(torch.tensor(a))
+                           * embed(torch.tensor(b))).sum()))
+    for a, b in anti_ids:
+        loss = loss + -torch.log(
+            torch.sigmoid(-(embed(torch.tensor(a))
+                            * embed(torch.tensor(b))).sum()))
+    loss.backward()
+    opt.step()
+
+# Report cosine similarities
+def cos(a, b):
+    va, vb = embed(torch.tensor(a)), embed(torch.tensor(b))
+    return torch.nn.functional.cosine_similarity(va, vb, dim=0).item()
+
+print("cat~kitten:", round(cos(*[word_to_id[w] for w in ("cat", "kitten")]), 3))
+print("cat~dog   :", round(cos(*[word_to_id[w] for w in ("cat", "dog")]), 3))
+print("car~truck :", round(cos(*[word_to_id[w] for w in ("car", "truck")]), 3))
+print("cat~car   :", round(cos(*[word_to_id[w] for w in ("cat", "car")]), 3))
+</code></pre>
+
+                <h3>PyTorch: Weight Tying Between Input and Output</h3>
+                <pre><code># Decoder-only models often tie the output head to the
+# input embedding matrix. This snippet shows the pattern.
+
+import torch
+import torch.nn as nn
+
+V, d, T = 1000, 128, 16
+
+class TiedDecoder(nn.Module):
+    """Minimal decoder block skeleton with tied head."""
+    def __init__(self, vocab_size, d_model):
+        super().__init__()
+        self.d_model = d_model
+        # One shared tensor serves as both input embedding
+        # and output projection (transposed for the head).
+        self.embed = nn.Embedding(vocab_size, d_model)
+        self.norm = nn.LayerNorm(d_model)
+
+    def forward(self, ids):
+        x = self.embed(ids)                      # (B, T, d)
+        x = self.norm(x)                         # (B, T, d)
+        # logits = x @ W_E^T  ->  (B, T, |V|)
+        logits = x @ self.embed.weight.T
+        return logits
+
+model = TiedDecoder(V, d)
+ids = torch.randint(0, V, (1, T))
+logits = model(ids)
+print("logits shape:", logits.shape)             # (1, T, V)
+
+# Parameter count check: no separate output matrix
+total = sum(p.numel() for p in model.parameters())
+print("total params (tied):", total)
+print("embedding only:", V * d)
+assert total == V * d + 2 * d   # embedding + layernorm(2*d)
+print("tied head confirmed: no extra |V|×d output matrix")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the shape of the embedding matrix for vocabulary size |V| and dimension d?
+                        <ol type="a">
+                            <li>(d, d)</li>
+                            <li>(|V|, d)</li>
+                            <li>(|V|, |V|)</li>
+                            <li>(d, |V|)</li>
+                        </ol>
+                    </li>
+                    <li>A batch of shape (B, T) of token IDs becomes what after embedding?
+                        <ol type="a">
+                            <li>(B, T)</li>
+                            <li>(B, T, d)</li>
+                            <li>(B, d)</li>
+                            <li>(T, d)</li>
+                        </ol>
+                    </li>
+                    <li>Which row of W_E gets a gradient after a backward pass?
+                        <ol type="a">
+                            <li>All rows always</li>
+                            <li>Only rows of tokens that appeared in the batch</li>
+                            <li>Only the first row</li>
+                            <li>No rows (embeddings are frozen)</li>
+                        </ol>
+                    </li>
+                    <li>Weight tying means:
+                        <ol type="a">
+                            <li>The embedding table is shared with the output projection</li>
+                            <li>Two models share one embedding</li>
+                            <li>Embeddings are tied to positional encodings</li>
+                            <li>Tokens are tied to their ids</li>
+                        </ol>
+                    </li>
+                    <li>What is the embedding layer mathematically equivalent to?
+                        <ol type="a">
+                            <li>A convolution</li>
+                            <li>A one-hot vector times the embedding matrix</li>
+                            <li>A softmax</li>
+                            <li>A recurrent update</li>
+                        </ol>
+                    </li>
+                    <li>If embeddings were initialized to all zeros, what happens?
+                        <ol type="a">
+                            <li>The model trains faster</li>
+                            <li>Gradients to W_E are zero and the layer never learns</li>
+                            <li>Nothing changes</li>
+                            <li>Only the bias learns</li>
+                        </ol>
+                    </li>
+                    <li>Cosine similarity of two similar tokens is typically:
+                        <ol type="a">
+                            <li>Near -1</li>
+                            <li>Near 0</li>
+                            <li>Near +1</li>
+                            <li>Undefined</li>
+                        </ol>
+                    </li>
+                    <li>GPT-2 base embedding matrix size is approximately:
+                        <ol type="a">
+                            <li>50,257 × 768</li>
+                            <li>768 × 12</li>
+                            <li>50,257 × 50,257</li>
+                            <li>12 × 768</li>
+                        </ol>
+                    </li>
+                    <li>The transformer's input embedding is:
+                        <ol type="a">
+                            <li>Always word2vec loaded from disk</li>
+                            <li>Learned from scratch during training</li>
+                            <li>Always GloVe</li>
+                            <li>Never trained</li>
+                        </ol>
+                    </li>
+                    <li>Special tokens like &lt;pad&gt;:
+                        <ol type="a">
+                            <li>Have no embedding row</li>
+                            <li>Have their own learned rows in W_E</li>
+                            <li>Share one row with &lt;unk&gt;</li>
+                            <li>Are dropped before embedding</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(a), 5(b), 6(b), 7(c), 8(a), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Write a function that computes cosine similarity between any two token rows of a given embedding matrix.</li>
+                    <li>Implement embedding dropout manually (zero random rows with probability p during training).</li>
+                    <li>Train a 2-D embedding on your own list of 10 words with hand-made similar pairs, then print a coordinate table.</li>
+                    <li>Verify empirically that <code>W_E[ids]</code> (gather) and <code>one_hot(ids) @ W_E</code> give identical results on a random tensor.</li>
+                    <li>Modify the tied-decoder example to add a separate (untied) output head and compare parameter counts.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Download a small pretrained tokenizer + model (e.g. GPT-2 via transformers), extract <code>wte</code> (the embedding matrix), and find the 10 nearest neighbors of "king" by cosine similarity.</li>
+                    <li>Plot a PCA/TSNE projection of the top 500 most frequent tokens' embeddings and color them by rough category.</li>
+                    <li>Compare tied vs untied head parameter counts on a real model config and report the difference.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain what an embedding layer does and why it is needed in a transformer.</li>
+                    <li>Why is the embedding layer implemented as a gather rather than a one-hot matrix multiplication?</li>
+                    <li>What does the gradient of the embedding layer look like, and why is it sparse?</li>
+                    <li>What is weight tying and what problem does it solve?</li>
+                    <li>How do transformer input embeddings differ from word2vec/GloVe embeddings?</li>
+                    <li>Why would you scale the embedding initialization by <code>1/sqrt(d)</code>?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your model's embedding table is 40% of total parameters — is that normal, and how would you reduce memory?</li>
+                    <li>Two unrelated tokens have near-identical embeddings. What does that suggest, and what would you check?</li>
+                    <li>How would you verify that "similar tokens get similar embeddings" in a trained model?</li>
+                    <li>Design an experiment comparing tied vs untied output heads on a small language model.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>How would you shard a |V|=200k, d=8k embedding matrix across GPUs during training?</li>
+                    <li>Design a serving setup where the embedding table (several GB) is kept in fast memory while the rest of the model is elsewhere.</li>
+                    <li>How would you handle vocabulary updates (adding tokens) for a deployed model?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing transformer input embeddings with word2vec/GloVe</td>
+                            <td>They are learned end-to-end, not loaded</td>
+                            <td>Start from scratch; treat the table as a trainable layer</td>
+                        </tr>
+                        <tr>
+                            <td>Initializing embeddings to zero</td>
+                            <td>Zero gradient → dead layer</td>
+                            <td>Random init at ~N(0, 1/d) scale</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting padding tokens get rows too</td>
+                            <td>Padding must look up a valid row</td>
+                            <td>Reserve rows for special tokens; mask later</td>
+                        </tr>
+                        <tr>
+                            <td>Building the full one-hot matmul</td>
+                            <td>Huge memory waste for |V| large</td>
+                            <td>Use a gather (W_E[ids]) or nn.Embedding</td>
+                        </tr>
+                        <tr>
+                            <td>Untied head without reason</td>
+                            <td>Doubles the largest tensor for no gain</td>
+                            <td>Start tied; untie only if it measurably helps</td>
+                        </tr>
+                        <tr>
+                            <td>Using fp32 embeddings in memory-bound inference</td>
+                            <td>Extra VRAM/RAM for a pure lookup</td>
+                            <td>Consider fp16/bf16 or quantized embedding tables</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming cosine similarity is used inside the network</td>
+                            <td>The model mostly uses raw vectors/dot products</td>
+                            <td>Use cosine for analysis/nearest-neighbor only</td>
+                        </tr>
+                        <tr>
+                            <td>Not aligning vocab ids between training and serving</td>
+                            <td>Embedding rows shift — garbage outputs</td>
+                            <td>Version and freeze the tokenizer + id order (Ch 2)</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring embedding dropout</td>
+                            <td>Overfitting on position-specific tokens</td>
+                            <td>Small p (0.1) during training, off at inference</td>
+                        </tr>
+                        <tr>
+                            <td>Checking "nearest neighbors" on untrained rows</td>
+                            <td>Random rows look like noise, not meaning</td>
+                            <td>Only interpret rows of tokens seen during training</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│              EMBEDDINGS CHEAT SHEET                      │
+├─────────────────────────────────────────────────────────┤
+│  Embedding = lookup table W_E ∈ R^(|V| × d)             │
+│  Input ids (B, T)  →  vectors (B, T, d)                 │
+│  Equivalently: e_i = onehot(i)ᵀ · W_E  (gather in practice)│
+│  Learned end-to-end, NOT word2vec/GloVe                 │
+│  Gradient sparse: only used rows get updated            │
+│  Weight tying: output head reuses W_E                   │
+│  Init ~ N(0, 1/d); zero-init is a dead layer            │
+│  Special tokens have their own rows                     │
+│  Cosine similarity is for analysis, not the forward pass│
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Embedding Checklist</h3>
+                <ol>
+                    <li>Shape (|V|, d) matches tokenizer vocabulary (Ch 1-2)</li>
+                    <li>Random init at correct scale</li>
+                    <li>Special tokens (pad/bos/eos/unk) have reserved rows</li>
+                    <li>Implemented as gather, not one-hot matmul</li>
+                    <li>Tied head decision made deliberately</li>
+                    <li>dtype/quantization considered for serving</li>
+                    <li>Tokenizer id order frozen and versioned</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Tokens &amp; Vocabulary</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

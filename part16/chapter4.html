@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 4: RAG in Production - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part16">Part 16 &middot; Forward Deploy Engineer</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: RAG in Production</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 16: Forward Deploy Engineer</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FDE Role &amp; Mindset</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Customer Discovery</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Rapid Prototyping</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: RAG in Production</a></li>
+                    <li><a href="chapter5.html">Chapter 5: AI Agents</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Evals &amp; Quality</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Deployment &amp; Integration</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Monitoring</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security &amp; Compliance</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Communication &amp; Scaling</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Pricing &amp; Engagement</a></li>
+                    <li><a href="chapter12.html">Chapter 12: FDE Career &amp; Interviews</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: RAG in Production</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>RAG kya hai?</h3>
+                <p><strong>RAG (Retrieval-Augmented Generation)</strong> ek architecture hai jisme LLM ko answer karne se pehle <strong>relevant documents retrieve</strong> karke context mein diya jaata hai. Model apne training data par rely nahi karta — usse <strong>customer ke documents</strong> se answer nikalna padta hai.</p>
+
+                <h3>RAG kyun? (LLM ki 3 problems)</h3>
+                <ol>
+                    <li><strong>Hallucination:</strong> Model ghalt facts bana deta hai — RAG ground truth provide karta hai</li>
+                    <li><strong>Stale knowledge:</strong> Training data purana — RAG fresh docs use karta hai</li>
+                    <li><strong>No private data:</strong> Model ko customer ka data pata nahi — RAG usse inject karta hai</li>
+                </ol>
+
+                <h3>Production RAG ke core components</h3>
+                <ol>
+                    <li><strong>Ingestion:</strong> Docs → parse → chunk → embed → index</li>
+                    <li><strong>Storage:</strong> Vector DB (Pinecone, Weaviate, pgvector, Qdrant)</li>
+                    <li><strong>Retrieval:</strong> Query → embed → similarity search → top-k</li>
+                    <li><strong>Generation:</strong> Context + query → LLM → answer</li>
+                    <li><strong>Post-processing:</strong> Rerank, filters, citations, guardrails</li>
+                </ol>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p><strong>"Garbage in, garbage out"</strong> — RAG ki quality retrieval par depend karti hai. Agar retrieve hi galat docs hui, toh LLM kitna bhi smart ho, answer galat hoga. Retrieval = RAG ka dil.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Library analogy</h3>
+                <p>Soch — ek <strong>library</strong> mein ek librarian (retrieval) hai jo tere sawaal ke hisaab se 3 sahi books nikal kar deta hai. Phir ek student (LLM) woh books padhkar tere sawaal ka jawab deta hai. Student ko books ke bina jawab dene ko bola — toh woh guess karega (hallucination).</p>
+                <p>RAG = librarian + student system. <strong>Books = customer ke docs.</strong></p>
+
+                <div class="ascii-diagram">
+   Sawaal: "Refund policy kya hai?"
+        │
+        ▼
+┌─────────────┐    top-k books     ┌─────────────┐
+│  Librarian  │ ─────────────────► │  Student    │
+│  (retrieval)│    (3 chunks)      │  (LLM)      │
+└─────────────┘                    └──────┬──────┘
+                                          ▼
+                              Answer with citations:
+                              "30 days refund (Policy §3)"
+                </div>
+
+                <h3>Dense vs sparse search intuition</h3>
+                <ul>
+                    <li><strong>Dense (semantic):</strong> "car kharab hai" ↔ "vehicle breakdown" — meaning se match</li>
+                    <li><strong>Sparse (keyword):</strong> "RAG" ↔ "RAG" — exact word se match</li>
+                    <li><strong>Best:</strong> dono combine (hybrid) — Chapter 4 se jude concepts</li>
+                </ul>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2017</td>
+                            <td>Attention Is All You Need — Transformer paper (foundation)</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>BERT — embeddings ka era; sentence embeddings ka kaam shuru</td>
+                        </tr>
+                        <tr>
+                            <td>2020</td>
+                            <td>RAG paper (Lewis et al., Facebook AI) — RAG term coined</td>
+                        </tr>
+                        <tr>
+                            <td>2021</td>
+                            <td>RETRO (DeepMind) — retrieval with massive corpora</td>
+                        </tr>
+                        <tr>
+                            <td>2022</td>
+                            <td>ChatGPT launch — RAG instantly mainstream (hallucination fix)</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Vector DB boom (Pinecone, Weaviate, Qdrant, pgvector); RAG = standard enterprise pattern</td>
+                        </tr>
+                        <tr>
+                            <td>2024+</td>
+                            <td>Advanced RAG: reranking, hybrid search, agentic RAG, GraphRAG</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>2023-2024 mein "RAG" enterprise AI ka sabse common term ban gaya. Almost har customer use case (support, legal, HR, docs) RAG-based hi tha.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Ingestion pipeline — production grade</h3>
+                <ol>
+                    <li><strong>Parse:</strong> PDF/DOCX/HTML → plain text (PyMuPDF, Unstructured, LlamaParse)</li>
+                    <li><strong>Clean:</strong> Headers/footers hatao, tables handle karo, encoding fix</li>
+                    <li><strong>Chunk:</strong> Sentence-aware, overlap 10-20%, metadata attach karo (source, page, section)</li>
+                    <li><strong>Embed:</strong> OpenAI / Cohere / open-source (bge, e5) embedding model</li>
+                    <li><strong>Index:</strong> Vector DB mein store — metadata filters ke saath</li>
+                </ol>
+
+                <h3>Retrieval — production grade</h3>
+                <ul>
+                    <li><strong>Hybrid search:</strong> semantic + keyword (BM25) results merge (RRF)</li>
+                    <li><strong>Metadata filters:</strong> department, date, doc type ke hisaab se pre-filter</li>
+                    <li><strong>Reranking:</strong> cross-encoder model top-50 → top-5 refine karta hai</li>
+                    <li><strong>Query rewriting:</strong> vague query ko LLM se expand/rewrite karo</li>
+                </ul>
+
+                <h3>Vector DB selection (2025 perspective)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Option</th>
+                            <th scope="col">Best for</th>
+                            <th scope="col">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>pgvector</td>
+                            <td>Already PostgreSQL user</td>
+                            <td>Relational + vector ek jagah, ops simple</td>
+                        </tr>
+                        <tr>
+                            <td>Pinecone</td>
+                            <td>Fully managed, fast start</td>
+                            <td>Serverless, scale easy</td>
+                        </tr>
+                        <tr>
+                            <td>Weaviate / Qdrant</td>
+                            <td>Self-hosted, hybrid search</td>
+                            <td>Open source, flexible</td>
+                        </tr>
+                        <tr>
+                            <td>Chroma</td>
+                            <td>Prototypes / small scale</td>
+                            <td>Local, simple (Chapter 3)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Production RAG checklist (beyond prototype)</h3>
+                <ol>
+                    <li>Vector DB (prototype ka numpy replace)</li>
+                    <li>Hybrid search + reranking</li>
+                    <li>Metadata filters</li>
+                    <li>Citations/sources in answers</li>
+                    <li>Evals: retrieval quality + answer quality</li>
+                    <li>Doc updates: incremental re-ingestion</li>
+                    <li>Monitoring: no-hit rate, retrieval gap</li>
+                </ol>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Embedding similarity — cosine similarity</h3>
+                <div class="math">
+cosine_sim(A, B) = (A · B) / (|A| × |B|)
+
+  A · B   = Σ Aᵢ × Bᵢ              (dot product)
+  |A|     = √(Σ Aᵢ²)               (magnitude)
+
+Range: -1 (opposite) ... 1 (same direction)
+Chunk match: typically &gt; 0.7 for "relevant"
+                </div>
+
+                <h3>Hybrid search — RRF (Reciprocal Rank Fusion)</h3>
+                <div class="math">
+RRF(d) = Σ over each list k: 1 / (k + rank_k(d))
+
+  d    = document
+  k    = constant (usually 60)
+  rank = position in that search's results
+
+Example (k=60):
+  Doc X: rank 2 in semantic, rank 4 in keyword
+  RRF   = 1/(60+2) + 1/(60+4) = 0.0161 + 0.0156 = 0.0317
+                </div>
+
+                <h3>Chunking math — coverage vs noise</h3>
+                <div class="math">
+Larger chunks → more context, but dilutes relevance (noise)
+Smaller chunks → precise, but may miss context
+
+Rule of thumb:
+  chunks 300-800 tokens (text)
+  overlap = 10-20% of chunk size
+                </div>
+
+                <h3>Evaluation metrics (retrieval)</h3>
+                <div class="math">
+Recall@k  = relevant docs in top-k / total relevant
+Precision@k = relevant docs in top-k / k
+MRR (Mean Reciprocal Rank) = mean(1 / rank of first relevant)
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Full production RAG architecture</h3>
+                <div class="ascii-diagram">
+INGESTION SIDE
+┌─────────┐   ┌─────────┐   ┌─────────┐   ┌──────────┐
+│ PDFs/   │──►│ Parse + │──►│ Chunk + │──►│ Embed    │
+│ DOCX    │   │ Clean   │   │ Metadata│   │          │
+└─────────┘   └─────────┘   └─────────┘   └────┬─────┘
+                                               ▼
+QUERY SIDE                              ┌──────────────┐
+┌─────────┐   ┌─────────┐               │  Vector DB   │
+│ User    │──►│ Embed   │──────────────►│  + metadata  │
+│ query   │   └─────────┘    top-k      │  + hybrid    │
+└─────────┘                  results    └──────┬───────┘
+                                               ▼
+                                        ┌──────────────┐
+                                        │ Rerank +     │
+                                        │ filter       │
+                                        └──────┬───────┘
+                                               ▼
+                                        ┌──────────────┐
+                                        │ LLM prompt   │
+                                        │ context + q  │
+                                        └──────┬───────┘
+                                               ▼
+                                        Answer + citations
+                </div>
+
+                <h3>2. Chunking strategies</h3>
+                <div class="ascii-diagram">
+Fixed chunks (bad):        Sentence-aware (better):
+┌──────────────┐           ┌──────────────────┐
+│ ...sentence |cut|        │ ...sentence 1.   │
+│ cut| cut|... │           │ Sentence 2.      │
+└──────────────┘           │ Sentence 3.      │
+  context toota             └──────────────────┘
+                            + overlap on edge
+                </div>
+
+                <h3>3. With vs without reranking</h3>
+                <div class="ascii-diagram">
+Without rerank (top-3):       With rerank (top-3):
+  1. loosely related doc       1. exactly on-topic doc
+  2. exact answer chunk        2. exact answer chunk
+  3. noise                     3. good supporting doc
+                                (noise filtered out)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: HR policy chatbot (10k employees)</h3>
+                <p><strong>Ingestion:</strong> 200 HR policy PDFs → 4,000 chunks, metadata (department, year).</p>
+                <p><strong>Retrieval:</strong> Hybrid search + department filter ("Is leave policy for engineers different?" → filter engineering).</p>
+                <p><strong>Result:</strong> 92% answer accuracy on golden set, citations every answer mein.</p>
+
+                <h3>Example 2: Legal contract analysis (law firm)</h3>
+                <p><strong>Challenge:</strong> 50-page contracts, clause-level accuracy zaroori.</p>
+                <p><strong>Solution:</strong> Section-aware chunking (clause boundaries), metadata = clause type, cross-encoder rerank.</p>
+                <p><strong>Result:</strong> Retrieval recall@5 = 94%, lawyers review time -80%.</p>
+
+                <h3>Example 3: Product docs for support agents</h3>
+                <p><strong>Challenge:</strong> FAQs + release notes + internal runbooks, mixed quality.</p>
+                <p><strong>Solution:</strong> Priority ranking (runbooks > release notes > FAQ), freshness filter (last 2 years).</p>
+                <p><strong>Result:</strong> First-contact resolution +25%.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Librarian + student (retrieval + generation)</h3>
+                <p>Pehle hi explain kiya — <strong>librarian</strong> retrieve karta hai, <strong>student</strong> padhkar jawab deta hai. Dono mein se koi bhi weak ho toh system fail. Librarian (retrieval) zyada important hai kyunki student (LLM) kuch bhi padha sakega.</p>
+
+                <h3>2. Recipe search analogy</h3>
+                <p>Kitchen mein "paneer banane ka tarika" puchne par — agar tumhe galat recipe book mili (poor retrieval), toh paneer bekaar banega (bad answer). Sahi page mila toh perfect dish (good answer). <strong>Search quality = dish quality.</strong></p>
+
+                <h3>3. Courtroom analogy</h3>
+                <p>LLM ek <strong>judge</strong> hai, retrieved docs <strong>evidence</strong> hain. Judge ko sirf evidence ke aadhar par decision lena chahiye. Agar evidence galat hai (bad retrieval), toh judgment galat hoga. Isliye RAG mein citations (sources) har answer mein hoti hain — jaise legal citations.</p>
+
+                <div class="ascii-diagram">
+Courtroom:
+┌──────────────┐     evidence     ┌──────────────┐
+│ Evidence     │ ───────────────► │ Judge (LLM)  │
+│ (retrieved   │                  │ decides on   │
+│  documents)  │                  │ evidence only│
+└──────────────┘                  └──────┬───────┘
+                                         ▼
+                              Verdict + citations
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Production-grade RAG with pgvector + hybrid search</h3>
+                <pre><code># Production RAG: pgvector + hybrid (semantic + keyword)
+# Postgres mein pgvector extension chahiye
+
+import os
+from typing import List
+import psycopg2
+import numpy as np
+from openai import OpenAI
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+
+class ProductionRAG:
+    """Hybrid RAG on PostgreSQL + pgvector."""
+
+    def __init__(self, conn_string: str):
+        self.conn = psycopg2.connect(conn_string)
+        self._ensure_schema()
+
+    def _ensure_schema(self):
+        with self.conn.cursor() as cur:
+            cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS chunks (
+                    id SERIAL PRIMARY KEY,
+                    source TEXT NOT NULL,
+                    metadata JSONB DEFAULT '{}',
+                    content TEXT NOT NULL,
+                    embedding vector(1536)
+                );
+            """)
+            self.conn.commit()
+
+    def _embed(self, texts):
+        resp = client.embeddings.create(
+            model="text-embedding-3-small", input=texts)
+        return [d.embedding for d in resp.data]
+
+    def ingest(self, source: str, content: str, metadata=None):
+        """Chunk + embed + store."""
+        chunks = self._chunk(content)
+        vecs = self._embed(chunks)
+        with self.conn.cursor() as cur:
+            for chunk, vec in zip(chunks, vecs):
+                cur.execute(
+                    """INSERT INTO chunks
+                       (source, metadata, content, embedding)
+                       VALUES (%s, %s, %s, %s)""",
+                    (source, metadata or {}, chunk, vec),
+                )
+        self.conn.commit()
+        print(f"Ingested {len(chunks)} chunks from {source}")
+
+    def _chunk(self, text, size=400, overlap=60):
+        words = text.split()
+        chunks, i = [], 0
+        while i < len(words):
+            chunks.append(" ".join(words[i:i + size]))
+            i += size - overlap
+        return chunks
+
+    def retrieve(self, query: str, top_k: int = 5,
+                 meta_filter: dict = None) -> List[dict]:
+        """Hybrid search: semantic + keyword, merged by RRF."""
+        q_vec = self._embed([query])[0]
+
+        sql = """
+            SELECT id, content, source, metadata,
+                   embedding &lt;=&gt; %s::vector AS dist
+            FROM chunks
+        """
+        params = [q_vec]
+        where = []
+        if meta_filter:
+            for k, v in meta_filter.items():
+                where.append(f"metadata->>'{k}' = %s")
+                params.append(v)
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY dist LIMIT %s"
+        params.append(top_k * 3)   # fetch more, rerank later
+
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            semantic = cur.fetchall()
+
+        # keyword (BM25-lite via tsvector) — Postgres full-text
+        kw_sql = """
+            SELECT id, content, source, metadata,
+                   ts_rank(to_tsvector('english', content),
+                           plainto_tsquery('english', %s)) AS rank
+            FROM chunks
+            WHERE to_tsvector('english', content)
+                  @@ plainto_tsquery('english', %s)
+            ORDER BY rank DESC LIMIT %s
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(kw_sql, [query, query, top_k * 3])
+            keyword = cur.fetchall()
+
+        # RRF merge
+        rrf = {}
+        for i, row in enumerate(semantic):
+            rrf[row[0]] = rrf.get(row[0], 0.0) + 1.0 / (60 + i + 1)
+        for i, row in enumerate(keyword):
+            rrf[row[0]] = rrf.get(row[0], 0.0) + 1.0 / (60 + i + 1)
+
+        top_ids = sorted(rrf, key=rrf.get, reverse=True)[:top_k]
+        id_map = {r[0]: r for r in semantic}
+        id_map.update({r[0]: r for r in keyword})
+
+        return [
+            {"id": i, "content": id_map[i][1],
+             "source": id_map[i][2], "metadata": id_map[i][3],
+             "score": rrf[i]}
+            for i in top_ids
+        ]
+
+    def ask(self, query: str, top_k: int = 5,
+            meta_filter: dict = None) -> dict:
+        """Retrieve -> prompt -> answer with citations."""
+        hits = self.retrieve(query, top_k, meta_filter)
+        context = "\n\n".join(
+            f"[{i + 1}] (source: {h['source']})\n{h['content']}"
+            for i, h in enumerate(hits)
+        )
+        prompt = (
+            "Answer using ONLY the cited context. "
+            "Cite sources as [1], [2]...\n\n"
+            f"CONTEXT:\n{context}\n\nQUESTION: {query}"
+        )
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0,
+        )
+        return {
+            "answer": resp.choices[0].message.content,
+            "sources": [h["source"] for h in hits],
+            "hits": hits,
+        }
+
+
+if __name__ == "__main__":
+    rag = ProductionRAG(
+        os.getenv("DATABASE_URL", "postgresql://localhost/ragdemo"))
+    rag.ingest("policies.md",
+               "Full refunds within 30 days. After that, store credit.",
+               {"dept": "customer-service"})
+    result = rag.ask("What is the refund policy?",
+                     meta_filter={"dept": "customer-service"})
+    print(result["answer"])
+    print("Sources:", result["sources"])
+</code></pre>
+
+                <h3>Python: Reranking with a cross-encoder</h3>
+                <pre><code># Top-50 raw results -> cross-encoder -> top-5
+# sentence-transformers + CrossEncoder
+
+from sentence_transformers import CrossEncoder
+
+# Load once at startup (model ~80MB)
+reranker = CrossEncoder(
+    "cross-encoder/ms-marco-MiniLM-L-6-v2")
+
+
+def rerank(query: str, candidates: list, top_n: int = 5) -> list:
+    """Score (query, doc) pairs and keep the best top_n."""
+    pairs = [(query, c["content"]) for c in candidates]
+    scores = reranker.predict(pairs)
+    ranked = sorted(zip(candidates, scores),
+                    key=lambda x: x[1], reverse=True)
+    return [{"doc": c, "score": float(s)}
+            for c, s in ranked[:top_n]]
+
+
+if __name__ == "__main__":
+    # Simulate 20 raw retrieval results
+    fake_candidates = [
+        {"content": f"Some document about topic {i}",
+         "source": f"doc_{i}.md"}
+        for i in range(20)
+    ]
+    best = rerank("refund policy", fake_candidates)
+    for b in best:
+        print(f"  {b['score']:.3f}  {b['doc']['source']}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>RAG ka full form kya hai?
+                        <ol type="a">
+                            <li>Retrieval-Augmented Generation</li>
+                            <li>Random Access Generation</li>
+                            <li>Recursive Attention Graph</li>
+                            <li>Ranked Answer Generation</li>
+                        </ol>
+                    </li>
+                    <li>RAG hallucination kaise kam karta hai?
+                        <ol type="a">
+                            <li>Model ko chhota karke</li>
+                            <li>Ground-truth docs ko context mein dekar</li>
+                            <li>Temperature badhakar</li>
+                            <li>Epochs badhakar</li>
+                        </ol>
+                    </li>
+                    <li>Hybrid search mein kya combine hota hai?
+                        <ol type="a">
+                            <li>Semantic + keyword search</li>
+                            <li>Two LLMs</li>
+                            <li>Two vector DBs</li>
+                            <li>Image + text search</li>
+                        </ol>
+                    </li>
+                    <li>RRF mein k constant typically kya hota hai?
+                        <ol type="a">
+                            <li>1</li>
+                            <li>60</li>
+                            <li>1000</li>
+                            <li>0.5</li>
+                        </ol>
+                    </li>
+                    <li>RAG paper kisne publish kiya (2020)?
+                        <ol type="a">
+                            <li>Google Brain</li>
+                            <li>Facebook AI (Lewis et al.)</li>
+                            <li>OpenAI</li>
+                            <li>DeepMind</li>
+                        </ol>
+                    </li>
+                    <li>Cross-encoder ka use kahan hota hai?
+                        <ol type="a">
+                            <li>Embedding banane mein</li>
+                            <li>Reranking mein</li>
+                            <li>Chunking mein</li>
+                            <li>Monitoring mein</li>
+                        </ol>
+                    </li>
+                    <li>Cosine similarity ka range kya hai?
+                        <ol type="a">
+                            <li>0 to 1</li>
+                            <li>-1 to 1</li>
+                            <li>-∞ to ∞</li>
+                            <li>0 to 100</li>
+                        </ol>
+                    </li>
+                    <li>Chunk size (text) typically kitna rakhte hain?
+                        <ol type="a">
+                            <li>10-50 tokens</li>
+                            <li>300-800 tokens</li>
+                            <li>10,000+ tokens</li>
+                            <li>Sirf 1 sentence</li>
+                        </ol>
+                    </li>
+                    <li>Vector DB se pehle prototype mein kya use hota hai?
+                        <ol type="a">
+                            <li>Redis</li>
+                            <li>Numpy + cosine similarity</li>
+                            <li>MySQL</li>
+                            <li>CSV files</li>
+                        </ol>
+                    </li>
+                    <li>RAG mein citations kyun?
+                        <ol type="a">
+                            <li>Decorate karne ke liye</li>
+                            <li>User verify kar sake ki answer source se aaya</li>
+                            <li>SEO ke liye</li>
+                            <li>Speed ke liye</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(a), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>ProductionRAG mein <code>delete_source</code> method add karo (source update/remove).</li>
+                    <li>Reranking ko ask() pipeline mein integrate karo (top-15 → top-5).</li>
+                    <li>RRF merge ko generic banao — 3 alag retrieval sources (semantic, keyword, metadata-boost).</li>
+                    <li>Retrieval eval: recall@k aur precision@k compute karne wala function likho (golden queries ke saath).</li>
+                    <li>Query rewriting: LLM se vague query ko 3 specific queries mein expand karo aur results merge karo.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Full RAG deployment:</strong> Docker + pgvector setup karo, 50 docs ingest karo, live API banao.</li>
+                    <li><strong>RAG eval suite:</strong> 50 golden QA pairs, retrieval + answer quality score karo, improvement log maintain karo.</li>
+                    <li><strong>Hybrid search comparison:</strong> Semantic-only vs keyword-only vs hybrid — ek report banao kiska recall better.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>RAG pipeline ke steps batao (ingestion se generation tak).</li>
+                    <li>Chunking strategy kaise choose karoge (document type ke hisaab se)?</li>
+                    <li>Semantic vs keyword search — kab kya use karna chahiye?</li>
+                    <li>RAG system mein hallucinations kam nahi ho rahe — debugging approach batao.</li>
+                    <li>Reranking kya hai aur kyun zaroori hai?</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Customer bola "RAG answer galat de raha hai" — kaise debug karoge (retrieval ya generation)?</li>
+                    <li>Production mein docs har din update hoti hain — indexing strategy kaise handle karoge?</li>
+                    <li>Embedding model change karna padega (cost/quality) — plan banao.</li>
+                    <li>Customer ka data sensitive hai, cloud vector DB allowed nahi — kya karoge?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>10M docs, 100k queries/day RAG system design karo.</li>
+                    <li>Multi-tenant RAG design karo (har customer ka alag data + isolation).</li>
+                    <li>Real-time doc updates ke saath RAG design karo.</li>
+                    <li>RAG + agents (multi-step retrieval) design karo — follow-up questions ke liye.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Retrieval quality ignore karna</td>
+                            <td>Sirf LLM par dosh; asli problem top-k mein galat docs</td>
+                            <td>Pehle retrieval evals (recall@k), phir generation</td>
+                        </tr>
+                        <tr>
+                            <td>Naive fixed chunking</td>
+                            <td>Context chunk boundaries par toot jaata hai</td>
+                            <td>Sentence/section-aware chunking + overlap</td>
+                        </tr>
+                        <tr>
+                            <td>Semantic-only search</td>
+                            <td>Exact terms (model names, codes) miss ho jaate hain</td>
+                            <td>Hybrid: semantic + keyword + RRF</td>
+                        </tr>
+                        <tr>
+                            <td>No metadata</td>
+                            <td>Har chunk same importance, filters impossible</td>
+                            <td>Source, date, dept, type — metadata har chunk par</td>
+                        </tr>
+                        <tr>
+                            <td>No reranking</td>
+                            <td>Top-k mein noise, answer quality girta hai</td>
+                            <td>Cross-encoder rerank (top-50 → top-5)</td>
+                        </tr>
+                        <tr>
+                            <td>Stale index</td>
+                            <td>Docs update hui par index purana</td>
+                            <td>Incremental re-ingestion + freshness check</td>
+                        </tr>
+                        <tr>
+                            <td>No citations</td>
+                            <td>User trust nahi kar sakta, hallucinations hide rehti hain</td>
+                            <td>Har answer mein source citation</td>
+                        </tr>
+                        <tr>
+                            <td>Embedding model mismatch</td>
+                            <td>Indexing aur query embedding alag model se</td>
+                            <td>Same embedding model + version everywhere</td>
+                        </tr>
+                        <tr>
+                            <td>Context overload</td>
+                            <td>5 irrelevant chunks prompt mein — model confuse</td>
+                            <td>Strict top-k + "answer sirf context se" guardrail</td>
+                        </tr>
+                        <tr>
+                            <td>Security overlook</td>
+                            <td>Customer docs unauthorized users ko visible</td>
+                            <td>Tenant isolation + metadata-based access filters</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│           RAG IN PRODUCTION CHEAT SHEET            │
+├────────────────────────────────────────────────────┤
+│  RAG = retrieve relevant docs → give to LLM       │
+│  Fixes: hallucination, stale data, private data   │
+│  Pipeline: parse → chunk → embed → index          │
+│            query → embed → search → rerank → LLM  │
+│  Hybrid = semantic + keyword, merge with RRF      │
+│  RRF(d) = Σ 1/(60 + rank_k(d))                    │
+│  Vector DBs: pgvector, Pinecone, Qdrant, Weaviate │
+│  Chunks: 300-800 tokens, 10-20% overlap           │
+│  Retrieval = RAG ka dil; evals pehle karo         │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Production checklist</h3>
+                <ol>
+                    <li>Vector DB + hybrid search + rerank</li>
+                    <li>Metadata filters + citations</li>
+                    <li>Retrieval evals (recall@k) + answer evals</li>
+                    <li>Incremental ingestion + freshness</li>
+                    <li>Tenant isolation + access control</li>
+                    <li>Monitoring: no-hit rate, retrieval gap</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Rapid Prototyping</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - AI Agents &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

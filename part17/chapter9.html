@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 9: Observability &amp; Monitoring - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part17">Part 17 &middot; Production Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 9: Observability &amp; Monitoring</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 17: Production Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Backend Interview Questions</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Frontend Interview Questions</a></li>
+                    <li><a href="chapter3.html">Chapter 3: System Design Questions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: API Design &amp; REST</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Database &amp; Data Modeling</a></li>
+                    <li><a href="chapter6.html">Chapter 6: DevOps &amp; Infrastructure</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Performance &amp; Scalability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Security &amp; Authentication</a></li>
+                    <li><a href="chapter9.html" class="active">Chapter 9: Observability &amp; Monitoring</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Incident Response &amp; Debugging</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Behavioral &amp; Leadership Questions</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Production Coding Challenges</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 9: Observability &amp; Monitoring</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Observability kya hota hai?</h3>
+                <p><strong>Observability</strong> system ke internal state ko uske external outputs se samajhne ki ability hai. Matlab agar tumhara system production mein chal raha hai, toh tum bina code change kiye pata laga sakte ho ki kya galat ho raha hai.</p>
+
+                <p>Monitoring sirf <strong>"kya ho raha hai"</strong> batata hai. Observability <strong>"kyun ho raha hai"</strong> batata hai. Yeh fundamental difference hai.</p>
+
+                <h3>Three Pillars of Observability</h3>
+                <p>Observability teen pillars par khada hai:</p>
+                <ol>
+                    <li><strong>Metrics:</strong> Numerical data jo time ke saath track hota hai. Jaise — CPU usage, request latency, error rate, memory consumption. Yeh system ka vital signs hai.</li>
+                    <li><strong>Logs:</strong> Timestamped events jo batate hain kya hua. Structured logs mein JSON format hota hai — easily searchable aur filterable.</li>
+                    <li><strong>Traces:</strong> Ek request ka poora journey track karna across multiple services. Distributed tracing se pata chalta hai ki bottleneck kahan hai.</li>
+                </ol>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Metrics tumhe batata hai <strong>kya</strong> ho raha hai, logs batata hai <strong>kya hua</strong>, aur traces batata hai <strong>kahan</strong> hua. Teeno milkar full picture dete hain.</p>
+                </div>
+
+                <h3>Metrics vs Logs vs Traces</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Aspect</th>
+                            <th scope="col">Metrics</th>
+                            <th scope="col">Logs</th>
+                            <th scope="col">Traces</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Kya hai?</td>
+                            <td>Numerical time-series data</td>
+                            <td>Timestamped text events</td>
+                            <td>Request journey across services</td>
+                        </tr>
+                        <tr>
+                            <td>Example</td>
+                            <td>HTTP 500 error rate = 2.3%</td>
+                            <td>User login failed for ID 4521</td>
+                            <td>API gateway → Auth → DB (340ms total)</td>
+                        </tr>
+                        <tr>
+                            <td>Storage cost</td>
+                            <td>Kam (aggregated)</td>
+                            <td>Zyada (full text)</td>
+                            <td>Medium (sampled)</td>
+                        </tr>
+                        <tr>
+                            <td>Query speed</td>
+                            <td>Fast (Prometheus)</td>
+                            <td>Medium (Elasticsearch)</td>
+                            <td>Medium (Jaeger)</td>
+                        </tr>
+                        <tr>
+                            <td>Best for</td>
+                            <td>Trends, alerts, dashboards</td>
+                            <td>Debugging specific events</td>
+                            <td>Latency analysis, service mapping</td>
+                        </tr>
+                        <tr>
+                            <td>Retention</td>
+                            <td>Months to years</td>
+                            <td>Days to weeks</td>
+                            <td>Hours to days (sampled)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>SLA, SLO, SLI kya hai?</h3>
+                <ul>
+                    <li><strong>SLI (Service Level Indicator):</strong> Actual measurement — jaise "99.5% requests 200ms ke andar complete hue".</li>
+                    <li><strong>SLO (Service Level Objective):</strong> Internal target — "hum 99.9% requests 200ms mein complete karenge".</li>
+                    <li><strong>SLA (Service Level Agreement):</strong> Customer ke saath formal agreement — "99.9% uptime guarantee, warna credit milega".</li>
+                </ul>
+
+                <div class="ascii-diagram">
+SLI (actual)  ──►  SLO (target)  ──►  SLA (contract)
+"99.5% uptime"    "99.9% uptime"     "99.9% or credit"
+  (measure)         (goal)              (promise)
+                </div>
+
+                <h3>Error Budget</h3>
+                <p>Error budget = 100% - SLO. Agar tumhara SLO 99.9% hai, toh tumhara error budget 0.1% hai. Matlab tum saal mein 8.76 ghante downtime de sakte ho. Agar budget khatam ho jaaye — feature releases ruko, stability pe focus karo.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Observability ek doctor ki tarah hai</h3>
+                <p>Soch — ek doctor patient ka checkup karta hai. Woh sirf temperature (metric) nahi dekhta. Woh symptoms sunta hai (logs) aur test results dekhta hai (traces). Teeno milkar diagnosis hota hai. Bilkul waise hi observability system ke saath kaam karta hai.</p>
+
+                <h3>"Debuggability" vs "Observability"</h3>
+                <p><strong>Debuggability</strong> hai — code mein breakpoints lagakar step-by-step chalana. Yeh development ke liye achha hai. Lekin production mein tum breakpoints nahi laga sakte. <strong>Observability</strong> tumhe production mein bhi same power deta hai — bina code change kiye, bina restart kiye, real-time mein system samajh sakte ho.</p>
+
+                <div class="ascii-diagram">
+Development:              Production:
+┌──────────────┐          ┌──────────────┐
+│ Debuggability │          │ Observability │
+│ breakpoints   │          │ metrics       │
+│ step-through  │          │ logs          │
+│ local env     │          │ traces        │
+└──────────────┘          └──────────────┘
+   (controlled)              (live system)
+                </div>
+
+                <h3>Alert fatigue kyun hota hai?</h3>
+                <p>Jab tum har cheez par alert lagate ho — CPU 80% par, memory 70% par, disk 60% par — toh alerts ka flood aa jaata hai. Engineers alerts ko <strong>ignore</strong> karne lagte hain. Isko <strong>alert fatigue</strong> kehte hain. Solution: sirf actionable alerts rakho — jo actually customer impact kare.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <h3>Monitoring ka evolution</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Era</th>
+                            <th scope="col">Approach</th>
+                            <th scope="col">Tools</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Nagios-style monitoring — threshold-based alerts</td>
+                            <td>Nagios, Zabbix, Cacti</td>
+                        </tr>
+                        <tr>
+                            <td>2010-2015</td>
+                            <td>Metrics-centric — time-series databases</td>
+                            <td>Prometheus, Graphite, Datadog</td>
+                        </tr>
+                        <tr>
+                            <td>2015-2018</td>
+                            <td>Centralized logging — ELK stack popular</td>
+                            <td>Elasticsearch, Logstash, Kibana</td>
+                        </tr>
+                        <tr>
+                            <td>2017-2020</td>
+                            <td>Distributed tracing — microservices ke liye zaroori</td>
+                            <td>Jaeger, Zipkin, OpenTracing</td>
+                        </tr>
+                        <tr>
+                            <td>2020+</td>
+                            <td>Unified observability — 3 pillars ek platform par</td>
+                            <td>OpenTelemetry, Grafana Stack, Honeycomb</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>OpenTelemetry ka rise</h3>
+                <p><strong>OpenTelemetry (OTel)</strong> 2019 mein CNCF project bana. Yeh ek unified standard hai jo metrics, logs, aur traces sabko ek saath collect karta hai. Aaj almost har observability tool OTel ko support karta hai. Yeh <strong>vendor-neutral</strong> hai — tum Prometheus se Datadog par migrate kar sakte ho bina application code change kiye.</p>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>"Observability" term originally control theory se aaya hai (1960s). Woh batata tha ki system ki internal state external output se kitni infer ki ja sakti hai. Software engineering mein yeh term ~2015 mein popular hui.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Observability ka tech stack</h3>
+                <ul>
+                    <li><strong>Metrics:</strong> Prometheus (collect + store), Grafana (visualize), Alertmanager (alerts)</li>
+                    <li><strong>Logs:</strong> Fluentd/Fluent Bit (collect), Elasticsearch (store + search), Kibana (visualize)</li>
+                    <li><strong>Traces:</strong> Jaeger, OpenTelemetry SDK + Collector</li>
+                    <li><strong>Unified:</strong> OpenTelemetry (OTel) — sabko ek saath collect karta hai</li>
+                </ul>
+
+                <h3>Prometheus architecture</h3>
+                <div class="ascii-diagram">
+┌─────────────┐    scrape     ┌──────────────┐
+│ Application │◄──────────────│  Prometheus   │
+│ (metrics    │               │  Server       │
+│  endpoint)  │               │              │
+└─────────────┘               └──────┬───────┘
+                                     │
+                              ┌──────▼───────┐
+                              │  Alertmanager │──► Email/Slack/PagerDuty
+                              └──────┬───────┘
+                                     │
+                              ┌──────▼───────┐
+                              │   Grafana     │──► Dashboard
+                              └──────────────┘
+                </div>
+
+                <h3>Prometheus configuration</h3>
+                <pre><code># prometheus.yml - Prometheus ka config file
+global:
+  scrape_interval: 15s          # Kitni der mein metrics collect karo
+  evaluation_interval: 15s      # Kitni der mein rules check karo
+
+# Alert rules
+rule_files:
+  - "alert_rules.yml"
+
+# Alertmanager ka address
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          - alertmanager:9093
+
+# Kahan se metrics scrape karni hain
+scrape_configs:
+  - job_name: "my-app"
+    static_configs:
+      - targets: ["localhost:8000"]
+    metrics_path: "/metrics"     # Metrics endpoint ka path
+    scrape_interval: 10s
+
+  - job_name: "node-exporter"
+    static_configs:
+      - targets: ["localhost:9100"]
+        </code></pre>
+
+                <h3>Alert rules configuration</h3>
+                <pre><code># alert_rules.yml - Kab alert fire karna hai
+groups:
+  - name: application_alerts
+    rules:
+      # High error rate alert
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total[5m]))
+          > 0.05
+        for: 5m                   # 5 minute continuous ho tabhi alert
+        labels:
+          severity: critical
+        annotations:
+          summary: "High 5xx error rate"
+          description: "Error rate {{ $value | humanizePercentage }} last 5 minutes"
+
+      # High latency alert
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency above 500ms"
+
+      # Service down alert
+      - alert: ServiceDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.instance }} is down"
+        </code></pre>
+
+                <h3>Health check design</h3>
+                <p>Har service ko 2 type ke health checks chahiye:</p>
+                <ul>
+                    <li><strong>Liveness check:</strong> "Kya main zinda hoon?" — Agar service hung hai, Kubernetes usse restart karega. Lightweight hona chahiye.</li>
+                    <li><strong>Readiness check:</strong> "Kya main traffic handle kar sakta hoon?" — Agar database down hai, toh traffic roko. Dependencies check karo.</li>
+                </ul>
+
+                <pre><code># Python mein health check endpoints
+from fastapi import FastAPI
+import psycopg2
+
+app = FastAPI()
+
+@app.get("/health/live")
+async def liveness():
+    """Liveness - sirf batata hai service chal rahi hai."""
+    return {"status": "alive"}
+
+@app.get("/health/ready")
+async def readiness():
+    """Readiness - batata hai service traffic handle kar sakti hai."""
+    checks = {}
+
+    # Database check
+    try:
+        conn = psycopg2.connect("dbname=mydb")
+        conn.close()
+        checks["database"] = "ok"
+    except Exception as e:
+        checks["database"] = f"failed: {str(e)}"
+
+    # Redis check
+    try:
+        import redis
+        r = redis.Redis(host="localhost", port=6379)
+        r.ping()
+        checks["cache"] = "ok"
+    except Exception as e:
+        checks["cache"] = f"failed: {str(e)}"
+
+    all_ok = all(v == "ok" for v in checks.values())
+    status_code = 200 if all_ok else 503
+    return {"status": "ready" if all_ok else "not_ready",
+            "checks": checks}
+        </code></pre>
+
+                <h3>Structured logging best practices</h3>
+                <ul>
+                    <li>Har log entry mein <strong>correlation ID</strong> rakho — ek request ke saare logs link ho sakein</li>
+                    <li>JSON format use karo, plain text nahi</li>
+                    <li>Sensitive data (passwords, tokens) log mat karo</li>
+                    <li>Log levels properly use karo — DEBUG, INFO, WARN, ERROR</li>
+                    <li>Timestamps UTC mein rakho, timezone mat change karo</li>
+                </ul>
+
+                <h3>Dashboard design principles</h3>
+                <ol>
+                    <li><strong>Overview first:</strong> Pehle high-level health dikhao — green/yellow/red</li>
+                    <li><strong>Drill-down later:</strong> Click karke detailed metrics par jaao</li>
+                    <li><strong>Golden signals:</strong> Latency, Traffic, Errors, Saturation — yeh 4 hamesha dikhao</li>
+                    <li><strong>Time range:</strong> Default last 1 hour rakho, allow karo zoom</li>
+                    <li><strong>Alerts on dashboard:</strong> Active alerts prominently dikhao</li>
+                </ol>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Percentile calculations</h3>
+                <p>Metrics mein percentiles bahut important hain. Mean (average) misleading ho sakta hai.</p>
+                <div class="math">
+Percentile ka matlab:
+  p50 = 50% requests itne time mein complete hue (median)
+  p95 = 95% requests itne time mein complete hue
+  p99 = 99% requests itne time mein complete hue
+
+Example:
+  Requests: [10, 12, 15, 20, 25, 30, 100, 200, 500, 1000] ms
+  Mean = (10+12+15+20+25+30+100+200+500+1000) / 10 = 191.2 ms
+  p50  = 25 ms    (median)
+  p95  = 500 ms   (95% requests)
+  p99  = 1000 ms  (99% requests)
+
+Mean 191ms lagta hai slow, lekin p50 sirf 25ms hai!
+95% requests 500ms se kam mein complete hoti hain.
+                </div>
+
+                <h3>SLA availability calculation</h3>
+                <div class="math">
+SLA = 99.9% uptime
+
+Total minutes in a year = 365 × 24 × 60 = 525,600 minutes
+Allowed downtime = 525,600 × (1 - 0.999) = 525.6 minutes
+                    = 8.76 hours per year
+
+SLA = 99.99% uptime
+Allowed downtime = 525,600 × 0.0001 = 52.56 minutes
+                    = 0.876 hours per year
+
+SLA = 99.999% uptime (five nines)
+Allowed downtime = 525,600 × 0.00001 = 5.256 minutes
+                    = ~5 minutes per year!
+                </div>
+
+                <h3>Error budget burn rate</h3>
+                <div class="math">
+Error budget = (1 - SLO) × time_window
+
+Agar SLO = 99.9%, window = 30 days:
+  Error budget = 0.1% × 30 days = 0.3 days = 7.2 hours
+
+Burn rate = (actual errors) / (budget allowed)
+  Agar tum 7.2 hours ka budget 10 din mein khatam kar rahe ho:
+  Burn rate = (actual_budget_consumed / days) / (budget / window)
+            = (7.2/10) / (7.2/30) = 0.72 / 0.24 = 3x
+
+  3x burn rate matlab tum 3 guna tezi se budget kha rahe ho!
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Three Pillars of Observability</h3>
+                <div class="ascii-diagram">
+        ┌─────────────────────────────────────┐
+        │         OBSERVABILITY               │
+        │                                     │
+        │   ┌──────────┐  ┌──────────┐       │
+        │   │  METRICS  │  │   LOGS   │       │
+        │   │          │  │          │       │
+        │   │ "Kya ho  │  │ "Kya     │       │
+        │   │  raha hai"│  │  hua"    │       │
+        │   └──────────┘  └──────────┘       │
+        │        ┌──────────┐                 │
+        │        │  TRACES  │                 │
+        │        │          │                 │
+        │        │ "Kahan   │                 │
+        │        │  hua"    │                 │
+        │        └──────────┘                 │
+        └─────────────────────────────────────┘
+                </div>
+
+                <h3>2. Request flow with distributed tracing</h3>
+                <div class="ascii-diagram">
+Client Request
+     │
+     ▼
+┌─────────┐   5ms    ┌─────────┐   12ms   ┌─────────┐
+│ API     │─────────►│ Auth    │─────────►│ DB      │
+│ Gateway │          │ Service │          │ Query   │
+│ (trace  │          │ (trace  │          │ (trace  │
+│  span 1)│          │  span 2)│          │  span 3)│
+└─────────┘          └─────────┘          └─────────┘
+
+Trace ID: abc-123-def
+Total duration: 25ms
+Breakdown: Gateway 5ms + Auth 12ms + DB 8ms
+                </div>
+
+                <h3>3. Alert severity levels</h3>
+                <div class="ascii-diagram">
+Severity    Response Time    Who Gets Notified
+─────────────────────────────────────────────
+SEV1        Immediate        On-call + Manager + VP
+SEV2        Within 30 min    On-call + Team Lead
+SEV3        Within 4 hours   Team channel
+SEV4        Next business day Ticket created
+
+   SEV1: Customer-facing outage, data loss
+   SEV2: Degraded performance, partial outage
+   SEV3: Non-critical issue, workaround exists
+   SEV4: Cosmetic issue, enhancement request
+                </div>
+
+                <h3>4. Prometheus scrape model</h3>
+                <div class="ascii-diagram">
+Prometheus                    Applications
+┌────────────┐               ┌────────────┐
+│            │  GET /metrics │  App 1     │
+│  Pull      │◄──────────────│  :8000     │
+│  Model     │               └────────────┘
+│            │               ┌────────────┐
+│  Scrape    │  GET /metrics │  App 2     │
+│  every 15s │◄──────────────│  :8001     │
+│            │               └────────────┘
+│            │               ┌────────────┐
+│            │  GET /metrics │  App 3     │
+│            │◄──────────────│  :8002     │
+└────────────┘               └────────────┘
+
+Push model (old)    vs    Pull model (Prometheus)
+App pushes to           Prometheus pulls from
+central server          application endpoints
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: E-commerce monitoring setup</h3>
+                <p>Ek e-commerce platform hai jo daily 1M requests handle karta hai. Monitoring setup:</p>
+                <ul>
+                    <li><strong>Metrics:</strong> Prometheus — request rate, error rate, latency, inventory levels</li>
+                    <li><strong>Logs:</strong> ELK stack — application logs, access logs, error logs</li>
+                    <li><strong>Traces:</strong> Jaeger — order flow across 6 microservices</li>
+                    <li><strong>Alerts:</strong> Error rate > 1% = SEV2, checkout failure = SEV1</li>
+                </ul>
+
+                <h3>Example 2: SLO definition for payment service</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">SLI</th>
+                            <th scope="col">SLO Target</th>
+                            <th scope="col">Measurement</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Availability</td>
+                            <td>99.99%</td>
+                            <td>Successful requests / total requests</td>
+                        </tr>
+                        <tr>
+                            <td>Latency (p99)</td>
+                            <td>&lt; 200ms</td>
+                            <td>Histogram of request duration</td>
+                        </tr>
+                        <tr>
+                            <td>Error rate</td>
+                            <td>&lt; 0.01%</td>
+                            <td>5xx responses / total responses</td>
+                        </tr>
+                        <tr>
+                            <td>Data freshness</td>
+                            <td>&lt; 5s</td>
+                            <td>Time since last successful write</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 3: Dashboard hierarchy</h3>
+                <p>Ek achha monitoring system 3 levels ka hota hai:</p>
+                <ol>
+                    <li><strong>Executive Dashboard:</strong> Sirf green/yellow/red — CTO ko dikhta hai</li>
+                    <li><strong>Service Dashboard:</strong> Har service ke golden signals — team leads ko</li>
+                    <li><strong>Debug Dashboard:</strong> Detailed metrics + logs + traces — on-call engineers ko</li>
+                </ol>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Car dashboard analogy</h3>
+                <p>Car ka dashboard observability ka best example hai. Speedometer (metric) batata hai kitni speed hai. Warning lights (alerts) batata hai ki engine mein problem hai. Trip computer (logs) batata hai kitna fuel use hua. Bilkul waise hi system observability bhi kaam karta hai.</p>
+
+                <h3>2. Hospital patient monitoring analogy</h3>
+                <p>Hospital mein patient ke vital signs continuously monitor hote hain — heart rate, blood pressure, oxygen level. Yeh <strong>metrics</strong> hain. Doctor ka diagnosis notes <strong>logs</strong> hain. Aur patient ka poora treatment history <strong>traces</strong> hai — kis doctor ne kab kya kiya.</p>
+
+                <h3>3. Car GPS analogy</h3>
+                <p>GPS tracking batata hai tumhari car kahan hai (current state), kahan se aayi (trace history), aur kitni der se stuck hai (alert). Agar tum stuck ho toh GPS alternate route suggest karta hai — waise hi observability system mein alerts batate hain ki kya karna chahiye.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python logging setup with structured format</h3>
+                <pre><code># Structured logging setup - production ke liye best practice
+import logging
+import json
+import sys
+from datetime import datetime, timezone
+from contextvars import ContextVar
+
+# Correlation ID - har request ko unique ID
+correlation_id: ContextVar[str] = ContextVar('correlation_id', default='')
+
+class StructuredFormatter(logging.Formatter):
+    """JSON format mein log output karta hai."""
+
+    def format(self, record):
+        log_entry = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+            "module": record.module,
+            "function": record.funcName,
+            "line": record.lineno,
+            "correlation_id": correlation_id.get(""),
+        }
+
+        # Extra fields add karo agar ho
+        if hasattr(record, 'extra_data'):
+            log_entry["data"] = record.extra_data
+
+        # Exception info add karo
+        if record.exc_info and record.exc_info[0]:
+            log_entry["exception"] = self.formatException(record.exc_info)
+
+        return json.dumps(log_entry)
+
+
+def setup_logging(level=logging.INFO):
+    """Production logging setup."""
+    root_logger = logging.getLogger()
+    root_logger.setLevel(level)
+
+    # Remove old handlers
+    root_logger.handlers.clear()
+
+    # Console handler with structured format
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(StructuredFormatter())
+    root_logger.addHandler(handler)
+
+    return root_logger
+
+
+# Usage
+logger = setup_logging()
+
+def process_order(order_id: str, user_id: str):
+    """Example: Order processing with correlation ID."""
+    # Correlation ID set karo
+    correlation_id.set(f"order-{order_id}")
+
+    logger.info("Order processing started",
+                extra={"extra_data": {
+                    "order_id": order_id,
+                    "user_id": user_id
+                }})
+
+    try:
+        # Payment process karo
+        logger.info("Processing payment")
+        payment_result = {"status": "success", "amount": 99.99}
+        logger.info("Payment completed",
+                    extra={"extra_data": payment_result})
+
+        # Inventory update karo
+        logger.info("Updating inventory")
+        # ... inventory logic
+
+        logger.info("Order completed successfully")
+        return {"status": "success"}
+
+    except Exception as e:
+        logger.error("Order processing failed",
+                     extra={"extra_data": {
+                         "order_id": order_id,
+                         "error": str(e)
+                     }}, exc_info=True)
+        raise
+        </code></pre>
+
+                <h3>Prometheus metrics with Python</h3>
+                <pre><code># Prometheus metrics - Python application mein kaise lagayein
+from prometheus_client import (
+    Counter, Histogram, Gauge,
+    generate_latest, CONTENT_TYPE_LATEST
+)
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
+import time
+
+app = FastAPI()
+
+# Define metrics
+REQUEST_COUNT = Counter(
+    'http_requests_total',
+    'Total HTTP requests',
+    ['method', 'endpoint', 'status_code']
+)
+
+REQUEST_LATENCY = Histogram(
+    'http_request_duration_seconds',
+    'HTTP request latency in seconds',
+    ['method', 'endpoint'],
+    buckets=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0]
+)
+
+ACTIVE_REQUESTS = Gauge(
+    'http_active_requests',
+    'Number of active requests'
+)
+
+# Custom metrics for business logic
+ORDERS_PROCESSED = Counter(
+    'orders_processed_total',
+    'Total orders processed',
+    ['status']
+)
+
+@app.middleware("http")
+async def metrics_middleware(request: Request, call_next):
+    """Har request ke liye metrics collect karo."""
+    method = request.method
+    path = request.url.path
+
+    ACTIVE_REQUESTS.inc()
+    start_time = time.time()
+
+    try:
+        response = await call_next(request)
+        duration = time.time() - start_time
+
+        REQUEST_COUNT.labels(
+            method=method,
+            endpoint=path,
+            status_code=response.status_code
+        ).inc()
+
+        REQUEST_LATENCY.labels(
+            method=method,
+            endpoint=path
+        ).observe(duration)
+
+        return response
+    finally:
+        ACTIVE_REQUESTS.dec()
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus ke liye metrics endpoint."""
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST
+    )
+
+@app.post("/orders")
+async def create_order(order: dict):
+    """Business logic with custom metrics."""
+    try:
+        # Order processing logic
+        result = {"status": "success", "order_id": "12345"}
+        ORDERS_PROCESSED.labels(status="success").inc()
+        return result
+    except Exception as e:
+        ORDERS_PROCESSED.labels(status="failed").inc()
+        raise
+        </code></pre>
+
+                <h3>Distributed tracing with OpenTelemetry</h3>
+                <pre><code># OpenTelemetry setup - distributed tracing
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
+    OTLPSpanExporter
+)
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from fastapi import FastAPI
+
+# Resource define karo (service identity)
+resource = Resource.create({
+    "service.name": "order-service",
+    "service.version": "1.0.0",
+    "deployment.environment": "production",
+})
+
+# Tracer setup
+provider = TracerProvider(resource=resource)
+exporter = OTLPSpanExporter(
+    endpoint="jaeger:4317",  # Jaeger collector ka address
+)
+processor = BatchSpanProcessor(exporter)
+provider.add_span_processor(processor)
+trace.set_tracer_provider(provider)
+
+tracer = trace.get_tracer("order-service")
+
+app = FastAPI()
+FastAPIInstrumentor.instrument_app(app)
+
+@app.post("/orders")
+async def create_order(order: dict):
+    """Order create with tracing."""
+    with tracer.start_as_current_span("create_order") as span:
+        span.set_attribute("order.id", order.get("id"))
+        span.set_attribute("order.user_id", order.get("user_id"))
+
+        # Step 1: Payment process
+        with tracer.start_as_current_span("process_payment") as payment_span:
+            payment_span.set_attribute("payment.method", "credit_card")
+            payment_result = {"status": "success"}
+            payment_span.set_attribute("payment.status", "success")
+
+        # Step 2: Inventory check
+        with tracer.start_as_current_span("check_inventory") as inv_span:
+            inv_span.set_attribute("product.id", order.get("product_id"))
+            # Inventory check logic
+
+        # Step 3: Database write
+        with tracer.start_as_current_span("save_to_db") as db_span:
+            db_span.set_attribute("db.system", "postgresql")
+            db_span.set_attribute("db.operation", "INSERT")
+            # DB write logic
+
+        span.set_attribute("order.status", "completed")
+        return {"status": "success", "order_id": "12345"}
+        </code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>Observability ka teen pillars mein se kaunsa nahi hai?
+                        <ol type="a">
+                            <li>Metrics</li>
+                            <li>Logs</li>
+                            <li>Traces</li>
+                            <li>Algorithms</li>
+                        </ol>
+                    </li>
+                    <li>Prometheus kis model par kaam karta hai?
+                        <ol type="a">
+                            <li>Push model</li>
+                            <li>Pull model</li>
+                            <li>Both</li>
+                            <li>Neither</li>
+                        </ol>
+                    </li>
+                    <li>SLA 99.9% uptime hai toh saal mein kitna downtime allowed hai?
+                        <ol type="a">
+                            <li>87.6 hours</li>
+                            <li>8.76 hours</li>
+                            <li>0.876 hours</li>
+                            <li>876 hours</li>
+                        </ol>
+                    </li>
+                    <li>Structured logging ka best format kya hai?
+                        <ol type="a">
+                            <li>Plain text</li>
+                            <li>CSV</li>
+                            <li>JSON</li>
+                            <li>XML</li>
+                        </ol>
+                    </li>
+                    <li>Distributed tracing mein trace kya track karta hai?
+                        <ol type="a">
+                            <li>Sirf CPU usage</li>
+                            <li>Ek request ka poora journey across services</li>
+                            <li>Sirf database queries</li>
+                            <li>User ka browser data</li>
+                        </ol>
+                    </li>
+                    <li>Liveness check aur readiness check mein kya difference hai?
+                        <ol type="a">
+                            <li>Koi difference nahi</li>
+                            <li>Liveness = zinda hai, Readiness = traffic handle kar sakta hai</li>
+                            <li>Liveness = traffic handle kar sakta hai, Readiness = zinda hai</li>
+                            <li>Dono same kaam karte hain</li>
+                        </ol>
+                    </li>
+                    <li>Alert fatigue kyun hota hai?
+                        <ol type="a">
+                            <li>Bohot kam alerts aate hain</li>
+                            <li>Bohot zyada alerts aate hain jo actionable nahi hote</li>
+                            <li>Alerts bahut slow aate hain</li>
+                            <li>Alerts sirf email pe aate hain</li>
+                        </ol>
+                    </li>
+                    <li>Grafana kya hai?
+                        <ol type="a">
+                            <li>Database</li>
+                            <li>Metrics visualization tool</li>
+                            <li>Programming language</li>
+                            <li>Operating system</li>
+                        </ol>
+                    </li>
+                    <li>OpenTelemetry ka main benefit kya hai?
+                        <ol type="a">
+                            <li>Vendor lock-in hota hai</li>
+                            <li>Vendor-neutral observability standard</li>
+                            <li>Sirf logs collect karta hai</li>
+                            <li>Sirf metrics collect karta hai</li>
+                        </ol>
+                    </li>
+                    <li>Error budget 0.1% hai toh saal mein kitna downtime allowed hai?
+                        <ol type="a">
+                            <li>8.76 minutes</li>
+                            <li>8.76 hours</li>
+                            <li>87.6 minutes</li>
+                            <li>876 minutes</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(d), 2(b), 3(b), 4(c), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Ek Python service banao jo Prometheus metrics expose kare — request count, latency histogram, aur error counter.</li>
+                    <li>Structured logging setup banao jo correlation ID support kare aur JSON format mein output kare.</li>
+                    <li>Health check endpoints banao — liveness aur readiness dono. Readiness mein database aur cache check karo.</li>
+                    <li>Ek simple alert rules file likho jo high error rate aur high latency ke liye alerts define kare.</li>
+                    <li>OpenTelemetry integration banao jo ek FastAPI app mein distributed tracing setup kare.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Full observability stack:</strong> Docker Compose mein Prometheus + Grafana + Jaeger + ELK setup karo ek sample Python app ke liye.</li>
+                    <li><strong>Custom dashboard:</strong> Grafana mein dashboard banao jo golden signals (latency, traffic, errors, saturation) dikhaye.</li>
+                    <li><strong>SLA calculator:</strong> Ek CLI tool banao jo SLA percentage input le aur allowed downtime calculate kare (hours, minutes, seconds).</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Observability aur monitoring mein kya difference hai?</li>
+                    <li>Metrics, logs, aur traces — kab kya use karna chahiye?</li>
+                    <li>Prometheus pull model kyun use karta hai push ki jagah?</li>
+                    <li>SLA, SLO, SLI mein kya difference hai? Real example do.</li>
+                    <li>Alert fatigue kaise prevent karoge?</li>
+                    <li>Distributed tracing kaise kaam karta hai? Jaeger ya Zipkin ke context mein batao.</li>
+                    <li>Structured logging kyun zaroori hai? Plain text logging ke drawbacks kya hain?</li>
+                    <li>Health check endpoints design karo — liveness aur readiness dono.</li>
+                    <li>Grafana dashboard design karte waqt kya principles follow karoge?</li>
+                    <li>Error budget kya hai? Agar error budget khatam ho jaaye toh kya karoge?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Ek microservices architecture ke liye monitoring system design karo.</li>
+                    <li>Ek logging pipeline design karo jo 10M logs/day handle kare.</li>
+                    <li>Alerting system design karo jo multiple notification channels support kare (email, Slack, PagerDuty).</li>
+                    <li>Cost-efficient observability solution design karo jo samne data retention ke saath aaye.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Har cheez par alert lagana</td>
+                            <td>Alert fatigue hota hai, engineers ignore karne lagte hain</td>
+                            <td>Sirf actionable alerts jo customer impact karein</td>
+                        </tr>
+                        <tr>
+                            <td>Mean latency par rely karna</td>
+                            <td>Mean misleading hota hai — outlier data se</td>
+                            <td>Percentiles use karo (p50, p95, p99)</td>
+                        </tr>
+                        <tr>
+                            <td>Logs mein sensitive data likhna</td>
+                            <td>Security risk — passwords, tokens log mein nahi aane chahiye</td>
+                            <td>PII redaction, sensitive fields mask karo</td>
+                        </tr>
+                        <tr>
+                            <td>Correlation ID na use karna</td>
+                            <td>Debug karte waqt request trace karna mushkil hota hai</td>
+                            <td>Har request mein unique correlation ID rakho</td>
+                        </tr>
+                        <tr>
+                            <td>SLO define nahi karna</td>
+                            <td>Pata nahi ki system kitna reliable hai</td>
+                            <td>Day 1 par SLO define karo aur track karo</td>
+                        </tr>
+                        <tr>
+                            <td>Vendor lock-in ka risk</td>
+                            <td>Ek vendor par dependent hona costly hota hai</td>
+                            <td>OpenTelemetry use karo — vendor-neutral standard</td>
+                        </tr>
+                        <tr>
+                            <td>Dashboard mein sab kuch dikhana</td>
+                            <td>Information overload — important data gum ho jaata hai</td>
+                            <td>Overview-first approach — golden signals pe focus</td>
+                        </tr>
+                        <tr>
+                            <td>Logs ko analyze nahi karna</td>
+                            <td>Logs collect ho rahe hain lekin use nahi ho rahe</td>
+                            <td>Regular log analysis, patterns dhoondho</td>
+                        </tr>
+                        <tr>
+                            <td>Production mein debug logging band karna</td>
+                            <td>Jab problem aaye tab data nahi hota</td>
+                            <td>Debug logging feature flag se control karo</td>
+                        </tr>
+                        <tr>
+                            <td>Traces ko sample nahi karna</td>
+                            <td>High traffic par storage cost bahut badh jaata hai</td>
+                            <td>Adaptive sampling use karo — errors hamesha trace karo</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│     OBSERVABILITY &amp; MONITORING CHEAT SHEET         │
+├────────────────────────────────────────────────────┤
+│  Three Pillars: Metrics + Logs + Traces            │
+│  Metrics = "Kya ho raha hai" (numerical data)      │
+│  Logs = "Kya hua" (timestamped events)             │
+│  Traces = "Kahan hua" (request journey)            │
+│                                                    │
+│  SLI = Actual measurement                          │
+│  SLO = Internal target                             │
+│  SLA = Customer contract                           │
+│                                                    │
+│  Tools: Prometheus + Grafana + ELK + Jaeger        │
+│  Standard: OpenTelemetry (OTel)                    │
+│  Golden Signals: Latency, Traffic, Errors, Sat.    │
+│  Health Checks: Liveness + Readiness               │
+│  Alert rule: Actionable, not noisy                 │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key formulas</h3>
+                <ul>
+                    <li>Error budget = (1 - SLO) x time window</li>
+                    <li>Burn rate = actual consumption rate / allowed rate</li>
+                    <li>99.9% uptime = 8.76 hours downtime/year</li>
+                    <li>99.99% uptime = 52.6 minutes downtime/year</li>
+                </ul>
+
+                <h3>Interview cheat sheet</h3>
+                <ol>
+                    <li>Monitoring = kya ho raha hai, Observability = kyun ho raha hai</li>
+                    <li>Prometheus pull model — application /metrics endpoint expose karta hai</li>
+                    <li>Structured logging = JSON format + correlation ID</li>
+                    <li>Dashboard = Overview first (golden signals), then drill-down</li>
+                    <li>Alerts = Only actionable, avoid alert fatigue</li>
+                    <li>OpenTelemetry = vendor-neutral, supports all 3 pillars</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter8.html" class="prev">&laquo; Previous: Chapter 8 - Security &amp; Authentication</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter10.html" class="next">Next: Chapter 10 - Incident Response &amp; Debugging &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

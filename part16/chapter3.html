@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: Rapid Prototyping - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part16">Part 16 &middot; Forward Deploy Engineer</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Rapid Prototyping</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 16: Forward Deploy Engineer</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FDE Role &amp; Mindset</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Customer Discovery</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Rapid Prototyping</a></li>
+                    <li><a href="chapter4.html">Chapter 4: RAG in Production</a></li>
+                    <li><a href="chapter5.html">Chapter 5: AI Agents</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Evals &amp; Quality</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Deployment &amp; Integration</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Monitoring</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security &amp; Compliance</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Communication &amp; Scaling</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Pricing &amp; Engagement</a></li>
+                    <li><a href="chapter12.html">Chapter 12: FDE Career &amp; Interviews</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Rapid Prototyping</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Rapid Prototyping kya hai?</h3>
+                <p><strong>Rapid Prototyping</strong> matlab — discovery ke baad <strong>1-2 hafton mein</strong> ek working demo banana jo customer ki asli problem ko touch kare. Perfect nahi, production-ready nahi — bas <strong>enough to validate</strong> ki idea kaam karta hai ya nahi.</p>
+
+                <h3>Prototype ka purpose</h3>
+                <ol>
+                    <li><strong>Validate:</strong> Kya yeh approach problem solve karti hai?</li>
+                    <li><strong>Communicate:</strong> Customer ko dikhana ki kya ban sakta hai (1000 words se better ek demo)</li>
+                    <li><strong>De-risk:</strong> Tech challenges pehle hi expose karna</li>
+                    <li><strong>Budget estimate:</strong> Production cost ka rough idea</li>
+                </ol>
+
+                <div class="info-box">
+                    <h4>Key Rule</h4>
+                    <p><strong>"Done is better than perfect."</strong> Prototype ko perfect banane ki koshish mat karo — usse sirf time waste hota hai. Customer ko value dikhao, phir production-quality mein upgrade karo.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Socho: Ghar banane se pehle scale model</h3>
+                <p>Architect ek <strong>maison ka scale model</strong> banata hai — poora ghar nahi, bas dikhane ke liye. Isse customer ko layout samajh aata hai, aur changes sasti padti hain. Agar woh turant poora ghar banane lage, toh har design change mahanga padta.</p>
+                <p>Prototype wahi hai — <strong>scale model</strong>. LLM demo ek "3D model" hai jo customer ko dikhata hai ki system kaise behave karega.</p>
+
+                <h3>LLM prototyping kyun fast hai?</h3>
+                <p>Pehle ML prototyping mein model train karna padta tha (din/haftay). LLM era mein model <strong>pehle se trained</strong> hai — API call karo aur result milta hai. Toh prototype ka time: <strong>weeks → days</strong>.</p>
+
+                <div class="ascii-diagram">
+Traditional ML prototype:          LLM prototype:
+┌─────────────────────┐           ┌─────────────────────┐
+│ Collect data        │  weeks    │ Prompt design       │  hours
+│ Clean data          │  days     │ Few-shot examples   │  hours
+│ Train model         │  weeks    │ API integration     │  hours
+│ Evaluate            │  days     │ Simple UI           │  days
+│ Total: 1-3 months   │           │ Total: 1-3 days     │
+└─────────────────────┘           └─────────────────────┘
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1980s</td>
+                            <td>"Rapid prototyping" term software engineering mein aaya (spiral model)</td>
+                        </tr>
+                        <tr>
+                            <td>2001</td>
+                            <td>Agile Manifesto — "working software over comprehensive documentation"</td>
+                        </tr>
+                        <tr>
+                            <td>2008</td>
+                            <td>Lean Startup — MVP (Minimum Viable Product) concept</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>Design thinking + Figma era — UI prototypes mainstream</td>
+                        </tr>
+                        <tr>
+                            <td>2022</td>
+                            <td>ChatGPT — "vibe coding" era, non-engineers bhi prototypes banane lage</td>
+                        </tr>
+                        <tr>
+                            <td>2023+</td>
+                            <td>LLM prototypes: days mein working AI demos, FDE standard practice</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>2023 ke baad "prototype-first" FDE ka norm ban gaya: pehle hafte mein hi customer ke saamne working demo, taaki feedback loop jaldi chale.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Prototype ka tech stack (FDE style)</h3>
+                <ul>
+                    <li><strong>Backend:</strong> FastAPI (Python) — jaldi API banao</li>
+                    <li><strong>UI:</strong> Streamlit ya Gradio — 100 lines mein chat UI</li>
+                    <li><strong>LLM:</strong> OpenAI / Anthropic API ya local model (Ollama)</li>
+                    <li><strong>Retrieval:</strong> Simple chunking + numpy/sklearn cosine similarity (production mein vector DB)</li>
+                    <li><strong>Data:</strong> Customer ka sample data (5-50 docs enough)</li>
+                </ul>
+
+                <h3>Prototyping process (1 week plan)</h3>
+                <ol>
+                    <li><strong>Day 1:</strong> Sample data lo, LLM ke saath "can this work?" test karo</li>
+                    <li><strong>Day 2:</strong> Prompt + few-shot design, accuracy manual check</li>
+                    <li><strong>Day 3:</strong> Simple pipeline banao (retrieve → prompt → answer)</li>
+                    <li><strong>Day 4:</strong> Streamlit UI + dummy data</li>
+                    <li><strong>Day 5:</strong> Customer demo + feedback + iterate</li>
+                </ol>
+
+                <h3>Kya prototype mein include karo vs kya nahi</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Include</th>
+                            <th scope="col">Defer to production</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Working LLM call + retrieval</td>
+                            <td>Full auth/SSO</td>
+                        </tr>
+                        <tr>
+                            <td>Demo UI</td>
+                            <td>Vector DB + scaling</td>
+                        </tr>
+                        <tr>
+                            <td>Sample eval (20-30 cases)</td>
+                            <td>Comprehensive evals + CI</td>
+                        </tr>
+                        <tr>
+                            <td>Hardcoded env vars</td>
+                            <td>Secrets management</td>
+                        </tr>
+                        <tr>
+                            <td>Basic error handling</td>
+                            <td>Monitoring + alerting</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Prototype success threshold</h3>
+                <p>Prototype ko "working" maanne ke liye <strong>predefined success threshold</strong> chahiye. LLM tasks ke liye common thresholds:</p>
+                <div class="math">
+Manual spot-check threshold:
+  Prototype PASS = (correct outputs / total sampled) ≥ 80%
+
+Example:
+  25 sample queries, 20 correct = 20/25 = 80% → PASS
+  25 sample queries, 18 correct = 18/25 = 72% → FAIL, improve prompt
+                </div>
+
+                <h3>Cost sanity check</h3>
+                <div class="math">
+Prototype cost estimate = tokens per call × price per token × calls
+
+Example — RAG Q&amp;A:
+  Avg input tokens/call    = 1,500 (context)
+  Avg output tokens/call   = 200
+  Price (gpt-4o-mini-ish)  = $0.15/1M in, $0.60/1M out
+
+  Cost per call = (1500 × 0.15 + 200 × 0.60) / 1,000,000
+                = (225 + 120) / 1,000,000
+                = $0.000345/call
+
+  100 calls/day = $0.0345/day = ~$1/month
+  Production scale: 10,000 calls/day = ~$103/month
+                </div>
+
+                <h3>Latency estimate</h3>
+                <div class="math">
+Total latency ≈ LLM time + retrieval time + network
+
+  LLM (200 tokens out)      ≈ 1-3 sec
+  Retrieval (small corpus)  ≈ 50-200 ms
+  Network                   ≈ 100-300 ms
+  Total                     ≈ 1.5-3.5 sec
+                </div>
+
+                <p>Ye estimates production budgeting ke liye first cut dete hain.</p>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Prototype pipeline (RAG-lite)</h3>
+                <div class="ascii-diagram">
+Customer docs ──► chunk ──► embeddings (numpy)
+                                 │
+User query ──────────────────────┤
+                                 ▼
+                         cosine similarity
+                                 │
+                                 ▼
+                      top-k chunks (context)
+                                 │
+                                 ▼
+                      ┌───────────────────┐
+                      │  LLM prompt       │
+                      │  system + context │
+                      └─────────┬─────────┘
+                                ▼
+                           answer + sources
+                </div>
+
+                <h3>2. 1-week prototype plan</h3>
+                <div class="ascii-diagram">
+Mon        Tue        Wed        Thu        Fri
+│          │          │          │          │
+▼          ▼          ▼          ▼          ▼
+sanity     prompt     pipeline   UI +       demo +
+check      + few-     (retrieve  dummy      feedback
+sample     shot       → prompt   data       + iterate
+data       design     → answer)
+                </div>
+
+                <h3>3. Prototype vs production ratio</h3>
+                <div class="ascii-diagram">
+Prototype (1 week)              Production (4+ weeks)
+┌───────────────┐               ┌──────────────────────┐
+│ core logic    │── upgrade ──► │ core logic           │
+│ demo UI       │               │ + auth, evals        │
+│ 20 evals      │               │ + vector DB, monitor │
+│ env vars      │               │ + CI/CD, security    │
+│ no alerts     │               │ + alerting, runbooks │
+└───────────────┘               └──────────────────────┘
+  10% effort                     90% effort
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Contract clause extractor — 3 days</h3>
+                <p><strong>Day 1:</strong> 5 sample contracts lo, LLM se "liability clause nikalo" — check accuracy manually.</p>
+                <p><strong>Day 2:</strong> Prompt improve (structured output JSON), 20 contracts test, 85% pass.</p>
+                <p><strong>Day 3:</strong> Streamlit app — file upload → clause output. Customer ko dikhaya, feedback: "sources bhi dikhao" — prompt mein source index add kiya.</p>
+
+                <h3>Example 2: Support email triage — 2 days</h3>
+                <p><strong>Day 1:</strong> 50 sample emails, classify (refund/technical/billing), check.</p>
+                <p><strong>Day 2:</strong> Few-shot + rule fallback, 90% accuracy, Streamlit demo with CSV export.</p>
+
+                <h3>Example 3: Inventory demand anomaly alert — 4 days</h3>
+                <p><strong>Day 1-2:</strong> Historical sales data pandas mein, simple anomaly (z-score).</p>
+                <p><strong>Day 3:</strong> LLM se anomaly ka possible reason generate karo (weather, promo, supply).</p>
+                <p><strong>Day 4:</strong> Dashboard — daily email digest prototype. Customer liked: "yeh roj chahiye" → production (Chapters 7-8).</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Recipe tasting analogy</h3>
+                <p>Restaurant bannane se pehle <strong>chef dish ka taste</strong> karta hai. Poora restaurant kholna expensive hai — pehle ek dish, ek plate, ek customer ko khila kar feedback lo. Prototype = ek dish ka taste test.</p>
+
+                <h3>2. Sketch analogy</h3>
+                <p>Painter final painting se pehle <strong>pencil sketch</strong> banata hai. Sketch se composition pata chalta hai, mistakes sasti hoti hain. Prototype = AI system ka pencil sketch.</p>
+
+                <h3>3. Test drive analogy</h3>
+                <p>Car khareedne se pehle <strong>test drive</strong> karte ho. Specifications PDF se nahi, driving se pata chalta hai ki car acchi hai. Customer ko bhi AI system ka "test drive" chahiye — wahi demo hai.</p>
+
+                <div class="ascii-diagram">
+Buying a car:                    AI solution:
+┌───────────────┐                ┌───────────────┐
+│ Brochure      │  meh                    │ Requirements doc │  meh
+│ Test drive    │  ✓✓✓                    │ Working demo    │  ✓✓✓
+│ Buy           │                │ Productionize  │
+└───────────────┘                └───────────────┘
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Minimal RAG prototype (numpy, no vector DB)</h3>
+                <pre><code># 1-day RAG prototype: chunk -&gt; embed -&gt; retrieve -&gt; answer
+# Production mein iski jagah vector DB (Chapter 4)
+
+import os
+import numpy as np
+from openai import OpenAI
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+
+def chunk_text(text, chunk_size=500, overlap=50):
+    """Split text into overlapping chunks."""
+    words = text.split()
+    chunks = []
+    i = 0
+    while i < len(words):
+        piece = " ".join(words[i:i + chunk_size])
+        chunks.append(piece)
+        i += chunk_size - overlap
+    return chunks
+
+
+class TinyRAG:
+    """Prototype-grade RAG using numpy dot product."""
+
+    def __init__(self, embedding_model="text-embedding-3-small"):
+        self.model = embedding_model
+        self.chunks = []
+        self.vectors = np.zeros((0, 1536))  # model output dim
+
+    def add_documents(self, docs):
+        """Embed and index all document chunks."""
+        for doc in docs:
+            for chunk in chunk_text(doc):
+                vec = self._embed([chunk])[0]
+                self.chunks.append(chunk)
+                self.vectors = np.vstack([self.vectors, vec])
+        print(f"Indexed {len(self.chunks)} chunks")
+
+    def _embed(self, texts):
+        resp = client.embeddings.create(model=self.model, input=texts)
+        return [d.embedding for d in resp.data]
+
+    def retrieve(self, query, top_k=3):
+        """Top-k most similar chunks."""
+        q = np.array(self._embed([query])[0])
+        scores = self.vectors @ q / (
+            np.linalg.norm(self.vectors, axis=1)
+            * np.linalg.norm(q) + 1e-9
+        )
+        idx = np.argsort(scores)[-top_k:][::-1]
+        return [(self.chunks[i], float(scores[i])) for i in idx]
+
+    def ask(self, query, top_k=3):
+        """Retrieve + prompt + answer."""
+        hits = self.retrieve(query, top_k)
+        context = "\n\n---\n\n".join(c for c, _ in hits)
+        prompt = (
+            "Answer the question using ONLY the context below. "
+            "If the context lacks the answer, say so clearly.\n\n"
+            f"CONTEXT:\n{context}\n\n"
+            f"QUESTION: {query}\n\n"
+            "ANSWER:"
+        )
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0,
+        )
+        return resp.choices[0].message.content
+
+
+if __name__ == "__main__":
+    docs = [
+        "Our refund policy allows full refunds within 30 days "
+        "of purchase. After 30 days, store credit only.",
+        "Shipping takes 5-7 business days. Express shipping "
+        "arrives in 2-3 days for an extra fee.",
+        "Damaged items are replaced free of charge if reported "
+        "within 14 days of delivery.",
+    ]
+    rag = TinyRAG()
+    rag.add_documents(docs)
+
+    print("\nQ: What is the refund policy?")
+    print(rag.ask("What is the refund policy?"))
+</code></pre>
+
+                <h3>Python: Streamlit demo app (upload → answer)</h3>
+                <pre><code># Streamlit prototype UI - customer demo ke liye
+# Run: streamlit run demo_app.py
+
+import streamlit as st
+from tiny_rag import TinyRAG  # upar wala module
+
+st.set_page_config(page_title="Doc Q&amp;A Prototype", page_icon="AI")
+st.title("Document Q&amp;A Prototype")
+st.caption("Rapid prototype — production version mein vector DB hoga")
+
+rag = TinyRAG()
+
+uploaded = st.file_uploader(
+    "PDF/TXT docs upload karo", type=["txt", "md"],
+    accept_multiple_files=True,
+)
+
+if uploaded:
+    texts = []
+    for f in uploaded:
+        texts.append(f.read().decode("utf-8", errors="ignore"))
+    if st.button("Index documents"):
+        with st.spinner("Embedding..."):
+            rag.add_documents(texts)
+        st.success(f"{len(texts)} docs indexed!")
+
+query = st.text_input("Apna sawaal poocho:")
+if query and rag.chunks:
+    with st.spinner("Answering..."):
+        answer = rag.ask(query)
+    st.markdown(f"**Answer:**\n\n{answer}")
+    st.caption("Sources: prototype mein top-k chunks")
+elif query:
+    st.warning("Pehle documents upload + index karo")
+</code></pre>
+
+                <h3>Python: Manual eval spot-check</h3>
+                <pre><code># 25-sample spot-check: prototype pass/fail decide karo
+
+from dataclasses import dataclass
+
+
+@dataclass
+class EvalCase:
+    query: str
+    expected: str        # keywords jo answer mein hone chahiye
+    actual: str = ""
+    passed: bool = False
+
+
+def keyword_check(actual: str, expected: str) -> bool:
+    """Cheap check: saare expected keywords answer mein hain?"""
+    actual_lower = actual.lower()
+    return all(k.lower() in actual_lower
+               for k in expected.split(","))
+
+
+def run_spot_check(rag, cases, threshold=0.8):
+    results = []
+    for case in cases:
+        case.actual = rag.ask(case.query, top_k=2)
+        case.passed = keyword_check(case.actual, case.expected)
+        results.append(case)
+
+    acc = sum(r.passed for r in results) / len(results)
+    print(f"Accuracy: {acc:.0%} (threshold {threshold:.0%})")
+    for r in results:
+        status = "PASS" if r.passed else "FAIL"
+        print(f"  [{status}] {r.query}")
+        if not r.passed:
+            print(f"         actual: {r.actual[:100]}...")
+
+    return acc >= threshold
+
+
+if __name__ == "__main__":
+    cases = [
+        EvalCase("refund policy?", "30 days"),
+        EvalCase("shipping time?", "5-7"),
+        EvalCase("damaged item?", "14 days"),
+        # ... 25 total cases
+    ]
+    # run_spot_check(rag, cases)
+    print("Prototype spot-check ready (25 cases).")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>Prototype ka main purpose kya hai?
+                        <ol type="a">
+                            <li>Production code banana</li>
+                            <li>Idea validate karke customer ko dikhana</li>
+                            <li>Testing complete karna</li>
+                            <li>Documentation likhna</li>
+                        </ol>
+                    </li>
+                    <li>LLM prototype traditional ML prototype se kyun fast hai?
+                        <ol type="a">
+                            <li>Model pehle se trained hai</li>
+                            <li>Python fast hai</li>
+                            <li>GPU zaroori nahi</li>
+                            <li>Data chahiye nahi</li>
+                        </ol>
+                    </li>
+                    <li>Prototype mein konse cheez defer karni chahiye?
+                        <ol type="a">
+                            <li>LLM call</li>
+                            <li>Demo UI</li>
+                            <li>Full auth/SSO</li>
+                            <li>Core logic</li>
+                        </ol>
+                    </li>
+                    <li>Spot-check threshold commonly kitna rakhte hain?
+                        <ol type="a">
+                            <li>50%</li>
+                            <li>80%</li>
+                            <li>99.9%</li>
+                            <li>100%</li>
+                        </ol>
+                    </li>
+                    <li>Prototype UI ke liye FDE commonly kya use karta hai?
+                        <ol type="a">
+                            <li>React + Redux</li>
+                            <li>Streamlit / Gradio</li>
+                            <li>WordPress</li>
+                            <li>Flutter</li>
+                        </ol>
+                    </li>
+                    <li>Chunk overlap kyun use karte hain?
+                        <ol type="a">
+                            <li>Storage kam karne ke liye</li>
+                            <li>Chunk boundaries par context na tootne ke liye</li>
+                            <li>Speed badhane ke liye</li>
+                            <li>Cost kam karne ke liye</li>
+                        </ol>
+                    </li>
+                    <li>Prototype mein sample data kitna enough hai?
+                        <ol type="a">
+                            <li>0 docs</li>
+                            <li>5-50 docs</li>
+                            <li>1 million docs</li>
+                            <li>Sirf 1 doc</li>
+                        </ol>
+                    </li>
+                    <li>"Done is better than perfect" — kis phase ke liye?
+                        <ol type="a">
+                            <li>Production</li>
+                            <li>Prototype</li>
+                            <li>Security audit</li>
+                            <li>Documentation</li>
+                        </ol>
+                    </li>
+                    <li>Prototype cost estimate ke liye kya calculate karte hain?
+                        <ol type="a">
+                            <li>Tokens per call × price × calls</li>
+                            <li>Lines of code</li>
+                            <li>Number of meetings</li>
+                            <li>Model size</li>
+                        </ol>
+                    </li>
+                    <li>Prototype mein temperature kya rakhte hain (deterministic answers ke liye)?
+                        <ol type="a">
+                            <li>1.5</li>
+                            <li>0</li>
+                            <li>2.0</li>
+                            <li>-1</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(a), 3(c), 4(b), 5(b), 6(b), 7(b), 8(b), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>TinyRAG mein <code>top_k</code> ko dynamic banao — query ki complexity ke hisaab se.</li>
+                    <li>Chunking mein sentence-aware split add karo (sentence ke beech mein na kaato).</li>
+                    <li>Spot-check tool mein F1 score bhi add karo (keyword precision/recall).</li>
+                    <li>Prototype mein "sources" dikhana — answer ke saath kis chunk se aaya woh bhi return karo.</li>
+                    <li>Streamlit app mein eval mode add karo — 10 preset questions aur pass/fail table.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Weekend prototype:</strong> Apne kisi favourite topic (cooking, cricket, coding) par ek document Q&amp;A prototype banao — docs khud likho, TinyRAG use karo.</li>
+                    <li><strong>Customer demo kit:</strong> Ek "sales demo" package banao — 5 sample use cases, UI, aur printed eval results.</li>
+                    <li><strong>Prototype → production map:</strong> Apne prototype ke har component ke liye production upgrade likho (kya badlega, kyun).</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>1 hafte mein LLM prototype kaise banega? Steps batao.</li>
+                    <li>Prototype ke liye kya production mein use nahi karenge (aur kyun)?</li>
+                    <li>RAG prototype mein embedding + retrieval kaise implement karoge bina vector DB ke?</li>
+                    <li>Prototype ka success threshold kaise decide karoge?</li>
+                    <li>Cost estimate: 100k calls/day ke liye monthly LLM cost calculate karo.</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Customer ne prototype pasand kiya par usme "production-ready" nahi — kaise handle karoge?</li>
+                    <li>Prototype fail hua (threshold se neeche) — aage kya karoge?</li>
+                    <li>PM bola "yeh feature bhi add karo demo mein" — kya karoge?</li>
+                    <li>Customer ke paas sirf 2 din hai demo ke liye — priority kaise set karoge?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Ek document Q&amp;A prototype design karo jo 1M docs support kare (prototype mein kya, production mein kya).</li>
+                    <li>Ek multi-step extraction prototype design karo (contract → clauses → JSON).</li>
+                    <li>Ek prototype design karo jo customer ke existing Slack/Teams mein chat kare.</li>
+                    <li>Prototype se production tak ka transition plan design karo.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Prototype ko over-engineer karna</td>
+                            <td>Auth, vector DB, CI/CD pehle din se — time waste</td>
+                            <td>Core value par focus, production baad mein</td>
+                        </tr>
+                        <tr>
+                            <td>Customer feedback ke bina build karna</td>
+                            <td>Jo customer ko nahi chahiye woh bana diya</td>
+                            <td>Day 5 demo + feedback loop</td>
+                        </tr>
+                        <tr>
+                            <td>Temperature 1.0 se hallucinations</td>
+                            <td>Creative answers, wrong facts</td>
+                            <td>Fact-based tasks par temperature 0</td>
+                        </tr>
+                        <tr>
+                            <td>No eval at all</td>
+                            <td>Manual "lagta hai theek hai"</td>
+                            <td>20-30 case spot-check + threshold</td>
+                        </tr>
+                        <tr>
+                            <td>Chunking ka dhyan nahi</td>
+                            <td>Chunk boundaries par context cut</td>
+                            <td>Overlap + sentence-aware chunks</td>
+                        </tr>
+                        <tr>
+                            <td>Customer data bina permission</td>
+                            <td>Real customer data prototype mein dalna bina approval</td>
+                            <td>Sample/anonymized data use karo</td>
+                        </tr>
+                        <tr>
+                            <td>Prototype ko production bol dena</td>
+                            <td>"Demo chal raha hai, to deploy kar do"</td>
+                            <td>Prototype ≠ production; transition plan banao</td>
+                        </tr>
+                        <tr>
+                            <td>Latency/cost ignore</td>
+                            <td>Prototype fast laga par production scale par expensive</td>
+                            <td>Day 1 se cost + latency estimate</td>
+                        </tr>
+                        <tr>
+                            <td>API key code mein hardcode</td>
+                            <td>Security risk, customer repo mein leak</td>
+                            <td>Env vars + .gitignore + key rotation</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│           RAPID PROTOTYPING CHEAT SHEET            │
+├────────────────────────────────────────────────────┤
+│  Goal: 1-2 weeks mein working demo                │
+│  Motto: Done &gt; perfect; validate &gt; polish      │
+│  Stack: FastAPI + Streamlit + LLM API + numpy RAG │
+│  Plan: Day1 sanity → Day2 prompt → Day3 pipeline  │
+│        → Day4 UI → Day5 demo + feedback           │
+│  Success: 80% spot-check threshold                │
+│  Cost: tokens/call × price × calls                │
+│  Defer: auth, vector DB, CI/CD, monitoring        │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Prototype checklist</h3>
+                <ol>
+                    <li>Sample data (5-50 docs) + permission</li>
+                    <li>LLM sanity check: "can this work?"</li>
+                    <li>Prompt + few-shot + structured output</li>
+                    <li>Retrieval pipeline (chunk → embed → top-k)</li>
+                    <li>Streamlit UI + env vars (no hardcode)</li>
+                    <li>20-30 eval cases + threshold</li>
+                    <li>Customer demo + written feedback</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Customer Discovery</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - RAG in Production &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

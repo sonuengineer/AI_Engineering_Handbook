@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 8: Monitoring - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part16">Part 16 &middot; Forward Deploy Engineer</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: Monitoring</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 16: Forward Deploy Engineer</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FDE Role &amp; Mindset</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Customer Discovery</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Rapid Prototyping</a></li>
+                    <li><a href="chapter4.html">Chapter 4: RAG in Production</a></li>
+                    <li><a href="chapter5.html">Chapter 5: AI Agents</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Evals &amp; Quality</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Deployment &amp; Integration</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: Monitoring</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security &amp; Compliance</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Communication &amp; Scaling</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Pricing &amp; Engagement</a></li>
+                    <li><a href="chapter12.html">Chapter 12: FDE Career &amp; Interviews</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 8: Monitoring</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Monitoring kya hai (AI context)?</h3>
+                <p><strong>Monitoring</strong> — production mein chal rahe AI system ka <strong>continuous observation</strong>: kya chal raha hai, kya slow hai, kya fail ho raha hai, kya cost badh rahi hai, aur LLM-specific — kya output quality degrade ho rahi hai.</p>
+
+                <h3>3 pillars of observability</h3>
+                <ol>
+                    <li><strong>Metrics:</strong> Numbers (latency, error rate, cost, tokens)</li>
+                    <li><strong>Logs:</strong> Events (requests, errors, decisions) — searchable</li>
+                    <li><strong>Traces:</strong> Request ka pura journey (retrieve → LLM → answer)</li>
+                </ol>
+
+                <h3>LLM systems mein extra kya monitor karte hain</h3>
+                <ul>
+                    <li><strong>Token usage:</strong> Cost control ka base</li>
+                    <li><strong>No-hit rate:</strong> RAG mein kitne queries ko relevant docs nahi mili</li>
+                    <li><strong>Hallucination/faithfulness:</strong> Output quality (sampling + evals)</li>
+                    <li><strong>User feedback:</strong> Thumbs up/down, ratings</li>
+                    <li><strong>Model drift:</strong> Naya model/docs/prompt — quality badli?</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p><strong>"You can't manage what you don't measure."</strong> AI system mein quality invisible hoti hai — bina monitoring ke customer ko bhi aur tumhe bhi pata nahi chalta kab quality gir gayi.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Car dashboard analogy</h3>
+                <p>Car chalate waqt tum <strong>dashboard</strong> dekhte ho — speed, fuel, engine light. Monitoring bhi AI system ka dashboard hai: fuel = token cost, speed = latency, engine light = error rate.</p>
+                <p>Dashboard ke bina car chalana possible hai, lekin kab kya ho raha hai pata nahi — aur breakdown hote hi sab ruk jaata hai. Same for AI production.</p>
+
+                <h3>Quality invisible hone ki problem</h3>
+                <p>Traditional app mein error = code crash (clear). AI system mein error <strong>silent</strong> hota hai — model confidently galat jawab de sakta hai, aur koi error nahi aata. Isliye LLM monitoring ko "user feedback + sampling + evals" se quality track karni padti hai.</p>
+
+                <div class="ascii-diagram">
+Traditional app:                     LLM app:
+code crash → 500 error              model galt jawab → 200 OK
+    │                                      │
+    ▼                                      ▼
+ clear signal                       silent failure
+ (log + alert)                      (need sampling/evals
+                                     to detect!)
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Monitoring basics — Nagios, Zabbix (server health)</td>
+                        </tr>
+                        <tr>
+                            <td>2010</td>
+                            <td>Log aggregation — ELK stack, Splunk</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>Prometheus — metrics standard; Grafana dashboards</td>
+                        </tr>
+                        <tr>
+                            <td>2015+</td>
+                            <td>Distributed tracing — Jaeger, OpenTelemetry</td>
+                        </tr>
+                        <tr>
+                            <td>2019+</td>
+                            <td>MLOps monitoring — model drift, data drift (Evidently, WhyLabs)</td>
+                        </tr>
+                        <tr>
+                            <td>2023+</td>
+                            <td>LLMOps monitoring — Langfuse, LangSmith, Helicone: tokens, no-hit rate, traces, evals</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>2023-2025 mein LLM observability tools (Langfuse, LangSmith, Helicone) ka boom aaya — kyunki companies ne realize kiya ki LLM apps ko traditional monitoring se alag monitoring chahiye.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Core metrics to track</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Category</th>
+                            <th scope="col">Metric</th>
+                            <th scope="col">Alert when</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Latency</td>
+                            <td>P50/P95/P99 response time</td>
+                            <td>P95 &gt; 5s</td>
+                        </tr>
+                        <tr>
+                            <td>Errors</td>
+                            <td>5xx rate, LLM API failures</td>
+                            <td>&gt; 1%</td>
+                        </tr>
+                        <tr>
+                            <td>Cost</td>
+                            <td>$ / day, tokens / day</td>
+                            <td>&gt; budget limit</td>
+                        </tr>
+                        <tr>
+                            <td>Retrieval</td>
+                            <td>No-hit rate, avg similarity</td>
+                            <td>no-hit &gt; 15%</td>
+                        </tr>
+                        <tr>
+                            <td>Quality</td>
+                            <td>User feedback %, eval scores</td>
+                            <td>feedback &lt; 4/5 avg</td>
+                        </tr>
+                        <tr>
+                            <td>Usage</td>
+                            <td>Queries/day, users/day</td>
+                            <td>Sudden drop/spike</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>LLM observability stack (self-host vs SaaS)</h3>
+                <ul>
+                    <li><strong>Metrics:</strong> Prometheus + Grafana</li>
+                    <li><strong>Logs:</strong> OpenSearch / Loki</li>
+                    <li><strong>LLM traces:</strong> Langfuse (open source) ya LangSmith, Helicone</li>
+                    <li><strong>Evals in prod:</strong> Sampled traffic + golden set (Chapter 6)</li>
+                    <li><strong>Feedback:</strong> Thumbs up/down UI + API</li>
+                </ul>
+
+                <h3>Sampling strategy (cost control)</h3>
+                <ul>
+                    <li>Har request ke logs store karo (cheap)</li>
+                    <li>LLM-judge eval sirf 10-20% traffic par (expensive)</li>
+                    <li>Edge cases par 100% eval</li>
+                    <li>User feedback wale requests par full trace</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Percentiles (P95, P99)</h3>
+                <div class="math">
+P95 = 95% requests isse fast ya equal
+P99 = 99% requests isse fast ya equal
+
+Example latencies (sorted): 1,1,2,3,5,7,20,40,80,120s
+  n=10, P95 = value at index ceil(0.95×10)=10 → 120s
+  (10 requests mein 9-10 wala)
+
+Note: tail latency (P99) LLM apps mein spike
+      (occasional long generations)
+                </div>
+
+                <h3>No-hit rate</h3>
+                <div class="math">
+No-hit rate = queries where no relevant chunk / total queries
+
+If golden-labelled:
+  no-hit = #queries with hit rate 0
+  target &lt; 15%
+
+Without labels (proxy):
+  avg top-1 similarity &lt; 0.6 → possible no-hit
+                </div>
+
+                <h3>Alerting threshold statistics</h3>
+                <div class="math">
+Alert on:
+  - error rate &gt; 1% over 10 min
+  - P95 latency &gt; 5s over 10 min
+  - token cost &gt; daily budget × 1.5
+
+False-positive avoidance:
+  use window averages, not single points
+  require 2 consecutive windows to fire
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Observability stack</h3>
+                <div class="ascii-diagram">
+AI Service ──► [Metrics: Prometheus] ──► Grafana dashboard
+     │        [Logs: OpenSearch]   ──► search UI
+     │        [Traces: Langfuse]   ──► trace explorer
+     │        [Feedback API]       ──► quality board
+     ▼
+Alerts ──► Slack / PagerDuty / email
+                </div>
+
+                <h3>2. LLM-specific monitoring dashboard</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────┐
+│  AI SYSTEM DASHBOARD        Last 24h                 │
+├────────────────┬──────────────────┬──────────────────┤
+│ Latency P95    │ Error rate       │ Token cost       │
+│   3.2s  ████   │   0.4%  █        │   $142  ████████ │
+│ (alert &gt;5s)   │ (alert &gt;1%)     │ (budget $200)   │
+├────────────────┼──────────────────┼──────────────────┤
+│ No-hit rate    │ User feedback    │ Queries          │
+│   11%  ███     │   4.3/5  ██████  │   2,300  ████    │
+│ (alert &gt;15%)  │ (alert &lt;4.0)   │                  │
+└────────────────┴──────────────────┴──────────────────┘
+                </div>
+
+                <h3>3. Trace visualization</h3>
+                <div class="ascii-diagram">
+/ask request
+ ├── auth check ......... 12ms
+ ├── cache lookup ........ 3ms (miss)
+ ├── retrieve (RAG) ...... 150ms
+ │    ├── embed query .... 40ms
+ │    └── vector search .. 110ms
+ ├── LLM generate ........ 1,850ms
+ │    ├── prompt build ... 5ms
+ │    └── completion ..... 1,845ms
+ └── total ............... 2,015ms
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Cost spike detection</h3>
+                <p><strong>Symptom:</strong> Daily cost $50 → $300 achanak.</p>
+                <p><strong>Monitoring trace:</strong> Token dashboard — output tokens 3× badhe. Cause: ek user ne prompt mein 50k-token doc paste kiya (input cost).</p>
+                <p><strong>Fix:</strong> Input token limit + truncation policy + per-user quota alerts.</p>
+
+                <h3>Example 2: No-hit rate rising</h3>
+                <p><strong>Symptom:</strong> No-hit rate 8% → 18% over 2 weeks.</p>
+                <p><strong>Trace:</strong> Naye policy docs aaye, par index re-ingest nahi hua (stale index).</p>
+                <p><strong>Fix:</strong> Auto re-index on doc upload + freshness alert.</p>
+
+                <h3>Example 3: Quality drop after model upgrade</h3>
+                <p><strong>Symptom:</strong> User feedback 4.4 → 3.9 after switching LLM model.</p>
+                <p><strong>Monitoring:</strong> Golden-set eval on 10% traffic — accuracy 94% → 88%.</p>
+                <p><strong>Fix:</strong> Rollback to previous model version (blue-green, Chapter 7).</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Car dashboard analogy</h3>
+                <p>Pehle bhi explain kiya — <strong>dashboard</strong> bina car chala sakte ho, par fuel khatam hone (cost), engine light (errors), ya breakdown (outage) ka pata tabhi chalta hai jab der ho jaaye. Monitoring = dashboard + warning lights + service center (alerts).</p>
+
+                <h3>2. Doctor's vitals analogy</h3>
+                <p>Hospital mein patient ke <strong>vitals</strong> monitor hote hain — BP, pulse, oxygen. Ye continuous check hain, ad-hoc nahi. AI system ke "vitals" hain: latency, error rate, cost, quality. Vitals normal ho toh patient ko discharge (production mein rehne do).</p>
+
+                <h3>3. Security camera analogy</h3>
+                <p>Shop mein <strong>CCTV</strong> lagate ho taaki pata chale kya hua jab tum nahi the. AI monitoring bhi wahi hai — production mein jab tum nahi dekhte (raat, weekend), traces/logs batate hain kya hua. CCTV ke bina shop ka loss pata nahi chalta.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Structured logging + metrics for AI service</h3>
+                <pre><code># app/observability.py - logging + metrics helpers
+
+import json
+import time
+import logging
+from functools import wraps
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("ai-service")
+
+
+def log_request(query: str, answer: str, sources: list,
+                latency_ms: int, tokens_in: int,
+                tokens_out: int, user_id: str = "anon"):
+    """Structured log - JSON format for OpenSearch/Loki."""
+    entry = {
+        "event": "ask_request",
+        "ts": time.time(),
+        "user_id": user_id,
+        "query": query[:200],
+        "answer_preview": answer[:100],
+        "sources": sources,
+        "latency_ms": latency_ms,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "no_hit": len(sources) == 0,
+    }
+    logger.info(json.dumps(entry))
+    return entry
+
+
+# Simple in-memory metrics (Prometheus exporter separate)
+METRICS = {
+    "requests": 0,
+    "errors": 0,
+    "total_latency_ms": 0,
+    "total_tokens_in": 0,
+    "total_tokens_out": 0,
+}
+
+
+def track(fn):
+    """Decorator: track request/error/latency counts."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        METRICS["requests"] += 1
+        try:
+            result = fn(*args, **kwargs)
+            METRICS["total_latency_ms"] += (
+                (time.perf_counter() - start) * 1000)
+            return result
+        except Exception:
+            METRICS["errors"] += 1
+            raise
+    return wrapper
+
+
+def metrics_snapshot() -> dict:
+    """Return current metric counters (for /metrics)."""
+    req = max(METRICS["requests"], 1)
+    return {
+        "requests": METRICS["requests"],
+        "error_rate": METRICS["errors"] / req,
+        "avg_latency_ms": METRICS["total_latency_ms"] / req,
+        "total_tokens_in": METRICS["total_tokens_in"],
+        "total_tokens_out": METRICS["total_tokens_out"],
+    }
+</code></pre>
+
+                <h3>Python: Sampling evaluator (10% traffic LLM-judge)</h3>
+                <pre><code># app/sampling_eval.py - quality check on sampled traffic
+
+import random
+import json
+import logging
+from openai import OpenAI
+
+logger = logging.getLogger("ai-service")
+client = OpenAI()   # configured via env
+
+SAMPLE_RATE = 0.10  # 10% of requests get LLM-judge eval
+
+
+def should_sample() -> bool:
+    """Decide whether to run expensive eval on this request."""
+    return random.random() < SAMPLE_RATE
+
+
+def judge_quality(query: str, answer: str) -> float:
+    """Quick LLM-judge score (1-5). Cheap model is fine."""
+    resp = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{
+            "role": "user",
+            "content": (
+                "Score answer quality 1-5 (only number):\n"
+                f"Q: {query}\nA: {answer[:500]}"
+            ),
+        }],
+        temperature=0,
+        max_tokens=5,
+    )
+    try:
+        return float(resp.choices[0].message.content.strip())
+    except ValueError:
+        return 0.0
+
+
+def record_sample(query, answer, score):
+    entry = {
+        "event": "quality_sample",
+        "query": query[:200],
+        "score": score,
+        "pass": score >= 4,
+    }
+    logger.info(json.dumps(entry))
+</code></pre>
+
+                <h3>Python: Alert rule evaluator</h3>
+                <pre><code># app/alerts.py - simple alert rules on metrics
+
+class AlertEngine:
+    """Evaluate metric windows against alert rules."""
+
+    def __init__(self):
+        # rule name -> (window counter, consecutive fires)
+        self.state = {}
+
+    def check(self, metrics: dict) -> list:
+        """Return fired alert names."""
+        fired = []
+
+        # Rule 1: error rate > 1%
+        if metrics["error_rate"] > 0.01:
+            self.state["high_errors"] = \
+                self.state.get("high_errors", 0) + 1
+        else:
+            self.state["high_errors"] = 0
+
+        # Rule 2: P95 latency > 5s (proxy: avg latency)
+        if metrics["avg_latency_ms"] > 5000:
+            self.state["slow_latency"] = \
+                self.state.get("slow_latency", 0) + 1
+        else:
+            self.state["slow_latency"] = 0
+
+        # Fire only after 2 consecutive windows (avoid flapping)
+        if self.state["high_errors"] >= 2:
+            fired.append("HIGH_ERROR_RATE")
+        if self.state["slow_latency"] >= 2:
+            fired.append("HIGH_LATENCY")
+
+        return fired
+
+
+if __name__ == "__main__":
+    engine = AlertEngine()
+    snap = metrics_snapshot()
+    for alert in engine.check(snap):
+        print(f"ALERT: {alert} — notify Slack/email")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>Observability ke 3 pillars kya hain?
+                        <ol type="a">
+                            <li>Metrics, Logs, Traces</li>
+                            <li>CPU, RAM, Disk</li>
+                            <li>Code, Test, Deploy</li>
+                            <li>Prompt, Model, Output</li>
+                        </ol>
+                    </li>
+                    <li>LLM app mein "silent failure" kya hota hai?
+                        <ol type="a">
+                            <li>Server crash</li>
+                            <li>Model confidently galat jawab deta hai bina error ke</li>
+                            <li>API timeout</li>
+                            <li>Database down</li>
+                        </ol>
+                    </li>
+                    <li>No-hit rate kya measure karti hai?
+                        <ol type="a">
+                            <li>Kitne queries ko relevant docs nahi mili</li>
+                            <li>Kitne errors aaye</li>
+                            <li>Kitna cost laga</li>
+                            <li>Kitni latency hai</li>
+                        </ol>
+                    </li>
+                    <li>P95 latency ka matlab?
+                        <ol type="a">
+                            <li>95% requests isse slow hain</li>
+                            <li>95% requests isse fast ya equal hain</li>
+                            <li>95% requests fail hui</li>
+                            <li>95% users hain</li>
+                        </ol>
+                    </li>
+                    <li>LLM eval sampling mein kitna traffic judge hoga (typically)?
+                        <ol type="a">
+                            <li>100%</li>
+                            <li>10-20%</li>
+                            <li>0%</li>
+                            <li>50%</li>
+                        </ol>
+                    </li>
+                    <li>Alerting mein false positive se bachne ke liye?
+                        <ol type="a">
+                            <li>Ek point par fire karo</li>
+                            <li>Window averages + consecutive counts</li>
+                            <li>Alerts band karo</li>
+                            <li>Threshold zero rakho</li>
+                        </ol>
+                    </li>
+                    <li>Token usage monitor kyun karte hain?
+                        <ol type="a">
+                            <li>Cost control ke liye</li>
+                            <li>Speed ke liye</li>
+                            <li>UI ke liye</li>
+                            <li>Security ke liye</li>
+                        </ol>
+                    </li>
+                    <li>LLM observability ke liye kaunsa open-source tool aaya (2023+)?
+                        <ol type="a">
+                            <li>Nagios</li>
+                            <li>Langfuse</li>
+                            <li>Wireshark</li>
+                            <li>Photoshop</li>
+                        </ol>
+                    </li>
+                    <li>Quality drop kaise detect karte hain production mein?
+                        <ol type="a">
+                            <li>User feedback + sampled evals</li>
+                            <li>CPU usage</li>
+                            <li>Disk space</li>
+                            <li>Memory</li>
+                        </ol>
+                    </li>
+                    <li>Trace kya dikhata hai?
+                        <ol type="a">
+                            <li>Ek request ka pura journey (har step ka time)</li>
+                            <li>Sirf errors</li>
+                            <li>Sirf cost</li>
+                            <li>Sirf users</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(a), 4(b), 5(b), 6(b), 7(a), 8(b), 9(a), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Metrics mein token counters add karo (input/output) aur /metrics endpoint banao.</li>
+                    <li>AlertEngine mein no-hit rate rule add karo (&gt;15%).</li>
+                    <li>Logging mein request ID add karo (trace karne ke liye).</li>
+                    <li>Per-user cost tracking add karo — kiska usage zyada hai.</li>
+                    <li>Sampling rate ko config se control karo (env var) + edge case par 100%.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Dashboard:</strong> Apne AI service ke liye ek simple dashboard banao (Grafana ya custom HTML) — latency, cost, errors.</li>
+                    <li><strong>Alert pipeline:</strong> Alerts ko Slack/email bhejne wala notifier banao.</li>
+                    <li><strong>Feedback loop:</strong> UI mein thumbs up/down add karo, data ko quality dashboard mein dikhao.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>LLM app ke liye monitoring traditional app se kyun alag hai?</li>
+                    <li>Cost monitoring kaise setup karoge (per user, per feature)?</li>
+                    <li>Quality drop production mein kaise detect karoge?</li>
+                    <li>No-hit rate zyada hai — kya matlab aur kya fix?</li>
+                    <li>Sampling strategy design karo jo cost aur coverage balance kare.</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Customer ko "monitoring zaroori hai" kaise samjhaoge (wahan koi monitoring nahi hai)?</li>
+                    <li>Raat ko alert aaya, customer service down — kaise handle karoge?</li>
+                    <li>Customer ka budget kam hai, monitoring tool costly hai — kya karoge?</li>
+                    <li>Ek metric kharab dikha rahi hai par root cause nahi mil raha — process kya hoga?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Ek LLM monitoring system design karo (traces + metrics + evals + alerts).</li>
+                    <li>Multi-tenant monitoring design karo (har customer alag view/budget).</li>
+                    <li>Real-time cost alerting system design karo (per-minute token tracking).</li>
+                    <li>Sampled eval pipeline design karo jo 1M requests/day handle kare.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Sirf infra monitor karna</td>
+                            <td>CPU/memory theek, par AI quality kharab</td>
+                            <td>LLM metrics: tokens, no-hit, feedback, evals</td>
+                        </tr>
+                        <tr>
+                            <td>Logs nahi / unstructured</td>
+                            <td>Production mein kya hua — trace nahi ho sakta</td>
+                            <td>Structured JSON logs + request IDs</td>
+                        </tr>
+                        <tr>
+                            <td>Alerts bahut saare (alert fatigue)</td>
+                            <td>Har chhote change par alert — log ignore karne lagte hain</td>
+                            <td>Meaningful thresholds + window-based + dedup</td>
+                        </tr>
+                        <tr>
+                            <td>Cost tracking nahi</td>
+                            <td>Mahine ke end par bill shock</td>
+                            <td>Daily token/cost dashboard + budget alerts</td>
+                        </tr>
+                        <tr>
+                            <td>Quality monitor hi nahi</td>
+                            <td>Silent failures detect hi nahi hote</td>
+                            <td>Sampled evals + user feedback + drift checks</td>
+                        </tr>
+                        <tr>
+                            <td>Har request par LLM-judge</td>
+                            <td>Eval cost zyada (API calls hi API calls)</td>
+                            <td>Sampling 10-20% + edge cases 100%</td>
+                        </tr>
+                        <tr>
+                            <td>Bina trace ke debug</td>
+                            <td>"Answer galat kyun aaya" — koi record nahi</td>
+                            <td>Full trace (retrieve → prompt → answer) log karo</td>
+                        </tr>
+                        <tr>
+                            <td>Feedback collection nahi</td>
+                            <td>Users galat answer ke baare mein bata nahi paate</td>
+                            <td>Thumbs up/down + "report problem" UI</td>
+                        </tr>
+                        <tr>
+                            <td>Metrics delete / no retention</td>
+                            <td>Trends compare nahi ho sakte</td>
+                            <td>Retention policy (30-90 days) + snapshots</td>
+                        </tr>
+                        <tr>
+                            <td>Alert action plan nahi</td>
+                            <td>Alert aaya par kya karna hai — runbook nahi</td>
+                            <td>Runbooks: har alert ka step-by-step response</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│            MONITORING CHEAT SHEET                  │
+├────────────────────────────────────────────────────┤
+│  3 pillars: Metrics · Logs · Traces               │
+│  LLM extras: tokens/cost, no-hit rate, feedback,  │
+│              sampled evals, model drift           │
+│  Key alerts: P95&gt;5s, errors&gt;1%, no-hit&gt;15%, cost&gt;budget│
+│  Quality: silent failures → sampling + evals      │
+│  Tools: Prometheus, Grafana, Langfuse, OpenSearch │
+│  "You can't manage what you don't measure"        │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Monitoring checklist</h3>
+                <ol>
+                    <li>Structured logs + request IDs</li>
+                    <li>Latency/error/cost metrics + dashboard</li>
+                    <li>Token + no-hit rate tracking</li>
+                    <li>Sampled LLM-judge evals (10-20%)</li>
+                    <li>User feedback collection</li>
+                    <li>Alerts (window-based) + runbooks</li>
+                    <li>Data retention + trend tracking</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Deployment &amp; Integration</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - Security &amp; Compliance &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 10: Incident Response &amp; Debugging - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part17">Part 17 &middot; Production Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 10: Incident Response &amp; Debugging</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 17: Production Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Backend Interview Questions</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Frontend Interview Questions</a></li>
+                    <li><a href="chapter3.html">Chapter 3: System Design Questions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: API Design &amp; REST</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Database &amp; Data Modeling</a></li>
+                    <li><a href="chapter6.html">Chapter 6: DevOps &amp; Infrastructure</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Performance &amp; Scalability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Security &amp; Authentication</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Observability &amp; Monitoring</a></li>
+                    <li><a href="chapter10.html" class="active">Chapter 10: Incident Response &amp; Debugging</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Behavioral &amp; Leadership Questions</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Production Coding Challenges</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 10: Incident Response &amp; Debugging</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Incident Response kya hota hai?</h3>
+                <p><strong>Incident Response</strong> ek structured process hai jo follow kiya jaata hai jab production mein kuch galat ho jaaye. Yeh sirf "bug fix karo" nahi hai — yeh ek poora workflow hai: detect karo, triage karo, respond karo, resolve karo, aur phir seekho.</p>
+
+                <p>Production mein har engineering team ke liye incident response zaroori hai. Bina process ke, chaos hota hai — log panic mein hote hain, communication bigad jaata hai, aur fix mein zyada time lagta hai.</p>
+
+                <h3>Incident Severity Levels (SEV1-SEV4)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Severity</th>
+                            <th scope="col">Definition</th>
+                            <th scope="col">Response Time</th>
+                            <th scope="col">Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>SEV1</td>
+                            <td>Customer-facing outage, data loss, revenue impact</td>
+                            <td>Immediate (within 5 min)</td>
+                            <td>Payment service down, data breach</td>
+                        </tr>
+                        <tr>
+                            <td>SEV2</td>
+                            <td>Degraded performance, partial outage, major feature broken</td>
+                            <td>Within 30 minutes</td>
+                            <td>Search slow, login failures for 10% users</td>
+                        </tr>
+                        <tr>
+                            <td>SEV3</td>
+                            <td>Non-critical issue, workaround exists</td>
+                            <td>Within 4 hours</td>
+                            <td>Dashboard loading slow, non-critical API failing</td>
+                        </tr>
+                        <tr>
+                            <td>SEV4</td>
+                            <td>Cosmetic issue, enhancement request</td>
+                            <td>Next business day</td>
+                            <td>UI alignment issue, minor typo in error message</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>On-call practices</h3>
+                <p>Har team mein koi na koi <strong>on-call</strong> hota hai — jo 24/7 available rehta hai jab production mein issue aaye. On-call practices:</p>
+                <ul>
+                    <li><strong>Rotation:</strong> Hafte ya 2 hafte mein on-call rotate karo — burnout se bacho</li>
+                    <li><strong>Runbook:</strong> Har type ke issue ka runbook hona chahiye — step-by-step guide</li>
+                    <li><strong>Escalation path:</strong> Pehle junior, phir senior, phir VP — clear hierarchy</li>
+                    <li><strong>Handoff:</strong> On-call change hone par proper handoff — kya ho raha hai, kya kiya</li>
+                    <li><strong>Compensation:</strong> On-call ka compensation hona chahiye — extra pay ya time off</li>
+                </ul>
+
+                <h3>Runbook kya hota hai?</h3>
+                <p><strong>Runbook</strong> ek documentation hai jo batata hai kisi specific issue ko kaise handle karna hai. Har critical service ka runbook hona chahiye. Runbook mein hota hai:</p>
+                <ol>
+                    <li>Issue ka description — kya symptoms dikhte hain</li>
+                    <li>Triage steps — kaise confirm karo ki yeh issue hai</li>
+                    <li>Immediate mitigation — turant kya karo</li>
+                    <li>Root cause investigation — baad mein kaise dhoondo</li>
+                    <li>Resolution steps — kaise fix karo</li>
+                    <li>Verification — fix ke baad kaise confirm karo ki sab theek hai</li>
+                </ol>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Runbook tab kaam karta hai jab tumne pehle se soch rakha hai. Jab incident hota hai tab nahi sochte — tab execute karte ho.</p>
+                </div>
+
+                <h3>Post-mortem / Root Cause Analysis</h3>
+                <p>Incident ke baad <strong>post-mortem</strong> hota hai — ek blameless review jo batata hai kya hua, kyun hua, aur kaise rok sakte the. Yeh blameless hota hai — logon ki galti nahi, system ki galti dhoondhte hain.</p>
+
+                <p>Post-mortem ke 5Ws:</p>
+                <ul>
+                    <li><strong>What:</strong> Kya hua tha?</li>
+                    <li><strong>When:</strong> Kab hua aur kitna der chala?</li>
+                    <li><strong>Who:</strong> Kisi ne respond kiya?</li>
+                    <li><strong>Impact:</strong> Kitne users affected hue? Revenue kitna loss hua?</li>
+                    <li><strong>Why:</strong> Root cause kya tha? (5-Why analysis use karo)</li>
+                </ul>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Firefighter analogy</h3>
+                <p>On-call engineer ek <strong>firefighter</strong> ki tarah hai. Jab aag lagti hai (incident hota hai), firefighter panic nahi karta — woh trained hai. Woh pehle assess karta hai (triage), phir contain karta hai (mitigate), phir bujhaata hai (resolve), aur baad mein report likhta hai (post-mortem). Bilkul waise hi incident response bhi structured hota hai.</p>
+
+                <h3>Binary search debugging</h3>
+                <p>Production debugging mein <strong>binary search</strong> approach sabse effective hai. Agar tumhe pata hai ki bug kahin codebase mein hai, toh beech mein se divide karo — aadha code skip karo, baadha check karo. Phir uss half mein se phir beech se divide karo. Har step mein tum 50% code eliminate kar rahe ho. Yeh O(log n) mein bug dhoondhta hai.</p>
+
+                <div class="ascii-diagram">
+Binary Search Debugging:
+
+Full codebase: [A B C D E F G H I J K L M N O P]
+                │
+Step 1: Is bug left side mein hai ya right?
+        [A B C D E F G H] [I J K L M N O P]
+                │
+        Bug left side mein hai
+                │
+Step 2: [A B C D] [E F G H]
+                │
+        Bug right side mein hai
+                │
+Step 3: [E F] [G H]
+                │
+        Bug left side mein hai
+                │
+Step 4: [E] [F] → Bug FOUND!
+
+16 files se shuru hua, 4 steps mein mila = log(16) = 4
+                </div>
+
+                <h3>Rubber duck debugging</h3>
+                <p><strong>Rubber duck debugging</strong> ek technique hai jisme tum ek toy rubber duck ke saath baat karte ho. Tum usse apna code explain karte ho line-by-line. Jab tum kisi ko explain karte ho, tum khud samajhne lagte ho ki kya galat hai. Yeh silly lagta hai lekin bahut effective hai.</p>
+
+                <h3>Debugging ka mindset</h3>
+                <p>Production debugging mein <strong>assumptions mat karo</strong>. Hamesha data se baat karo — logs dekho, metrics dekho, traces dekho. "Mujhe lagta hai ye ho raha hai" nahi — "data ye dikha raha hai" bolo.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <h3>Incident management ka evolution</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Era</th>
+                            <th scope="col">Approach</th>
+                            <th scope="col">Key Practice</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Pre-2000s</td>
+                            <td>Ad-hoc firefighting</td>
+                            <td>Jo bhi mil jaye usse fix karo</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>ITIL framework adoption</td>
+                            <td>Formal change management, incident tickets</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>DevOps + SRE culture</td>
+                            <td>Blameless post-mortems, error budgets</td>
+                        </tr>
+                        <tr>
+                            <td>2016+</td>
+                            <td>Site Reliability Engineering (SRE) at scale</td>
+                            <td>Google SRE book, structured incident management</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>AIOps + automated response</td>
+                            <td>Auto-scaling, self-healing, automated runbooks</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Google SRE ka impact</h3>
+                <p>Google ne apni <strong>SRE (Site Reliability Engineering)</strong> team 2003 mein banayi. Unka approach: software engineers ko operations ka kaam karwao, aur unhe <strong>error budgets</strong> do. Agar error budget khatam ho jaaye — features ruko, stability pe focus karo. Yeh approach aaj almost har tech company follow karti hai.</p>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Google ka famous principle: "Hope is not a strategy." Matlab system reliability pe hope mat rakho — measures aur processes banao.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Production debugging tools</h3>
+                <ul>
+                    <li><strong>Python debugger:</strong> pdb, ipdb, PyCharm debugger (development mein)</li>
+                    <li><strong>Production safe tools:</strong> py-spy, pyrasite, vmprof (production mein bina restart ke)</li>
+                    <li><strong>Memory profiling:</strong> tracemalloc, memory_profiler, objgraph</li>
+                    <li><strong>CPU profiling:</strong> cProfile, py-spy, Austin (flame graphs ke liye)</li>
+                    <li><strong>Log analysis:</strong> grep, awk, ELK stack, Loki</li>
+                    <li><strong>Distributed debugging:</strong> OpenTelemetry traces, correlation IDs</li>
+                </ul>
+
+                <h3>Memory leak detection</h3>
+                <p>Memory leak tab hota hai jab memory allocate hoti hai lekin free nahi hoti. Production mein yeh bahut dangerous hai — slowly system crash hota hai.</p>
+                <pre><code># Memory leak detect karna Python mein
+import tracemalloc
+import objgraph
+
+# Method 1: tracemalloc - memory snapshots
+tracemalloc.start()
+
+# ... kuch code chalao ...
+
+# Snapshot lo
+snapshot = tracemalloc.take_snapshot()
+top_stats = snapshot.statistics('lineno')
+
+print("Top 10 memory using lines:")
+for stat in top_stats[:10]:
+    print(stat)
+
+# Method 2: objgraph - object count badh raha hai ya nahi
+print("Before operation:")
+print(f"dict count: {objgraph.show_counts(objgraph.by_type('dict'))}")
+
+# ... operation karo ...
+
+print("After operation:")
+print(f"dict count: {objgraph.show_counts(objgraph.by_type('dict'))}")
+
+# Agar count continuously badh raha hai toh leak hai
+        </code></pre>
+
+                <h3>CPU profiling</h3>
+                <pre><code># CPU profiling - kahan time lag raha hai
+import cProfile
+import pstats
+from io import StringIO
+
+def profile_function(func, *args, **kwargs):
+    """Function ka CPU profile nikalo."""
+    profiler = cProfile.Profile()
+    profiler.enable()
+
+    result = func(*args, **kwargs)
+
+    profiler.disable()
+
+    # Results format karo
+    stream = StringIO()
+    stats = pstats.Stats(profiler, stream=stream)
+    stats.sort_stats('cumulative')
+    stats.print_stats(20)  # Top 20 functions
+
+    print(stream.getvalue())
+    return result
+
+# Usage
+def slow_function():
+    # Koi slow operation
+    total = 0
+    for i in range(1_000_000):
+        total += i * i
+    return total
+
+profile_function(slow_function)
+
+# py-spy use karo production mein (bina restart ke):
+# py-spy top --pid <PID>
+# py-spy record --pid <PID> -o profile.svg
+        </code></pre>
+
+                <h3>Distributed debugging</h3>
+                <p>Microservices architecture mein debugging mushkil hai kyunki ek request 5-10 services se guzarta hai. Solution:</p>
+                <ul>
+                    <li><strong>Correlation ID:</strong> Har request mein unique ID — saare logs usse link karo</li>
+                    <li><strong>Structured logs:</strong> JSON format mein logs — easily searchable</li>
+                    <li><strong>Distributed tracing:</strong> Jaeger/Zipkin se request journey track karo</li>
+                    <li><strong>Centralized logging:</strong> ELK/Loki mein sab logs ek jagah</li>
+                </ul>
+
+                <pre><code># Distributed debugging - Correlation ID propagation
+import uuid
+from contextvars import ContextVar
+from fastapi import Request
+import logging
+
+# Context variable for correlation ID
+correlation_id: ContextVar[str] = ContextVar('correlation_id', default='')
+
+# Middleware to set correlation ID
+async def correlation_middleware(request: Request, call_next):
+    """Har request mein correlation ID inject karo."""
+    # Header se ID lo ya naya banao
+    req_id = request.headers.get("X-Correlation-ID")
+    if not req_id:
+        req_id = str(uuid.uuid4())
+
+    correlation_id.set(req_id)
+
+    # Response mein bhi bhejo
+    response = await call_next(request)
+    response.headers["X-Correlation-ID"] = req_id
+
+    return response
+
+# Har service mein same correlation ID propagate karo
+def call_next_service(service_url: str, data: dict):
+    """Next service ko call karo with correlation ID."""
+    import httpx
+
+    headers = {
+        "X-Correlation-ID": correlation_id.get()
+    }
+
+    response = httpx.post(service_url, json=data, headers=headers)
+    return response
+        </code></pre>
+
+                <h3>Post-mortem template</h3>
+                <pre><code># Post-mortem template - blameless review ke liye
+
+# ============================================
+# POST-MORTEM REPORT
+# ============================================
+
+# 1. INCIDENT SUMMARY
+# -------------------
+# Date: [YYYY-MM-DD]
+# Duration: [X hours Y minutes]
+# Severity: [SEV1/SEV2/SEV3]
+# Impact: [X users affected, $Y revenue impact]
+
+# 2. TIMELINE (UTC)
+# ------------------
+# HH:MM - Alert fired / User reported
+# HH:MM - On-call engineer paged
+# HH:MM - Investigation started
+# HH:MM - Root cause identified
+# HH:MM - Fix deployed
+# HH:MM - Monitoring confirmed resolution
+
+# 3. ROOT CAUSE
+# --------------
+# What happened:
+# [Detailed description of the incident]
+
+# Why it happened (5-Why analysis):
+# Why 1: [First why]
+# Why 2: [Second why]
+# Why 3: [Third why]
+# Why 4: [Fourth why]
+# Why 5: [Root cause - system-level failure]
+
+# 4. WHAT WENT WELL
+# ------------------
+# - [List things that worked during incident]
+
+# 5. WHAT WENT WRONG
+# -------------------
+# - [List things that didn't work]
+
+# 6. ACTION ITEMS
+# ---------------
+# | Action | Owner | Due Date | Status |
+# |--------|-------|----------|--------|
+# | [Fix]  | [Name]| [Date]   | [Open] |
+# | [Improve]| [Name]| [Date] | [Open] |
+
+# 7. LESSONS LEARNED
+# -------------------
+# - [Key takeaways for the team]
+        </code></pre>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Mean Time metrics</h3>
+                <div class="math">
+MTTR (Mean Time To Repair):
+  Average time to fix an incident after detection
+  MTTR = Total repair time / Number of incidents
+
+MTTD (Mean Time To Detect):
+  Average time to detect an incident
+  MTTD = Total detection time / Number of incidents
+
+MTBF (Mean Time Between Failures):
+  Average time between consecutive failures
+  MTBF = Total uptime / Number of failures
+
+Example:
+  Week mein 3 incidents hue:
+    Incident 1: 45 min to detect, 2 hours to fix
+    Incident 2: 10 min to detect, 30 min to fix
+    Incident 3: 5 min to detect, 15 min to fix
+
+  MTTD = (45 + 10 + 5) / 3 = 20 minutes
+  MTTR = (120 + 30 + 15) / 3 = 55 minutes
+                </div>
+
+                <h3>Availability calculation</h3>
+                <div class="math">
+Availability = Uptime / (Uptime + Downtime) × 100%
+
+"Three nines" (99.9%):
+  = 8.76 hours downtime per year
+  = 43.8 minutes downtime per month
+  = 1.44 hours downtime per month
+
+"Four nines" (99.99%):
+  = 52.6 minutes downtime per year
+  = 4.38 minutes downtime per month
+  = 1.01 seconds downtime per day
+
+"Five nines" (99.999%):
+  = 5.26 minutes downtime per year
+  = 26.3 seconds downtime per month
+  = 0.864 seconds downtime per day
+                </div>
+
+                <h3>Error rate calculation</h3>
+                <div class="math">
+Error Rate = (Failed Requests / Total Requests) × 100%
+
+Example:
+  Total requests in last 5 minutes = 10,000
+  Failed requests (5xx) = 230
+
+  Error Rate = 230 / 10,000 × 100% = 2.3%
+
+If SLO error budget is 0.1%:
+  Budget for 5 min = 10,000 × 0.001 = 10 errors allowed
+  Actual errors = 230
+  Budget consumed = 230 / 10 = 23x over budget!
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Incident Response Flow</h3>
+                <div class="ascii-diagram">
+┌─────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐
+│ DETECT  │───►│  TRIAGE  │───►│ RESPOND  │───►│ RESOLVE  │
+│         │    │          │    │          │    │          │
+│ Alert   │    │ Severity │    │ Mitigate │    │ Fix +    │
+│ fires   │    │ classify │    │ contain  │    │ verify   │
+└─────────┘    └──────────┘    └──────────┘    └──────────┘
+                                                      │
+                                                      ▼
+                                               ┌──────────┐
+                                               │ POST-    │
+                                               │ MORTEM   │
+                                               │          │
+                                               │ Learn +  │
+                                               │ improve  │
+                                               └──────────┘
+                </div>
+
+                <h3>2. Debugging Methodology</h3>
+                <div class="ascii-diagram">
+Production Bug Found
+         │
+         ▼
+┌────────────────────┐
+│ 1. REPRODUCE       │  Kya bug consistently aa raha hai?
+│    (Can you see it?)│  Logs + metrics check karo
+└────────┬───────────┘
+         │
+         ▼
+┌────────────────────┐
+│ 2. ISOLATE         │  Binary search - kahan hai bug?
+│    (Where is it?)  │  Service level → code level
+└────────┬───────────┘
+         │
+         ▼
+┌────────────────────┐
+│ 3. HYPOTHESIZE     │  "Mujhe lagta hai X ki wajah se ho raha hai"
+│    (Why?)          │  Data se verify karo
+└────────┬───────────┘
+         │
+         ▼
+┌────────────────────┐
+│ 4. FIX             │  Minimum change se fix karo
+│    (Solve it)      │  Rollback plan ready rakho
+└────────┬───────────┘
+         │
+         ▼
+┌────────────────────┐
+│ 5. VERIFY          │  Monitoring se confirm karo
+│    (Did it work?)  │  Regression test bhi chalao
+└────────────────────┘
+                </div>
+
+                <h3>3. On-call rotation</h3>
+                <div class="ascii-diagram">
+Week 1    Week 2    Week 3    Week 4
+┌───────┐ ┌───────┐ ┌───────┐ ┌───────┐
+│ Alice │ │  Bob  │ │Carol  │ │ Dave  │
+│       │ │       │ │       │ │       │
+│Primary│ │Primary│ │Primary│ │Primary│
+│       │ │       │ │       │ │       │
+│ Eve   │ │ Alice │ │  Bob  │ │Carol  │
+│Backup │ │Backup │ │Backup │ │Backup │
+└───────┘ └───────┘ └───────┘ └───────┘
+
+Rules:
+- Primary: 24/7 available, first responder
+- Backup: Secondary, if primary unavailable
+- Rotation: Every week
+- Handoff: Monday morning meeting
+                </div>
+
+                <h3>4. 5-Why Analysis Example</h3>
+                <div class="ascii-diagram">
+Problem: Payment service crashed
+
+Why 1: Why did payment service crash?
+→ Out of memory (OOM)
+
+Why 2: Why was it out of memory?
+→ Memory leak in request handler
+
+Why 3: Why was there a memory leak?
+→ Database connection objects not being closed
+
+Why 4: Why were connections not closed?
+→ Missing try/finally block in error path
+
+Why 5: Why was try/finally missing?
+→ Code review process doesn't check for resource cleanup
+
+ROOT CAUSE: Code review checklist missing resource cleanup step
+ACTION: Add resource cleanup to code review checklist
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: E-commerce payment outage</h3>
+                <p><strong>Incident:</strong> Saturday evening ko payment service down ho gaya. SEV1 — customers pay nahi kar pa rahe the.</p>
+                <p><strong>Timeline:</strong></p>
+                <ul>
+                    <li>18:00 — Alert: Payment error rate 15% (normally 0.1%)</li>
+                    <li>18:02 — On-call engineer paged</li>
+                    <li>18:05 — Investigation started — logs mein "connection pool exhausted"</li>
+                    <li>18:10 — Root cause: Database connection pool size 50 se 5 reduce ho gaya tha (config change)</li>
+                    <li>18:15 — Fix deployed: Connection pool size restore kiya</li>
+                    <li>18:20 — Monitoring confirmed: Error rate back to normal</li>
+                </ul>
+                <p><strong>Impact:</strong> 20 minutes downtime, ~500 failed transactions, ~$15,000 revenue impact.</p>
+
+                <h3>Example 2: Memory leak in production</h3>
+                <p><strong>Symptoms:</strong> Service restart ke baad 24 hours tak theek rehta hai, phir slowly response time badhta hai aur ultimately OOM crash hota hai.</p>
+                <p><strong>Debugging:</strong></p>
+                <ul>
+                    <li>py-spy se memory snapshot liya — dictionary objects continuously badh rahe the</li>
+                    <li>Root cause: Cache mein entries add ho rahi the lekin expire nahi ho rahi</li>
+                    <li>Fix: TTL (Time To Live) add kiya cache entries mein</li>
+                </ul>
+
+                <h3>Example 3: Post-mortem action items</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Action Item</th>
+                            <th scope="col">Owner</th>
+                            <th scope="col">Due Date</th>
+                            <th scope="col">Priority</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Add connection pool monitoring</td>
+                            <td>Alice</td>
+                            <td>2026-08-20</td>
+                            <td>High</td>
+                        </tr>
+                        <tr>
+                            <td>Automate config validation in CI</td>
+                            <td>Bob</td>
+                            <td>2026-08-25</td>
+                            <td>High</td>
+                        </tr>
+                        <tr>
+                            <td>Create runbook for payment service</td>
+                            <td>Carol</td>
+                            <td>2026-08-22</td>
+                            <td>Medium</td>
+                        </tr>
+                        <tr>
+                            <td>Add circuit breaker pattern</td>
+                            <td>Dave</td>
+                            <td>2026-08-30</td>
+                            <td>Medium</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Hospital emergency analogy</h3>
+                <p>Incident response bilkul hospital emergency jaisa hai. Triage nurse sabse pehle check karta hai kaun sabse critical hai (severity classification). Phir doctors respond karte hain (mitigation). Baad mein treatment plan banta hai (post-mortem). Aur hospital processes improve hote hain (action items).</p>
+
+                <h3>2. Car breakdown analogy</h3>
+                <p>Car ruk jaaye toh kya karte ho? Pehle check karo — engine light on hai ya nahi (detection). Phir socho — fuel hai ya nahi, battery hai ya nahi (triage). Phir fix karo — mechanic bulaao ya khud dekho (response). Aur baad mein service record update karo (post-mortem).</p>
+
+                <h3>3. Software debugging vs Production debugging</h3>
+                <p>Development mein debugging ek <strong>puzzle</strong> hai — tumhara paas sab hai, breakpoint lagao, step-through karo. Production debugging ek <strong>mystery</strong> hai — sirf clues (logs, metrics) hain, puzzle ka poora picture nahi hai. Isliye production mein systematic approach zaroori hai.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python debugging tools for production</h3>
+                <pre><code># Production-safe debugging - bina restart ke
+# py-spy install karo: pip install py-spy
+
+# 1. Memory profiling with tracemalloc
+import tracemalloc
+
+tracemalloc.start()
+
+# ... suspicious code ...
+
+snapshot = tracemalloc.take_snapshot()
+top_stats = snapshot.statistics('lineno')
+
+print("[ Top 10 memory consumers ]")
+for index, stat in enumerate(top_stats[:10], 1):
+    frame = stat.traceback[0]
+    print(f"#{index}: {frame.filename}:{frame.lineno}: "
+          f"{stat.size / 1024:.1f} KiB")
+
+# 2. Object leak detection
+import gc
+import objgraph
+
+def check_for_leaks():
+    """Check if objects are being leaked."""
+    gc.collect()  # Force garbage collection
+
+    # Count objects
+    type_counts = objgraph.show_most_common_types(limit=10)
+
+    # Show growth over time
+    objgraph.show_growth(limit=10)
+
+    return type_counts
+
+# 3. CPU profiling for production
+import cProfile
+import pstats
+from contextlib import contextmanager
+
+@contextmanager
+def cpu_profile():
+    """Context manager for CPU profiling."""
+    profiler = cProfile.Profile()
+    profiler.enable()
+    try:
+        yield profiler
+    finally:
+        profiler.disable()
+        stats = pstats.Stats(profiler)
+        stats.sort_stats('cumulative')
+        stats.print_stats(15)  # Top 15 functions
+
+# Usage
+with cpu_profile():
+    result = expensive_computation()
+        </code></pre>
+
+                <h3>Structured error logging</h3>
+                <pre><code># Production error logging with context
+import logging
+import traceback
+from datetime import datetime, timezone
+
+logger = logging.getLogger(__name__)
+
+class IncidentTracker:
+    """Track and log incidents with full context."""
+
+    def __init__(self):
+        self.active_incidents = {}
+
+    def start_incident(self, incident_id: str, severity: str,
+                       description: str):
+        """Incident start karo."""
+        self.active_incidents[incident_id] = {
+            "id": incident_id,
+            "severity": severity,
+            "description": description,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "status": "investigating",
+            "timeline": [
+                {"time": datetime.now(timezone.utc).isoformat(),
+                 "event": "Incident started",
+                 "details": description}
+            ]
+        }
+
+        logger.error("INCIDENT STARTED",
+                     extra={
+                         "incident_id": incident_id,
+                         "severity": severity,
+                         "description": description
+                     })
+
+    def add_update(self, incident_id: str, update: str,
+                   details: dict = None):
+        """Incident mein update add karo."""
+        if incident_id in self.active_incidents:
+            self.active_incidents[incident_id]["timeline"].append({
+                "time": datetime.now(timezone.utc).isoformat(),
+                "event": update,
+                "details": details or {}
+            })
+
+            logger.info("INCIDENT UPDATE",
+                        extra={
+                            "incident_id": incident_id,
+                            "update": update,
+                            "details": details
+                        })
+
+    def resolve_incident(self, incident_id: str, root_cause: str,
+                         resolution: str):
+        """Incident resolve karo."""
+        if incident_id in self.active_incidents:
+            incident = self.active_incidents[incident_id]
+            incident["status"] = "resolved"
+            incident["resolved_at"] = datetime.now(timezone.utc).isoformat()
+            incident["root_cause"] = root_cause
+            incident["resolution"] = resolution
+
+            # Calculate duration
+            from datetime import datetime
+            start = datetime.fromisoformat(incident["started_at"])
+            end = datetime.fromisoformat(incident["resolved_at"])
+            duration = (end - start).total_seconds() / 60
+
+            logger.info("INCIDENT RESOLVED",
+                        extra={
+                            "incident_id": incident_id,
+                            "duration_minutes": duration,
+                            "root_cause": root_cause,
+                            "resolution": resolution
+                        })
+
+            return incident
+        return None
+
+
+# Usage
+tracker = IncidentTracker()
+
+# Incident start
+tracker.start_incident(
+    incident_id="INC-2026-001",
+    severity="SEV1",
+    description="Payment service returning 500 errors"
+)
+
+# Updates
+tracker.add_update("INC-2026-001",
+                   "Investigation started",
+                   {"on_call": "alice@company.com"})
+
+tracker.add_update("INC-2026-001",
+                   "Root cause identified",
+                   {"cause": "Database connection pool exhausted"})
+
+# Resolution
+tracker.resolve_incident(
+    incident_id="INC-2026-001",
+    root_cause="Connection pool misconfigured after deploy",
+    resolution="Restored pool size, added monitoring"
+)
+        </code></pre>
+
+                <h3>Runbook as code</h3>
+                <pre><code># Runbook as code - automated runbook execution
+from enum import Enum
+from typing import Callable, Dict, List
+import subprocess
+import time
+
+class Severity(Enum):
+    SEV1 = 1
+    SEV2 = 2
+    SEV3 = 3
+    SEV4 = 4
+
+class RunbookStep:
+    """Ek step in a runbook."""
+
+    def __init__(self, name: str, action: Callable,
+                 description: str = ""):
+        self.name = name
+        self.action = action
+        self.description = description
+
+class Runbook:
+    """Automated runbook for incident response."""
+
+    def __init__(self, name: str, severity: Severity):
+        self.name = name
+        self.severity = severity
+        self.steps: List[RunbookStep] = []
+        self.logs: List[str] = []
+
+    def add_step(self, name: str, action: Callable,
+                 description: str = ""):
+        self.steps.append(RunbookStep(name, action, description))
+        return self
+
+    def execute(self):
+        """Runbook ke saare steps execute karo."""
+        print(f"=== Executing Runbook: {self.name} ===")
+        print(f"Severity: {self.severity.name}")
+        print(f"Steps: {len(self.steps)}")
+        print()
+
+        for i, step in enumerate(self.steps, 1):
+            print(f"Step {i}/{len(self.steps)}: {step.name}")
+            if step.description:
+                print(f"  Description: {step.description}")
+
+            try:
+                result = step.action()
+                status = "SUCCESS" if result else "FAILED"
+                self.logs.append(f"[{status}] {step.name}")
+                print(f"  Status: {status}")
+            except Exception as e:
+                self.logs.append(f"[ERROR] {step.name}: {str(e)}")
+                print(f"  Status: ERROR - {str(e)}")
+                print("  Stopping execution.")
+                break
+
+            print()
+
+        return self.logs
+
+
+# Usage: Payment service runbook
+payment_runbook = Runbook(
+    name="Payment Service Down",
+    severity=Severity.SEV1
+)
+
+def check_service_health():
+    """Payment service ka health check."""
+    # HTTP request to health endpoint
+    import httpx
+    try:
+        resp = httpx.get("http://payment-service/health", timeout=5)
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+def check_logs():
+    """Recent error logs check karo."""
+    result = subprocess.run(
+        ["grep", "-c", "ERROR", "/var/log/payment-service/app.log"],
+        capture_output=True, text=True
+    )
+    error_count = int(result.stdout.strip()) if result.stdout.strip() else 0
+    print(f"  Error count in last hour: {error_count}")
+    return error_count > 0
+
+def restart_service():
+    """Service restart karo."""
+    # subprocess.run(["systemctl", "restart", "payment-service"])
+    print("  Service restart command sent")
+    return True
+
+payment_runbook.add_step(
+    "Check Service Health",
+    check_service_health,
+    "Verify if payment service is responding"
+)
+payment_runbook.add_step(
+    "Check Recent Logs",
+    check_logs,
+    "Look for error patterns in logs"
+)
+payment_runbook.add_step(
+    "Restart Service",
+    restart_service,
+    "Restart the payment service"
+)
+
+# Execute runbook
+logs = payment_runbook.execute()
+        </code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>SEV1 incident mein response time kitna hona chahiye?
+                        <ol type="a">
+                            <li>Next business day</li>
+                            <li>Within 4 hours</li>
+                            <li>Within 30 minutes</li>
+                            <li>Immediate (within 5 min)</li>
+                        </ol>
+                    </li>
+                    <li>Post-mortem kaisa hona chahiye?
+                        <ol type="a">
+                            <li>Blame-oriented</li>
+                            <li>Blameless</li>
+                            <li>Fault-finding</li>
+                            <li>Individual-targeting</li>
+                        </ol>
+                    </li>
+                    <li>On-call rotation ka purpose kya hai?
+                        <ol type="a">
+                            <li>Sirf senior engineers ko dena</li>
+                            <li>24/7 availability ensure karna</li>
+                            <li>Sabko equal kaam dena</li>
+                            <li>Cost kam karna</li>
+                        </ol>
+                    </li>
+                    <li>Binary search debugging ka benefit kya hai?
+                        <ol type="a">
+                            <li>Har step mein 50% code eliminate hota hai</li>
+                            <li>Sab code dekhna padta hai</li>
+                            <li>Slow hai but accurate</li>
+                            <li>Sirf development mein kaam karta hai</li>
+                        </ol>
+                    </li>
+                    <li>Runbook mein kya hota hai?
+                        <ol type="a">
+                            <li>Source code</li>
+                            <li>Step-by-step guide for specific issues</li>
+                            <li>Database schema</li>
+                            <li>API documentation</li>
+                        </ol>
+                    </li>
+                    <li>Correlation ID kyun zaroori hai?
+                        <ol type="a">
+                            <li>Performance ke liye</li>
+                            <li>Debugging mein request trace karne ke liye</li>
+                            <li>Logging ko slow karne ke liye</li>
+                            <li>Memory save karne ke liye</li>
+                        </ol>
+                    </li>
+                    <li>MTTR kya hai?
+                        <ol type="a">
+                            <li>Mean Time To Recover</li>
+                            <li>Mean Time To Repair</li>
+                            <li>Mean Time To Report</li>
+                            <li>Mean Time To Restart</li>
+                        </ol>
+                    </li>
+                    <li>Production debugging mein kaunsa tool safe hai?
+                        <ol type="a">
+                            <li>pdb (Python debugger)</li>
+                            <li>py-spy</li>
+                            <li>breakpoint()</li>
+                            <li>print() statements</li>
+                        </ol>
+                    </li>
+                    <li>5-Why analysis ka goal kya hai?
+                        <ol type="a">
+                            <li>Symptoms fix karna</li>
+                            <li>Root cause dhoondhna</li>
+                            <li>Blame assign karna</li>
+                            <li>Documentation likhna</li>
+                        </ol>
+                    </li>
+                    <li>Error budget khatam ho jaaye toh kya karna chahiye?
+                        <ol type="a">
+                            <li>Features continue karo</li>
+                            <li>Features roko, stability pe focus karo</li>
+                            <li>Deploy karo bina testing ke</li>
+                            <li>On-call engineer ko replace karo</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(d), 2(b), 3(b), 4(a), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Ek IncidentTracker class banao jo incidents create, update, aur resolve kar sake with timestamps.</li>
+                    <li>Ek Runbook class banao jo steps add kare aur sequentially execute kare with logging.</li>
+                    <li>Memory profiling function likho jo tracemalloc use karke top memory consumers dikhaye.</li>
+                    <li>Correlation ID middleware banao jo har request mein unique ID inject kare aur response mein bhi bheje.</li>
+                    <li>Ek simple CLI tool banao jo log files analyze kare aur error patterns detect kare.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Incident management system:</strong> Ek web app banao jo incidents track kare with severity, timeline, and post-mortem tracking.</li>
+                    <li><strong>Automated runbook executor:</strong> Ek system banao jo runbook steps automatically execute kare based on alert type.</li>
+                    <li><strong>Post-mortem generator:</strong> Ek tool banao jo incident data se automatically post-mortem report generate kare.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>SEV1, SEV2, SEV3, SEV4 mein kya difference hai? Real examples do.</li>
+                    <li>On-call practices kya hain? Burnout kaise prevent karoge?</li>
+                    <li>Runbook kya hota hai? Ek critical service ke liye runbook design karo.</li>
+                    <li>Post-mortem kaise conduct karoge? Blameless kyun hota hai?</li>
+                    <li>Production debugging mein memory leak kaise detect karoge?</li>
+                    <li>Distributed debugging mein correlation ID kaise use karoge?</li>
+                    <li>MTTR, MTTD, MTBF mein kya difference hai?</li>
+                    <li>Error budget kya hai? Agar budget khatam ho jaaye toh kya karoge?</li>
+                    <li>Binary search debugging kaise kaam karta hai? Kab use karoge?</li>
+                    <li>Python mein production debugging ke liye kaunse tools safe hain?</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Batao ek time jab tumne critical production issue handle kiya. Kya kiya?</li>
+                    <li>Tumhara sabse bada incident kya tha? Usse kya seekha?</li>
+                    <li>Kabhi aisa hua hai ki tumne post-mortem mein kisi ko blame kiya? Kya karna chahiye tha?</li>
+                    <li>Tum on-call ho aur tumhe pata hai ki fix deploy karna risky hai — kya karoge?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Incident ke baad blame karna</td>
+                            <td>Logon ko dosh dena se team trust toot-ta hai</td>
+                            <td>Blameless post-mortem — system improvement pe focus</td>
+                        </tr>
+                        <tr>
+                            <td>Runbook na banana</td>
+                            <td>Jab incident hota hai tab nahi pata kya karna hai</td>
+                            <td>Har critical service ka runbook pehle se ready rakho</td>
+                        </tr>
+                        <tr>
+                            <td>On-call rotation na karna</td>
+                            <td>Ek hi engineer burn out hota hai</td>
+                            <td>Regular rotation + compensation + backup</td>
+                        </tr>
+                        <tr>
+                            <td>Production mein print() debugging</td>
+                            <td>Performance impact + logs mein noise</td>
+                            <td>Structured logging use karo with proper levels</td>
+                        </tr>
+                        <tr>
+                            <td>Panic mein quick fix deploy karna</td>
+                            <td>Naya bug aa sakta hai, situation aur bigad sakta hai</td>
+                            <td>Rollback pehle, fix baad mein. Mitigation first.</td>
+                        </tr>
+                        <tr>
+                            <td>Correlation ID na use karna</td>
+                            <td>Distributed system mein request trace karna mushkil</td>
+                            <td>Har request mein unique ID propagate karo</td>
+                        </tr>
+                        <tr>
+                            <td>Incident documentation na karna</td>
+                            <td>Baad mein same problem dubara hota hai</td>
+                            <td>Har incident ka post-mortem + action items</td>
+                        </tr>
+                        <tr>
+                            <td>Threshold alerts bahut sensitive rakhna</td>
+                            <td>False positives se alert fatigue hota hai</td>
+                            <td>Meaningful thresholds, action-oriented alerts</td>
+                        </tr>
+                        <tr>
+                            <td>Debugging mein assumptions lena</td>
+                            <td>Galat direction mein jaake time waste hota hai</td>
+                            <td>Data se baat karo — logs, metrics, traces</td>
+                        </tr>
+                        <tr>
+                            <td>Fix ke baad verify na karna</td>
+                            <td>Fix actually kaam nahi kar raha hota</td>
+                            <td>Monitoring + smoke tests se confirm karo</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│   INCIDENT RESPONSE &amp; DEBUGGING CHEAT SHEET        │
+├────────────────────────────────────────────────────┤
+│  SEV1 = Immediate (outage, data loss)              │
+│  SEV2 = 30 min (degraded, partial outage)          │
+│  SEV3 = 4 hours (non-critical, workaround)         │
+│  SEV4 = Next day (cosmetic, enhancement)           │
+│                                                    │
+│  Flow: Detect → Triage → Respond → Resolve → Learn │
+│                                                    │
+│  On-call: Rotation + Runbook + Escalation           │
+│  Post-mortem: Blameless + 5-Why + Action items     │
+│                                                    │
+│  Debugging: Binary search + Rubber duck + Data     │
+│  Tools: py-spy, tracemalloc, cProfile              │
+│  Distributed: Correlation ID + OTel traces         │
+│                                                    │
+│  MTTR = Mean Time To Repair                        │
+│  MTTD = Mean Time To Detect                        │
+│  Error budget = 100% - SLO                         │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key formulas</h3>
+                <ul>
+                    <li>MTTR = Total repair time / Number of incidents</li>
+                    <li>MTTD = Total detection time / Number of incidents</li>
+                    <li>MTBF = Total uptime / Number of failures</li>
+                    <li>Error budget = (1 - SLO) x time window</li>
+                </ul>
+
+                <h3>Interview cheat sheet</h3>
+                <ol>
+                    <li>SEV1 = Immediate, SEV2 = 30min, SEV3 = 4hr, SEV4 = next day</li>
+                    <li>Runbook = Step-by-step guide for specific incidents</li>
+                    <li>Post-mortem = Blameless, 5-Why analysis, action items</li>
+                    <li>Production debugging = py-spy, tracemalloc (safe tools)</li>
+                    <li>Correlation ID = Har request mein unique ID for tracing</li>
+                    <li>Error budget khatam = Features ruko, stability pe focus</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter9.html" class="prev">&laquo; Previous: Chapter 9 - Observability &amp; Monitoring</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter11.html" class="next">Next: Chapter 11 - Behavioral &amp; Leadership Questions &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,2408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 1: Tokenizer - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 1: Tokenizer</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html" class="active">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 1: Tokenizer</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What a Tokenizer Is</h3>
+                <p>A Transformer does not read text. It reads a matrix of floating-point numbers. The <strong>tokenizer</strong> is the deterministic, learned function that stands between those two worlds: it maps a Unicode string to a finite sequence of integers drawn from a fixed vocabulary <code>V</code>, and maps that sequence back to a string again. Everything else in Part 7 — embeddings, positional encoding, attention, the output softmax — operates on the tokenizer's output and is meaningless without it.</p>
+
+                <p>Formally, a tokenizer is a pair of functions over a vocabulary <code>V = {0, 1, &hellip;, |V|&minus;1}</code>:</p>
+
+                <div class="math">
+encode : &#931;*  &#8594;  V*        (Unicode string  &#8594;  sequence of token ids)
+decode : V*  &#8594;  &#931;*        (sequence of token ids  &#8594;  Unicode string)
+
+The design goal is LOSSLESS ROUND-TRIP:
+
+    decode(encode(s)) = s      for every s in &#931;*
+
+and, secondarily, SHORT OUTPUT: |encode(s)| as small as possible
+for a fixed budget |V|.
+
+Those two goals are in direct tension with a third:
+SEMANTIC ALIGNMENT -- token boundaries should fall where
+linguistic/statistical structure actually is.
+                </div>
+
+                <p>Note that <code>encode</code> is required to be a function, not a relation: for a given tokenizer, a given string produces exactly one id sequence (subword regularization, discussed later, deliberately breaks this at training time). <code>decode</code>, by contrast, is only required to be a left inverse — many id sequences may decode to the same string, and that redundancy is precisely what makes tokenization a lossy <em>compression</em> problem rather than a bijection problem.</p>
+
+                <h3>Why Not Just Use Words? Or Characters?</h3>
+                <p>The two obvious choices both fail, and understanding <em>how</em> they fail is the entire justification for subword tokenization.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Granularity</th>
+                            <th>Vocabulary size</th>
+                            <th>Sequence length</th>
+                            <th>Fatal weakness</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Word-level</td>
+                            <td>10&#8309; &ndash; 10&#8310; and unbounded (open vocabulary)</td>
+                            <td>Shortest (~1.0 tokens/word)</td>
+                            <td>Out-of-vocabulary words collapse to <code>[UNK]</code>; morphology invisible; softmax over 10&#8310; classes is intractable</td>
+                        </tr>
+                        <tr>
+                            <td>Character-level</td>
+                            <td>~100 (ASCII) to ~150,000 (Unicode)</td>
+                            <td>Longest (~4.7 chars/word English)</td>
+                            <td>Attention is O(n&sup2;) in sequence length, so 4&ndash;5&times; longer sequences cost 16&ndash;25&times; more attention compute; the model must relearn word identity from scratch</td>
+                        </tr>
+                        <tr>
+                            <td>Byte-level</td>
+                            <td>Exactly 256</td>
+                            <td>Longest (1&ndash;4 bytes per Unicode char)</td>
+                            <td>Same as character-level, worse for non-Latin scripts (CJK costs 3 bytes/char)</td>
+                        </tr>
+                        <tr>
+                            <td>Subword (BPE / WordPiece / Unigram)</td>
+                            <td>30,000 &ndash; 256,000 (fixed, tunable)</td>
+                            <td>~1.3 tokens/word English</td>
+                            <td>Segmentation is statistical, not linguistic; behaves poorly on numbers, code, and under-represented languages</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p><strong>Subword tokenization is the compromise that won.</strong> Frequent words get one token each (<code>" the"</code>, <code>" and"</code>); rare words decompose into meaningful-ish pieces (<code>"unbelievable"</code> &#8594; <code>"un" "bel" "iev" "able"</code>); and truly novel strings — a URL, a hash, a Klingon proper noun — decompose all the way to bytes. The open-vocabulary problem disappears without an unbounded softmax.</p>
+
+                <h3>The Four-Stage Pipeline</h3>
+                <p>Every production tokenizer (HuggingFace <code>tokenizers</code>, SentencePiece, <code>tiktoken</code>) is structured as the same four-stage pipeline. Confusing which stage owns a behaviour is the single most common source of tokenizer bugs.</p>
+
+                <ol>
+                    <li><strong>Normalization</strong> — Unicode normalization (NFC/NFKC), optional lowercasing, accent stripping, whitespace collapsing. Lossy by design; anything removed here can never be recovered by <code>decode</code>.</li>
+                    <li><strong>Pre-tokenization</strong> — splits the normalized string into <em>chunks</em> that the subword model is forbidden to merge across. Usually a regex on whitespace and punctuation. This is what stops <code>" the cat"</code> from ever becoming a single token, and it is what makes training tractable (pair counting happens within chunks only).</li>
+                    <li><strong>Model</strong> — the learned subword algorithm proper: BPE, WordPiece, or Unigram. This is the only stage with trained parameters (a merge list or a piece-probability table).</li>
+                    <li><strong>Post-processing</strong> — insertion of special tokens (<code>[CLS]</code>, <code>[SEP]</code>, <code>&lt;|endoftext|&gt;</code>, BOS/EOS), truncation, padding, and construction of the attention mask and token-type ids.</li>
+                </ol>
+
+                <h3>The Three Subword Algorithms</h3>
+                <p>Three algorithms account for essentially every tokenizer in production. They differ in one thing: <strong>the criterion used to decide which unit to add to (or remove from) the vocabulary.</strong></p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Algorithm</th>
+                            <th>Direction</th>
+                            <th>Selection criterion</th>
+                            <th>Inference procedure</th>
+                            <th>Used by</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>BPE (Byte-Pair Encoding)</td>
+                            <td>Bottom-up (grow)</td>
+                            <td>Highest raw frequency of adjacent pair</td>
+                            <td>Replay the ordered merge list, lowest rank first</td>
+                            <td>GPT-2/3/4, Llama, Mistral, RoBERTa</td>
+                        </tr>
+                        <tr>
+                            <td>WordPiece</td>
+                            <td>Bottom-up (grow)</td>
+                            <td>Highest likelihood gain, <code>count(ab) / (count(a)&middot;count(b))</code></td>
+                            <td>Greedy longest-match-first (MaxMatch) per word</td>
+                            <td>BERT, DistilBERT, ELECTRA, MobileBERT</td>
+                        </tr>
+                        <tr>
+                            <td>Unigram LM</td>
+                            <td>Top-down (prune)</td>
+                            <td>Smallest likelihood loss when a piece is removed</td>
+                            <td>Viterbi over the segmentation lattice</td>
+                            <td>T5, ALBERT, XLNet, mBART, Gemma</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>SentencePiece Is Not a Fourth Algorithm</h4>
+                    <p><strong>SentencePiece</strong> (Kudo &amp; Richardson, 2018) is a <em>library and a framing</em>, not a segmentation algorithm. It can run either BPE or Unigram LM underneath. Its distinctive contribution is treating the raw input as a single stream of Unicode with <strong>no pre-tokenization on whitespace</strong>: spaces are escaped to <code>&#9601;</code> (U+2581, LOWER ONE EIGHTH BLOCK) and treated as an ordinary symbol. That makes detokenization a pure string replace (<code>text.replace("&#9601;", " ")</code>) and makes the tokenizer work identically for languages like Japanese and Thai that do not delimit words with spaces. When someone says "T5 uses SentencePiece," they mean "T5 uses SentencePiece's Unigram LM model."</p>
+                </div>
+
+                <h3>Where the Tokenizer Sits in the Transformer</h3>
+                <p>The tokenizer is the <em>only</em> non-differentiable component of a language model. It is trained once, offline, by a counting procedure — never by gradient descent — and is then frozen for the entire lifetime of the model. Its two outputs feed the two ends of the network:</p>
+                <ul>
+                    <li>The id sequence indexes the <strong>input embedding table</strong> <code>E &#8712; &#8477;^(|V| &times; d)</code> (Chapter 3).</li>
+                    <li>The same vocabulary defines the size of the <strong>output logit vector</strong> that the final softmax normalizes (Chapter 11). In most modern LMs these two matrices are the same tensor — <em>weight tying</em>.</li>
+                </ul>
+                <p>Consequently <strong>the tokenizer's vocabulary size <code>|V|</code> is a load-bearing architectural hyperparameter</strong>, not a preprocessing detail. Change it and you change the parameter count, the memory footprint of the output softmax, the sequence length for a fixed amount of text, the attention FLOPs (quadratically), and the numerical value of perplexity.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Tokenization Is Compression With a Fixed Codebook</h3>
+                <p>Forget language for a moment. You are given a 10&nbsp;GB text file and a budget of exactly 50,000 dictionary entries. Each entry is a string; the file is then rewritten as a sequence of dictionary indices. Your goal: make the rewritten file as short as possible.</p>
+                <p>You would obviously spend entries on the strings that appear most often and are longest — <code>" the"</code>, <code>" that"</code>, <code>"ing"</code>, <code>"tion"</code>. You would <em>not</em> spend an entry on <code>"zqx"</code>. And you would need some fallback so that any string, even one you have never seen, is still representable. That is byte-pair encoding, exactly. BPE was literally invented as a compression algorithm (Gage, 1994) and only later borrowed for NLP.</p>
+
+                <h3>Why Merging Pairs Is Enough</h3>
+                <p>The insight that makes BPE cheap: you never need to search over all possible substrings. You only ever need to consider <strong>adjacent pairs of things you already have</strong>. Merge <code>"t" + "h" &#8594; "th"</code>; later <code>"th" + "e" &#8594; "the"</code>; later <code>" " + "the" &#8594; " the"</code>. Long tokens are built by composition, one pair at a time, so the search space at every step is bounded by the number of distinct adjacent pairs in the corpus — a few hundred thousand, not exponential.</p>
+
+                <div class="ascii-diagram">
+BPE grows tokens by repeated pairwise merging
+=============================================
+
+step 0   l  o  w  e  s  t  &#9601;   n  e  w  e  s  t  &#9601;
+                    ^^^^^                ^^^^^
+                    "es" is the most frequent adjacent pair
+
+step 1   l  o  w  es  t  &#9601;    n  e  w  es  t  &#9601;
+                    ^^^^^                ^^^^^
+                    now "est" is most frequent
+
+step 2   l  o  w  est  &#9601;      n  e  w  est  &#9601;
+                  ^^^^^^^                 ^^^^^^^
+                  "est&#9601;" (est at word end) is most frequent
+
+step 3   l  o  w  est&#9601;        n  e  w  est&#9601;
+
+Vocabulary grew by 3 entries; corpus shrank from 14 symbols to 8.
+Every merge is a trade: +1 vocabulary slot, &minus;(pair count) tokens.
+                </div>
+
+                <h3>The Frequency Gradient</h3>
+                <p>Language obeys Zipf's law: token frequency is roughly inversely proportional to rank. A subword tokenizer converts that skew into a length code almost automatically. The top few thousand entries — function words, common morphemes, punctuation — cover the overwhelming majority of running text as single tokens. The long tail decomposes. This is not an accident; it is the same principle as Huffman coding, applied to a segmentation problem instead of a symbol-coding problem.</p>
+
+                <div class="info-box tip">
+                    <h4>Mental Model: The Tokenizer Is the Model's Alphabet, Not Its Dictionary</h4>
+                    <p>It is tempting to think of tokens as "the words the model knows." They are not. A token is closer to a <em>letter</em> in an artificial alphabet of 50,000 symbols that happens to be optimized for English text. The model knows the word "unbelievable" perfectly well; it simply spells it with four of these letters. What the tokenizer determines is not <em>what the model can express</em> but <em>how many steps it takes to express it</em> — and, subtly, which internal computations it must perform to reassemble meaning from fragments.</p>
+                </div>
+
+                <h3>Why Tokenization Causes the Weird Failures</h3>
+                <p>Almost every famous "LLMs are dumb" example is a tokenization artefact rather than a reasoning failure:</p>
+                <ul>
+                    <li><strong>"How many r's in strawberry?"</strong> — the model never sees letters. It sees three opaque ids. Asking it to count characters is like asking you to count the pen strokes in a word you only ever heard spoken.</li>
+                    <li><strong>Arithmetic errors on long numbers</strong> — <code>"1234"</code> may be one token but <code>"12345"</code> may split as <code>"123" "45"</code>. The positional alignment of digits, which every human addition algorithm depends on, is destroyed inconsistently. Llama's tokenizer deliberately splits every digit into its own token for exactly this reason.</li>
+                    <li><strong>Reversing a string</strong> — requires character-level access the model does not have without first decomposing tokens internally.</li>
+                    <li><strong>Non-English cost</strong> — the same sentence in Burmese may cost 8&times; the tokens it costs in English, because the tokenizer's merges were trained on a mostly-English corpus. That is a direct 8&times; inflation in API cost and effective context consumption.</li>
+                </ul>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1948</td>
+                            <td>Claude Shannon's "A Mathematical Theory of Communication" establishes entropy as the bound on lossless coding — the theoretical frame in which all later tokenization-as-compression arguments sit</td>
+                        </tr>
+                        <tr>
+                            <td>1994</td>
+                            <td>Philip Gage publishes "A New Algorithm for Data Compression" in <em>The C Users Journal</em>, introducing <strong>byte pair encoding</strong> as a general-purpose compression scheme with no connection to language modelling whatsoever</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>Mike Schuster and Kaisuke Nakajima publish "Japanese and Korean Voice Search" (ICASSP), introducing the <strong>WordPiece</strong> algorithm to handle the unbounded vocabularies of unsegmented languages in Google's speech systems</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Google's neural machine translation work adopts word-piece models to eliminate the <code>[UNK]</code> token from production translation output</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>Rico Sennrich, Barry Haddow, and Alexandra Birch publish "Neural Machine Translation of Rare Words with Subword Units" (ACL), <strong>repurposing Gage's BPE as an NLP tokenizer</strong>. This is the single most consequential paper in the history of tokenization</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Vaswani et al., <strong>"Attention Is All You Need"</strong> (NeurIPS), train the original Transformer on WMT 2014 English&ndash;German using a <strong>shared source-target BPE vocabulary of about 37,000 tokens</strong>, and on English&ndash;French using a <strong>32,000 word-piece vocabulary</strong>. Subword tokenization was baked into the Transformer from its very first paper</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>Taku Kudo publishes "Subword Regularization" (ACL), introducing the <strong>Unigram language model</strong> tokenizer and the idea of sampling among multiple valid segmentations as a data-augmentation regularizer</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>Kudo &amp; Richardson release <strong>SentencePiece</strong> (EMNLP system demonstrations): language-independent, whitespace-as-a-symbol (<code>&#9601;</code>), fully reversible detokenization, trained directly on raw text</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>Devlin et al. release <strong>BERT</strong> with a 30,522-entry WordPiece vocabulary, <code>##</code> continuation markers, and the <code>[CLS]</code>/<code>[SEP]</code>/<code>[MASK]</code>/<code>[PAD]</code>/<code>[UNK]</code> special-token convention that dominated the encoder era</td>
+                        </tr>
+                        <tr>
+                            <td>2019</td>
+                            <td>Radford et al. release <strong>GPT-2</strong> with <strong>byte-level BPE</strong>: the base alphabet is the 256 byte values rather than Unicode characters, so <em>no string is ever out of vocabulary and the <code>[UNK]</code> token is eliminated entirely</em>. Vocabulary = 256 + 50,000 merges + 1 special token = <strong>50,257</strong></td>
+                        </tr>
+                        <tr>
+                            <td>2020</td>
+                            <td>Provilkov et al. introduce <strong>BPE-dropout</strong>: randomly skipping merges at training time to expose the model to multiple segmentations, bringing subword regularization to BPE</td>
+                        </tr>
+                        <tr>
+                            <td>2022</td>
+                            <td>OpenAI open-sources <strong><code>tiktoken</code></strong>, a fast Rust BPE implementation, and ships <code>cl100k_base</code> (100,277 tokens) with GPT-3.5/GPT-4 — roughly 2&times; the GPT-2 vocabulary, with markedly better non-English and code efficiency</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Rumbelow &amp; Watkins document <strong>"glitch tokens"</strong> (the <code>SolidGoldMagikarp</code> phenomenon): strings present in the tokenizer's training corpus but absent from the language model's, leaving embeddings essentially untrained and producing bizarre model behaviour. A direct consequence of training the tokenizer and the model on different data</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Zouhar et al., "A Formal Perspective on Byte-Pair Encoding" (ACL Findings), analyse BPE as a greedy approximation to an optimal-compression objective and prove approximation bounds; later work establishes that finding the optimal merge sequence is NP-hard</td>
+                        </tr>
+                        <tr>
+                            <td>2024</td>
+                            <td>Llama 3 moves from a 32,000-entry SentencePiece BPE vocabulary to a <strong>128,256-entry <code>tiktoken</code>-style BPE</strong>; Gemma ships a <strong>256,000</strong>-entry vocabulary. Vocabulary scaling becomes an explicit axis of model design, and "Scaling Laws with Vocabulary" (Tao et al.) argues most models are under-vocabularized for their size</td>
+                        </tr>
+                        <tr>
+                            <td>2024&ndash;2025</td>
+                            <td>Byte-level and tokenizer-free architectures (MegaByte, MambaByte, Byte Latent Transformer) attempt to remove the tokenizer entirely by learning dynamic patching; none has yet displaced BPE in frontier production models</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact: The Transformer Paper's Vocabulary Was Deliberately Shared</h4>
+                    <p>Vaswani et al. (2017) note that for English&ndash;German they used a <em>shared</em> source-target BPE vocabulary. This matters more than it sounds: a shared vocabulary lets the encoder input embedding, the decoder input embedding, and the output softmax projection all be the <strong>same weight matrix</strong>. That weight-tying trick, enabled purely by a tokenizer design decision, saved a large fraction of the model's parameters and remains standard practice in models such as T5 and Gemma today.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Real Production Tokenizers, Side by Side</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>Algorithm</th>
+                            <th>|V|</th>
+                            <th>Base alphabet</th>
+                            <th>UNK?</th>
+                            <th>Notable detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>BERT (2018)</td>
+                            <td>WordPiece</td>
+                            <td>30,522</td>
+                            <td>Unicode chars</td>
+                            <td>Yes, <code>[UNK]</code></td>
+                            <td><code>##</code> prefix marks non-initial pieces; lowercasing in the uncased variant is irreversible</td>
+                        </tr>
+                        <tr>
+                            <td>GPT-2 / GPT-3 (2019)</td>
+                            <td>Byte-level BPE</td>
+                            <td>50,257</td>
+                            <td>256 bytes</td>
+                            <td>No</td>
+                            <td>256 + 50,000 merges + <code>&lt;|endoftext|&gt;</code>; leading space is part of the token (<code>" the"</code> &ne; <code>"the"</code>)</td>
+                        </tr>
+                        <tr>
+                            <td>T5 (2019)</td>
+                            <td>Unigram (SentencePiece)</td>
+                            <td>32,000</td>
+                            <td>Unicode chars + byte fallback</td>
+                            <td>Yes (rare)</td>
+                            <td>100 sentinel tokens <code>&lt;extra_id_0&gt;</code>&hellip; reserved for span corruption</td>
+                        </tr>
+                        <tr>
+                            <td>Llama / Llama 2 (2023)</td>
+                            <td>BPE (SentencePiece)</td>
+                            <td>32,000</td>
+                            <td>Unicode + byte fallback</td>
+                            <td>No (byte fallback)</td>
+                            <td>Every digit is its own token; unknown bytes emitted as <code>&lt;0xNN&gt;</code> tokens</td>
+                        </tr>
+                        <tr>
+                            <td>GPT-3.5 / GPT-4 (2022)</td>
+                            <td>Byte-level BPE (<code>cl100k_base</code>)</td>
+                            <td>100,277</td>
+                            <td>256 bytes</td>
+                            <td>No</td>
+                            <td>Digits grouped up to 3; dedicated whitespace-run tokens improve code efficiency substantially</td>
+                        </tr>
+                        <tr>
+                            <td>Llama 3 (2024)</td>
+                            <td>Byte-level BPE (tiktoken-style)</td>
+                            <td>128,256</td>
+                            <td>256 bytes</td>
+                            <td>No</td>
+                            <td>~15% fewer tokens than Llama 2 on English; reserved special-token block for chat templates</td>
+                        </tr>
+                        <tr>
+                            <td>Gemma (2024)</td>
+                            <td>Unigram (SentencePiece)</td>
+                            <td>256,000</td>
+                            <td>Unicode + byte fallback</td>
+                            <td>No (byte fallback)</td>
+                            <td>Very large multilingual vocabulary; embedding table alone is a large fraction of the 2B model's parameters</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Choosing a Vocabulary Size</h3>
+                <p><code>|V|</code> is a genuine engineering trade-off with effects in four directions at once:</p>
+                <ul>
+                    <li><strong>Parameters.</strong> The embedding table is <code>|V| &times; d</code>. At <code>d = 2048</code>, going from 32k to 256k vocabulary adds <code>224{,}000 &times; 2048 &#8776; 459M</code> parameters — for a 2B model that is over 20% of the budget spent on a lookup table.</li>
+                    <li><strong>Compute per token.</strong> The output projection costs <code>2 &middot; |V| &middot; d</code> FLOPs per position, and its softmax and gradient are frequently the peak activation-memory consumer in training.</li>
+                    <li><strong>Sequence length.</strong> Larger <code>|V|</code> means fewer tokens for the same text, and attention is <code>O(n&sup2;)</code>, so length savings compound quadratically in the attention blocks.</li>
+                    <li><strong>Statistical efficiency.</strong> Rare tokens receive few gradient updates. Past some point additional vocabulary entries are simply undertrained embeddings.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Warning: You Cannot Change the Tokenizer After Training</h4>
+                    <p>The embedding table is indexed by token id. Change a merge, insert a token, or reorder the vocabulary, and every id shifts — the model's learned embeddings now point at the wrong strings and the model is destroyed. Adding new tokens at the <em>end</em> of the vocabulary (and resizing the embedding table) is the only safe modification, and even then the new rows start untrained. Treat <code>tokenizer.json</code>/<code>tokenizer.model</code> as part of the model checkpoint, version it with the weights, and never regenerate it.</p>
+                </div>
+
+                <h3>Pre-tokenization: The Stage Everyone Forgets</h3>
+                <p>The pre-tokenizer regex determines what BPE is even <em>allowed</em> to learn. GPT-2's pattern is worth reading closely because a decade of downstream models inherited it:</p>
+
+                <div class="ascii-diagram">
+GPT-2 pre-tokenizer regex (requires the `regex` module for \p{...})
+
+  's|'t|'re|'ve|'m|'ll|'d       common English contractions kept whole
+| ?\p{L}+                       optional leading space + a run of LETTERS
+| ?\p{N}+                       optional leading space + a run of DIGITS
+| ?[^\s\p{L}\p{N}]+             optional leading space + a run of PUNCTUATION
+|\s+(?!\S)                      a run of whitespace NOT followed by non-space
+|\s+                            any remaining whitespace run
+
+Consequences baked into every GPT model:
+  * A leading space belongs to the FOLLOWING token, so " the" and
+    "the" are different ids. This is the #1 source of prompt bugs.
+  * Letters never merge with digits: "GPT4" cannot become one token.
+  * Contractions are protected, so "don't" -&gt; "don" + "'t".
+  * `\s+(?!\S)` reserves trailing whitespace runs so that indentation
+    is grouped -- critical for source code.
+                </div>
+
+                <h3>Special Tokens and Chat Templates</h3>
+                <p>Special tokens are reserved ids that never arise from ordinary text. They must be handled <em>before</em> the subword model runs, otherwise the literal string <code>"&lt;|endoftext|&gt;"</code> typed by a user would be BPE-merged into ordinary pieces rather than mapped to its reserved id. Conversely, allowing user text to produce control tokens is a genuine prompt-injection surface: <code>tiktoken</code> requires you to explicitly opt in via <code>allowed_special</code> for exactly this reason.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Token</th>
+                            <th>Role</th>
+                            <th>Where it comes from</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>[PAD]</code> / <code>&lt;pad&gt;</code></td><td>Fills short sequences to a rectangular batch; masked out of attention and loss</td><td>Post-processing</td></tr>
+                        <tr><td><code>[CLS]</code> / <code>&lt;s&gt;</code> / BOS</td><td>Sequence-start marker; in BERT its final hidden state is the sentence representation</td><td>Post-processing</td></tr>
+                        <tr><td><code>[SEP]</code> / <code>&lt;/s&gt;</code> / EOS</td><td>Segment boundary and generation stop signal</td><td>Post-processing</td></tr>
+                        <tr><td><code>[MASK]</code></td><td>Masked-language-modelling target placeholder</td><td>Training objective</td></tr>
+                        <tr><td><code>[UNK]</code></td><td>Fallback for unrepresentable input — absent entirely in byte-level tokenizers</td><td>Model stage</td></tr>
+                        <tr><td><code>&lt;|im_start|&gt;</code>, <code>&lt;|eot_id|&gt;</code></td><td>Chat-role delimiters used by instruction-tuned models' templates</td><td>Post-processing / chat template</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Performance</h3>
+                <p>Naive Python BPE encoding is <code>O(n&sup2;)</code> per pre-token in the worst case (rescanning all pairs after every merge) and will bottleneck a data pipeline immediately. Production implementations use one of:</p>
+                <ul>
+                    <li><strong>Priority queue + linked list</strong> over the symbol sequence, giving <code>O(n log n)</code> per pre-token (the classic <code>subword-nmt</code> approach).</li>
+                    <li><strong>Rust with rayon-based parallelism</strong> — HuggingFace <code>tokenizers</code> and <code>tiktoken</code> both do this, reaching several MB/s per core.</li>
+                    <li><strong>Aggressive caching</strong> of pre-token &#8594; id-sequence. Because word frequencies are Zipfian, a cache of a few hundred thousand entries achieves &gt;95% hit rate on natural text. GPT-2's reference implementation caches unconditionally.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Warning: Perplexity Is Not Comparable Across Tokenizers</h4>
+                    <p>Perplexity is defined <em>per token</em>. A model with a 256k vocabulary emits fewer tokens for the same text, so each token carries more information and its per-token perplexity is <em>higher</em> — even if the model is strictly better. Comparing two models with different tokenizers by perplexity is meaningless. Normalize to a tokenizer-independent unit: <strong>bits per byte</strong> or <strong>bits per character</strong>, derived in the Mathematics section.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The BPE Objective, Derived From Scratch</h3>
+                <p>BPE is usually presented as a recipe ("merge the most frequent pair"). It is better understood as a greedy solution to a constrained optimization problem. Let us derive the merge rule rather than assert it.</p>
+
+                <div class="math">
+SETUP
+Let the pre-tokenized corpus at step t be a multiset of symbol
+sequences. Define:
+
+    N&#8348;   = total number of symbols in the corpus at step t
+    |V&#8348;| = vocabulary size at step t
+    c&#8348;(a,b) = number of NON-OVERLAPPING adjacent occurrences
+             of the ordered pair (a,b) at step t
+
+GOAL
+Minimize the encoded corpus length subject to a vocabulary budget:
+
+    minimize  N_T        subject to  |V_T| &#8804; K
+
+EFFECT OF ONE MERGE
+Merging (a,b) into a new symbol "ab" replaces 2 symbols with 1
+at every one of its c&#8348;(a,b) occurrences. Therefore exactly:
+
+    N&#8348;&#8330;&#8321; = N&#8348; &minus; c&#8348;(a,b)
+    |V&#8348;&#8330;&#8321;| = |V&#8348;| + 1
+
+so the "tokens saved per vocabulary slot spent" is
+
+    &Delta;N / &Delta;|V|  =  c&#8348;(a,b) / 1  =  c&#8348;(a,b)
+
+THE MERGE RULE FALLS OUT
+Greedily maximizing tokens-saved-per-slot at each step means:
+
+    (a*, b*) = argmax over pairs of  c&#8348;(a,b)
+
+which is EXACTLY the BPE rule. "Merge the most frequent pair"
+is not a heuristic pulled from nowhere -- it is greedy
+coordinate-wise optimization of corpus length under a
+cardinality constraint on the vocabulary.
+                </div>
+
+                <p>Two caveats that matter in real implementations. First, <em>non-overlapping</em> counting is essential: in <code>"aaa"</code> the pair <code>(a,a)</code> occurs twice by naive counting but only one merge can be applied, so a naive counter overestimates <code>&Delta;N</code>. Second, greedy is not optimal — a merge that looks poor now can enable a very profitable merge later. Zouhar et al. (2023) analysed exactly this gap and showed BPE is a bounded-ratio approximation; selecting the globally optimal merge sequence is NP-hard.</p>
+
+                <h3>2. WordPiece: Deriving the Likelihood-Gain Score</h3>
+                <p>WordPiece merges the pair with the highest <code>count(ab) / (count(a) &middot; count(b))</code>. This looks arbitrary. It is not — it is the first-order approximation of the increase in corpus log-likelihood under a unigram model. Here is the derivation.</p>
+
+                <div class="math">
+Assume a UNIGRAM model over the current token inventory:
+each token is drawn i.i.d. with maximum-likelihood probability
+
+    p(x) = c(x) / N          where N = &#931;&#8339; c(x)
+
+The corpus log-likelihood is
+
+    &#8467; = &#931;&#8339; c(x) &middot; log( c(x)/N )
+      = &#931;&#8339; c(x) log c(x)  &minus;  N log N
+
+NOW MERGE the pair (a,b), which co-occurs n &#8801; c(a,b) times.
+Counts update as:
+
+    c'(a)  = c(a) &minus; n
+    c'(b)  = c(b) &minus; n
+    c'(ab) = n
+    N'     = N &minus; n
+
+New log-likelihood:
+
+    &#8467;' = &#8467;
+       &minus; [ c(a) log c(a) + c(b) log c(b) ]
+       + [ c'(a) log c'(a) + c'(b) log c'(b) + n log n ]
+       &minus; [ N' log N' &minus; N log N ]
+
+FIRST-ORDER APPROXIMATION (n small relative to c(a), c(b), N):
+
+    (c&minus;n) log(c&minus;n) &#8776; c log c &minus; n(log c + 1)
+    (N&minus;n) log(N&minus;n) &#8776; N log N &minus; n(log N + 1)
+
+Substituting and cancelling the +1 terms:
+
+    &Delta;&#8467; &#8776; &minus;n log c(a) &minus; n log c(b) + n log n + n log N
+
+       = n &middot; log [  n &middot; N  /  ( c(a) &middot; c(b) )  ]
+
+Since n = c(a,b) and N is FIXED across all candidate pairs at
+a given step, maximizing &Delta;&#8467; over pairs is equivalent to
+maximizing
+
+    score(a,b) = c(a,b) / ( c(a) &middot; c(b) )
+
+which is the WordPiece criterion. Note that
+log[ n&middot;N / (c(a)c(b)) ] is exactly the POINTWISE MUTUAL
+INFORMATION of a and b (up to the unigram normalization),
+so WordPiece merges the pair that is most SURPRISINGLY
+co-occurrent, whereas BPE merges the pair that is merely
+most FREQUENT.
+                </div>
+
+                <p>The practical consequence: BPE will happily merge <code>"t" + "he"</code> because both parts are ubiquitous; WordPiece penalizes exactly that, because ubiquitous parts have a large denominator. WordPiece therefore tends to produce more morpheme-like pieces, at the cost of slightly longer sequences.</p>
+
+                <h3>3. Unigram LM: Marginal Likelihood, Viterbi, and EM</h3>
+                <p>The Unigram tokenizer inverts the whole framing. Instead of building a vocabulary up, it starts with a large seed vocabulary and prunes down, and instead of committing to one segmentation it treats the segmentation as a <strong>latent variable</strong>.</p>
+
+                <div class="math">
+MODEL
+Let V be the vocabulary and p(x) the probability of piece x,
+with &#931;&#8339;&#8712;&#7738; p(x) = 1. For a string s, let S(s) be the set of
+ALL segmentations of s into pieces from V. Under the unigram
+assumption, a segmentation z = (x&#8321;,&hellip;,x&#8342;) has probability
+
+    P(z) = &#8719;&#7522;&#8331;&#8321;&#8319; p(x&#7522;)
+
+and the probability of the STRING marginalizes over segmentations:
+
+    P(s) = &#931;&#7764;&#8712;&#8347;&#8317;&#8347;&#8318; &#8719;&#7522; p(x&#7522;)
+
+TRAINING OBJECTIVE (over a corpus D):
+
+    &#8466;(p) = &#931;&#8347;&#8712;&#7496; log &#931;&#7764;&#8712;&#8347;&#8317;&#8347;&#8318; &#8719;&#7522; p(x&#7522;)
+
+This is a latent-variable log-likelihood -- exactly the shape
+that Expectation-Maximization solves.
+                </div>
+
+                <p>Two algorithms are required. <strong>Viterbi</strong> finds the single best segmentation at inference time; <strong>forward&ndash;backward</strong> computes the expected piece counts needed for EM at training time. Both are dynamic programs over the same lattice.</p>
+
+                <div class="math">
+VITERBI (inference): best segmentation in O(n &middot; L) time,
+where n = |s| and L = maximum piece length.
+
+Let best[i] = max log-probability of segmenting the prefix s[0:i].
+
+    best[0] = 0
+    best[i] = max over j in [i&minus;L, i&minus;1] with s[j:i] &#8712; V of
+                 ( best[j] + log p(s[j:i]) )
+    back[i] = the argmax j
+
+Answer: best[n]; recover the pieces by following back[] from n.
+
+Why O(n&middot;L): each of the n cells examines at most L predecessors.
+Without the max-piece-length cap it would be O(n&sup2;).
+
+FORWARD-BACKWARD (training): expected counts under the posterior.
+
+    &alpha;[0] = 0 ;  &alpha;[i] = logsumexp&#8332; ( &alpha;[j] + log p(s[j:i]) )
+    &beta;[n] = 0 ;  &beta;[i] = logsumexp&#8342; ( log p(s[i:k]) + &beta;[k] )
+    Z      = &alpha;[n]                       (= log P(s), the marginal)
+
+The posterior probability that piece s[i:k] is USED is
+
+    &gamma;(i,k) = exp( &alpha;[i] + log p(s[i:k]) + &beta;[k] &minus; Z )
+
+E-STEP:  E[c(x)] = &#931;&#8347;&#8712;&#7496; &#931;&#8317;&#7522;&#44;&#7503;&#8318;&#58; &#8347;&#91;&#7522;&#58;&#7503;&#93;&#61;&#8339; &gamma;(i,k)
+M-STEP:  p(x) &#8592; E[c(x)] / &#931;&#8339;&#8242; E[c(x')]
+
+Each EM iteration is guaranteed not to decrease &#8466;(p).
+                </div>
+
+                <div class="math">
+PRUNING (the part that actually builds the vocabulary)
+
+For each candidate piece x, define its LOSS as the drop in
+corpus log-likelihood if x were removed from V:
+
+    loss(x) = &#8466;(p)  &minus;  &#8466;&#8331;&#8339;(p)
+
+where &#8466;&#8331;&#8339; re-segments every affected string using the best
+alternative segmentation that does not use x. In practice
+SentencePiece approximates this with Viterbi:
+
+    loss(x) &#8776; &#931;&#8347; [ viterbi_logp(s ; V) &minus; viterbi_logp(s ; V \ {x}) ]
+
+ALGORITHM
+  1. Seed V with all substrings up to length L, or the union of
+     a large BPE run and all frequent substrings (typically
+     ~10&times; the target |V|).
+  2. Run EM to convergence -> p.
+  3. Compute loss(x) for every x; keep single characters ALWAYS
+     (they are the fallback guarantee).
+  4. Drop the bottom &eta; fraction (SentencePiece default &eta; = 0.2).
+  5. Repeat 2-4 until |V| reaches the target.
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Why Unigram Enables Subword Regularization and BPE Does Not (Easily)</h4>
+                    <p>Because the Unigram model assigns a probability to <em>every</em> segmentation, you can <strong>sample</strong> one rather than take the Viterbi argmax — sampling from <code>P(z | s)&#7484;</code> with a temperature <code>&#945;</code> via an <code>n</code>-best list or forward-filtering/backward-sampling. Training the downstream model on sampled segmentations is Kudo's <em>subword regularization</em>, and it reliably improves robustness, especially for low-resource translation. BPE has no such distribution — it is a deterministic replay of a merge list — which is why <strong>BPE-dropout</strong> (Provilkov et al., 2020) had to invent one artificially, by randomly skipping each merge with probability <code>p &#8776; 0.1</code>.</p>
+                </div>
+
+                <h3>4. Byte-Level BPE: The Zero-UNK Guarantee, Proved</h3>
+                <div class="math">
+CLAIM: A byte-level BPE tokenizer whose base vocabulary contains
+all 256 byte values can encode ANY Unicode string, with no [UNK].
+
+PROOF
+  1. UTF-8 is a total encoding: every Unicode scalar value maps
+     to a sequence of 1-4 bytes, each in [0, 255].
+  2. Every one of those 256 byte values is in the base vocabulary
+     by construction.
+  3. BPE merges only ever REPLACE an adjacent pair of in-vocabulary
+     symbols with another in-vocabulary symbol; applying zero
+     merges is always a valid encoding.
+  4. Therefore the raw byte sequence is always a valid (if long)
+     encoding of any input.                                    &#9633;
+
+VOCABULARY ARITHMETIC (GPT-2):
+
+    |V| = 256          base byte tokens
+        + 50,000       learned merges
+        +      1       &lt;|endoftext|&gt;
+        -------
+        = 50,257       &#10003; matches the published config
+
+COST OF THE GUARANTEE
+A Unicode code point outside ASCII costs 2-4 bytes, so a
+never-before-seen CJK character costs 3 base tokens rather
+than 1. The guarantee is paid for in sequence length on
+exactly the inputs that are rarest.
+                </div>
+
+                <h3>5. Vocabulary Size as a Compute Optimization</h3>
+                <p>How large should <code>|V|</code> be? This can be posed as an actual optimization problem rather than a matter of taste.</p>
+
+                <div class="math">
+EMPIRICAL FACT (a Heaps'-law-like relation): the mean number
+of characters per token grows roughly LOGARITHMICALLY with
+vocabulary size. Fitting English byte-BPE measurements:
+
+    r(V) &#8776; a &middot; ln V + b ,    a &#8776; 0.35 ,  b &#8776; 0.30
+      (V = 1k  -> 2.7 chars/token
+       V = 50k -> 4.1 chars/token
+       V = 200k-> 4.5 chars/token)
+
+For a corpus of C characters, the token count is
+
+    N(V) = C / r(V)
+
+COST MODEL. Per token, the FLOPs are:
+    B        transformer body, INDEPENDENT of V
+    2&middot;V&middot;d    output projection to logits, LINEAR in V
+
+Total training cost:
+
+    F(V) = N(V) &middot; ( B + 2Vd ) = C ( B + 2Vd ) / ( a ln V + b )
+
+MINIMIZE. Let r = a ln V + b, so dr/dV = a/V.
+
+    dF/dV = C &middot; [ 2d&middot;r &minus; (B + 2Vd)(a/V) ] / r&sup2;  = 0
+    &#8658;  2dV&middot;r = a(B + 2Vd)
+    &#8658;  2dV(a ln V + b) = aB + 2adV
+    &#8658;  2dV(a ln V + b &minus; a) = aB
+    &#8658;  2dV( ln V + (b&minus;a)/a ) = B
+
+WORKED EXAMPLE -- GPT-2 small: d = 768, non-embedding
+parameters &#8776; 85M, so B &#8776; 2 &times; 85e6 = 1.7 &times; 10&#8312; FLOPs/token.
+With a = 0.35, b = 0.30 we get (b&minus;a)/a = &minus;0.143:
+
+    2(768) V ( ln V &minus; 0.143 ) = 1.7 &times; 10&#8312;
+    1536 V ( ln V &minus; 0.143 )  = 1.7 &times; 10&#8312;
+         V ( ln V &minus; 0.143 )  = 110,677
+
+    try V = 12,000:  ln V = 9.393
+                     12,000 (9.393 &minus; 0.143) = 111,000  &#8776;  &#10003;
+
+    =>  V* &#8776; 12,000
+
+INTERPRETATION: for a model this small, GPT-2's actual 50,257
+is LARGER than compute-optimal -- the output softmax dominates.
+The optimum grows with d and with B, which is exactly why
+frontier models moved 32k -> 100k -> 128k -> 256k as they
+scaled. (Caveat: this model ignores multilinguality, data
+volume, and the fact that a larger vocabulary also improves
+effective context length -- treat V* as an order-of-magnitude
+guide, not a prescription.)
+                </div>
+
+                <h3>6. Making Perplexity Comparable: Bits Per Byte</h3>
+                <div class="math">
+A model's loss is a mean negative log-likelihood PER TOKEN:
+
+    NLL_tok = &minus;(1/N) &#931;&#8342; ln P(t&#8342; | t&#8321;&hellip;t&#8342;&#8331;&#8321;)
+    PPL     = exp( NLL_tok )
+
+PPL depends on the tokenizer, so it cannot compare models.
+Convert to a tokenizer-INDEPENDENT unit by re-normalizing
+from "per token" to "per byte":
+
+    total_nats = N &middot; NLL_tok        (a property of the TEXT,
+                                     not of the tokenization)
+
+    BPB = total_nats / ( ln 2 &middot; num_bytes )
+        = ( N / num_bytes ) &middot; NLL_tok / ln 2
+
+Let f = N / num_bytes be the tokenizer's FERTILITY in
+tokens-per-byte. Then simply:
+
+    BPB = f &middot; NLL_tok / ln 2
+    PPL_normalized = 2^(BPB)   is the "per-byte perplexity"
+
+EXAMPLE
+Model A: |V| = 32k,  NLL_tok = 2.40,  f = 0.27 tok/byte
+    BPB_A = 0.27 &times; 2.40 / 0.6931 = 0.935
+
+Model B: |V| = 128k, NLL_tok = 2.62,  f = 0.24 tok/byte
+    BPB_B = 0.24 &times; 2.62 / 0.6931 = 0.907
+
+Model B has the WORSE per-token perplexity (e^2.62 = 13.7 vs
+e^2.40 = 11.0) but the BETTER bits-per-byte. B is the stronger
+model; the per-token comparison was actively misleading.
+                </div>
+
+                <h3>7. Where This Feeds the Rest of Part 7</h3>
+                <div class="math">
+The tokenizer defines |V|, which sizes both ends of the network:
+
+  INPUT  (Chapter 3):  ids (B,T) --[ E &#8712; &#8477;^(|V| &times; d) ]--&gt; (B,T,d)
+                       cost: a gather, O(B&middot;T&middot;d) memory, no FLOPs
+
+  OUTPUT (Chapter 11): h (B,T,d) --[ W&#8338; &#8712; &#8477;^(d &times; |V|) ]--&gt; (B,T,|V|)
+                       cost: 2&middot;B&middot;T&middot;d&middot;|V| FLOPs, and a
+                       (B,T,|V|) float activation for the softmax
+
+  softmax(z)&#7522; = exp(z&#7522;) / &#931;&#11388; exp(z&#11388;)      over |V| classes
+
+MEMORY REALITY CHECK: B=8, T=4096, |V|=128256, fp32
+    logits tensor = 8 &middot; 4096 &middot; 128256 &middot; 4 bytes = 16.8 GB
+
+This single tensor is why chunked/fused cross-entropy kernels
+exist, and why |V| is an architecture decision rather than a
+preprocessing detail.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>The Full Pipeline, Stage by Stage</h3>
+                <div class="ascii-diagram">
+  RAW TEXT
+  "Don't  tokenize  na&#239;vely!"
+        &#9474;
+        &#9660;
+&#9484;───────────────────────────────────────────────────────┐
+&#9474; 1. NORMALIZATION                                     &#9474;
+&#9474;    NFC/NFKC, optional lowercase / strip accents      &#9474;
+&#9474;    "Don't  tokenize  na&#239;vely!"   (NFC, no change)    &#9474;
+&#9492;───────────────────────────┬───────────────────────────┘
+                            &#9660;
+&#9484;───────────────────────────────────────────────────────┐
+&#9474; 2. PRE-TOKENIZATION  (regex split; merges may NOT    &#9474;
+&#9474;    cross these boundaries)                           &#9474;
+&#9474;    ["Don", "'t", "  ", " tokenize", "  ",            &#9474;
+&#9474;     " na&#239;vely", "!"]                                 &#9474;
+&#9492;───────────────────────────┬───────────────────────────┘
+                            &#9660;
+&#9484;───────────────────────────────────────────────────────┐
+&#9474; 3. MODEL  (BPE / WordPiece / Unigram)                &#9474;
+&#9474;    each chunk &#8594; subword pieces &#8594; ids                 &#9474;
+&#9474;    ["Don", "'t", "  ", " token", "ize", "  ",        &#9474;
+&#9474;     " na", "&#239;", "vely", "!"]                         &#9474;
+&#9492;───────────────────────────┬───────────────────────────┘
+                            &#9660;
+&#9484;───────────────────────────────────────────────────────┐
+&#9474; 4. POST-PROCESSING                                   &#9474;
+&#9474;    add specials, truncate, pad, build masks          &#9474;
+&#9474;    input_ids      = [BOS, ...10 ids..., EOS, PAD]    &#9474;
+&#9474;    attention_mask = [ 1,   1 1 1 ... 1,   1,   0 ]   &#9474;
+&#9492;───────────────────────────┬───────────────────────────┘
+                            &#9660;
+                  torch.LongTensor (B, T)
+                            &#9660;
+                  nn.Embedding &#8594; (B, T, d)   [Chapter 3]
+                </div>
+
+                <h3>BPE Training Trace on a Toy Corpus</h3>
+                <div class="ascii-diagram">
+Corpus (word : frequency)
+    low     : 5      lower   : 2
+    lowest  : 6      newest  : 3      widest : 3
+
+Initial split (character-level, &#9601; = end-of-word marker):
+    l o w &#9601;             &times;5
+    l o w e s t &#9601;       &times;6
+    l o w e r &#9601;         &times;2
+    n e w e s t &#9601;       &times;3
+    w i d e s t &#9601;       &times;3
+
+PAIR COUNTS AT STEP 1
+    (e,s) = 6 + 3 + 3 = 12    &#8592; WINNER
+    (s,t) = 6 + 3 + 3 = 12    (tie; broken deterministically)
+    (l,o) = 5 + 6 + 2 = 13    &#8592; actually the true winner
+    (o,w) = 5 + 6 + 2 = 13
+
+merge #1: (l,o) -> "lo"           N drops by 13
+merge #2: (lo,w) -> "low"         N drops by 13
+merge #3: (e,s) -> "es"           N drops by 12
+merge #4: (es,t) -> "est"         N drops by 12
+merge #5: (est,&#9601;) -> "est&#9601;"      N drops by 12
+
+RESULTING SEGMENTATIONS
+    low     &#8594; ["low", "&#9601;"]
+    lowest  &#8594; ["low", "est&#9601;"]
+    lower   &#8594; ["low", "e", "r", "&#9601;"]
+    newest  &#8594; ["n", "e", "w", "est&#9601;"]
+    widest  &#8594; ["w", "i", "d", "est&#9601;"]
+
+NOTICE: "est&#9601;" generalizes to newest/widest, which BPE never
+merged as whole words. That transfer to unseen words is the
+entire point of subword tokenization.
+                </div>
+
+                <h3>Applying the Merge List at Inference (Rank Order Matters)</h3>
+                <div class="ascii-diagram">
+Encoding "lowest" with the merge list above.
+At each step, apply the LOWEST-RANK applicable merge, not the
+first one you find scanning left to right.
+
+symbols                      applicable merges (rank)      apply
+──────────────────────────────────────────────────────────────
+l o w e s t &#9601;                (l,o)=0  (e,s)=2  (s,t)=?      rank 0
+lo w e s t &#9601;                 (lo,w)=1 (e,s)=2              rank 1
+low e s t &#9601;                  (e,s)=2                       rank 2
+low es t &#9601;                   (es,t)=3                      rank 3
+low est &#9601;                    (est,&#9601;)=4                    rank 4
+low est&#9601;                     none                          STOP
+
+result: ["low", "est&#9601;"]  &#8594; ids [312, 981]
+
+If you applied merges in the order encountered instead of by
+rank, you would produce a DIFFERENT segmentation than the one
+the training procedure implies -- a classic reimplementation bug.
+                </div>
+
+                <h3>WordPiece MaxMatch (Greedy Longest-Match-First)</h3>
+                <div class="ascii-diagram">
+Encoding "unbelievable" against a WordPiece vocabulary.
+Non-initial pieces carry the "##" continuation prefix.
+
+start=0  try "unbelievable"   not in V
+         try "unbelievabl"    not in V
+         ...
+         try "un"             IN V   &#10003;  emit "un",  start=2
+
+start=2  try "##believable"   not in V
+         try "##believabl"    not in V
+         ...
+         try "##bel"          IN V   &#10003;  emit "##bel", start=5
+
+start=5  try "##ievable"      not in V
+         ...
+         try "##iev"          IN V   &#10003;  emit "##iev", start=8
+
+start=8  try "##able"         IN V   &#10003;  emit "##able", start=12 = end
+
+result: ["un", "##bel", "##iev", "##able"]
+
+Worst case per word: O(len&sup2;) substring lookups. BERT caps word
+length at 100 characters and emits [UNK] beyond it, which is
+why extremely long strings in BERT inputs vanish entirely.
+                </div>
+
+                <h3>Unigram LM: The Segmentation Lattice</h3>
+                <div class="ascii-diagram">
+Segmenting "unable" under a Unigram model. Every arc is a
+vocabulary piece with a log-probability; a PATH is a segmentation.
+
+  0 ──"u"(&minus;6.1)── 1 ──"n"(&minus;5.8)── 2 ──"a"(&minus;5.5)── 3 ─ &hellip; ─ 6
+  &#9474;                                                        &#9474;
+  &#9500;────────"un"(&minus;3.2)────────&#9508; 2                          &#9474;
+  &#9474;                            &#9500;──────"able"(&minus;3.9)──────────&#9508;
+  &#9500;────────"una"(&minus;9.4)────────&#9508; 3                          &#9474;
+  &#9474;                            &#9500;──"abl"(&minus;7.1)──&#9508; 5 ─"e"─────&#9508;
+  &#9492;──────────"unable"(&minus;4.5)───────────────────────────────&#9496;
+
+VITERBI DP (best[i] = best log-prob of prefix of length i):
+  best[0] = 0.0
+  best[2] = max( best[1]&minus;5.8 , best[0]&minus;3.2 ) = &minus;3.2   via "un"
+  best[6] = max( best[2]&minus;3.9 , best[0]&minus;4.5 , &hellip; )
+          = max( &minus;7.1 , &minus;4.5 , &hellip; ) = &minus;4.5      via "unable"
+
+Best segmentation: ["unable"]  (one piece beats "un"+"able")
+
+The forward-backward pass over the SAME lattice replaces max
+with logsumexp to obtain P(s) = &#931; over all paths, which is
+what EM needs for expected counts.
+                </div>
+
+                <h3>Tensor Shapes From Text to Logits</h3>
+                <div class="ascii-diagram">
+Batch of 3 strings, vocabulary |V| = 50257, d_model = 768,
+max sequence length T = 8.
+
+  texts        list[str]                              len 3
+     &#9660; tokenizer(...)
+  input_ids    torch.int64                            (3, 8)
+  attn_mask    torch.int64                            (3, 8)
+     &#9660; nn.Embedding(50257, 768)
+  tok_emb      torch.float32                          (3, 8, 768)
+     &#9660; + positional encoding            [Chapter 4]
+  x            torch.float32                          (3, 8, 768)
+     &#9660; N &times; TransformerBlock            [Chapters 5-10]
+  h            torch.float32                          (3, 8, 768)
+     &#9660; nn.Linear(768, 50257, bias=False)   (often tied to E)
+  logits       torch.float32                          (3, 8, 50257)
+     &#9660; softmax over dim=-1               [Chapter 11]
+  probs        torch.float32                          (3, 8, 50257)
+
+Parameter accounting:
+  embedding       50257 &times; 768 =  38.6 M   (tied with output head)
+  logits activ.   3 &times; 8 &times; 50257 &times; 4 B = 4.8 MB   (this batch)
+  at B=8, T=4096: 8 &times; 4096 &times; 50257 &times; 4 B = 6.6 GB   (!)
+                </div>
+
+                <h3>Vocabulary Size Trade-off Curves</h3>
+                <div class="ascii-diagram">
+                    tokens
+                    per       embedding+softmax
+                    char      cost (params &amp; FLOPs)
+   chars/token       &#9660;             &#9660;
+  5.0 |                       *
+      |                  *         *
+  4.0 |             *                  *
+      |        *                            *      total
+  3.0 |    *                                    *  cost
+      |  *                                         *
+  2.0 |*
+      +──────────────────────────────────────────&#9658; |V|
+       1k   4k   16k   32k   64k  128k  256k  512k
+
+  &#9668;── length savings ──&#9658;&#9668;── output-layer cost dominates ──&#9658;
+     dominate here                      here
+
+  The total-cost curve is SHALLOW near its minimum: any |V|
+  within roughly 2&times; of optimal costs only a few percent more.
+  This is why so many different vocabulary sizes coexist in
+  production without anyone being obviously wrong.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Complete BPE Training Run, By Hand</h3>
+                <p>Corpus of five words with frequencies. We compute pair statistics at every step and apply five merges, tracking the exact token count so the "&Delta;N = c(a,b)" result from the Mathematics section can be verified numerically.</p>
+
+                <div class="math">
+CORPUS (word : freq), &#9601; = end-of-word
+    low&#9601; : 5    lowest&#9601; : 6    lower&#9601; : 2
+    newest&#9601; : 3   widest&#9601; : 3
+
+INITIAL TOKEN COUNT
+    N&#8320; = 5(4) + 6(7) + 2(6) + 3(7) + 3(7)
+       = 20 + 42 + 12 + 21 + 21 = 116 tokens
+    |V&#8320;| = {l,o,w,e,s,t,r,n,i,d,&#9601;} = 11
+
+STEP 1 -- pair counts
+    (l,o) 5+6+2 = 13   &#8592; max
+    (o,w) 5+6+2 = 13
+    (w,&#9601;) 5      = 5
+    (w,e) 6+2+3 = 11
+    (e,s) 6+3+3 = 12
+    (s,t) 6+3+3 = 12
+    (t,&#9601;) 6+3+3 = 12
+    tie between (l,o) and (o,w): break lexicographically -> (l,o)
+
+    merge (l,o) -> "lo"
+    N&#8321; = 116 &minus; 13 = 103        &#10003;  |V&#8321;| = 12
+
+STEP 2
+    (lo,w) 5+6+2 = 13   &#8592; max
+    merge (lo,w) -> "low"
+    N&#8322; = 103 &minus; 13 = 90         &#10003;  |V&#8322;| = 13
+
+STEP 3
+    (e,s) 6+3+3 = 12    &#8592; max  (ties with (s,t),(t,&#9601;); take (e,s))
+    merge (e,s) -> "es"
+    N&#8323; = 90 &minus; 12 = 78          &#10003;  |V&#8323;| = 14
+
+STEP 4
+    (es,t) 6+3+3 = 12   &#8592; max
+    merge (es,t) -> "est"
+    N&#8324; = 78 &minus; 12 = 66          &#10003;  |V&#8324;| = 15
+
+STEP 5
+    (est,&#9601;) 6+3+3 = 12  &#8592; max
+    merge (est,&#9601;) -> "est&#9601;"
+    N&#8325; = 66 &minus; 12 = 54          &#10003;  |V&#8325;| = 16
+
+SUMMARY
+    5 merges spent  &#8594;  +5 vocabulary entries (11 -> 16)
+    Token count      &#8594;  116 -> 54, a 53% reduction
+    Compression rate &#8594;  116/54 = 2.15 tokens saved per token kept
+
+MERGE LIST (order IS the model):
+    rank 0: (l, o)     rank 3: (es, t)
+    rank 1: (lo, w)    rank 4: (est, &#9601;)
+    rank 2: (e, s)
+                </div>
+
+                <h3>Example 2: Same Corpus, WordPiece Scoring</h3>
+                <p>Applying the PMI-style score derived earlier to the very same statistics gives a different first merge — which is the cleanest possible demonstration that the two algorithms are not interchangeable.</p>
+
+                <div class="math">
+Symbol counts in the corpus:
+    l = 13   o = 13   w = 16   e = 20   s = 12
+    t = 12   r = 2    n = 3    i = 3    d = 3   &#9601; = 19
+
+WordPiece score(a,b) = c(a,b) / ( c(a) &middot; c(b) )
+
+    (l,o):  13 / (13 &middot; 13) = 13/169  = 0.0769
+    (o,w):  13 / (13 &middot; 16) = 13/208  = 0.0625
+    (e,s):  12 / (20 &middot; 12) = 12/240  = 0.0500
+    (s,t):  12 / (12 &middot; 12) = 12/144  = 0.0833   &#8592; MAX
+    (t,&#9601;):  12 / (12 &middot; 19) = 12/228  = 0.0526
+    (n,e):   3 / ( 3 &middot; 20) =  3/60   = 0.0500
+    (i,d):   3 / ( 3 &middot;  3) =  3/9    = 0.3333   &#8592; ACTUAL MAX
+
+CONTRAST WITH BPE
+    BPE picks (l,o) with raw count 13.
+    WordPiece picks (i,d) with raw count 3 -- because "i" and
+    "d" occur ONLY together, so their co-occurrence is maximally
+    surprising (PMI is maximal).
+
+INTERPRETATION
+    BPE optimizes COMPRESSION. WordPiece optimizes SURPRISE.
+    WordPiece therefore learns tightly-bound morphemes early,
+    which is why BERT's vocabulary looks more "linguistic" and
+    its sequences are slightly longer than a BPE equivalent.
+                </div>
+
+                <h3>Example 3: Byte-Level Encoding of Non-ASCII Text</h3>
+                <div class="math">
+Input:  "caf&eacute;"   (5 Unicode code points, but not 5 bytes)
+
+UTF-8 ENCODING
+    'c'      U+0063  ->  0x63                  1 byte
+    'a'      U+0061  ->  0x61                  1 byte
+    'f'      U+0066  ->  0x66                  1 byte
+    '&eacute;'      U+00E9  ->  0xC3 0xA9             2 bytes
+    total: 5 bytes
+
+A byte-level BPE tokenizer sees the sequence
+    [0x63, 0x61, 0x66, 0xC3, 0xA9]
+and may have merged "caf" into one token but almost certainly
+has NOT merged 0xC3 0xA9 with it, giving 2-3 tokens.
+
+Now a CJK example:
+    "&#x4f60;&#x597d;"  ->  U+4F60 = E4 BD A0, U+597D = E5 A5 BD
+    2 characters -> 6 BYTES -> up to 6 tokens if unmerged
+
+FERTILITY CONSEQUENCE (GPT-2 tokenizer, tokens per word):
+    English      1.3
+    Spanish      1.8
+    Russian      3.3   (Cyrillic = 2 bytes/char)
+    Chinese      2.5   per CHARACTER (3 bytes each)
+    Burmese      9.9
+
+A user writing Burmese pays roughly 7-8&times; more per unit of
+meaning than a user writing English, in both API cost and
+effective context window. cl100k_base and Llama 3's 128k
+vocabulary were motivated substantially by closing this gap.
+                </div>
+
+                <h3>Example 4: The Leading-Space Trap</h3>
+                <div class="math">
+With the GPT-2 / cl100k pre-tokenizer, a leading space is part
+of the FOLLOWING token:
+
+    tokenize("hello world")   ->  ["hello", " world"]      2 tokens
+    tokenize(" hello world")  ->  [" hello", " world"]     2 tokens
+    tokenize("hello")         ->  ["hello"]         id A
+    tokenize(" hello")        ->  [" hello"]        id B &ne; A
+
+WHY THIS BREAKS PROMPTS
+A prompt ending in a trailing space:
+
+    "The capital of France is "
+
+tokenizes the trailing space as a SEPARATE, rare whitespace
+token. The model has almost never seen that token in this
+position during training, because in natural text the space
+was always absorbed into the next word. Generation quality
+degrades measurably.
+
+RULE: never end a completion prompt with a trailing space.
+Write "The capital of France is" and let the model produce
+" Paris" -- the space belongs to the answer token.
+
+SAME BUG, DIFFERENT DISGUISE
+Few-shot separators, stop sequences, and fill-in-the-middle
+markers all suffer from this. Always inspect the actual token
+ids of your prompt template rather than reasoning about the
+string.
+                </div>
+
+                <h3>Example 5: Number Tokenization and Arithmetic</h3>
+                <div class="math">
+GPT-2 (no digit rule) tokenizes numbers by whatever merges
+happened to be frequent in WebText:
+
+    "127"    -> ["127"]             1 token
+    "128"    -> ["128"]             1 token
+    "1270"   -> ["127", "0"]        2 tokens
+    "12700"  -> ["127", "00"]       2 tokens
+    "127000" -> ["127", "000"]      2 tokens
+
+Column alignment is DESTROYED: to add 1270 + 128 the model must
+align "127|0" against "128", which share no positional structure.
+
+Llama's fix -- split every digit:
+    "1270"  -> ["1","2","7","0"]    4 tokens, uniform
+Now digit i of one operand is always at a fixed offset from
+digit i of the other, and the model can learn a column-wise
+addition circuit.
+
+cl100k_base compromise -- group up to 3 digits:
+    "1270"    -> ["127","0"]
+    "1234567" -> ["123","456","7"]
+Shorter than per-digit, but reintroduces misalignment. This is
+a genuine, measurable accuracy/efficiency trade-off and is why
+arithmetic benchmarks are sensitive to tokenizer choice.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>The Zip File With a Fixed Dictionary</h3>
+                <p>A ZIP archive builds a dictionary of repeated substrings on the fly for each file. A tokenizer builds one dictionary <em>once</em>, from a huge corpus, and then reuses it forever for every input. That is the only difference. BPE was literally a compression algorithm before it was an NLP tool, and the "compress the corpus subject to a dictionary budget" framing in the Mathematics section is not a metaphor — it is the actual objective being greedily optimized.</p>
+
+                <h3>Chemistry: Atoms, Molecules, and Compounds</h3>
+                <p>Bytes are atoms — 256 of them, and everything is made of them. Common subwords are molecules: stable, frequently occurring configurations worth naming. Whole words are compounds. The tokenizer's merge list is a periodic table of the language's most stable molecular configurations, derived empirically by observing which atoms are found bonded together most often. And just as an unfamiliar compound can always be described atom-by-atom, an unfamiliar string can always be described byte-by-byte.</p>
+
+                <h3>Stenography and Shorthand</h3>
+                <p>A court stenographer does not write letters; they write compressed symbols for frequent syllables, words, and even whole phrases, with a fallback for spelling out anything unusual. Their shorthand system is exactly a subword vocabulary optimized for the frequency distribution of courtroom English — and, like a tokenizer, it is drastically less efficient on a domain it was not designed for. Hand a stenographer a page of chemical nomenclature and their tokens-per-word fertility explodes, precisely as an English-trained tokenizer's does on Burmese.</p>
+
+                <h3>Musical Notation as an Alphabet Choice</h3>
+                <p>Western staff notation encodes pitch and duration but not timbre; tablature encodes finger positions but not absolute pitch. Neither is "wrong" — each makes some operations trivial and others hard. Tokenization is the same choice for text: a byte-level tokenizer makes character counting easy and sequences long; a 256k-entry tokenizer makes sequences short and character-level operations nearly impossible. The Transformer inherits the strengths and the blind spots of whichever notation you hand it.</p>
+
+                <h3>Shipping Containers</h3>
+                <p>Before containerization, cargo was loaded piece by piece — flexible but slow. Containers impose a fixed set of standard sizes: hugely more efficient for goods that fit, wasteful for goods that do not (a single bicycle still occupies a whole container). A tokenizer is a container standard for text. Text that matches the training distribution packs beautifully; text that does not — a base64 blob, a rare script, a long number — wastes enormous space. And, exactly like container standards, you cannot change the sizes after the entire fleet has been built around them.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. BPE Trainer From Scratch</h3>
+                <p>A complete, runnable BPE trainer implementing the merge rule derived in the Mathematics section, including correct non-overlapping pair counting and deterministic tie-breaking.</p>
+                <pre><code>"""Byte-Pair Encoding trainer -- Sennrich et al. (2016), Algorithm 1.
+Pure Python, no dependencies. Runnable as-is."""
+
+from collections import Counter
+from typing import Dict, List, Tuple
+
+END = "&lt;/w&gt;"  # explicit end-of-word marker
+
+
+def word_frequencies(corpus: List[str]) -&gt; Counter:
+    """Pre-tokenize on whitespace and count words."""
+    freqs = Counter()
+    for line in corpus:
+        for word in line.split():
+            freqs[word] += 1
+    return freqs
+
+
+def count_pairs(splits: Dict[str, Tuple[str, ...]],
+                freqs: Counter) -&gt; Counter:
+    """Count NON-OVERLAPPING adjacent symbol pairs, weighted by
+    word frequency. Non-overlap matters: in ('a','a','a') the pair
+    ('a','a') can only be merged once, so we skip an index after a hit."""
+    pairs = Counter()
+    for word, freq in freqs.items():
+        syms = splits[word]
+        i = 0
+        while i &lt; len(syms) - 1:
+            pair = (syms[i], syms[i + 1])
+            pairs[pair] += freq
+            # skip ahead so overlapping occurrences are not double counted
+            if syms[i] == syms[i + 1]:
+                i += 2
+            else:
+                i += 1
+    return pairs
+
+
+def apply_merge(syms: Tuple[str, ...], pair: Tuple[str, str],
+                new_sym: str) -&gt; Tuple[str, ...]:
+    """Replace every non-overlapping occurrence of `pair` with `new_sym`."""
+    out, i = [], 0
+    while i &lt; len(syms):
+        if i &lt; len(syms) - 1 and (syms[i], syms[i + 1]) == pair:
+            out.append(new_sym)
+            i += 2
+        else:
+            out.append(syms[i])
+            i += 1
+    return tuple(out)
+
+
+def train_bpe(corpus: List[str], num_merges: int):
+    """Returns (merge_ranks, vocab). merge_ranks maps a pair to its rank;
+    rank order IS the model -- it must be replayed exactly at inference."""
+    freqs = word_frequencies(corpus)
+    splits = {w: tuple(list(w) + [END]) for w in freqs}
+    vocab = {END}
+    for w in freqs:
+        vocab.update(w)
+
+    merges: List[Tuple[str, str]] = []
+    total = sum(len(s) * freqs[w] for w, s in splits.items())
+    print(f"initial token count N0 = {total}, |V0| = {len(vocab)}")
+
+    for step in range(num_merges):
+        pairs = count_pairs(splits, freqs)
+        if not pairs:
+            break
+        # deterministic tie-break: highest count, then lexicographically largest
+        best, count = max(pairs.items(), key=lambda kv: (kv[1], kv[0]))
+        new_sym = best[0] + best[1]
+
+        splits = {w: apply_merge(s, best, new_sym) for w, s in splits.items()}
+        merges.append(best)
+        vocab.add(new_sym)
+
+        total -= count  # the exact identity: N_{t+1} = N_t - c_t(a,b)
+        print(f"merge {step:3d}: {best} -&gt; {new_sym!r:12s} "
+              f"count={count:4d}  N={total:5d}  |V|={len(vocab)}")
+
+    merge_ranks = {pair: i for i, pair in enumerate(merges)}
+    return merge_ranks, vocab
+
+
+if __name__ == "__main__":
+    corpus = ["low " * 5 + "lowest " * 6 + "lower " * 2
+              + "newest " * 3 + "widest " * 3]
+    ranks, vocab = train_bpe(corpus, num_merges=5)
+    print("\nmerge list:", list(ranks))
+</code></pre>
+
+                <h3>2. BPE Encoder: Replaying the Merge List Correctly</h3>
+                <p>The subtle part. At each step you must apply the <em>lowest-rank</em> applicable merge, not the leftmost one — otherwise you produce a segmentation the training procedure never implied.</p>
+                <pre><code>"""BPE inference: encode / decode, with the GPT-2 style cache."""
+
+from functools import lru_cache
+from typing import Dict, List, Tuple
+
+END = "&lt;/w&gt;"
+
+
+def apply_merge(syms, pair, new_sym):
+    out, i = [], 0
+    while i &lt; len(syms):
+        if i &lt; len(syms) - 1 and (syms[i], syms[i + 1]) == pair:
+            out.append(new_sym)
+            i += 2
+        else:
+            out.append(syms[i])
+            i += 1
+    return tuple(out)
+
+
+def bpe_encode_word(word: str,
+                    ranks: Dict[Tuple[str, str], int]) -&gt; List[str]:
+    """Greedily apply the lowest-ranked applicable merge until none apply.
+
+    Complexity: O(m^2) for a word of m symbols in this simple form.
+    Production implementations use a priority queue over a doubly
+    linked list to get O(m log m)."""
+    syms = tuple(list(word) + [END])
+    while len(syms) &gt; 1:
+        candidates = [(syms[i], syms[i + 1]) for i in range(len(syms) - 1)]
+        # pick the merge that was learned EARLIEST during training
+        best = min(candidates, key=lambda p: ranks.get(p, float("inf")))
+        if best not in ranks:
+            break                       # no learned merge applies -&gt; done
+        syms = apply_merge(syms, best, best[0] + best[1])
+    return list(syms)
+
+
+class BPETokenizer:
+    def __init__(self, ranks: Dict[Tuple[str, str], int], vocab):
+        self.ranks = ranks
+        self.itos = sorted(vocab)                       # id -&gt; string
+        self.stoi = {s: i for i, s in enumerate(self.itos)}
+        self._cache: Dict[str, List[str]] = {}
+
+    def _pieces(self, word: str) -&gt; List[str]:
+        if word not in self._cache:                     # Zipf =&gt; ~95% hit rate
+            self._cache[word] = bpe_encode_word(word, self.ranks)
+        return self._cache[word]
+
+    def encode(self, text: str) -&gt; List[int]:
+        ids = []
+        for word in text.split():
+            for piece in self._pieces(word):
+                ids.append(self.stoi[piece])
+        return ids
+
+    def decode(self, ids: List[int]) -&gt; str:
+        s = "".join(self.itos[i] for i in ids)
+        return s.replace(END, " ").rstrip()
+
+
+if __name__ == "__main__":
+    # merge list learned in code block 1
+    merges = [("l", "o"), ("lo", "w"), ("e", "s"), ("es", "t"),
+              ("est", END)]
+    ranks = {p: i for i, p in enumerate(merges)}
+    vocab = set("lowestnrwid") | {END, "lo", "low", "es", "est",
+                                  "est" + END}
+    tok = BPETokenizer(ranks, vocab)
+
+    for w in ["lowest", "lower", "newest", "widest"]:
+        print(f"{w:8s} -&gt; {bpe_encode_word(w, ranks)}")
+
+    ids = tok.encode("lowest widest")
+    print("ids:", ids)
+    print("round trip:", repr(tok.decode(ids)))
+</code></pre>
+
+                <h3>3. Byte-Level BPE: The GPT-2 Byte&#8596;Unicode Mapping</h3>
+                <p>GPT-2 does BPE over <em>bytes</em>, but the merge table is stored as text. To make every byte a printable, non-whitespace character it uses a reversible bijection from the 256 byte values onto 256 Unicode code points. This function is copied almost verbatim into every GPT-family codebase.</p>
+                <pre><code>"""Byte-level BPE plumbing, as used by GPT-2 / RoBERTa / tiktoken."""
+
+import regex as re          # pip install regex  (needed for \p{L} classes)
+
+
+def bytes_to_unicode():
+    """Reversible map: 256 byte values -&gt; 256 printable Unicode chars.
+
+    The 'nice' bytes (printable ASCII plus two Latin-1 ranges) map to
+    themselves; every remaining byte is shifted into the U+0100.. range
+    so that no token ever contains whitespace or a control character."""
+    bs = (list(range(33, 127))      # '!' .. '~'
+          + list(range(161, 173))   # inverted-! .. not-sign
+          + list(range(174, 256)))  # registered .. y-diaeresis
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)      # park it above U+00FF
+            n += 1
+    return dict(zip(bs, (chr(c) for c in cs)))
+
+
+BYTE_ENCODER = bytes_to_unicode()
+BYTE_DECODER = {v: k for k, v in BYTE_ENCODER.items()}
+
+# GPT-2's pre-tokenizer. Merges may never cross these boundaries.
+GPT2_PATTERN = re.compile(
+    r"""'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+)
+
+
+def to_byte_chars(text: str) -&gt; str:
+    """UTF-8 encode, then map each byte through BYTE_ENCODER."""
+    return "".join(BYTE_ENCODER[b] for b in text.encode("utf-8"))
+
+
+def from_byte_chars(s: str) -&gt; str:
+    """Inverse of to_byte_chars. Lossless for ANY input string."""
+    raw = bytes(BYTE_DECODER[ch] for ch in s)
+    return raw.decode("utf-8", errors="replace")
+
+
+if __name__ == "__main__":
+    text = "Hello, naïve world!\n\tIndented 你好"
+
+    chunks = GPT2_PATTERN.findall(text)
+    print("pre-tokens:", chunks)
+
+    for c in chunks:
+        print(f"  {c!r:18s} -&gt; {to_byte_chars(c)!r}")
+
+    # the zero-UNK guarantee, verified
+    encoded = to_byte_chars(text)
+    assert from_byte_chars(encoded) == text
+    print("\nlossless round trip over raw bytes: OK")
+    print(f"{len(text)} chars -&gt; {len(text.encode('utf-8'))} bytes "
+          f"-&gt; {len(encoded)} base symbols")
+</code></pre>
+
+                <h3>4. WordPiece: PMI-Scored Training and MaxMatch Encoding</h3>
+                <pre><code>"""WordPiece -- Schuster &amp; Nakajima (2012), as used by BERT.
+Training uses the likelihood-gain score derived in the Mathematics
+section; inference uses greedy longest-match-first."""
+
+from collections import Counter
+from typing import Dict, List, Set
+
+UNK = "[UNK]"
+
+
+def wordpiece_train(word_freqs: Counter, vocab_size: int) -&gt; Set[str]:
+    # BERT convention: non-initial pieces are prefixed with "##"
+    splits = {w: [w[0]] + ["##" + c for c in w[1:]] for w in word_freqs}
+    vocab = {UNK}
+    for pieces in splits.values():
+        vocab.update(pieces)
+
+    while len(vocab) &lt; vocab_size:
+        pair_counts, sym_counts = Counter(), Counter()
+        for word, freq in word_freqs.items():
+            pieces = splits[word]
+            for p in pieces:
+                sym_counts[p] += freq
+            for i in range(len(pieces) - 1):
+                pair_counts[(pieces[i], pieces[i + 1])] += freq
+        if not pair_counts:
+            break
+
+        # score(a,b) = c(ab) / (c(a) * c(b))  -- maximizes unigram
+        # log-likelihood gain to first order; equals PMI up to a constant
+        def score(pair):
+            a, b = pair
+            return pair_counts[pair] / (sym_counts[a] * sym_counts[b])
+
+        best = max(pair_counts, key=score)
+        a, b = best
+        merged = a + b[2:] if b.startswith("##") else a + b
+
+        for word, pieces in splits.items():
+            out, i = [], 0
+            while i &lt; len(pieces):
+                if i &lt; len(pieces) - 1 and (pieces[i], pieces[i + 1]) == best:
+                    out.append(merged)
+                    i += 2
+                else:
+                    out.append(pieces[i])
+                    i += 1
+            splits[word] = out
+        vocab.add(merged)
+    return vocab
+
+
+def wordpiece_encode(word: str, vocab: Set[str],
+                     max_chars: int = 100) -&gt; List[str]:
+    """Greedy MaxMatch. BERT gives up entirely on words longer than
+    max_chars, which is why very long strings become a single [UNK]."""
+    if len(word) &gt; max_chars:
+        return [UNK]
+    tokens, start = [], 0
+    while start &lt; len(word):
+        end = len(word)
+        found = None
+        while start &lt; end:                      # try longest first
+            sub = word[start:end]
+            if start &gt; 0:
+                sub = "##" + sub
+            if sub in vocab:
+                found = sub
+                break
+            end -= 1
+        if found is None:                       # any failure -&gt; whole word UNK
+            return [UNK]
+        tokens.append(found)
+        start = end
+    return tokens
+
+
+if __name__ == "__main__":
+    freqs = Counter({"unbelievable": 5, "believe": 9, "believable": 4,
+                     "unable": 6, "able": 12, "unhappy": 3, "happy": 8})
+    vocab = wordpiece_train(freqs, vocab_size=40)
+    print("vocab:", sorted(vocab))
+    for w in ["unbelievable", "unhappy", "quixotic"]:
+        print(f"{w:14s} -&gt; {wordpiece_encode(w, vocab)}")
+</code></pre>
+
+                <h3>5. Unigram LM: Viterbi Segmentation + Full EM Training</h3>
+                <p>This implements the exact dynamic programs derived above: Viterbi for inference, forward&ndash;backward in log space for the E-step, and iterative pruning to reach the target vocabulary size.</p>
+                <pre><code>"""Unigram language model tokenizer -- Kudo (2018) / SentencePiece.
+Implements Viterbi decoding, forward-backward EM, and loss-based pruning."""
+
+import math
+from collections import Counter
+from typing import Dict, List, Optional, Tuple
+
+NEG_INF = float("-inf")
+
+
+def logsumexp(xs: List[float]) -&gt; float:
+    m = max(xs)
+    if m == NEG_INF:
+        return NEG_INF
+    return m + math.log(sum(math.exp(x - m) for x in xs))
+
+
+def viterbi(text: str, logp: Dict[str, float],
+            max_len: int) -&gt; Optional[Tuple[List[str], float]]:
+    """Best segmentation in O(n * max_len). Returns (pieces, log-prob)."""
+    n = len(text)
+    best = [NEG_INF] * (n + 1)
+    back = [0] * (n + 1)
+    best[0] = 0.0
+    for i in range(1, n + 1):
+        for j in range(max(0, i - max_len), i):
+            if best[j] == NEG_INF:
+                continue
+            piece = text[j:i]
+            lp = logp.get(piece)
+            if lp is None:
+                continue
+            score = best[j] + lp
+            if score &gt; best[i]:
+                best[i] = score
+                back[i] = j
+    if best[n] == NEG_INF:
+        return None                       # unsegmentable under this vocab
+    pieces, i = [], n
+    while i &gt; 0:
+        j = back[i]
+        pieces.append(text[j:i])
+        i = j
+    return pieces[::-1], best[n]
+
+
+def forward_backward(text: str, logp: Dict[str, float], max_len: int,
+                     counts: Counter) -&gt; float:
+    """Accumulate EXPECTED piece counts into `counts`; return log P(text).
+
+    alpha[i] = log P(prefix of length i)
+    beta[i]  = log P(suffix starting at i)
+    posterior(piece text[i:k]) = exp(alpha[i] + logp + beta[k] - Z)"""
+    n = len(text)
+    alpha = [NEG_INF] * (n + 1)
+    alpha[0] = 0.0
+    for i in range(1, n + 1):
+        terms = []
+        for j in range(max(0, i - max_len), i):
+            lp = logp.get(text[j:i])
+            if lp is not None and alpha[j] != NEG_INF:
+                terms.append(alpha[j] + lp)
+        if terms:
+            alpha[i] = logsumexp(terms)
+
+    beta = [NEG_INF] * (n + 1)
+    beta[n] = 0.0
+    for i in range(n - 1, -1, -1):
+        terms = []
+        for k in range(i + 1, min(n, i + max_len) + 1):
+            lp = logp.get(text[i:k])
+            if lp is not None and beta[k] != NEG_INF:
+                terms.append(lp + beta[k])
+        if terms:
+            beta[i] = logsumexp(terms)
+
+    Z = alpha[n]
+    if Z == NEG_INF:
+        return 0.0
+    for i in range(n):
+        if alpha[i] == NEG_INF:
+            continue
+        for k in range(i + 1, min(n, i + max_len) + 1):
+            piece = text[i:k]
+            lp = logp.get(piece)
+            if lp is not None and beta[k] != NEG_INF:
+                counts[piece] += math.exp(alpha[i] + lp + beta[k] - Z)
+    return Z
+
+
+def train_unigram(corpus: List[str], target_size: int, max_len: int = 8,
+                  em_iters: int = 6, shrink: float = 0.75):
+    # --- seed vocabulary: all substrings up to max_len, plus every char
+    sub_counts = Counter()
+    chars = set()
+    for word, freq in Counter(corpus).items():
+        chars.update(word)
+        for i in range(len(word)):
+            for k in range(i + 1, min(len(word), i + max_len) + 1):
+                sub_counts[word[i:k]] += freq
+    seed = {s for s, c in sub_counts.most_common(target_size * 10)}
+    seed |= chars                          # characters are the fallback
+    total = sum(sub_counts[s] for s in seed)
+    logp = {s: math.log(sub_counts[s] / total) for s in seed}
+
+    word_freqs = Counter(corpus)
+    while True:
+        # ---------- EM ----------
+        for _ in range(em_iters):
+            counts = Counter()
+            ll = 0.0
+            for word, freq in word_freqs.items():
+                z = forward_backward(word, logp, max_len, counts)
+                ll += freq * z
+            denom = sum(counts.values())
+            logp = {s: math.log(max(c, 1e-12) / denom)
+                    for s, c in counts.items() if c &gt; 0}
+            for c in chars:                # never lose the fallback
+                logp.setdefault(c, math.log(1e-10))
+        print(f"|V| = {len(logp):5d}   log-likelihood = {ll:.3f}")
+
+        if len(logp) &lt;= target_size:
+            break
+
+        # ---------- prune by Viterbi loss ----------
+        losses = {}
+        for piece in list(logp):
+            if len(piece) == 1:
+                continue                   # single chars are immortal
+            reduced = {k: v for k, v in logp.items() if k != piece}
+            delta = 0.0
+            for word, freq in word_freqs.items():
+                if piece not in word:
+                    continue
+                full = viterbi(word, logp, max_len)
+                cut = viterbi(word, reduced, max_len)
+                if full and cut:
+                    delta += freq * (full[1] - cut[1])
+            losses[piece] = delta
+        keep = max(target_size, int(len(logp) * shrink))
+        survivors = sorted(losses, key=losses.get, reverse=True)
+        survivors = set(survivors[:keep - len(chars)]) | chars
+        logp = {k: v for k, v in logp.items() if k in survivors}
+    return logp
+
+
+if __name__ == "__main__":
+    corpus = (["unbelievable"] * 5 + ["believe"] * 9 + ["believable"] * 4
+              + ["unable"] * 6 + ["able"] * 12 + ["unhappy"] * 3
+              + ["happy"] * 8 + ["happiness"] * 4)
+    logp = train_unigram(corpus, target_size=24, max_len=6)
+    for w in ["unbelievable", "happiness", "unhappy"]:
+        pieces, score = viterbi(w, logp, 6)
+        print(f"{w:14s} -&gt; {pieces}   logP = {score:.3f}")
+</code></pre>
+
+                <h3>6. Wiring the Tokenizer Into a Transformer (PyTorch, Real Shapes)</h3>
+                <pre><code>"""From raw strings to logits: the tokenizer's two contact points with
+the network -- the embedding table and the output projection."""
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+
+VOCAB_SIZE = 50257     # GPT-2: 256 bytes + 50000 merges + &lt;|endoftext|&gt;
+D_MODEL = 768
+PAD_ID = 50256         # GPT-2 has no [PAD]; &lt;|endoftext|&gt; is reused
+
+
+class TokenEmbedding(nn.Module):
+    """nn.Embedding is a differentiable row lookup, NOT a matmul.
+    Gradients flow only to the rows actually used in the batch --
+    which is exactly why rare tokens stay undertrained."""
+
+    def __init__(self, vocab_size: int, d_model: int, pad_id: int):
+        super().__init__()
+        self.emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)
+        # GPT-2 initialization
+        nn.init.normal_(self.emb.weight, mean=0.0, std=0.02)
+        with torch.no_grad():
+            self.emb.weight[pad_id].zero_()   # padding row stays zero
+
+    def forward(self, ids: torch.Tensor) -&gt; torch.Tensor:
+        # ids: (B, T) int64  -&gt;  (B, T, d_model) float32
+        return self.emb(ids)
+
+
+class TiedLMHead(nn.Module):
+    """Weight tying: the output projection REUSES the embedding matrix.
+    Saves |V| * d parameters (38.6M for GPT-2 small) and empirically
+    improves perplexity (Press &amp; Wolf 2017, Inan et al. 2017)."""
+
+    def __init__(self, embedding: nn.Embedding):
+        super().__init__()
+        self.weight = embedding.weight        # SHARED tensor, not a copy
+
+    def forward(self, h: torch.Tensor) -&gt; torch.Tensor:
+        # h: (B, T, d)  @  (d, |V|)  -&gt;  (B, T, |V|)
+        return F.linear(h, self.weight)
+
+
+if __name__ == "__main__":
+    # a batch of 3 sequences, right-padded to T = 8
+    input_ids = torch.tensor([
+        [15496,   11,  995,   0, PAD_ID, PAD_ID, PAD_ID, PAD_ID],
+        [ 2437,  466,  345,  466,   30, PAD_ID, PAD_ID, PAD_ID],
+        [ 1212,  318,  257, 2420, 6291,   13,  220,  198],
+    ])
+    attention_mask = (input_ids != PAD_ID).long()
+
+    embed = TokenEmbedding(VOCAB_SIZE, D_MODEL, PAD_ID)
+    head = TiedLMHead(embed.emb)
+
+    x = embed(input_ids)                     # (3, 8, 768)
+    h = x                                    # stand-in for the blocks
+    logits = head(h)                         # (3, 8, 50257)
+
+    print("input_ids     ", tuple(input_ids.shape), input_ids.dtype)
+    print("attention_mask", tuple(attention_mask.shape))
+    print("embeddings    ", tuple(x.shape))
+    print("logits        ", tuple(logits.shape))
+    print("embedding params:", embed.emb.weight.numel())
+    print("head shares storage with embedding:",
+          head.weight.data_ptr() == embed.emb.weight.data_ptr())
+
+    logit_bytes = logits.numel() * logits.element_size()
+    print(f"logits activation: {logit_bytes / 1e6:.1f} MB for B=3, T=8")
+    big = 8 * 4096 * VOCAB_SIZE * 4
+    print(f"                   {big / 1e9:.1f} GB for B=8, T=4096 (!)")
+
+    # loss with padding excluded -- ignore_index is not optional
+    targets = input_ids.clone()
+    targets[attention_mask == 0] = -100
+    loss = F.cross_entropy(logits[:, :-1].reshape(-1, VOCAB_SIZE),
+                           targets[:, 1:].reshape(-1),
+                           ignore_index=-100)
+    print(f"next-token loss = {loss.item():.4f} "
+          f"(ln|V| = {torch.log(torch.tensor(float(VOCAB_SIZE))):.4f} "
+          f"at random init)")
+</code></pre>
+
+                <h3>7. Batching: Padding, Truncation, and the Attention Mask</h3>
+                <pre><code>"""A correct collate_fn. Getting padding side and masking wrong is the
+most common tokenizer-adjacent training bug."""
+
+from typing import Dict, List
+
+import torch
+from torch.utils.data import DataLoader, Dataset
+
+
+class TextDataset(Dataset):
+    def __init__(self, texts: List[str], encode_fn, max_len: int = 16):
+        self.ids = [encode_fn(t)[:max_len] for t in texts]  # truncate
+
+    def __len__(self):
+        return len(self.ids)
+
+    def __getitem__(self, i):
+        return self.ids[i]
+
+
+def make_collate(pad_id: int, pad_left: bool = False):
+    """pad_left=True is REQUIRED for decoder-only generation: with right
+    padding, the last real token is not at position -1, so the model
+    conditions on PAD when producing the next token."""
+
+    def collate(batch: List[List[int]]) -&gt; Dict[str, torch.Tensor]:
+        T = max(len(x) for x in batch)
+        ids, mask = [], []
+        for seq in batch:
+            pad = [pad_id] * (T - len(seq))
+            m = [0] * (T - len(seq))
+            if pad_left:
+                ids.append(pad + seq)
+                mask.append(m + [1] * len(seq))
+            else:
+                ids.append(seq + pad)
+                mask.append([1] * len(seq) + m)
+        input_ids = torch.tensor(ids, dtype=torch.long)
+        attention_mask = torch.tensor(mask, dtype=torch.long)
+        labels = input_ids.clone()
+        labels[attention_mask == 0] = -100      # never train on padding
+        return {"input_ids": input_ids,
+                "attention_mask": attention_mask,
+                "labels": labels}
+
+    return collate
+
+
+if __name__ == "__main__":
+    # toy character-level encoder standing in for a real BPE tokenizer
+    stoi = {c: i for i, c in enumerate(" abcdefghijklmnopqrstuvwxyz")}
+    PAD = len(stoi)
+
+    def encode(t: str) -&gt; List[int]:
+        return [stoi[c] for c in t.lower() if c in stoi]
+
+    ds = TextDataset(["hello world", "hi", "tokenizers are fun"], encode)
+    for pad_left in (False, True):
+        dl = DataLoader(ds, batch_size=3,
+                        collate_fn=make_collate(PAD, pad_left))
+        batch = next(iter(dl))
+        print(f"\npad_left={pad_left}")
+        print("input_ids\n", batch["input_ids"])
+        print("attention_mask\n", batch["attention_mask"])
+        print("labels (-100 = ignored)\n", batch["labels"])
+</code></pre>
+
+                <h3>8. Measuring Fertility and Comparing Tokenizers</h3>
+                <pre><code>"""Quantify a tokenizer: fertility, compression ratio, bits-per-byte
+normalization. These are the numbers you actually use to choose one."""
+
+import math
+from typing import Callable, Dict, List
+
+
+def tokenizer_stats(texts: List[str],
+                    encode: Callable[[str], List[int]]) -&gt; Dict[str, float]:
+    n_tokens = sum(len(encode(t)) for t in texts)
+    n_chars = sum(len(t) for t in texts)
+    n_bytes = sum(len(t.encode("utf-8")) for t in texts)
+    n_words = sum(len(t.split()) for t in texts)
+    return {
+        "tokens": n_tokens,
+        "chars_per_token": n_chars / n_tokens,
+        "bytes_per_token": n_bytes / n_tokens,
+        "tokens_per_word": n_tokens / max(n_words, 1),   # "fertility"
+        "tokens_per_byte": n_tokens / n_bytes,
+    }
+
+
+def bits_per_byte(nll_per_token: float, tokens_per_byte: float) -&gt; float:
+    """Convert a tokenizer-DEPENDENT loss into a tokenizer-INDEPENDENT one.
+
+        BPB = (tokens/byte) * NLL_per_token / ln 2
+
+    This is the only sound way to compare models with different
+    vocabularies. Per-token perplexity is not comparable."""
+    return tokens_per_byte * nll_per_token / math.log(2)
+
+
+if __name__ == "__main__":
+    texts = [
+        "The quick brown fox jumps over the lazy dog.",
+        "Tokenization is the interface between text and tensors.",
+    ]
+
+    # two stand-in tokenizers with different granularity
+    char_encode = lambda t: [ord(c) for c in t]
+    word_encode = lambda t: list(range(len(t.split())))
+
+    for name, enc in [("char-level", char_encode), ("word-level", word_encode)]:
+        s = tokenizer_stats(texts, enc)
+        print(f"\n{name}")
+        for k, v in s.items():
+            print(f"  {k:16s} {v:8.3f}")
+
+    print("\n--- comparing two hypothetical models ---")
+    # Model A: 32k vocab, loss 2.40 nats/token, 0.27 tokens/byte
+    # Model B: 128k vocab, loss 2.62 nats/token, 0.24 tokens/byte
+    a = bits_per_byte(2.40, 0.27)
+    b = bits_per_byte(2.62, 0.24)
+    print(f"A: ppl/token = {math.exp(2.40):6.2f}   BPB = {a:.4f}")
+    print(f"B: ppl/token = {math.exp(2.62):6.2f}   BPB = {b:.4f}")
+    print("B has WORSE per-token perplexity but BETTER bits-per-byte "
+          "=&gt; B is the stronger model.")
+</code></pre>
+
+                <h3>9. Training a Real Tokenizer With HuggingFace <code>tokenizers</code></h3>
+                <pre><code>"""The production path. `tokenizers` is the Rust library that HuggingFace
+`transformers` wraps; this is exactly how GPT-2-style tokenizers are built.
+
+    pip install tokenizers
+"""
+
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+from tokenizers.processors import TemplateProcessing
+
+
+def build_byte_level_bpe(corpus, vocab_size: int = 8000) -&gt; Tokenizer:
+    # 1. MODEL -- byte-level BPE needs no unk_token: nothing is ever unknown
+    tok = Tokenizer(models.BPE(unk_token=None))
+
+    # 2. PRE-TOKENIZER -- ByteLevel implements the GPT-2 regex + byte mapping.
+    #    add_prefix_space=False means "hello" != " hello" (GPT-2 behaviour).
+    tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+
+    # 3. DECODER -- must mirror the pre-tokenizer or decode() is lossy
+    tok.decoder = decoders.ByteLevel()
+
+    trainer = trainers.BpeTrainer(
+        vocab_size=vocab_size,
+        special_tokens=["&lt;|endoftext|&gt;", "&lt;|pad|&gt;"],
+        # seed the base alphabet with all 256 bytes so the zero-UNK
+        # guarantee holds even for bytes absent from the training corpus
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+        min_frequency=2,
+        show_progress=False,
+    )
+    tok.train_from_iterator(corpus, trainer)
+
+    # 4. POST-PROCESSOR -- append EOS to every sequence
+    eos_id = tok.token_to_id("&lt;|endoftext|&gt;")
+    tok.post_processor = TemplateProcessing(
+        single="$A &lt;|endoftext|&gt;",
+        special_tokens=[("&lt;|endoftext|&gt;", eos_id)],
+    )
+    return tok
+
+
+if __name__ == "__main__":
+    corpus = [
+        "the quick brown fox jumps over the lazy dog",
+        "tokenization is compression with a fixed codebook",
+        "subword units generalize to unseen words",
+    ] * 200
+
+    tok = build_byte_level_bpe(corpus, vocab_size=500)
+    print("vocab size:", tok.get_vocab_size())
+
+    enc = tok.encode("tokenization of unseen wörds 你好")
+    print("tokens :", enc.tokens)
+    print("ids    :", enc.ids)
+    print("offsets:", enc.offsets[:5], "...")   # char spans into the input
+
+    decoded = tok.decode(enc.ids, skip_special_tokens=True)
+    print("decoded:", repr(decoded))
+
+    tok.save("byte_bpe.json")     # THIS FILE IS PART OF THE CHECKPOINT
+    print("saved to byte_bpe.json")
+</code></pre>
+
+                <h3>10. Auditing a Tokenizer Before You Trust It</h3>
+                <pre><code>"""Run this against any tokenizer before training a model with it.
+Every check here corresponds to a real production incident."""
+
+from typing import Callable, List
+
+
+def audit(encode: Callable[[str], List[int]],
+          decode: Callable[[List[int]], str]) -&gt; None:
+    checks = []
+
+    # 1. LOSSLESS ROUND TRIP on adversarial inputs
+    tricky = [
+        "hello",
+        " hello",                       # leading space is a different token
+        "hello ",                       # trailing space is its own token
+        "  double  spaces  ",
+        "\ttab\nnewline\r\n",
+        "你好世界",     # CJK -&gt; 3 bytes per char
+        "\U0001f600 emoji \U0001f680",  # 4-byte code points
+        "naïve café résumé",
+        "a" * 200,                      # long word (BERT caps at 100!)
+        "1234567890",
+        "0x1F  &amp;&amp;  ||  !=",
+        "",                             # the empty string
+    ]
+    for s in tricky:
+        ok = decode(encode(s)) == s
+        checks.append(("roundtrip", repr(s)[:34], ok))
+
+    # 2. WHITESPACE SENSITIVITY -- must be visible, not silently normalized
+    checks.append(("space-distinct", "'hello' vs ' hello'",
+                   encode("hello") != encode(" hello")))
+
+    # 3. DETERMINISM -- encode must be a function
+    checks.append(("deterministic", "same input twice",
+                   encode("determinism check") == encode("determinism check")))
+
+    # 4. FERTILITY -- how expensive is this tokenizer per unit of text?
+    sample = "The quick brown fox jumps over the lazy dog. " * 10
+    fert = len(encode(sample)) / len(sample.split())
+    checks.append(("fertility", f"{fert:.2f} tokens/word", fert &lt; 2.0))
+
+    width = max(len(c[1]) for c in checks)
+    for name, detail, ok in checks:
+        status = "PASS" if ok else "FAIL"
+        print(f"[{status}] {name:16s} {detail:&lt;{width}s}")
+
+
+if __name__ == "__main__":
+    # A deliberately BROKEN tokenizer: it strips whitespace information,
+    # so the round trip fails on exactly the cases that matter.
+    vocab = {}
+
+    def encode(text: str) -&gt; List[int]:
+        out = []
+        for word in text.split():          # &lt;-- loses all whitespace detail
+            if word not in vocab:
+                vocab[word] = len(vocab)
+            out.append(vocab[word])
+        return out
+
+    def decode(ids: List[int]) -&gt; str:
+        inv = {v: k for k, v in vocab.items()}
+        return " ".join(inv[i] for i in ids)
+
+    audit(encode, decode)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>At each training step, standard BPE merges which pair of adjacent symbols?
+                        <ol type="a">
+                            <li>The pair with the highest pointwise mutual information</li>
+                            <li>The pair with the highest raw frequency in the corpus</li>
+                            <li>The pair whose removal least reduces corpus log-likelihood</li>
+                            <li>The longest pair currently present in the vocabulary</li>
+                        </ol>
+                    </li>
+                    <li>GPT-2's vocabulary size of 50,257 decomposes as:
+                        <ol type="a">
+                            <li>50,000 words + 256 punctuation marks + 1 unknown token</li>
+                            <li>50,257 learned merges with no base alphabet</li>
+                            <li>256 byte tokens + 50,000 learned merges + 1 special token</li>
+                            <li>50,257 Unicode characters selected by frequency</li>
+                        </ol>
+                    </li>
+                    <li>WordPiece selects the pair (a, b) that maximizes:
+                        <ol type="a">
+                            <li><code>count(a) + count(b)</code></li>
+                            <li><code>count(ab) / (count(a) &middot; count(b))</code></li>
+                            <li><code>count(ab)</code></li>
+                            <li><code>length(ab) &middot; count(ab)</code></li>
+                        </ol>
+                    </li>
+                    <li>Which tokenizer design escapes whitespace to a visible symbol (<code>&#9601;</code>) so detokenization is a pure string replace and no whitespace pre-tokenization is required?
+                        <ol type="a">
+                            <li>WordPiece</li>
+                            <li>Byte-level BPE</li>
+                            <li>SentencePiece</li>
+                            <li>Character-level tokenization</li>
+                        </ol>
+                    </li>
+                    <li>Why does a byte-level BPE tokenizer never need an <code>[UNK]</code> token?
+                        <ol type="a">
+                            <li>Because its vocabulary is large enough to contain every English word</li>
+                            <li>Because every string has a UTF-8 byte representation and all 256 byte values are in the base vocabulary</li>
+                            <li>Because unknown characters are silently dropped during normalization</li>
+                            <li>Because the merge list is trained on all of Unicode</li>
+                        </ol>
+                    </li>
+                    <li>Unigram LM tokenizer training proceeds by:
+                        <ol type="a">
+                            <li>Merging the most frequent pair repeatedly until the target size is reached</li>
+                            <li>Enumerating all words in the corpus and keeping the top <code>|V|</code></li>
+                            <li>Starting from a large seed vocabulary and iteratively pruning the pieces whose removal costs the least likelihood</li>
+                            <li>Sampling random substrings and keeping those with the highest entropy</li>
+                        </ol>
+                    </li>
+                    <li>Holding the text fixed, increasing the vocabulary size generally:
+                        <ol type="a">
+                            <li>Decreases sequence length while increasing embedding and output-softmax cost</li>
+                            <li>Increases sequence length while decreasing embedding cost</li>
+                            <li>Leaves sequence length unchanged and only affects memory</li>
+                            <li>Decreases both sequence length and total parameter count</li>
+                        </ol>
+                    </li>
+                    <li>Comparing two language models by per-token perplexity is invalid when they use different tokenizers because:
+                        <ol type="a">
+                            <li>Perplexity is undefined for subword models</li>
+                            <li>Perplexity is measured per token, and tokens carry different amounts of text; bits-per-byte must be used instead</li>
+                            <li>Different tokenizers produce different vocabulary orderings</li>
+                            <li>Perplexity depends on the batch size used at evaluation</li>
+                        </ol>
+                    </li>
+                    <li>The Viterbi algorithm in a Unigram tokenizer computes:
+                        <ol type="a">
+                            <li>The expected count of every vocabulary piece</li>
+                            <li>The maximum-probability segmentation, in O(n &middot; L) time for max piece length L</li>
+                            <li>The sum of probabilities over all segmentations</li>
+                            <li>The optimal merge order for the training corpus</li>
+                        </ol>
+                    </li>
+                    <li>Subword regularization (Unigram sampling / BPE-dropout) exists in order to:
+                        <ol type="a">
+                            <li>Reduce the vocabulary size at inference time</li>
+                            <li>Speed up tokenization by skipping merges</li>
+                            <li>Expose the model to multiple valid segmentations of the same string, acting as data augmentation</li>
+                            <li>Guarantee that decoding is lossless</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(c), 5(b), 6(c), 7(a), 8(b), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>BPE Trainer With Correct Overlap Handling:</strong> Implement <code>train_bpe</code> from scratch and add a unit test proving that on the corpus <code>["aaaa"]</code> the pair <code>("a","a")</code> is counted as 2 non-overlapping occurrences, not 3, and that the resulting token count identity <code>N&#8348;&#8330;&#8321; = N&#8348; &minus; c&#8348;(a,b)</code> holds exactly at every step.</li>
+                    <li><strong>Rank-Ordered BPE Encoder:</strong> Implement <code>bpe_encode_word</code> and write a test that constructs a merge list where applying merges left-to-right yields a different segmentation than applying them in rank order — then assert your implementation produces the rank-ordered one.</li>
+                    <li><strong>Byte-Level Round-Trip Fuzzer:</strong> Implement GPT-2's <code>bytes_to_unicode</code> mapping and fuzz it with 100,000 random Unicode strings (including surrogates-free random code points, emoji, and control characters), asserting <code>from_byte_chars(to_byte_chars(s)) == s</code> for every one.</li>
+                    <li><strong>WordPiece MaxMatch With Offsets:</strong> Implement WordPiece encoding that returns, alongside each piece, the <code>(start, end)</code> character offsets into the original word. Verify the offsets reconstruct the input exactly.</li>
+                    <li><strong>Viterbi Segmenter:</strong> Implement Viterbi segmentation for a Unigram model and verify with a hand-constructed 4-piece vocabulary that it finds the true maximum-probability path, comparing against brute-force enumeration of all segmentations for strings up to length 12.</li>
+                    <li><strong>Forward&ndash;Backward Expected Counts:</strong> Implement the log-space forward&ndash;backward pass and assert that (a) <code>alpha[n] == beta[0]</code> to within floating-point tolerance, and (b) the sum of posteriors over all arcs crossing any given position equals 1.0.</li>
+                    <li><strong>EM Monotonicity Test:</strong> Run your Unigram EM loop for 20 iterations on a toy corpus and assert that the corpus log-likelihood is non-decreasing at every iteration — the defining guarantee of EM. Plot the curve.</li>
+                    <li><strong>Fertility Benchmark Across Languages:</strong> Take the same paragraph translated into 8 languages and compute tokens-per-character for GPT-2, <code>cl100k_base</code>, and a 32k SentencePiece model. Produce a table ranking languages by cost penalty relative to English.</li>
+                    <li><strong>Bits-Per-Byte Comparator:</strong> Train two tiny character-level and BPE language models on the same corpus, then write an evaluation harness that reports per-token perplexity <em>and</em> bits-per-byte, demonstrating a case where the two metrics rank the models differently.</li>
+                    <li><strong>Glitch Token Detector:</strong> Given a trained model checkpoint and its tokenizer, compute the L2 norm of every row of the embedding matrix, identify outliers (rows near the initialization distribution rather than the trained one), and decode those ids to reveal candidate "glitch tokens."</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Production-Grade BPE in Rust or C++ With Python Bindings:</strong> Implement BPE encoding with a priority queue over a doubly linked list to achieve <code>O(m log m)</code> per pre-token, expose it via PyO3 or pybind11, and benchmark throughput in MB/s against <code>tiktoken</code> and HuggingFace <code>tokenizers</code> on 1&nbsp;GB of text.</li>
+                    <li><strong>Tokenizer Comparison Laboratory:</strong> Train BPE, WordPiece, and Unigram tokenizers at 8k, 16k, 32k, and 64k vocabulary on an identical multilingual corpus. Then train identical small Transformers on each and report bits-per-byte, tokens-per-byte, downstream task accuracy, and wall-clock training time as a 12-cell grid. Draw conclusions about where the compute-optimal vocabulary actually lies for your model size.</li>
+                    <li><strong>Domain-Adapted Tokenizer Extension:</strong> Take a pretrained model, measure its fertility on a specialized corpus (e.g. medical text, Solidity source code, or chemical SMILES strings), train supplementary merges for that domain, extend the vocabulary at the <em>end</em> of the id space, resize the embedding table with a principled initialization for new rows (e.g. the mean of their constituent subword embeddings), and measure both fertility improvement and any regression in general capability.</li>
+                    <li><strong>Interactive Tokenizer Visualizer:</strong> Build a web tool that takes arbitrary text and displays the token boundaries for five different production tokenizers side by side, with per-token id, byte offsets, cumulative count, and a running cost estimate. Include a diff mode that highlights where the tokenizers disagree.</li>
+                    <li><strong>Arithmetic Sensitivity Study:</strong> Fine-tune three identical small models on multi-digit addition, differing only in number tokenization (per-digit, 3-digit groups, and default BPE). Report accuracy as a function of operand length and produce attention visualizations showing whether the per-digit model learns a column-alignment circuit that the others cannot.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Derive the BPE merge rule from an explicit optimization objective. Show precisely why <code>argmax c(a,b)</code> is greedy optimization of corpus length under a vocabulary cardinality constraint, and explain where the greedy choice can be suboptimal.</li>
+                    <li>Starting from the unigram log-likelihood <code>&#8467; = &#931; c(x) log(c(x)/N)</code>, derive WordPiece's <code>count(ab)/(count(a)&middot;count(b))</code> score. Which approximation is made, and when does it break down?</li>
+                    <li>Explain why BPE and WordPiece pick different merges on the same corpus. Give a concrete corpus where BPE picks a high-frequency pair and WordPiece picks a low-frequency but tightly-bound pair, and say which produces better linguistic segmentation and why.</li>
+                    <li>Write down the Unigram LM training objective as a latent-variable likelihood and explain exactly which quantities the E-step and M-step compute. Why does this model support sampling among segmentations while BPE does not?</li>
+                    <li>Prove that byte-level BPE can never emit <code>[UNK]</code>. Then state precisely what is <em>paid</em> for that guarantee, quantified in tokens for a CJK-heavy document.</li>
+                    <li>You are asked to choose a vocabulary size for a 7B-parameter multilingual model. Walk through the full trade-off: parameters, output-softmax FLOPs and activation memory, sequence length and its quadratic effect on attention, per-token gradient signal for rare entries, and multilingual fairness. Give a number and defend it.</li>
+                    <li>A colleague reports that model A has perplexity 11.0 and model B has perplexity 13.7, concluding A is better. They use different tokenizers. Explain what is wrong and derive the correct comparison metric from first principles.</li>
+                    <li>What are "glitch tokens" and what causal chain produces them? Describe how you would detect them in an existing checkpoint and how you would prevent them when building a new model.</li>
+                    <li>Explain the leading-space convention in GPT-family tokenizers. Give three distinct production bugs it causes and how each is avoided.</li>
+                    <li>Why can't you swap a model's tokenizer after pretraining? Describe exactly what breaks, and describe the one modification that <em>is</em> safe and how you would initialize the new embedding rows.</li>
+                    <li>Contrast the SentencePiece framing (whitespace as symbol, no pre-tokenization) against the GPT-2 framing (regex pre-tokenization, byte-level base). For which languages and which downstream tasks does each win?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement BPE training in under 60 lines with correct non-overlapping pair counting. Explain the complexity of your implementation and how you would reduce it from <code>O(V &middot; N)</code> to something practical for a 100&nbsp;GB corpus.</li>
+                    <li>Given a merge list, implement <code>encode</code> such that the segmentation exactly matches what the training procedure implies. Then optimize it from <code>O(m&sup2;)</code> to <code>O(m log m)</code> using a priority queue over a doubly linked list, and prove the two produce identical output.</li>
+                    <li>Implement Viterbi segmentation for a Unigram tokenizer with a maximum piece length cap. State the time and space complexity and explain why the cap changes the complexity class.</li>
+                    <li>Implement the log-space forward&ndash;backward pass that produces expected piece counts for the Unigram E-step. Explain why <code>logsumexp</code> is required rather than working in probability space.</li>
+                    <li>Implement WordPiece's greedy longest-match-first encoder including <code>##</code> continuation markers and the maximum-word-length cutoff. Construct an input that produces <code>[UNK]</code> despite every character being in the vocabulary, and explain why.</li>
+                    <li>Write a <code>collate_fn</code> that pads a batch, builds the attention mask, and sets label positions for padding to <code>-100</code>. Then explain when you must pad left instead of right and what specifically goes wrong if you get it backwards.</li>
+                    <li>Given a HuggingFace tokenizer and a corpus, write code that computes fertility, chars-per-token, and the top-50 most and least frequently used token ids. Use the least-used list to argue for or against shrinking the vocabulary.</li>
+                    <li>Implement the byte&#8596;Unicode bijection used by GPT-2 and write a property-based test asserting losslessness over randomly generated Unicode strings. Explain why the mapping shifts non-printable bytes into the U+0100 range at all.</li>
+                    <li>Write code that safely adds 100 new special tokens to a pretrained model: extend the tokenizer, resize the embedding matrix, initialize the new rows sensibly, handle weight tying with the output head, and verify that the existing token ids and their embeddings are unchanged.</li>
+                    <li>Implement BPE-dropout: an encoder that skips each applicable merge with probability <code>p</code>. Show empirically that it produces multiple distinct valid segmentations for the same word, and that with <code>p = 0</code> it reduces exactly to standard BPE.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A model fine-tuned on chat data produces reasonable text but never stops generating. The tokenizer, the training data format, and the generation config are all "obviously fine." What tokenizer-level causes would you check first, and in what order?</li>
+                    <li>After adding <code>tokenizer.add_tokens(["&lt;|user|&gt;", "&lt;|assistant|&gt;"])</code> and training, the model's general quality collapses. Explain the two most likely causes (one about embedding resizing, one about weight tying) and how to verify each.</li>
+                    <li>Batch inference produces correct outputs at batch size 1 but garbage at batch size 8, with quality degrading for the shorter sequences in the batch. Diagnose in one sentence and give the one-line fix.</li>
+                    <li>A dataset pipeline built with <code>text.strip()</code> before tokenization produces a model that generates a spurious leading space on every completion. Explain the mechanism precisely.</li>
+                    <li>Two engineers reimplement the same BPE tokenizer from the same merge file and get different token ids for the word <code>"lowest"</code>. Neither has a bug in their merge file. What is the most likely difference between the implementations?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Ending a completion prompt with a trailing space</td>
+                            <td>In GPT-family tokenizers the leading space belongs to the <em>following</em> token, so a trailing space becomes a rare standalone whitespace token the model almost never saw in that position</td>
+                            <td>End the prompt at the last non-space character and let the model generate <code>" Paris"</code> with its space attached</td>
+                        </tr>
+                        <tr>
+                            <td>Applying BPE merges in left-to-right scan order instead of rank order</td>
+                            <td>Produces a segmentation the training procedure never implied, so ids disagree with the reference implementation and the model sees out-of-distribution sequences</td>
+                            <td>At each step apply the <em>lowest-ranked</em> applicable merge across the whole symbol sequence; verify against the reference tokenizer on a large sample</td>
+                        </tr>
+                        <tr>
+                            <td>Counting overlapping pairs during BPE training</td>
+                            <td>In <code>"aaa"</code> the pair <code>(a,a)</code> appears twice by naive scanning but only one merge can apply, so <code>&Delta;N</code> is overestimated and the wrong pair may win</td>
+                            <td>Count non-overlapping occurrences (advance the index by 2 after a self-pair match), matching what <code>apply_merge</code> will actually do</td>
+                        </tr>
+                        <tr>
+                            <td>Comparing models by per-token perplexity across different tokenizers</td>
+                            <td>Perplexity is per token; a coarser tokenizer packs more text into each token and therefore reports higher perplexity even when it is the better model</td>
+                            <td>Normalize to bits-per-byte: <code>BPB = (tokens/byte) &middot; NLL&#8348;&#8338;&#8342; / ln 2</code>, and compare that</td>
+                        </tr>
+                        <tr>
+                            <td>Right-padding a decoder-only model during batched generation</td>
+                            <td>With right padding the last real token is not at position <code>-1</code>, so the model conditions on <code>[PAD]</code> when producing the next token and short sequences degrade</td>
+                            <td>Set <code>tokenizer.padding_side = "left"</code> for generation with decoder-only models; right padding is fine for training with proper label masking</td>
+                        </tr>
+                        <tr>
+                            <td>Regenerating the tokenizer when reloading a checkpoint</td>
+                            <td>Token ids index the embedding table; a single changed merge shifts ids and silently destroys the mapping between strings and learned embeddings</td>
+                            <td>Version <code>tokenizer.json</code> / <code>tokenizer.model</code> with the weights and treat them as one atomic artifact; never retrain a tokenizer for an existing model</td>
+                        </tr>
+                        <tr>
+                            <td>Adding tokens without resizing the embedding matrix (or resizing without handling weight tying)</td>
+                            <td>Index-out-of-range at best; at worst the untied output head and input embedding silently diverge and general quality collapses</td>
+                            <td>Call <code>model.resize_token_embeddings(len(tokenizer))</code>, initialize new rows from the mean of their subword constituents, and re-tie the head explicitly</td>
+                        </tr>
+                        <tr>
+                            <td>Computing loss over padding positions</td>
+                            <td>The model is trained to predict <code>[PAD]</code>, wasting capacity and biasing the output distribution toward the pad id</td>
+                            <td>Set padded label positions to <code>-100</code> and rely on <code>ignore_index</code> in <code>F.cross_entropy</code>; verify by checking the token count the loss is averaged over</td>
+                        </tr>
+                        <tr>
+                            <td>Training the tokenizer on a different corpus than the model</td>
+                            <td>Produces tokens that exist in the vocabulary but almost never appear in training data, leaving their embeddings near initialization — the "glitch token" phenomenon</td>
+                            <td>Train the tokenizer on a representative sample of the actual pretraining mixture, and audit for rare-id embeddings whose norms are outliers before release</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming character-level operations (counting letters, reversing strings) are reasoning tasks</td>
+                            <td>The model never observes characters; token ids are opaque, so these tasks require internally reconstructing spelling from arbitrary subword fragments</td>
+                            <td>Recognize these as tokenization artifacts; solve them with tool use, character-separated prompting, or a tokenizer with per-character granularity for the relevant span</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+TOKENIZER CHEAT SHEET
+=====================
+
+ROLE: the only non-differentiable component of an LLM. Maps
+      Unicode strings &#8596; integer ids. Trained once by counting,
+      never by gradient descent, frozen for the model's life.
+
+PIPELINE:  normalize &#8594; pre-tokenize &#8594; model &#8594; post-process
+
+THE THREE ALGORITHMS
+  BPE        grow;  merge argmax c(a,b)                 GPT, Llama, Mistral
+  WordPiece  grow;  merge argmax c(ab)/(c(a)c(b))       BERT family
+  Unigram    prune; drop argmin likelihood-loss         T5, ALBERT, Gemma
+  SentencePiece = a LIBRARY (runs BPE or Unigram) with
+                  whitespace escaped to &#9601; and no pre-tokenization
+
+KEY IDENTITIES
+  one BPE merge:   N_{t+1} = N_t - c_t(a,b),  |V_{t+1}| = |V_t| + 1
+  WordPiece score: &#916;&#8467; &#8776; n log[ n&middot;N / (c(a)c(b)) ]   (= PMI)
+  Unigram:         &#8466; = &#931;_s log &#931;_z &#8719;_i p(x_i)   (EM + Viterbi)
+  Viterbi:         best[i] = max_j ( best[j] + log p(s[j:i]) ),  O(n&middot;L)
+  byte-level:      |V| = 256 + merges + specials;  GPT-2 = 50257
+
+VOCAB SIZE TRADE-OFF
+  larger |V|  &#8594;  shorter sequences (attention is O(n&sup2;): compounds)
+              &#8594;  bigger embedding (|V|&middot;d) and output softmax (2|V|d/token)
+              &#8594;  fewer gradient updates per rare token
+  compute-optimal condition:  2dV( ln V + (b&minus;a)/a ) = B
+
+COMPARING MODELS
+  per-token perplexity is NOT comparable across tokenizers
+  BPB = (tokens/byte) &middot; NLL_per_token / ln 2      &#8592; use this
+
+TOP FAILURE MODES
+  trailing space in prompt        digits split inconsistently
+  right padding at generation     glitch tokens (tokenizer &ne; LM corpus)
+  regenerated tokenizer file      character-counting "reasoning" tasks
+
+PYTORCH CONTACT POINTS
+  ids (B,T) --nn.Embedding(|V|,d)--&gt; (B,T,d)          [Chapter 3]
+  h  (B,T,d) --Linear(d,|V|) tied--&gt; logits (B,T,|V|)  [Chapter 11]
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>BPE merge rule (derived):</strong> <code>(a*,b*) = argmax c&#8348;(a,b)</code>, because a merge reduces the token count by exactly <code>c&#8348;(a,b)</code> while costing exactly one vocabulary slot.</li>
+                    <li><strong>WordPiece score (derived):</strong> <code>score(a,b) = c(ab)/(c(a)c(b))</code>, the first-order likelihood gain under a unigram model, equal to PMI up to a constant.</li>
+                    <li><strong>Unigram objective:</strong> <code>&#8466;(p) = &#931;&#8347; log &#931;&#7764; &#8719;&#7522; p(x&#7522;)</code> — a latent-variable likelihood solved by EM, with Viterbi at inference and forward&ndash;backward in the E-step.</li>
+                    <li><strong>Viterbi recurrence:</strong> <code>best[i] = max&#11388; (best[j] + log p(s[j:i]))</code>, <code>O(n &middot; L)</code> with a maximum piece length <code>L</code>.</li>
+                    <li><strong>Zero-UNK guarantee:</strong> 256 base byte tokens + total UTF-8 encoding &#8658; every string is representable; GPT-2's <code>256 + 50000 + 1 = 50257</code>.</li>
+                    <li><strong>Compute-optimal vocabulary:</strong> <code>2dV(ln V + (b&minus;a)/a) = B</code>, where <code>B</code> is per-token body FLOPs and <code>r(V) = a ln V + b</code> is chars-per-token.</li>
+                    <li><strong>Bits per byte:</strong> <code>BPB = f &middot; NLL&#8348;&#8338;&#8342; / ln 2</code> with fertility <code>f = tokens/byte</code> — the only sound cross-tokenizer metric.</li>
+                    <li><strong>Output softmax cost:</strong> <code>2&middot;|V|&middot;d</code> FLOPs per position and a <code>(B,T,|V|)</code> activation, which at <code>B=8, T=4096, |V|=128k</code> is 16.8&nbsp;GB in fp32.</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"BPE counts, WordPiece surprises, Unigram prunes."</strong> Three words, three algorithms, three selection criteria.</li>
+                    <li><strong>"The space belongs to the next word."</strong> Burn this in — it explains the trailing-space bug, the <code>"hello"</code> &ne; <code>" hello"</code> id difference, and half of all few-shot prompt formatting failures.</li>
+                    <li><strong>"Merge saves exactly its count."</strong> <code>N&#8348;&#8330;&#8321; = N&#8348; &minus; c&#8348;(a,b)</code> — the one identity that turns BPE from a recipe into an optimization.</li>
+                    <li><strong>"Perplexity per token, bits per byte."</strong> The first is tokenizer-dependent, the second is not. Only ever publish the second.</li>
+                    <li><strong>"The tokenizer is part of the checkpoint."</strong> Not preprocessing, not config — a weight file with a different extension.</li>
+                    <li><strong>"256 + merges + specials."</strong> Any byte-level vocabulary size decomposes this way; if the arithmetic does not work out, you have misread the config.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Always Look at the Ids</h4>
+                    <p>When a prompt behaves strangely, stop reasoning about the string and print the actual token ids and their decoded pieces. Nearly every "the model ignored my instruction" bug in few-shot prompting, chat templating, stop sequences, and fill-in-the-middle turns out to be a boundary that fell in an unexpected place. <code>tokenizer.convert_ids_to_tokens(ids)</code> and <code>enc.offsets</code> take ten seconds and resolve the question definitively.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Fertility Is a Fairness Issue, Not Just a Cost Issue</h4>
+                    <p>A tokenizer trained predominantly on English charges speakers of under-represented languages several times more tokens for the same meaning. That is simultaneously a higher API bill, a smaller effective context window, worse latency, and — because the model has fewer parameters' worth of dedicated vocabulary for those scripts — measurably worse quality. When you choose a vocabulary size and a training mixture for a tokenizer, you are making a distributional decision about who the model serves well.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Inspect a tokenization:</strong> <code>tokenizer.convert_ids_to_tokens(tokenizer(text)["input_ids"])</code></li>
+                        <li><strong>Get character offsets:</strong> use a fast tokenizer and read <code>encoding.offsets</code></li>
+                        <li><strong>Train byte-level BPE:</strong> <code>tokenizers.models.BPE</code> + <code>pre_tokenizers.ByteLevel</code> + <code>trainers.BpeTrainer(initial_alphabet=ByteLevel.alphabet())</code></li>
+                        <li><strong>Measure fertility:</strong> <code>len(encode(text)) / len(text.encode("utf-8"))</code></li>
+                        <li><strong>Compare models fairly:</strong> bits-per-byte, never per-token perplexity</li>
+                        <li><strong>Batch for generation:</strong> <code>padding_side="left"</code>, mask padding, labels <code>-100</code></li>
+                        <li><strong>Extend a vocabulary:</strong> append ids, <code>resize_token_embeddings</code>, initialize new rows from subword means, re-tie the head</li>
+                        <li><strong>Audit before trusting:</strong> round-trip on whitespace, CJK, emoji, long words, digits, and the empty string</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter2.html" class="next">Next: Chapter 2 - Tokens &amp; Vocabulary &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

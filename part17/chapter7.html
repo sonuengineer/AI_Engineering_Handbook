@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 7: Performance &amp; Scalability - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part17">Part 17 &middot; Production Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Performance &amp; Scalability</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 17: Production Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Backend Interview Questions</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Frontend Interview Questions</a></li>
+                    <li><a href="chapter3.html">Chapter 3: System Design Questions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: API Design &amp; REST</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Database &amp; Data Modeling</a></li>
+                    <li><a href="chapter6.html">Chapter 6: DevOps &amp; Infrastructure</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Performance &amp; Scalability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Security &amp; Authentication</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Observability &amp; Monitoring</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Incident Response &amp; Debugging</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Behavioral &amp; Leadership Questions</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Production Coding Challenges</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Performance &amp; Scalability</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Performance vs Scalability</h3>
+                <p><strong>Performance</strong> hai kitna fast hai tumhara system — kitna jaldi response aata hai. <strong>Scalability</strong> hai system kitna badh sakta hai bina toote — jab users badhein toh system handle kar sake.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Concept</th>
+                            <th scope="col">Definition</th>
+                            <th scope="col">Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Performance</td>
+                            <td>Kitna fast response milta hai</td>
+                            <td>API response time: 200ms</td>
+                        </tr>
+                        <tr>
+                            <td>Scalability</td>
+                            <td>Load badhne par system handle kare</td>
+                            <td>10K users → 1M users, response time same</td>
+                        </tr>
+                        <tr>
+                            <td>Throughput</td>
+                            <td>Kitne requests per second handle ho sake</td>
+                            <td>5000 req/sec</td>
+                        </tr>
+                        <tr>
+                            <td>Latency</td>
+                            <td>Ek request ka end-to-end time</td>
+                            <td>P95 latency: 150ms</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Caching strategies</h3>
+                <p><strong>Caching</strong> ka matlab hai frequently used data ko <strong>fast storage</strong> mein rakhna taaki baar baar database se na maangna pade.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Cache Level</th>
+                            <th scope="col">Where</th>
+                            <th scope="col">Speed</th>
+                            <th scope="col">Use Case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Browser Cache</td>
+                            <td>User ke browser mein</td>
+                            <td>Instant (0ms network)</td>
+                            <td>Static assets (CSS, JS, images)</td>
+                        </tr>
+                        <tr>
+                            <td>CDN Cache</td>
+                            <td>Edge servers globally</td>
+                            <td>~10-50ms</td>
+                            <td>Static content, API responses</td>
+                        </tr>
+                        <tr>
+                            <td>Application Cache (Redis)</td>
+                            <td>In-memory store (same datacenter)</td>
+                            <td>~0.5-2ms</td>
+                            <td>Sessions, computed results, DB queries</td>
+                        </tr>
+                        <tr>
+                            <td>Database Cache</td>
+                            <td>Inside database (query cache)</td>
+                            <td>~1-5ms</td>
+                            <td>Frequent queries, buffer pool</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Caching patterns</h3>
+                <ul>
+                    <li><strong>Cache-Aside:</strong> App pehle cache check karta hai, miss ho toh DB se laata hai aur cache mein daalta hai. Sabse common pattern.</li>
+                    <li><strong>Write-Through:</strong> Data likhte waqt cache aur DB dono update hote hain. Consistent but slower writes.</li>
+                    <li><strong>Write-Behind:</strong> Cache update hota hai pehle, DB baad mein (async). Fast writes but data loss risk.</li>
+                    <li><strong>Read-Through:</strong> Cache khud DB se data laata hai jab miss ho.</li>
+                </ul>
+
+                <h3>Horizontal vs Vertical Scaling</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Type</th>
+                            <th scope="col">Method</th>
+                            <th scope="col">Pros</th>
+                            <th scope="col">Cons</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Vertical (Scale Up)</td>
+                            <td>Bigger server (more CPU, RAM)</td>
+                            <td>Simple; no code changes</td>
+                            <td>Hardware limits; single point of failure</td>
+                        </tr>
+                        <tr>
+                            <td>Horizontal (Scale Out)</td>
+                            <td>More servers</td>
+                            <td>Near unlimited scale; high availability</td>
+                            <td>Complex; need load balancing, data consistency</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Load Balancing algorithms</h3>
+                <ul>
+                    <li><strong>Round Robin:</strong> Requests sequentially distribute hoti hain. Simple but doesn't account for server load.</li>
+                    <li><strong>Least Connections:</strong> Sabse kam connections wale server pe bhejo. Dynamic load handling.</li>
+                    <li><strong>IP Hash:</strong> Client IP se consistent routing. Ek client hamesha ek server pe jayega.</li>
+                    <li><strong>Weighted:</strong> Powerful servers ko zyada traffic. Hardware differences handle karta hai.</li>
+                </ul>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Caching = Exam cheat sheet</h3>
+                <p>Exam se pehle tum <strong>cheat sheet</strong> banao — important formulas, key concepts. Exam mein har baar textbook nahi kholte — cheat sheet se seedha answer likhte ho. Caching bhi yahi karta hai — important data ek jagah rakho, baar baar database mat jao.</p>
+
+                <div class="ascii-diagram">
+Without Cache (har baar library jaana):
+  Request → Database (slow) → Response
+  1000 requests = 1000 database calls
+
+With Cache (cheat sheet):
+  Request → Cache (fast!) → Response
+  1000 requests = 50 DB calls (950 cache hit)
+                </div>
+
+                <h3>Load Balancer = Traffic signal</h3>
+                <p>Jab ek road pe zyada gaadiyan hoti hain, traffic signal traffic ko distribute karta hai — kuch seedha, kuch left, kuch right. Load balancer bhi requests ko alag alag servers pe bhejta hai — koi server overload na ho.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1990s</td>
+                            <td>Hardware load balancers (F5, Citrix)</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Nginx, HAProxy — software load balancing mainstream</td>
+                        </tr>
+                        <tr>
+                            <td>2006</td>
+                            <td>AWS launched — cloud scaling becomes accessible</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>Microservices → per-service caching, CDN evolution (Cloudflare)</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Kubernetes auto-scaling (HPA) becomes standard</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>Edge computing, serverless scaling, Redis Cluster</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Redis caching patterns</h3>
+                <ul>
+                    <li><strong>TTL (Time To Live):</strong> Cache entry ko auto-expire karo after X seconds</li>
+                    <li><strong>Cache Invalidation:</strong> Jab data badle toh cache se hatao — "two hardest problems in CS"</li>
+                    <li><strong>Cache Stampede:</strong> Ek key expire hote hi 100 requests DB pe aayein — solved with locks/singleflight</li>
+                </ul>
+
+                <h3>Database optimization</h3>
+                <ul>
+                    <li><strong>Read Replicas:</strong> Read queries replicas pe bhejo, writes primary pe</li>
+                    <li><strong>Query Optimization:</strong> EXPLAIN se slow queries dhoondo, indexes lagao</li>
+                    <li><strong>Connection Pooling:</strong> Reuse connections, avoid creation overhead</li>
+                </ul>
+
+                <h3>Async processing</h3>
+                <p>Heavy tasks (email send, image resize, report generation) <strong>synchronously</strong> mat karo — user ko wait mat karao. <strong>Message queues</strong> mein daalo aur background mein process karo.</p>
+
+                <div class="ascii-diagram">
+Synchronous (user waits):
+  User → Request → Heavy Task (5s) → Response
+  Total: 5 seconds
+
+Asynchronous (immediate response):
+  User → Request → Queue (instant) → Response ("Processing...")
+  Worker → Queue → Heavy Task → Store result
+  Total user wait: 100ms
+                </div>
+
+                <h3>Microservices performance</h3>
+                <ul>
+                    <li><strong>Service Mesh:</strong> Istio/Linkerd se inter-service communication optimize</li>
+                    <li><strong>Circuit Breaker:</strong> Slow service ko skip karo, fallback do</li>
+                    <li><strong>Connection Pooling:</strong> Har service ke liye pool alag</li>
+                    <li><strong>Bulkhead:</strong> Ek service fail ho toh doosre pe impact na pade</li>
+                </ul>
+
+                <h3>Message queues</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Queue</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Use Case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>RabbitMQ</td>
+                            <td>AMQP, traditional queue</td>
+                            <td>Task queues, RPC</td>
+                        </tr>
+                        <tr>
+                            <td>Kafka</td>
+                            <td>Distributed log</td>
+                            <td>Event streaming, analytics pipeline</td>
+                        </tr>
+                        <tr>
+                            <td>SQS (AWS)</td>
+                            <td>Managed message queue</td>
+                            <td>Decoupled microservices</td>
+                        </tr>
+                        <tr>
+                            <td>Redis Streams</td>
+                            <td>Log-like structure in Redis</td>
+                            <td>Real-time event processing</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Cache hit ratio</h3>
+                <div class="math">
+Cache Hit Ratio = (Cache Hits) / (Cache Hits + Cache Misses)
+
+Example:
+  1000 requests
+  950 served from cache (hits)
+  50 fetched from database (misses)
+
+  Hit ratio = 950 / 1000 = 0.95 (95%)
+
+Impact on database:
+  Without cache: 1000 DB queries/sec
+  With 95% hit:  50 DB queries/sec
+  Reduction: 95%
+                </div>
+
+                <h3>Amdahl's Law (parallelization limit)</h3>
+                <div class="math">
+Speedup = 1 / ((1 - P) + P/N)
+
+P = fraction of code that can be parallelized
+N = number of processors
+
+Example: 90% parallelizable code, 10 processors
+  Speedup = 1 / (0.1 + 0.9/10)
+          = 1 / (0.1 + 0.09)
+          = 1 / 0.19
+          = 5.26x
+
+Even with infinite processors:
+  Max speedup = 1 / 0.1 = 10x (serial part is bottleneck)
+                </div>
+
+                <h3>Little's Law (queue theory)</h3>
+                <div class="math">
+L = λ × W
+
+L = average number of items in system
+λ = average arrival rate
+W = average time in system
+
+Example:
+  100 requests/sec (λ)
+  Each takes 200ms (W = 0.2s)
+
+  Active requests = 100 × 0.2 = 20 concurrent
+                </div>
+
+                <h3>Load balancer distribution</h3>
+                <div class="math">
+Round Robin:
+  3 servers, 100 requests
+  → 34, 33, 33 distribution
+
+Least Connections:
+  Server A: 50 active
+  Server B: 30 active
+  Server C: 10 active
+  Next request → Server C
+
+Weighted Round Robin:
+  Server A (weight 3): 50 requests
+  Server B (weight 2): 33 requests
+  Server C (weight 1): 17 requests
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Caching Layers</h3>
+                <div class="ascii-diagram">
+User Request
+     │
+     ▼
+┌─────────────┐
+│ Browser Cache│  Static assets (CSS, JS, images)
+│ TTL: 1 hour  │  Speed: 0ms (instant)
+└──────┬──────┘
+       │ cache miss
+       ▼
+┌─────────────┐
+│ CDN Cache    │  Static + some API responses
+│ Edge servers │  Speed: 10-50ms (nearby edge)
+└──────┬──────┘
+       │ cache miss
+       ▼
+┌─────────────┐
+│ Redis Cache  │  Dynamic data, sessions, queries
+│ In-memory    │  Speed: 0.5-2ms
+└──────┬──────┘
+       │ cache miss
+       ▼
+┌─────────────┐
+│ Database     │  Source of truth
+│ PostgreSQL   │  Speed: 5-50ms
+└─────────────┘
+                </div>
+
+                <h3>2. Horizontal vs Vertical Scaling</h3>
+                <div class="ascii-diagram">
+Vertical Scaling (Scale Up):
+┌──────────────────┐
+│   BIG SERVER     │
+│   64 CPU cores   │
+│   256GB RAM      │
+│   10TB SSD       │
+└──────────────────┘
+Limit: Hardware max, single point of failure
+
+Horizontal Scaling (Scale Out):
+┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐
+│ S1  │ │ S2  │ │ S3  │ │ S4  │
+│8core│ │8core│ │8core│ │8core│
+│32GB │ │32GB │ │32GB │ │32GB │
+└─────┘ └─────┘ └─────┘ └─────┘
+  ↑
+Load Balancer
+Limit: Complexity of distributed system
+                </div>
+
+                <h3>3. Load Balancer Algorithms</h3>
+                <div class="ascii-diagram">
+Round Robin:
+  Req 1 → Server A
+  Req 2 → Server B
+  Req 3 → Server C
+  Req 4 → Server A (cycle repeats)
+
+Least Connections:
+  Server A: [■■■■■] (5 connections)
+  Server B: [■■]    (2 connections)
+  Server C: [■]     (1 connection)
+  Next → Server C (fewest connections)
+
+IP Hash:
+  IP 192.168.1.1 → hash → Server A (always)
+  IP 192.168.1.2 → hash → Server B (always)
+  Consistent: same client → same server
+                </div>
+
+                <h3>4. Async Processing with Message Queue</h3>
+                <div class="ascii-diagram">
+Sync (blocking):
+  User ──► API Server ──► [Heavy Task: 5s] ──► Response
+  User waits: 5 seconds
+
+Async (non-blocking):
+  User ──► API Server ──► Message Queue ──► Response ("Accepted")
+         (100ms)              │
+                              ▼
+                         Worker 1 ──► Heavy Task
+                         Worker 2 ──► Heavy Task
+                         Worker 3 ──► Heavy Task
+
+User wait: 100ms
+Heavy tasks: processed in background
+Queue = buffer between fast API and slow workers
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Cache-Aside for product page</h3>
+                <p><strong>Scenario:</strong> E-commerce product page — 10K views/sec, product data changes rarely.</p>
+                <ol>
+                    <li>Redis mein product data cache karo with 5-minute TTL</li>
+                    <li>Cache hit → seedha Redis se data do (2ms)</li>
+                    <li>Cache miss → DB se lao, Redis mein daal do</li>
+                    <li>Product update hone par cache invalidate karo</li>
+                </ol>
+
+                <h3>Example 2: Horizontal scaling for chat app</h3>
+                <p><strong>Scenario:</strong> WhatsApp clone — 1M concurrent users, messages real-time.</p>
+                <ul>
+                    <li>WebSocket connections horizontally scale karo (multiple servers)</li>
+                    <li>Redis Pub/Sub se cross-server message broadcast karo</li>
+                    <li>Sticky sessions (IP hash) se user hamesha ek server pe rahe</li>
+                </ul>
+
+                <h3>Example 3: Async email sending</h3>
+                <p><strong>Scenario:</strong> User signup par welcome email + notification email bhejna hai.</p>
+                <p><strong>Synchronous approach:</strong> User 3 seconds wait karta hai (email API slow). <strong>Async approach:</strong> API immediately "signup successful" return karta hai, emails background mein queue se send hoti hain.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Caching = Fridge</h3>
+                <p>Roz ke khane (frequently accessed data) fridge (cache) mein rakhte ho — kitchen se seedha lo (fast). Special occasion ka khana (rare data) store se lao (database — slow). Fridge mein space limited hai (cache size) — purana khana phenk do (eviction) jab naya aaye.</p>
+
+                <h3>2. Load Balancer = Highway toll booths</h3>
+                <p>Ek toll booth pe zyada line hai, doosra khaali hai. Traffic police (load balancer) gaadiyon ko khaali booth pe bhejta hai. Round Robin = ek ek karke sab booths pe. Least Connections = jismein sabse kam line hai.</p>
+
+                <h3>3. Message Queue = Restaurant order chit</h3>
+                <p>Restaurant mein order chit (queue) pe likhi jaati hai. Chef (worker) jab free ho tab order banata hai. Customer (user) ko instant "order accepted" milta hai — usse wait nahi karna padta jab tak khana bane.</p>
+
+                <h3>4. Horizontal Scaling = Multiple checkout counters</h3>
+                <p>Ek supermarket mein ek counter hai toh line lagti hai. 10 counters khol do (horizontal scale) — line kam hoti hai. Lekin 10 counters manage karna (load balancing, coordination) bhi ek kaam hai.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Redis caching with decorator</h3>
+                <pre><code>import json
+import functools
+import redis
+
+# Redis connection
+r = redis.Redis(host="localhost", port=6379, db=0)
+
+
+def cache_result(ttl_seconds=300, prefix="cache"):
+    """Decorator to cache function results in Redis."""
+
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Build cache key from function name + args
+            key_parts = [prefix, func.__name__] + [str(a) for a in args]
+            cache_key = ":".join(key_parts)
+
+            # Try cache first
+            cached = r.get(cache_key)
+            if cached:
+                print(f"Cache HIT: {cache_key}")
+                return json.loads(cached)
+
+            # Cache miss — call function
+            print(f"Cache MISS: {cache_key}")
+            result = func(*args, **kwargs)
+
+            # Store in cache with TTL
+            r.setex(cache_key, ttl_seconds, json.dumps(result))
+            return result
+
+        return wrapper
+    return decorator
+
+
+# ---------- Usage ----------
+
+@cache_result(ttl_seconds=600)
+def get_product(product_id: int) -> dict:
+    """Simulate slow database query."""
+    import time
+    time.sleep(0.5)  # Simulate DB latency
+    return {
+        "id": product_id,
+        "name": f"Product {product_id}",
+        "price": 999.00,
+        "stock": 50,
+    }
+
+
+# First call: cache miss (hits DB)
+product = get_product(42)
+# Output: Cache MISS: cache:get_product:42
+
+# Second call: cache hit (instant)
+product = get_product(42)
+# Output: Cache HIT: cache:get_product:42
+
+
+# ---------- Cache Invalidation ----------
+
+def update_product(product_id: int, data: dict):
+    """Update product and invalidate cache."""
+    # Update database
+    # db.update(product_id, data)
+
+    # Invalidate cache
+    cache_key = f"cache:get_product:{product_id}"
+    r.delete(cache_key)
+    print(f"Cache invalidated: {cache_key}")
+
+
+# ---------- Cache Stampede Prevention ----------
+
+import threading
+
+_locks = {}
+
+
+def get_product_safe(product_id: int) -> dict:
+    """Cache-aside with lock to prevent stampede."""
+    cache_key = f"cache:get_product:{product_id}"
+
+    # Try cache
+    cached = r.get(cache_key)
+    if cached:
+        return json.loads(cached)
+
+    # Acquire lock for this key
+    lock_key = f"lock:{cache_key}"
+    if lock_key not in _locks:
+        _locks[lock_key] = threading.Lock()
+
+    with _locks[lock_key]:
+        # Double-check cache (another thread may have populated it)
+        cached = r.get(cache_key)
+        if cached:
+            return json.loads(cached)
+
+        # Fetch and cache
+        result = get_product(product_id)
+        r.setex(cache_key, 600, json.dumps(result))
+        return result
+</code></pre>
+
+                <h3>Python: Async task queue with Celery</h3>
+                <pre><code># celery_app.py
+from celery import Celery
+
+app = Celery(
+    "tasks",
+    broker="redis://localhost:6379/0",
+    backend="redis://localhost:6379/1",
+)
+
+
+@app.task(bind=True, max_retries=3)
+def send_email(self, to: str, subject: str, body: str):
+    """Send email asynchronously with retry."""
+    try:
+        # Simulate email sending
+        print(f"Sending email to {to}: {subject}")
+        import time
+        time.sleep(2)  # Simulate SMTP delay
+        return {"status": "sent", "to": to}
+    except Exception as exc:
+        # Retry with exponential backoff
+        self.retry(exc=exc, countdown=2 ** self.request.retries)
+
+
+@app.task
+def process_image(image_url: str) -> str:
+    """Resize image in background."""
+    print(f"Processing image: {image_url}")
+    # Actual processing logic here
+    return f"processed_{image_url}"
+
+
+# ---------- Triggering tasks ----------
+
+# In your FastAPI/Flask route:
+# from celery_app import send_email, process_image
+#
+# @app.post("/signup")
+# async def signup(user_data: dict):
+#     # Create user in DB
+#     user = create_user(user_data)
+#
+#     # Send welcome email asynchronously (non-blocking)
+#     send_email.delay(user.email, "Welcome!", "Thanks for signing up")
+#
+#     # Process profile image asynchronously
+#     if user_data.get("avatar"):
+#         process_image.delay(user_data["avatar"])
+#
+#     return {"message": "Signup successful"}  # Instant response!
+</code></pre>
+
+                <h3>Python: Load balancer simulation</h3>
+                <pre><code>import itertools
+import random
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Server:
+    name: str
+    weight: int = 1
+    active_connections: int = 0
+
+
+class LoadBalancer:
+    """Simulates different load balancing algorithms."""
+
+    def __init__(self, servers: list[Server]):
+        self.servers = servers
+
+    def round_robin(self) -> Server:
+        """Simple round-robin distribution."""
+        self._cycle = getattr(self, "_cycle", itertools.cycle(self.servers))
+        return next(self._cycle)
+
+    def least_connections(self) -> Server:
+        """Route to server with fewest active connections."""
+        return min(self.servers, key=lambda s: s.active_connections)
+
+    def weighted_round_robin(self) -> Server:
+        """Weighted distribution based on server capacity."""
+        weighted = []
+        for server in self.servers:
+            weighted.extend([server] * server.weight)
+        self._wcycle = getattr(self, "_wcycle", itertools.cycle(weighted))
+        return next(self._wcycle)
+
+    def ip_hash(self, client_ip: str) -> Server:
+        """Consistent routing based on client IP."""
+        hash_val = hash(client_ip) % len(self.servers)
+        return self.servers[hash_val]
+
+
+# Usage
+servers = [
+    Server("server-1", weight=3),
+    Server("server-2", weight=2),
+    Server("server-3", weight=1),
+]
+
+lb = LoadBalancer(servers)
+
+# Round Robin
+for i in range(6):
+    s = lb.round_robin()
+    print(f"Request {i+1} → {s.name}")
+
+# Least Connections
+servers[0].active_connections = 50
+servers[1].active_connections = 30
+servers[2].active_connections = 10
+print(f"Least connections → {lb.least_connections().name}")
+
+# IP Hash
+print(f"IP 192.168.1.1 → {lb.ip_hash('192.168.1.1').name}")
+print(f"IP 10.0.0.5 → {lb.ip_hash('10.0.0.5').name}")
+</code></pre>
+
+                <h3>Python: Connection pooling</h3>
+                <pre><code>from concurrent.futures import ThreadPoolExecutor
+import time
+import threading
+
+
+class ConnectionPool:
+    """Simple thread-safe connection pool."""
+
+    def __init__(self, factory, max_size: int = 10):
+        self.factory = factory
+        self.max_size = max_size
+        self._pool = []
+        self._lock = threading.Lock()
+        self._semaphore = threading.Semaphore(max_size)
+
+    def get(self):
+        """Get a connection from pool or create new."""
+        self._semaphore.acquire()
+        with self._lock:
+            if self._pool:
+                return self._pool.pop()
+        return self.factory()
+
+    def put(self, conn):
+        """Return connection to pool."""
+        with self._lock:
+            if len(self._pool) < self.max_size:
+                self._pool.append(conn)
+        self._semaphore.release()
+
+
+# Simulated DB connection
+def create_db_connection():
+    print("Creating new DB connection...")
+    time.sleep(0.1)  # Simulate connection time
+    return {"id": id({}), "active": True}
+
+
+pool = ConnectionPool(create_db_connection, max_size=5)
+
+
+def query_db(query: str):
+    conn = pool.get()
+    try:
+        time.sleep(0.05)  # Simulate query
+        return f"Result for: {query}"
+    finally:
+        pool.put(conn)  # Return to pool
+
+
+# Concurrent usage
+with ThreadPoolExecutor(max_workers=20) as executor:
+    futures = [executor.submit(query_db, f"SELECT * FROM t{i}")
+               for i in range(20)]
+    for f in futures:
+        print(f.result())
+# Only 5 connections created, reused 20 times
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>Cache-Aside pattern mein kya hota hai?
+                        <ol type="a">
+                            <li>Cache khud DB se data laata hai</li>
+                            <li>App pehle cache check karta hai, miss ho toh DB se laata hai</li>
+                            <li>DB automatically cache update karta hai</li>
+                            <li>Cache sirf static data rakhta hai</li>
+                        </ol>
+                    </li>
+                    <li>Cache hit ratio 90% hai toh database pe kitne percent queries aayengi?
+                        <ol type="a">
+                            <li>90%</li>
+                            <li>10%</li>
+                            <li>50%</li>
+                            <li>0%</li>
+                        </ol>
+                    </li>
+                    <li>Horizontal scaling ka main challenge kya hai?
+                        <ol type="a">
+                            <li>Cost badhna</li>
+                            <li>Data consistency maintain karna</li>
+                            <li>Power consumption</li>
+                            <li>Physical space</li>
+                        </ol>
+                    </li>
+                    <li>Round Robin load balancing mein kya hota hai?
+                        <ol type="a">
+                            <li>Sabse kam connections wale server pe bhejte hain</li>
+                            <li>Sequential order mein har server pe ek ek request bhejte hain</li>
+                            <li>IP hash se decide karte hain</li>
+                            <li>Sirf ek server pe sab bhejte hain</li>
+                        </ol>
+                    </li>
+                    <li>Async processing ka main benefit kya hai?
+                        <ol type="a">
+                            <li>Code cleaner hota hai</li>
+                            <li>User ko wait nahi karna padta</li>
+                            <li>Memory kam hoti hai</li>
+                            <li>Security badhti hai</li>
+                        </ol>
+                    </li>
+                    <li>Cache stampede kya hai?
+                        <ol type="a">
+                            <li>Cache mein data galat hota hai</li>
+                            <li>Ek key expire hone par saari requests DB pe aati hain</li>
+                            <li>Cache crash ho jaata hai</li>
+                            <li>Cache slow ho jaata hai</li>
+                        </ol>
+                    </li>
+                    <li>Kafka vs RabbitMQ — kab Kafka use karein?
+                        <ol type="a">
+                            <li>Simple task queue ke liye</li>
+                            <li>Event streaming aur high-throughput log processing ke liye</li>
+                            <li>Email sending ke liye</li>
+                            <li>Session storage ke liye</li>
+                        </ol>
+                    </li>
+                    <li>CDN kya karta hai?
+                        <ol type="a">
+                            <li>Database queries optimize karta hai</li>
+                            <li>Static content ko globally distributed edge servers pe cache karta hai</li>
+                            <li>Load balancing karta hai</li>
+                            <li>Code build karta hai</li>
+                        </ol>
+                    </li>
+                    <li>Connection pooling ka benefit kya hai?
+                        <ol type="a">
+                            <li>Security badhana</li>
+                            <li>Connection creation overhead avoid karna</li>
+                            <li>Memory kam karna</li>
+                            <li>Query optimize karna</li>
+                        </ol>
+                    </li>
+                    <li>Amdahl's Law kya batata hai?
+                        <ol type="a">
+                            <li>Kitne servers chahiye</li>
+                            <li>Parallelization ki maximum possible speedup</li>
+                            <li>Cache kitna fast hai</li>
+                            <li>Database kitna bada hai</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Ek <strong>cache decorator</strong> banao jo function results Redis mein cache kare with TTL and cache invalidation support.</li>
+                    <li>Ek <strong>rate limiter</strong> implement karo sliding window algorithm use karke.</li>
+                    <li>Ek <strong>simple load balancer</strong> banao Python class — round robin, least connections, weighted methods.</li>
+                    <li>Ek <strong>connection pool</strong> banao from scratch using Python threads + queue.</li>
+                    <li><strong>Async email sender</strong> banao — FastAPI endpoint accepts request, Celery task sends email in background.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Caching layer:</strong> Redis caching implement karo for a FastAPI app — cache-aside pattern with stampede prevention.</li>
+                    <li><strong>Load testing:</strong> Apache Locust ya k6 use karke apne API pe load test karo, bottlenecks identify karo.</li>
+                    <li><strong>Message queue integration:</strong> RabbitMQ/Kafka use karke async task processing system banao.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Core Performance Questions</h3>
+                <ol>
+                    <li>Caching strategies — Cache-Aside vs Write-Through vs Write-Behind? Kab konsa use karein?</li>
+                    <li>Cache invalidation kaise karte hain? Cache stampede kaise prevent karein?</li>
+                    <li>Horizontal scaling vs vertical scaling — trade-offs kya hain?</li>
+                    <li>Load balancing algorithms — Round Robin, Least Connections, IP Hash — kab konsa?</li>
+                    <li>Async processing kab karna chahiye? Message queue architecture kaise design karein?</li>
+                    <li>Database optimization strategies kya hain? Read replicas kab use karein?</li>
+                    <li>Microservices mein performance optimize kaise karein? Circuit breaker pattern kya hai?</li>
+                    <li>Connection pooling kyun zaroori hai? Pool size kaise decide karein?</li>
+                    <li>CDN kaise kaam karta hai? Kab CDN use karna chahiye?</li>
+                    <li>Amdahl's Law kya hai? Real-world mein kaise apply hota hai?</li>
+                </ol>
+
+                <h3>Production Questions</h3>
+                <ol>
+                    <li>API response time 5 se 500ms ho gaya — debugging approach kya hoga?</li>
+                    <li>Traffic 10x badh gaya — system ko kaise handle karoge?</li>
+                    <li>Ek service slow hai aur doosre services ko affect kar raha hai — kya karoge?</li>
+                    <li>Database pe read load bahut zyada hai — optimization plan banao.</li>
+                    <li>Caching strategy design karo for a social media feed (high read, medium write).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Caching without invalidation strategy</td>
+                            <td>Stale data serve hota rahega jab DB update ho</td>
+                            <td>TTL + event-driven invalidation + versioning</td>
+                        </tr>
+                        <tr>
+                            <td>Synchronous heavy tasks</td>
+                            <td>User 5-10 seconds wait karta hai (email, image processing)</td>
+                            <td>Message queue mein daalo, async process karo</td>
+                        </tr>
+                        <tr>
+                            <td>No connection pooling</td>
+                            <td>Har request pe naya DB connection — 50-200ms overhead</td>
+                            <td>Connection pool with proper size tuning</td>
+                        </tr>
+                        <tr>
+                            <td>Premature optimization</td>
+                            <td>Bina profiling ke optimize karna — wrong bottleneck target</td>
+                            <td>Pehle measure karo (profiler, APM), phir optimize</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring database queries</td>
+                            <td>Slow queries hi biggest bottleneck hoti hain</td>
+                            <td>EXPLAIN ANALYZE, slow query log, index optimization</td>
+                        </tr>
+                        <tr>
+                            <td>No caching at all</td>
+                            <td>Har request pe DB hit — unnecessary load</td>
+                            <td>Frequently accessed, rarely changed data cache karo</td>
+                        </tr>
+                        <tr>
+                            <td>Over-caching</td>
+                            <td>Sab kuch cache karna — invalidation complexity, stale data</td>
+                            <td>Sirf high-read, low-write data cache karo</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring P95/P99 latency</td>
+                            <td>Average latency dekhte ho lekin 1% users 10x slow experience karte hain</td>
+                            <td>P95, P99, P999 latency track karo</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│          PERFORMANCE & SCALABILITY CHEAT SHEET            │
+├──────────────────────────────────────────────────────────┤
+│  Performance: Speed of individual requests               │
+│  Scalability: Ability to handle increased load           │
+│  Caching: Browser → CDN → Redis → Database               │
+│  Patterns: Cache-Aside (most common), Write-Through      │
+│  Scaling: Vertical (bigger box) vs Horizontal (more boxes)│
+│  Load Balancing: Round Robin, Least Conn, IP Hash, Weight│
+│  Async: Message queues for heavy background tasks        │
+│  Queues: RabbitMQ (tasks), Kafka (events/streaming)      │
+│  Connection Pool: Reuse connections, avoid overhead       │
+│  Amdahl's Law: Serial part limits max speedup            │
+│  Monitor: P95/P99 latency, not just averages             │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>When to use what</h3>
+                <ol>
+                    <li><strong>Frequently read, rarely changed data:</strong> Cache with TTL (Redis)</li>
+                    <li><strong>Heavy background tasks:</strong> Message queue (RabbitMQ, Celery)</li>
+                    <li><strong>Read-heavy workload:</strong> Read replicas + cache</li>
+                    <li><strong>Write-heavy workload:</strong> Write-behind cache + batch writes</li>
+                    <li><strong>Global users:</strong> CDN + edge caching</li>
+                    <li><strong>Unpredictable traffic:</strong> Auto-scaling (K8s HPA)</li>
+                </ol>
+
+                <h3>Interview day checklist</h3>
+                <ol>
+                    <li>Define the problem — what's slow? Measure first.</li>
+                    <li>Identify bottleneck — network, DB, CPU, memory?</li>
+                    <li>Suggest caching — where, what TTL, invalidation strategy</li>
+                    <li>Scaling strategy — vertical or horizontal? Why?</li>
+                    <li>Async processing — what can be deferred to queue?</li>
+                    <li>Trade-offs discuss karo — consistency vs availability, cost vs performance</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - DevOps &amp; Infrastructure</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - Security &amp; Authentication &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

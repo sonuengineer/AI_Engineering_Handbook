@@ -300,6 +300,28 @@ Provide:
 
 ---
 
+Part 16 – Forward Deploy Engineer
+
+Explain:
+
+- FDE Role & Mindset
+- Customer Discovery
+- Rapid Prototyping
+- RAG in Production
+- AI Agents
+- Evals & Quality
+- Deployment & Integration
+- Monitoring
+- Security & Compliance
+- Communication & Scaling
+- Pricing & Engagement
+- FDE Career & Interviews
+
+Write in simple Hindi (Hinglish).
+Keep English technical terms in English.
+
+---
+
 Code Rules
 
 Every code example must be:

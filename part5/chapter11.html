@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 11: GRU - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 11: GRU</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html" class="active">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 11: GRU</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is a GRU?</h3>
+                <p>The <strong>Gated Recurrent Unit (GRU)</strong> is a recurrent neural network cell, introduced by Kyunghyun Cho et al. in 2014, that regulates the flow of information through time using learned <strong>gates</strong> — small neural networks that output values between 0 and 1, deciding how much of a signal to let through. The GRU was designed as a simplification of the <strong>LSTM</strong> (Long Short-Term Memory) cell: it keeps the core idea that made LSTM successful — additive, gated updates to a persistent state that mitigate the vanishing-gradient problem of vanilla RNNs — while collapsing LSTM's three gates and two state vectors (cell state <code>c</code> and hidden state <code>h</code>) down to <strong>two gates and a single state vector</strong>.</p>
+
+                <p>Formally, a GRU maintains one hidden state <code>h&#8348;</code> at each timestep <code>t</code>, computed from the previous hidden state <code>h&#8348;&#8331;&#8321;</code> and the current input <code>x&#8348;</code> via two gates:</p>
+                <ul>
+                    <li><strong>Reset gate</strong> <code>r&#8348;</code> — controls how much of the previous hidden state to "forget" when computing a candidate new state</li>
+                    <li><strong>Update gate</strong> <code>z&#8348;</code> — controls the interpolation between the previous hidden state and the newly computed candidate state</li>
+                </ul>
+
+                <p>Unlike LSTM, there is no separate cell state and no output gate — the hidden state <code>h&#8348;</code> doubles as both the memory that is carried forward and the value exposed to the next layer / output at that timestep. This makes the GRU cell cheaper to compute and easier to reason about, at the cost of slightly less expressive control over what is memorized versus what is exposed.</p>
+
+                <h3>Where GRUs Fit in the Sequence-Modeling Landscape</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Architecture</th>
+                            <th>Gates</th>
+                            <th>State vectors</th>
+                            <th>Parameters (per layer, roughly)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Vanilla RNN</td>
+                            <td>0</td>
+                            <td>1 (h)</td>
+                            <td>1&times; base</td>
+                        </tr>
+                        <tr>
+                            <td>GRU</td>
+                            <td>2 (reset, update)</td>
+                            <td>1 (h)</td>
+                            <td>3&times; base</td>
+                        </tr>
+                        <tr>
+                            <td>LSTM</td>
+                            <td>3 (forget, input, output)</td>
+                            <td>2 (h, c)</td>
+                            <td>4&times; base</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p>"Base" here means the parameter count of a single vanilla-RNN weight matrix pair (input-to-hidden and hidden-to-hidden) for a given hidden size. Because a GRU needs three sets of weights (for the reset gate, update gate, and candidate state) instead of the vanilla RNN's one, and LSTM needs four (forget, input, output, candidate), GRU sits squarely between the two in both capacity and cost.</p>
+
+                <div class="info-box">
+                    <h4>Core Claim of the GRU Paper</h4>
+                    <p>Cho et al. did not claim GRU is strictly better than LSTM — they showed it is <strong>competitive</strong> on machine-translation and sequence-modeling benchmarks while using fewer parameters and fewer matrix multiplications per timestep. Which one wins depends on the dataset, sequence length, and compute budget; this remains true a decade later.</p>
+                </div>
+
+                <h3>The Governing Equations (Preview)</h3>
+                <p>The full derivation appears in the Mathematics section; here is the equation set for orientation before we build intuition:</p>
+                <div class="math">
+z&#8348; = &#963;(W_z x&#8348; + U_z h&#8348;&#8331;&#8321; + b_z)              (update gate)
+r&#8348; = &#963;(W_r x&#8348; + U_r h&#8348;&#8331;&#8321; + b_r)              (reset gate)
+h&#771;&#8348; = tanh(W_h x&#8348; + U_h (r&#8348; &#8857; h&#8348;&#8331;&#8321;) + b_h)   (candidate state)
+h&#8348; = (1 - z&#8348;) &#8857; h&#8348;&#8331;&#8321; + z&#8348; &#8857; h&#771;&#8348;              (new hidden state)
+
+&#8857; denotes elementwise (Hadamard) multiplication.
+&#963; is the logistic sigmoid, mapping to (0, 1).
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Two Knobs Instead of Three</h3>
+                <p>Think of the GRU's hidden state as a running summary of everything relevant seen so far in a sequence. At every timestep the cell has to answer two questions: <em>"How much of my old summary should I discard before drafting an update?"</em> (the reset gate) and <em>"How much of my summary should actually change — versus stay exactly as it was?"</em> (the update gate). LSTM asks a third question too — <em>"How much of my internal memory should I actually reveal to the outside world right now?"</em> — via its output gate. GRU skips that question: whatever is in the hidden state is what gets used, both as memory and as output.</p>
+
+                <h3>The Update Gate Is a Dial Between Old and New</h3>
+                <p>The most important line in the whole cell is the final interpolation: <code>h&#8348; = (1-z&#8348;)&#8857;h&#8348;&#8331;&#8321; + z&#8348;&#8857;h&#771;&#8348;</code>. This is a per-dimension weighted average — a convex combination — between the previous state and a freshly proposed candidate state. When <code>z&#8348;</code> is close to 0, the cell almost entirely <strong>copies</strong> the previous hidden state forward unchanged; when <code>z&#8348;</code> is close to 1, the cell almost entirely <strong>replaces</strong> it with the new candidate. This is structurally identical to LSTM's cell-state update and is exactly what gives GRUs their resistance to vanishing gradients: when <code>z&#8348;</code> stays near 0 across many timesteps, gradients flow backward through the <code>(1-z&#8348;)</code> path almost unimpeded, exactly like an identity/highway connection.</p>
+
+                <h3>The Reset Gate Controls "How Much History to Consult"</h3>
+                <p>The reset gate <code>r&#8348;</code> multiplies the previous hidden state <em>before</em> it is used to compute the candidate state <code>h&#771;&#8348;</code>. If <code>r&#8348; &#8776; 0</code>, the candidate is computed almost as if starting fresh from the current input alone, ignoring history — useful right after a sentence boundary, a scene cut, or any point where the past context stops being relevant. If <code>r&#8348; &#8776; 1</code>, the full previous state informs the candidate, letting long-range dependencies shape the proposed update.</p>
+
+                <div class="ascii-diagram">
+                Previous state carries forward directly
+                            |
+   h(t-1) -----------------+-------------------&gt; h(t)
+     |                     ^
+     | (1-z)               | z
+     |                     |
+     +--&gt; [reset gate r] --+--&gt; [candidate h~] --+
+              |                      ^
+              multiplies h(t-1)      |
+              before candidate    x(t) feeds in here
+              is computed         directly too
+
+   z near 0: mostly copy old state forward (long memory)
+   z near 1: mostly overwrite with the new candidate
+   r near 0: candidate ignores old state (fresh start)
+   r near 1: candidate is informed by full old state
+                </div>
+
+                <h3>Why Fewer Gates Can Still Work Well</h3>
+                <p>LSTM's separation of cell state <code>c</code> (internal memory) and hidden state <code>h</code> (exposed output, gated by the output gate) gives it an extra degree of freedom: memory can persist internally even while the exposed output changes, or vice versa. GRU merges these, betting that in practice this extra freedom is often not worth the extra parameters and compute. Empirically, on many tasks — especially shorter sequences or when data is limited — this bet pays off: GRU trains faster, needs less data to avoid overfitting, and reaches comparable accuracy.</p>
+
+                <div class="info-box tip">
+                    <h4>Mental Model</h4>
+                    <p>LSTM's cell state is a diary you carry but don't always show; GRU's hidden state is a whiteboard everyone can see all the time. LSTM decides separately what to write down and what to display; GRU only decides how much of the whiteboard to erase-and-rewrite at each step.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1997</td>
+                            <td>Hochreiter &amp; Schmidhuber introduce LSTM, solving vanilla RNNs' vanishing-gradient problem with a gated, additive cell state</td>
+                        </tr>
+                        <tr>
+                            <td>2000</td>
+                            <td>Gers, Schmidhuber &amp; Cummins add the "forget gate" to LSTM, becoming the now-standard three-gate formulation</td>
+                        </tr>
+                        <tr>
+                            <td>2014 (June)</td>
+                            <td>Kyunghyun Cho, Bahdanau, Bougares, Schwenk &amp; Bengio propose the GRU inside an encoder-decoder (RNN Encoder-Decoder) model for statistical machine translation</td>
+                        </tr>
+                        <tr>
+                            <td>2014 (Sept)</td>
+                            <td>Chung, Gulcehre, Cho &amp; Bengio publish "Empirical Evaluation of Gated Recurrent Neural Networks on Sequence Modeling," the first systematic head-to-head GRU vs. LSTM comparison</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>Bahdanau et al. combine a GRU-based encoder-decoder with soft attention, a direct precursor to the attention mechanisms later generalized in Transformers</td>
+                        </tr>
+                        <tr>
+                            <td>2015&ndash;2017</td>
+                            <td>GRUs and LSTMs become the default building blocks for machine translation, speech recognition and text generation in both academia and industry (e.g., early Google Neural Machine Translation research used LSTM variants; many contemporaneous systems used GRUs)</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Vaswani et al. publish "Attention Is All You Need," introducing the Transformer, which discards recurrence entirely in favor of self-attention</td>
+                        </tr>
+                        <tr>
+                            <td>2018&ndash;present</td>
+                            <td>Transformers displace GRU/LSTM as the default for large-scale language modeling, but GRUs remain popular for smaller models, streaming/online inference, time-series forecasting, embedded/edge deployment, and as building blocks inside larger hybrid systems</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The original GRU paper never used the acronym "GRU." Cho et al.'s 2014 paper calls it simply a "gated hidden unit." The name "Gated Recurrent Unit" and its abbreviation were popularized by the Chung et al. follow-up comparison paper later that same year, and the community name stuck.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>GRU vs. LSTM: Practical Trade-offs</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aspect</th>
+                            <th>GRU</th>
+                            <th>LSTM</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Parameters per layer</td>
+                            <td>~3&times; base (fewer)</td>
+                            <td>~4&times; base (more)</td>
+                        </tr>
+                        <tr>
+                            <td>Training speed</td>
+                            <td>Faster (fewer matmuls/timestep)</td>
+                            <td>Slower</td>
+                        </tr>
+                        <tr>
+                            <td>Memory footprint</td>
+                            <td>Lower (one state vector)</td>
+                            <td>Higher (two state vectors: h, c)</td>
+                        </tr>
+                        <tr>
+                            <td>Data efficiency (small datasets)</td>
+                            <td>Often better — fewer params to overfit</td>
+                            <td>Can overfit small data more easily</td>
+                        </tr>
+                        <tr>
+                            <td>Very long-range dependencies</td>
+                            <td>Good, sometimes slightly weaker</td>
+                            <td>Often slightly stronger due to separate cell state</td>
+                        </tr>
+                        <tr>
+                            <td>Expressiveness / control</td>
+                            <td>Less (no independent output gating)</td>
+                            <td>More (memory vs. exposed output decoupled)</td>
+                        </tr>
+                        <tr>
+                            <td>Empirical accuracy</td>
+                            <td>Task-dependent; often comparable</td>
+                            <td>Task-dependent; often comparable</td>
+                        </tr>
+                        <tr>
+                            <td>Good default when unsure</td>
+                            <td>Yes — try first, it's cheaper to iterate on</td>
+                            <td>Try second if GRU underperforms</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>The Standard GRU Sequence-Model Pipeline</h3>
+                <div class="ascii-diagram">
+1. Tokenize / preprocess sequence data
+   |
+   v
+2. Build vocabulary + embedding layer (NLP)
+   or normalize numeric features (time series)
+   |
+   v
+3. Pad/pack variable-length sequences into batches
+   |
+   v
+4. nn.GRU (single- or multi-layer, optionally bidirectional)
+   |
+   v
+5. Take final hidden state OR full output sequence
+   (depends on task: classification vs. seq2seq/tagging)
+   |
+   v
+6. Linear head -&gt; task-specific loss
+   (cross-entropy for classification/LM, MSE for regression)
+   |
+   v
+7. Train with gradient clipping (RNNs still can explode)
+   |
+   v
+8. Evaluate: perplexity / accuracy / F1 / RMSE depending on task
+   |
+   v
+9. Deploy: batch inference or streaming (GRU state carried
+   forward timestep-by-timestep for online/low-latency use)
+                </div>
+
+                <h3>When to Reach for a GRU</h3>
+                <ul>
+                    <li><strong>Small-to-medium datasets</strong> where LSTM's extra parameters risk overfitting</li>
+                    <li><strong>Latency-sensitive or on-device inference</strong> (mobile, embedded, streaming ASR) where fewer matmuls per step matters</li>
+                    <li><strong>Fast iteration during architecture search</strong> — GRUs train quicker, so hyperparameter sweeps finish sooner</li>
+                    <li><strong>Sequence lengths that are moderate</strong> (dozens to a few hundred steps) — not extreme (thousands of steps), where LSTM's decoupled cell state or, better, attention-based models tend to pull ahead</li>
+                    <li><strong>As a component inside a larger architecture</strong> — e.g., a GRU-based decoder in an encoder-decoder model, or a GRU used to compress a sequence into a fixed-size vector before another module consumes it</li>
+                </ul>
+
+                <h3>When LSTM (or a Transformer) May Be Preferable</h3>
+                <ul>
+                    <li>Very long sequences with critical long-range dependencies, where the extra decoupling of memory and output helps</li>
+                    <li>Large-scale datasets where the extra LSTM capacity is not a liability and can be fully utilized</li>
+                    <li>Tasks where parallelizable, attention-based architectures (Transformers) are feasible and the sequence length / compute budget favors them over any recurrent architecture entirely</li>
+                </ul>
+
+                <h3>Production Concerns</h3>
+                <ul>
+                    <li><strong>Gradient clipping</strong> (e.g., <code>clip_grad_norm_</code>) is still standard practice — gates reduce but do not eliminate exploding gradients</li>
+                    <li><strong>Use <code>pack_padded_sequence</code></strong> in PyTorch so the GRU skips computation on padding tokens rather than wasting FLOPs and slightly corrupting gradients</li>
+                    <li><strong>Bidirectional GRUs double the parameter count and hidden-state size</strong> and cannot be used for causal/streaming inference (they need the whole sequence up front)</li>
+                    <li><strong>State management for streaming inference:</strong> for online/low-latency serving, persist and pass forward the previous <code>h&#8348;&#8331;&#8321;</code> explicitly between calls rather than reprocessing the full history each time</li>
+                    <li><strong>Numerical stability:</strong> keep <code>tanh</code>/<code>sigmoid</code> computations in at least fp16 with loss scaling, or fp32, for training stability — fully int8/low-precision recurrent inference requires care</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Warning: GRU Is Not Strictly "Better" LSTM</h4>
+                    <p>A common misconception is that GRU is a strict upgrade over LSTM because it is newer and simpler. It is a different trade-off point, not a Pareto improvement. Benchmark both on your actual task and dataset size before committing — the "right" choice is empirical, not architectural dogma.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Notation</h3>
+                <p>Let <code>x&#8348; &#8712; &#8477;&#7480;</code> be the input at timestep <code>t</code> (<code>d</code> = input dimension), and <code>h&#8348; &#8712; &#8477;&#7461;</code> be the hidden state (<code>k</code> = hidden dimension). Weight matrices <code>W&#8727; &#8712; &#8477;&#7461;&#215;&#7480;</code> map inputs to hidden space; <code>U&#8727; &#8712; &#8477;&#7461;&#215;&#7461;</code> map the previous hidden state to hidden space; biases <code>b&#8727; &#8712; &#8477;&#7461;</code>.</p>
+
+                <h3>Step 1 &mdash; The Update Gate</h3>
+                <div class="math">
+z&#8348; = &#963;(W_z x&#8348; + U_z h&#8348;&#8331;&#8321; + b_z)
+
+&#963; is the logistic sigmoid: &#963;(a) = 1 / (1 + e&#8315;&#7480;)
+&#963; squashes every component of z&#8348; into (0, 1),
+so z&#8348; can act as a per-dimension "mixing fraction."
+                </div>
+
+                <h3>Step 2 &mdash; The Reset Gate</h3>
+                <div class="math">
+r&#8348; = &#963;(W_r x&#8348; + U_r h&#8348;&#8331;&#8321; + b_r)
+
+Structurally identical to z&#8348;, with its own independent
+weights W_r, U_r, b_r -- the network learns separately
+when to "forget context before drafting" (r) versus
+"how much to actually update the running state" (z).
+                </div>
+
+                <h3>Step 3 &mdash; The Candidate Hidden State</h3>
+                <div class="math">
+h&#771;&#8348; = tanh(W_h x&#8348; + U_h (r&#8348; &#8857; h&#8348;&#8331;&#8321;) + b_h)
+
+The reset gate is applied BEFORE the matrix multiply U_h,
+elementwise against the previous hidden state:
+   (r&#8348; &#8857; h&#8348;&#8331;&#8321;) zeroes out (or scales down) the components
+   of h&#8348;&#8331;&#8321; that the reset gate decided to ignore,
+   before they can influence the candidate via U_h.
+tanh keeps the candidate bounded in (-1, 1), matching the
+range of the hidden state itself (so repeated interpolation
+in Step 4 does not blow up in magnitude over time).
+                </div>
+
+                <h3>Step 4 &mdash; The Final Hidden State (Interpolation)</h3>
+                <div class="math">
+h&#8348; = (1 - z&#8348;) &#8857; h&#8348;&#8331;&#8321;  +  z&#8348; &#8857; h&#771;&#8348;
+
+This is a per-dimension convex combination:
+  z&#8348;=0  -&gt;  h&#8348; = h&#8348;&#8331;&#8321;         (pure copy-forward)
+  z&#8348;=1  -&gt;  h&#8348; = h&#771;&#8348;              (pure replacement)
+  0&lt;z&#8348;&lt;1 -&gt;  weighted blend of old and candidate
+                </div>
+
+                <h3>Why the Gating Structure Fights Vanishing Gradients</h3>
+                <p>Consider the gradient of the loss with respect to a hidden state several steps in the past, <code>h&#8348;&#8331;&#8344;</code>. By the chain rule, this requires the product of Jacobians <code>&#8706;h&#8348;/&#8706;h&#8348;&#8331;&#8321;</code> across every intervening timestep. For a vanilla RNN, <code>h&#8348; = tanh(Wx&#8348; + Uh&#8348;&#8331;&#8321;)</code>, so:</p>
+                <div class="math">
+Vanilla RNN:
+&#8706;h&#8348;/&#8706;h&#8348;&#8331;&#8321; = diag(tanh&#8242;(&#8226;)) &middot; U
+
+Since |tanh&#8242;(&#8226;)| &#8804; 1 always, and typically &lt; 1,
+repeated multiplication of many such Jacobians shrinks the
+gradient toward zero exponentially in sequence length --
+the vanishing gradient problem.
+                </div>
+                <p>Now differentiate the GRU's update rule <code>h&#8348; = (1-z&#8348;)&#8857;h&#8348;&#8331;&#8321; + z&#8348;&#8857;h&#771;&#8348;</code> with respect to <code>h&#8348;&#8331;&#8321;</code>, treating <code>z&#8348;</code> and <code>h&#771;&#8348;</code> as (locally) also functions of <code>h&#8348;&#8331;&#8321;</code> via the product rule:</p>
+                <div class="math">
+&#8706;h&#8348;/&#8706;h&#8348;&#8331;&#8321; = diag(1 - z&#8348;)                         [direct copy-forward path]
+              + h&#8348;&#8331;&#8321; &#8857; (&#8706;(1-z&#8348;)/&#8706;h&#8348;&#8331;&#8321;)         [z&#8348; also depends on h&#8348;&#8331;&#8321;]
+              + h&#771;&#8348; &#8857; (&#8706;z&#8348;/&#8706;h&#8348;&#8331;&#8321;)             [z&#8348; also depends on h&#8348;&#8331;&#8321;]
+              + diag(z&#8348;) &middot; (&#8706;h&#771;&#8348;/&#8706;h&#8348;&#8331;&#8321;)          [candidate path, gated by z&#8348;]
+
+The critical term is the FIRST one: diag(1 - z&#8348;).
+When the network learns z&#8348; &#8776; 0 for a given dimension
+(i.e., "keep this memory slot unchanged"), that term
+approaches the identity matrix diag(1), so gradient flows
+through that dimension across the timestep with a
+multiplicative factor of ~1 -- not &lt;1 as in the vanilla
+RNN's tanh&#8242;&middot;U term. Stacked over many timesteps, dimensions
+where z&#8348; stays near 0 preserve gradient magnitude across
+long spans, exactly like the identity shortcut in a
+residual/highway network.
+                </div>
+
+                <h3>Parameter Count</h3>
+                <p>For input dimension <code>d</code> and hidden dimension <code>k</code>, each of the three transformations (update, reset, candidate) needs a <code>W &#8712; &#8477;&#7461;&#215;&#7480;</code>, a <code>U &#8712; &#8477;&#7461;&#215;&#7461;</code>, and a bias <code>b &#8712; &#8477;&#7461;</code>:</p>
+                <div class="math">
+Params per GRU layer = 3 &middot; (k&middot;d + k&middot;k + k)
+                      = 3k(d + k + 1)
+
+Compare to LSTM (4 gates instead of 3):
+Params per LSTM layer = 4k(d + k + 1)
+
+GRU uses exactly 3/4 the parameters of an LSTM with the
+same (d, k), for the same reason it has 2 gates instead of 3
+plus a merged state.
+                </div>
+
+                <h3>Worked Parameter-Count Example</h3>
+                <div class="math">
+Given: input dimension d = 128, hidden dimension k = 256
+
+GRU:  3 &times; 256 &times; (128 + 256 + 1) = 3 &times; 256 &times; 385
+    = 3 &times; 98,560 = 295,680 parameters
+
+LSTM: 4 &times; 256 &times; (128 + 256 + 1) = 4 &times; 98,560
+    = 394,240 parameters
+
+GRU saves 394,240 - 295,680 = 98,560 parameters (25% fewer)
+                </div>
+
+                <h3>Backpropagation Through Time (BPTT) for GRU: Loss Gradient Sketch</h3>
+                <p>For a sequence of length <code>T</code> with per-step loss <code>&#8467;&#8348;</code> and total loss <code>L = &#8721;&#8348;&#8467;&#8348;</code>, the gradient with respect to an early weight matrix, say <code>U_z</code>, accumulates contributions from every timestep at or after it was used:</p>
+                <div class="math">
+&#8706;L/&#8706;U_z = &#8721;(t=1 to T) &#8706;&#8467;&#8348;/&#8706;U_z
+
+&#8706;&#8467;&#8348;/&#8706;U_z = &#8721;(&#964;=1 to t) (&#8706;&#8467;&#8348;/&#8706;h&#8348;) &middot;
+                (&#8719;(j=&#964;+1 to t) &#8706;h&#7488;/&#8706;h&#8267;&#8331;&#8321;) &middot;
+                (&#8706;h&#964;/&#8706;U_z)
+
+This is the standard BPTT unrolled-Jacobian-product form;
+the diag(1-z) term identified above appears inside every
+factor of that product, which is precisely why GRUs (like
+LSTMs) sustain non-negligible gradients over much longer
+&#964; ranges than a vanilla RNN before this product vanishes.
+                </div>
+
+                <div class="info-box">
+                    <h4>GRU Does Not Fully Eliminate Vanishing/Exploding Gradients</h4>
+                    <p>Gating makes the identity-like path <em>available</em> when useful, but the network must still <em>learn</em> to set <code>z&#8348; &#8776; 0</code> for dimensions that need long memory. Poor initialization, degenerate data, or an unhelpful loss landscape can still cause vanishing or exploding gradients in practice — hence gradient clipping remains standard.</p>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>GRU Cell, Full Data Flow</h3>
+                <div class="ascii-diagram">
+                              h(t-1)
+                                |
+              +-----------------+------------------+
+              |                 |                  |
+              v                 v                  v
+        +-----------+     +-----------+      (copy path,
+        | sigma      |     | sigma      |       used below)
+        | W_z,U_z,b_z|     | W_r,U_r,b_r|
+        +-----------+     +-----------+
+              |                 |
+            z(t)              r(t)
+              |                 |
+              |                 v
+              |          r(t) (x) h(t-1)
+              |                 |
+              |                 v
+              |           +-----------+
+      x(t) -----------------&gt;| tanh       |
+              |           | W_h,U_h,b_h|
+              |           +-----------+
+              |                 |
+              |               h~(t)
+              |                 |
+              v                 v
+        +---------------------------+
+        | h(t) = (1-z(t))(x)h(t-1)  |
+        |       + z(t)(x)h~(t)      |
+        +---------------------------+
+                       |
+                       v
+                     h(t)  --&gt; passed to next timestep
+                              and/or output layer
+                </div>
+
+                <h3>Unrolled GRU Across Time</h3>
+                <div class="ascii-diagram">
+  h0 --&gt;[GRU]--&gt; h1 --&gt;[GRU]--&gt; h2 --&gt;[GRU]--&gt; h3 --&gt;[GRU]--&gt; h4
+          ^               ^               ^               ^
+          |               |               |               |
+         x1              x2              x3              x4
+
+  Same weights (W_z,U_z,W_r,U_r,W_h,U_h and biases) are
+  REUSED at every timestep -- this weight sharing is what
+  lets a GRU generalize to sequences of any length.
+                </div>
+
+                <h3>GRU vs. LSTM Cell Side by Side</h3>
+                <div class="ascii-diagram">
+GRU (2 gates, 1 state)              LSTM (3 gates, 2 states)
+=======================              ========================
+h(t-1) --+--&gt; [z] --+                c(t-1) --+--[f]--(x)--+--&gt; c(t)
+         |          |                          |             |
+         +--&gt; [r] --+--&gt; [h~] --&gt; h(t)         +--[i]--(x)--+
+                                                 |    ^
+x(t) ----+                              x(t) ---+   [g] (candidate)
+                                                       |
+h(t-1) --------------------------------+--[o]--(x)--tanh(c(t))--&gt; h(t)
+
+GRU: h(t) IS the memory AND the output.
+LSTM: c(t) is internal memory; h(t) is a GATED VIEW of tanh(c(t)),
+      controlled independently by the output gate o.
+                </div>
+
+                <h3>Effect of the Update Gate Over a Sequence</h3>
+                <div class="ascii-diagram">
+z(t) close to 0 for many steps ("remember mode"):
+
+h0 ==================================&gt; h_T   (state barely changes;
+     (long, mostly-flat highway path)          long-range info preserved)
+
+z(t) close to 1 at a given step ("overwrite mode"):
+
+h(t-1) --X (mostly discarded)
+           \
+            h~(t) ================&gt; h(t)   (candidate dominates;
+                                              useful at topic/segment
+                                              boundaries)
+                </div>
+
+                <h3>Gradient Flow Comparison: Vanilla RNN vs. GRU</h3>
+                <div class="ascii-diagram">
+Vanilla RNN gradient magnitude across T=20 steps (typical):
+1.0 |*
+    | *
+    |  **
+    |    ***
+    |       *******
+0.0 +---------------------------&gt; steps back in time
+    (shrinks fast -- vanishing gradient)
+
+GRU gradient magnitude across T=20 steps (z learned near 0
+for relevant dimensions):
+1.0 |* * * * * * * * * * * * * * * * * * * *
+    |
+    |
+    |
+0.0 +---------------------------&gt; steps back in time
+    (stays much closer to 1 -- gradient highway via 1-z term)
+                </div>
+
+                <h3>Bidirectional GRU</h3>
+                <div class="ascii-diagram">
+Forward pass:   h0_f --&gt; h1_f --&gt; h2_f --&gt; h3_f
+                          x1       x2       x3
+
+Backward pass:  h0_b &lt;-- h1_b &lt;-- h2_b &lt;-- h3_b
+                          x1       x2       x3
+
+Output at t:    concat(h_t_f, h_t_b)   (both directions of context)
+
+Cannot be used for causal/streaming inference --
+the backward pass needs the entire sequence up front.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Manual Forward Pass Through One GRU Cell</h3>
+                <p>Take a toy GRU with input dimension <code>d=1</code>, hidden dimension <code>k=1</code>, so every weight is a scalar. Suppose (after training, hypothetically) <code>W_z=0.5, U_z=0.5, b_z=0</code>; <code>W_r=1.0, U_r=0.0, b_r=0</code>; <code>W_h=1.0, U_h=1.0, b_h=0</code>. Let <code>h&#8348;&#8331;&#8321;=0.2</code> and <code>x&#8348;=1.0</code>.</p>
+                <div class="math">
+z&#8348; = &#963;(0.5&times;1.0 + 0.5&times;0.2) = &#963;(0.6) &#8776; 0.6457
+r&#8348; = &#963;(1.0&times;1.0 + 0.0&times;0.2) = &#963;(1.0) &#8776; 0.7311
+
+h&#771;&#8348; = tanh(1.0&times;1.0 + 1.0&times;(0.7311&times;0.2))
+    = tanh(1.0 + 0.1462) = tanh(1.1462) &#8776; 0.8163
+
+h&#8348; = (1 - 0.6457)&times;0.2 + 0.6457&times;0.8163
+    = 0.3543&times;0.2 + 0.6457&times;0.8163
+    = 0.0709 + 0.5270 = 0.5979
+                </div>
+                <p>The update gate leaned toward "update" (0.6457 &gt; 0.5), so the new hidden state moved substantially from 0.2 toward the candidate value 0.8163, landing at 0.5979.</p>
+
+                <h3>Example 2: Sentiment Classification with a GRU</h3>
+                <p>A many-to-one GRU reads a variable-length sequence of word embeddings (a movie review) and produces a single final hidden state <code>h&#7488;</code>, which a linear + sigmoid head maps to a positive/negative probability. The update gate typically learns to hold state steady through filler words ("the", "a", "was") and to update sharply on emotionally loaded tokens ("terrible", "brilliant"), effectively learning a soft, data-driven attention over which words matter.</p>
+
+                <h3>Example 3: Sequence Tagging (Many-to-Many) with a GRU</h3>
+                <p>For part-of-speech tagging, every timestep's hidden state <code>h&#8348;</code> (not just the last one) feeds its own linear + softmax head to predict a tag for that token. A bidirectional GRU is common here since the whole sentence is available at inference time (no streaming constraint), letting the tag for a word depend on both preceding and following context.</p>
+
+                <h3>Example 4: GRU as an Encoder in Seq2Seq Translation</h3>
+                <p>In the original Cho et al. architecture, a GRU reads a source-language sentence token by token, and its final hidden state becomes a fixed-size "thought vector" summarizing the whole sentence, which then initializes a second GRU (the decoder) that generates the target-language sentence one token at a time. This encoder-decoder-with-GRU pattern was the direct predecessor to attention-augmented seq2seq models and, eventually, the Transformer.</p>
+
+                <h3>Example 5: Time-Series Forecasting</h3>
+                <p>Given the last 30 days of a sensor reading, a GRU processes the window and its final hidden state feeds a regression head predicting the next day's value. Compared to a classical ARIMA model, the GRU can learn non-linear, multi-scale temporal patterns automatically, at the cost of needing more data and offering less built-in interpretability.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>The Update Gate as a Whiteboard Eraser Dial</h3>
+                <p>Imagine a whiteboard (the hidden state) that gets partially erased and partially rewritten at every timestep. The update gate is a dial controlling how much gets erased-and-rewritten versus left alone: dial at 0%, nothing changes (the board stays exactly as it was); dial at 100%, the entire board is wiped and replaced with the new draft. Different regions of the board (different dimensions of the hidden vector) can have their dial set independently, since <code>z&#8348;</code> is a vector, not a scalar.</p>
+
+                <h3>The Reset Gate as "How Much of My Notes to Reread"</h3>
+                <p>Before drafting a new paragraph (the candidate state), a writer decides how much of their previous notes to reread first. The reset gate is that decision: close to 0 means "ignore my notes, start this paragraph fresh from what's happening right now"; close to 1 means "carefully reread everything I've written before drafting this next bit." Different topics (dimensions) can warrant different amounts of rereading.</p>
+
+                <h3>GRU vs. LSTM as Two Note-Taking Systems</h3>
+                <p>LSTM is like keeping a private diary (cell state) plus a public summary you choose to share (hidden state, filtered by the output gate) — you can jot something in the diary without immediately telling anyone. GRU is like keeping a single shared notebook that everyone reads directly — whatever you write is immediately visible, so there's no private staging area separate from what gets exposed.</p>
+
+                <h3>Gradient Highway as an Expressway With Exits</h3>
+                <p>The <code>(1-z&#8348;)</code> copy-forward term is like an expressway that lets a signal (gradient, or memory) travel long distances without being slowed by every local intersection (timestep). Each timestep is still an "exit" where the signal <em>could</em> be diverted or modified (if <code>z&#8348;</code> is large there), but when the network learns that a particular memory doesn't need modification at a given exit, it simply keeps <code>z&#8348;</code> small there and the signal sails through.</p>
+
+                <h3>Parameter Budget as Hiring Fewer Specialists</h3>
+                <p>LSTM hires four specialists per layer (forget, input, output, candidate) to jointly manage memory. GRU gets by with three (update, reset, candidate) by merging two of LSTM's responsibilities into one role. Fewer specialists means a smaller payroll (fewer parameters, faster training) but also less division of labor — sometimes that's a fine trade, sometimes the extra specialist earns their keep.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A GRU Cell From Scratch, in Pure PyTorch Tensor Ops</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class GRUCellFromScratch(nn.Module):
+    """
+    Manual implementation of a single GRU cell, matching the
+    equations:
+        z_t = sigmoid(W_z x_t + U_z h_{t-1} + b_z)
+        r_t = sigmoid(W_r x_t + U_r h_{t-1} + b_r)
+        h~_t = tanh(W_h x_t + U_h (r_t * h_{t-1}) + b_h)
+        h_t = (1 - z_t) * h_{t-1} + z_t * h~_t
+    """
+    def __init__(self, input_size: int, hidden_size: int):
+        super().__init__()
+        self.hidden_size = hidden_size
+
+        # Combine W and U for each gate into single Linear layers
+        self.x2z = nn.Linear(input_size, hidden_size)
+        self.h2z = nn.Linear(hidden_size, hidden_size, bias=False)
+
+        self.x2r = nn.Linear(input_size, hidden_size)
+        self.h2r = nn.Linear(hidden_size, hidden_size, bias=False)
+
+        self.x2h = nn.Linear(input_size, hidden_size)
+        self.h2h = nn.Linear(hidden_size, hidden_size, bias=False)
+
+    def forward(self, x_t: torch.Tensor, h_prev: torch.Tensor) -> torch.Tensor:
+        z_t = torch.sigmoid(self.x2z(x_t) + self.h2z(h_prev))
+        r_t = torch.sigmoid(self.x2r(x_t) + self.h2r(h_prev))
+        h_candidate = torch.tanh(self.x2h(x_t) + self.h2h(r_t * h_prev))
+        h_t = (1 - z_t) * h_prev + z_t * h_candidate
+        return h_t
+
+
+# Sanity check: process a short sequence manually
+batch_size, seq_len, input_size, hidden_size = 4, 6, 8, 16
+cell = GRUCellFromScratch(input_size, hidden_size)
+
+x_seq = torch.randn(seq_len, batch_size, input_size)
+h_t = torch.zeros(batch_size, hidden_size)
+
+for t in range(seq_len):
+    h_t = cell(x_seq[t], h_t)
+
+print("Final hidden state shape:", h_t.shape)  # (4, 16)
+</code></pre>
+
+                <h3>Using PyTorch's Built-In nn.GRU</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+# input_size: dimensionality of x_t
+# hidden_size: dimensionality of h_t
+# num_layers: stack multiple GRU layers
+# batch_first=True: input/output shape is (batch, seq, feature)
+gru = nn.GRU(
+    input_size=32,
+    hidden_size=64,
+    num_layers=2,
+    batch_first=True,
+    bidirectional=False,
+    dropout=0.2,   # applied between stacked layers, ignored if num_layers=1
+)
+
+batch_size, seq_len, input_size = 8, 20, 32
+x = torch.randn(batch_size, seq_len, input_size)
+
+# h0 shape: (num_layers * num_directions, batch, hidden_size)
+h0 = torch.zeros(2, batch_size, 64)
+
+output, h_n = gru(x, h0)
+print("output (all timesteps):", output.shape)  # (8, 20, 64)
+print("h_n (final hidden per layer):", h_n.shape)  # (2, 8, 64)
+
+# For many-to-one classification, use the last layer's final hidden state:
+final_hidden = h_n[-1]           # (8, 64)
+# For many-to-many tagging, use `output` at every timestep instead.
+</code></pre>
+
+                <h3>Sentiment Classifier: Embedding + GRU + Linear Head</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class GRUSentimentClassifier(nn.Module):
+    def __init__(self, vocab_size: int, embed_dim: int = 100,
+                 hidden_size: int = 128, num_classes: int = 2,
+                 pad_idx: int = 0):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.gru = nn.GRU(embed_dim, hidden_size, batch_first=True)
+        self.dropout = nn.Dropout(0.3)
+        self.fc = nn.Linear(hidden_size, num_classes)
+
+    def forward(self, token_ids: torch.Tensor, lengths: torch.Tensor) -> torch.Tensor:
+        # token_ids: (batch, seq_len), lengths: (batch,) true lengths before padding
+        embedded = self.embedding(token_ids)                     # (batch, seq_len, embed_dim)
+
+        packed = nn.utils.rnn.pack_padded_sequence(
+            embedded, lengths.cpu(), batch_first=True, enforce_sorted=False
+        )
+        _, h_n = self.gru(packed)         # skips computation on pad tokens
+        final_hidden = h_n[-1]            # (batch, hidden_size)
+
+        logits = self.fc(self.dropout(final_hidden))
+        return logits
+
+
+model = GRUSentimentClassifier(vocab_size=20000)
+token_ids = torch.randint(1, 20000, (16, 40))       # (batch=16, seq_len=40)
+lengths = torch.randint(10, 41, (16,))               # true lengths per example
+
+logits = model(token_ids, lengths)
+print("Logits shape:", logits.shape)   # (16, 2)
+</code></pre>
+
+                <h3>Training Loop with Gradient Clipping</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+
+def train_one_epoch(model, dataloader, optimizer, device, clip_norm=5.0):
+    model.train()
+    criterion = nn.CrossEntropyLoss()
+    total_loss = 0.0
+
+    for token_ids, lengths, labels in dataloader:
+        token_ids, labels = token_ids.to(device), labels.to(device)
+
+        optimizer.zero_grad()
+        logits = model(token_ids, lengths)
+        loss = criterion(logits, labels)
+        loss.backward()
+
+        # RNNs (GRU included) can still exhibit exploding gradients;
+        # clip the global norm before stepping the optimizer.
+        torch.nn.utils.clip_grad_norm_(model.parameters(), clip_norm)
+
+        optimizer.step()
+        total_loss += loss.item() * token_ids.size(0)
+
+    return total_loss / len(dataloader.dataset)
+
+# Example wiring (dataloader assumed defined elsewhere):
+# model = GRUSentimentClassifier(vocab_size=20000).to(device)
+# optimizer = optim.Adam(model.parameters(), lr=1e-3)
+# for epoch in range(10):
+#     avg_loss = train_one_epoch(model, train_loader, optimizer, device)
+#     print(f"Epoch {epoch+1}: loss={avg_loss:.4f}")
+</code></pre>
+
+                <h3>Bidirectional GRU for Sequence Tagging</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class BiGRUTagger(nn.Module):
+    def __init__(self, vocab_size: int, tagset_size: int,
+                 embed_dim: int = 100, hidden_size: int = 128):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=0)
+        self.gru = nn.GRU(
+            embed_dim, hidden_size, batch_first=True, bidirectional=True
+        )
+        # bidirectional doubles the effective output width
+        self.fc = nn.Linear(hidden_size * 2, tagset_size)
+
+    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
+        embedded = self.embedding(token_ids)          # (batch, seq_len, embed_dim)
+        output, _ = self.gru(embedded)                 # (batch, seq_len, 2*hidden_size)
+        tag_logits = self.fc(output)                    # (batch, seq_len, tagset_size)
+        return tag_logits
+
+
+model = BiGRUTagger(vocab_size=15000, tagset_size=17)
+token_ids = torch.randint(1, 15000, (4, 25))
+tag_logits = model(token_ids)
+print("Tag logits shape:", tag_logits.shape)  # (4, 25, 17)
+</code></pre>
+
+                <h3>GRU vs. LSTM: Head-to-Head Parameter and Speed Comparison</h3>
+                <pre><code>import time
+import torch
+import torch.nn as nn
+
+def count_params(module: nn.Module) -> int:
+    return sum(p.numel() for p in module.parameters())
+
+input_size, hidden_size, num_layers = 128, 256, 1
+gru = nn.GRU(input_size, hidden_size, num_layers, batch_first=True)
+lstm = nn.LSTM(input_size, hidden_size, num_layers, batch_first=True)
+
+print(f"GRU parameters:  {count_params(gru):,}")
+print(f"LSTM parameters: {count_params(lstm):,}")
+print(f"Ratio GRU/LSTM:  {count_params(gru) / count_params(lstm):.3f}")
+
+x = torch.randn(32, 100, input_size)  # (batch, seq_len, input_size)
+
+for name, module in [("GRU", gru), ("LSTM", lstm)]:
+    module.eval()
+    with torch.no_grad():
+        start = time.perf_counter()
+        for _ in range(20):
+            module(x)
+        elapsed = time.perf_counter() - start
+    print(f"{name}: {elapsed:.4f}s for 20 forward passes")
+</code></pre>
+
+                <h3>Time-Series Forecasting with GRU</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class GRUForecaster(nn.Module):
+    def __init__(self, n_features: int = 1, hidden_size: int = 64,
+                 num_layers: int = 2):
+        super().__init__()
+        self.gru = nn.GRU(
+            n_features, hidden_size, num_layers,
+            batch_first=True, dropout=0.1 if num_layers > 1 else 0.0
+        )
+        self.fc = nn.Linear(hidden_size, 1)   # predict next single value
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (batch, window_len, n_features)
+        _, h_n = self.gru(x)
+        last_layer_hidden = h_n[-1]           # (batch, hidden_size)
+        return self.fc(last_layer_hidden).squeeze(-1)  # (batch,)
+
+
+def sliding_windows(series: torch.Tensor, window: int):
+    """series: 1D tensor of length N -> (X, y) for next-step forecasting."""
+    X, y = [], []
+    for i in range(len(series) - window):
+        X.append(series[i:i + window])
+        y.append(series[i + window])
+    X = torch.stack(X).unsqueeze(-1)   # (n_samples, window, 1)
+    y = torch.stack(y)                  # (n_samples,)
+    return X, y
+
+
+torch.manual_seed(0)
+t = torch.linspace(0, 40, 400)
+series = torch.sin(t) + 0.1 * torch.randn(400)   # noisy sine wave
+
+X, y = sliding_windows(series, window=20)
+model = GRUForecaster(n_features=1)
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+criterion = nn.MSELoss()
+
+for epoch in range(50):
+    optimizer.zero_grad()
+    preds = model(X)
+    loss = criterion(preds, y)
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+    optimizer.step()
+    if (epoch + 1) % 10 == 0:
+        print(f"Epoch {epoch+1}: MSE={loss.item():.4f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>How many gates does a standard GRU cell have?
+                        <ol type="a">
+                            <li>One</li>
+                            <li>Two</li>
+                            <li>Three</li>
+                            <li>Four</li>
+                        </ol>
+                    </li>
+                    <li>Which LSTM component has no direct counterpart in a GRU?
+                        <ol type="a">
+                            <li>The forget gate</li>
+                            <li>The input gate</li>
+                            <li>The output gate and separate cell state</li>
+                            <li>The candidate activation</li>
+                        </ol>
+                    </li>
+                    <li>In the GRU equations, what does the reset gate <code>r&#8348;</code> multiply?
+                        <ol type="a">
+                            <li>The current input <code>x&#8348;</code></li>
+                            <li>The previous hidden state <code>h&#8348;&#8331;&#8321;</code>, before it enters the candidate computation</li>
+                            <li>The update gate <code>z&#8348;</code></li>
+                            <li>The final output <code>h&#8348;</code></li>
+                        </ol>
+                    </li>
+                    <li>What happens to the hidden state when the update gate <code>z&#8348;</code> is exactly 0 for a given dimension?
+                        <ol type="a">
+                            <li>That dimension is fully replaced by the candidate value</li>
+                            <li>That dimension is copied forward unchanged from <code>h&#8348;&#8331;&#8321;</code></li>
+                            <li>That dimension is reset to zero</li>
+                            <li>The gradient for that dimension becomes undefined</li>
+                        </ol>
+                    </li>
+                    <li>Roughly how do GRU and LSTM parameter counts compare for the same input/hidden dimensions?
+                        <ol type="a">
+                            <li>GRU has about 3/4 as many parameters as LSTM</li>
+                            <li>GRU has about twice as many parameters as LSTM</li>
+                            <li>They have exactly the same parameter count</li>
+                            <li>GRU has more parameters because it has an extra state vector</li>
+                        </ol>
+                    </li>
+                    <li>Which activation function is used for the GRU's candidate hidden state <code>h&#771;&#8348;</code>?
+                        <ol type="a">
+                            <li>ReLU</li>
+                            <li>Sigmoid</li>
+                            <li>Tanh</li>
+                            <li>Softmax</li>
+                        </ol>
+                    </li>
+                    <li>Why does the <code>(1 - z&#8348;)&#8857;h&#8348;&#8331;&#8321;</code> term help mitigate vanishing gradients?
+                        <ol type="a">
+                            <li>It multiplies the gradient by a factor close to 1 when z&#8348; stays small, acting like an identity/highway connection</li>
+                            <li>It removes the need for backpropagation entirely</li>
+                            <li>It clips the gradient norm automatically</li>
+                            <li>It replaces tanh with ReLU internally</li>
+                        </ol>
+                    </li>
+                    <li>Which scenario is a bidirectional GRU unsuitable for?
+                        <ol type="a">
+                            <li>Offline part-of-speech tagging on complete sentences</li>
+                            <li>Named entity recognition on a fully available document</li>
+                            <li>Real-time streaming inference where future tokens are not yet available</li>
+                            <li>Sentiment classification of a complete review</li>
+                        </ol>
+                    </li>
+                    <li>In PyTorch, what does <code>pack_padded_sequence</code> primarily accomplish before feeding data to <code>nn.GRU</code>?
+                        <ol type="a">
+                            <li>It sorts the vocabulary alphabetically</li>
+                            <li>It skips computation on padding tokens, avoiding wasted FLOPs and gradient corruption</li>
+                            <li>It converts token IDs into embeddings</li>
+                            <li>It applies dropout between GRU layers</li>
+                        </ol>
+                    </li>
+                    <li>What is the most accurate characterization of choosing between GRU and LSTM?
+                        <ol type="a">
+                            <li>LSTM is strictly superior and GRU is obsolete</li>
+                            <li>GRU is strictly superior because it is simpler and newer</li>
+                            <li>Both are valid trade-off points; the better choice is task- and dataset-dependent, verified empirically</li>
+                            <li>They are mathematically identical, so the choice never matters</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(b), 5(a), 6(c), 7(a), 8(c), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual GRU Cell:</strong> Implement a GRU cell using only raw tensor operations (no <code>nn.GRU</code>, no <code>nn.Linear</code> for the gates — manually create and multiply weight matrices), and verify its output matches <code>nn.GRUCell</code> given the same weights.</li>
+                    <li><strong>Parameter Counter:</strong> Write a function that computes the theoretical parameter count of an <code>nn.GRU</code> layer from <code>input_size</code>, <code>hidden_size</code>, and <code>num_layers</code>, and verify it against <code>sum(p.numel() for p in gru.parameters())</code>.</li>
+                    <li><strong>GRU vs. LSTM Benchmark:</strong> Train both a GRU-based and an LSTM-based classifier with matched hidden sizes on the same small text-classification dataset, and compare final accuracy, training time per epoch, and parameter count.</li>
+                    <li><strong>Gate Visualization:</strong> Instrument a GRU forward pass to record the average value of <code>z&#8348;</code> and <code>r&#8348;</code> at each timestep across a batch, and plot them over a sequence to see where the model chooses to "update" versus "hold."</li>
+                    <li><strong>Bidirectional Tagger:</strong> Build a bidirectional GRU part-of-speech tagger on a small labeled dataset and report per-tag F1 score.</li>
+                    <li><strong>Gradient Clipping Ablation:</strong> Train the same GRU model with and without <code>clip_grad_norm_</code> on a dataset prone to long sequences, and compare loss curves and training stability.</li>
+                    <li><strong>Streaming Inference:</strong> Implement a class that wraps a trained GRU and exposes a <code>step(x_t)</code> method, manually carrying <code>h_t</code> forward between calls, to simulate real-time streaming inference.</li>
+                    <li><strong>Multi-Layer Stacking:</strong> Train GRU models with <code>num_layers</code> in <code>[1, 2, 3, 4]</code> on the same task and plot validation loss vs. depth to observe diminishing returns or overfitting.</li>
+                    <li><strong>Custom Peephole-Free Comparison:</strong> Implement a "minimal GRU" variant that removes the reset gate entirely (always <code>r&#8348;=1</code>) and compare its performance to the full GRU on a sequence task, to empirically demonstrate the reset gate's contribution.</li>
+                    <li><strong>Forecasting Pipeline:</strong> Build an end-to-end GRU time-series forecaster (windowing, normalization, training, evaluation with RMSE) on a public univariate time series (e.g., daily temperature or stock closing price) and compare it against a naive "predict last value" baseline.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Sentiment Analysis Service:</strong> Build a complete GRU-based sentiment classifier trained on a movie-review dataset, wrap it in a simple inference API, and report accuracy, precision, recall, and F1 on a held-out test set.</li>
+                    <li><strong>Neural Machine Translation Prototype:</strong> Implement a GRU encoder-decoder (no attention) for translating short sentences between two languages, then add a simple attention mechanism and measure the BLEU score improvement.</li>
+                    <li><strong>Named Entity Recognition Tagger:</strong> Build a bidirectional GRU + CRF (or plain softmax) tagger for named entity recognition on a labeled corpus, and report entity-level F1.</li>
+                    <li><strong>Multivariate Time-Series Forecaster:</strong> Build a GRU-based forecaster that predicts multiple correlated time series simultaneously (e.g., temperature, humidity, and pressure) and compare its accuracy to independent per-series models.</li>
+                    <li><strong>Character-Level Text Generator:</strong> Train a character-level GRU language model on a text corpus (e.g., a book's worth of text) and generate new text via sampling, comparing outputs at different sampling temperatures.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Derive the GRU's update equations from first principles and explain the role each gate plays.</li>
+                    <li>Explain, mathematically, why the <code>(1-z&#8348;)&#8857;h&#8348;&#8331;&#8321;</code> term in the GRU update helps preserve gradients over long sequences, contrasting it with the vanilla RNN's Jacobian.</li>
+                    <li>What is the key structural difference between GRU and LSTM, and what capability does LSTM retain that GRU gives up?</li>
+                    <li>Why does the reset gate multiply the previous hidden state before, rather than after, the candidate state's matrix multiplication?</li>
+                    <li>Compare GRU's parameter count to LSTM's for the same input and hidden dimensions, and explain where the difference comes from.</li>
+                    <li>When would you prefer a GRU over an LSTM, and when would you prefer an LSTM over a GRU? Justify with the underlying architectural trade-offs.</li>
+                    <li>Explain why gradient clipping is still necessary for GRUs even though gating mitigates vanishing gradients.</li>
+                    <li>Why can't a bidirectional GRU be used for real-time streaming inference?</li>
+                    <li>How does weight sharing across timesteps in a GRU (or any RNN) affect the total parameter count relative to sequence length?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement a GRU cell from scratch using only tensor operations (no <code>nn.GRU</code> or <code>nn.GRUCell</code>), matching PyTorch's built-in numerics.</li>
+                    <li>Given a trained <code>nn.GRU</code> module, write code to manually extract its weight matrices (<code>weight_ih_l0</code>, <code>weight_hh_l0</code>) and split them into the three gate-specific sub-matrices (update, reset, candidate).</li>
+                    <li>Write a training loop for a GRU-based classifier that includes gradient clipping, learning-rate scheduling, and early stopping based on validation loss.</li>
+                    <li>Implement <code>pack_padded_sequence</code> / <code>pad_packed_sequence</code> usage around an <code>nn.GRU</code> for a batch of variable-length sequences, and verify the padded positions do not affect the final hidden state.</li>
+                    <li>Write code to count and compare the number of trainable parameters between a GRU and an LSTM with identical input/hidden dimensions and layer counts.</li>
+                    <li>Implement streaming/incremental inference for a trained GRU: a function that accepts one timestep at a time and an externally maintained hidden state, returning the updated hidden state and prediction.</li>
+                    <li>Given a GRU-based sequence tagger, write code to compute and visualize the average update-gate activation per timestep across a validation batch.</li>
+                    <li>Implement a minimal seq2seq model (GRU encoder + GRU decoder, no attention) for a toy string-reversal task, and verify it learns to reverse short sequences.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A GRU-based classifier trains fine on short sequences but loss becomes <code>NaN</code> partway through training on longer sequences. What is the most likely cause, and what is the first fix to try?
+                        <pre><code>model = GRUSentimentClassifier(vocab_size=20000)
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+for epoch in range(20):
+    logits = model(long_token_ids, long_lengths)  # seq_len ~ 2000
+    loss = criterion(logits, labels)
+    loss.backward()
+    optimizer.step()   # no clipping, no zero_grad() shown here either</code></pre>
+                    </li>
+                    <li>This bidirectional GRU model produces suspiciously perfect validation accuracy on a next-word-prediction task. What is wrong with the setup?
+                        <pre><code>gru = nn.GRU(embed_dim, hidden_size, batch_first=True, bidirectional=True)
+output, _ = gru(embedded_sequence)
+logits = fc(output)  # predicting token at position t using output[:, t, :]
+loss = criterion(logits.view(-1, vocab_size), targets.view(-1))</code></pre>
+                    </li>
+                    <li>A model using <code>nn.GRU</code> with <code>batch_first=True</code> throws a shape mismatch when the initial hidden state is passed in. What is the bug?
+                        <pre><code>gru = nn.GRU(64, 128, num_layers=2, batch_first=True)
+x = torch.randn(16, 30, 64)          # (batch, seq, feature)
+h0 = torch.zeros(16, 2, 128)          # attempted initial hidden state
+output, h_n = gru(x, h0)</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Assuming GRU is strictly better than LSTM</td>
+                            <td>GRU trades expressiveness (separate memory/output control) for fewer parameters; neither dominates the other across all tasks</td>
+                            <td>Benchmark both on your actual dataset before choosing; treat the choice as an empirical hyperparameter</td>
+                        </tr>
+                        <tr>
+                            <td>Skipping gradient clipping because "gates fix vanishing gradients"</td>
+                            <td>Gating makes long-range gradient flow <em>possible</em>, not guaranteed; exploding gradients can still occur, especially early in training</td>
+                            <td>Always apply <code>clip_grad_norm_</code> when training recurrent models, GRU included</td>
+                        </tr>
+                        <tr>
+                            <td>Feeding padded sequences into <code>nn.GRU</code> without packing</td>
+                            <td>The GRU processes padding tokens as if they were real data, corrupting the final hidden state and wasting compute</td>
+                            <td>Use <code>pack_padded_sequence</code> before the GRU and <code>pad_packed_sequence</code> after, when handling variable-length batches</td>
+                        </tr>
+                        <tr>
+                            <td>Using a bidirectional GRU for streaming/online inference</td>
+                            <td>The backward direction requires the entire sequence to be available, which is incompatible with real-time, token-by-token serving</td>
+                            <td>Use a unidirectional (forward-only) GRU for any application requiring causal, low-latency inference</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing the reset gate and update gate's roles</td>
+                            <td>The reset gate shapes the candidate state by controlling how much old state informs it; the update gate controls how much of the final state comes from that candidate versus the old state directly</td>
+                            <td>Keep the two equations separate mentally: reset gates the input to the candidate computation, update gates the final interpolation</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to reset or carry hidden state correctly across batches</td>
+                            <td>Reusing a stale hidden state across unrelated sequences (or losing it via <code>.detach()</code> when truncated BPTT is intended) produces silently wrong training dynamics</td>
+                            <td>Explicitly initialize <code>h0</code> to zeros for independent sequences, and use <code>.detach()</code> deliberately only when implementing truncated BPTT across chunks of the same sequence</td>
+                        </tr>
+                        <tr>
+                            <td>Not scaling/normalizing numeric input features for time-series GRUs</td>
+                            <td>Unnormalized inputs with very different magnitudes destabilize training and slow convergence, just as with any neural network</td>
+                            <td>Standardize or min-max scale numeric features (fit scaler on training data only) before feeding them to the GRU</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming more stacked GRU layers always helps</td>
+                            <td>Deeper recurrent stacks increase parameters and training difficulty and can overfit small datasets without improving accuracy</td>
+                            <td>Increase <code>num_layers</code> incrementally, validating each step; use dropout between layers (via the <code>dropout</code> argument) once stacking</td>
+                        </tr>
+                        <tr>
+                            <td>Comparing GRU and LSTM parameter counts informally without computing them</td>
+                            <td>The exact multiplier (3&times; vs. 4&times; base) is often misremembered or misquoted, especially when biases or multiple layers are involved</td>
+                            <td>Compute parameter counts directly with <code>sum(p.numel() for p in model.parameters())</code> rather than relying on memory</td>
+                        </tr>
+                        <tr>
+                            <td>Applying <code>nn.GRU</code>'s hidden state directly as classification logits</td>
+                            <td>The final hidden state is a learned representation, not a class score — it must pass through at least one more linear layer to become logits</td>
+                            <td>Always add a task-specific head (e.g., <code>nn.Linear(hidden_size, num_classes)</code>) after extracting the final hidden state</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+GRU CHEAT SHEET
+=======================
+
+GATES (2):
+Update gate:  z_t = sigmoid(W_z x_t + U_z h_(t-1) + b_z)
+Reset gate:   r_t = sigmoid(W_r x_t + U_r h_(t-1) + b_r)
+
+CANDIDATE STATE:
+h~_t = tanh(W_h x_t + U_h (r_t * h_(t-1)) + b_h)
+
+FINAL HIDDEN STATE (interpolation):
+h_t = (1 - z_t) * h_(t-1) + z_t * h~_t
+
+PARAMETER COUNT (per layer):
+GRU:  3k(d + k + 1)     where d=input dim, k=hidden dim
+LSTM: 4k(d + k + 1)     GRU uses 3/4 as many params as LSTM
+
+GRU vs LSTM:
+- GRU: 2 gates, 1 state vector (h only)
+- LSTM: 3 gates, 2 state vectors (h and c)
+- GRU: fewer params, faster, good default to try first
+- LSTM: more expressive (decoupled memory/output),
+        sometimes better on very long sequences
+
+WHY GATES HELP GRADIENTS:
+d(h_t)/d(h_(t-1)) contains a diag(1 - z_t) term ~ identity
+when z_t stays near 0 -- a gradient "highway" across time,
+unlike vanilla RNN's diag(tanh'(.)) * U term which shrinks
+toward zero over many steps.
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Update gate:</strong> <code>z&#8348; = &#963;(W_z x&#8348; + U_z h&#8348;&#8331;&#8321; + b_z)</code> — controls old-vs-new mixing in the final state</li>
+                    <li><strong>Reset gate:</strong> <code>r&#8348; = &#963;(W_r x&#8348; + U_r h&#8348;&#8331;&#8321; + b_r)</code> — controls how much old state informs the candidate</li>
+                    <li><strong>Candidate state:</strong> <code>h&#771;&#8348; = tanh(W_h x&#8348; + U_h(r&#8348;&#8857;h&#8348;&#8331;&#8321;) + b_h)</code></li>
+                    <li><strong>Final state:</strong> <code>h&#8348; = (1-z&#8348;)&#8857;h&#8348;&#8331;&#8321; + z&#8348;&#8857;h&#771;&#8348;</code> — a per-dimension convex combination</li>
+                    <li><strong>Parameter count:</strong> <code>3k(d+k+1)</code> per GRU layer, vs. <code>4k(d+k+1)</code> per LSTM layer</li>
+                    <li><strong>No separate cell state:</strong> <code>h&#8348;</code> is both memory and output — no output gate exists</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Reset resets the recipe, update updates the result"</strong> — reset gates what goes into the candidate; update gates how much of the candidate ends up in the final state.</li>
+                    <li><strong>GRU = LSTM minus one gate, minus one state vector</strong> — remember it as LSTM's leaner sibling, not a different family entirely.</li>
+                    <li><strong>"3 gates 2 states" (LSTM) vs. "2 gates 1 state" (GRU)</strong> — a quick mnemonic to recall both parameter ratios and architecture differences at once.</li>
+                    <li><strong><code>1 - z</code> is the highway</strong> — whenever you see that term, think "identity shortcut for gradients," the same principle behind residual connections.</li>
+                    <li><strong>Try GRU first, LSTM second</strong> — GRU is cheaper to iterate on; escalate to LSTM only if GRU underperforms on your validation metric.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Always Clip Gradients</h4>
+                    <p>Regardless of GRU vs. LSTM, always wrap recurrent-model training with <code>torch.nn.utils.clip_grad_norm_</code>. It costs one line and prevents an entire class of NaN-loss failures on longer sequences or higher learning rates.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Bidirectional Means Non-Causal</h4>
+                    <p>A bidirectional GRU cannot be deployed for real-time, left-to-right streaming inference — it fundamentally requires the full sequence. Reserve bidirectional GRUs for offline batch tasks (tagging, classification of complete documents) and use unidirectional GRUs wherever low-latency, incremental prediction is required.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Define:</strong> <code>nn.GRU(input_size, hidden_size, num_layers, batch_first=True)</code></li>
+                        <li><strong>Forward:</strong> <code>output, h_n = gru(x, h0)</code></li>
+                        <li><strong>Many-to-one:</strong> use <code>h_n[-1]</code> as the sequence summary</li>
+                        <li><strong>Many-to-many:</strong> use <code>output</code> at every timestep</li>
+                        <li><strong>Variable lengths:</strong> wrap with <code>pack_padded_sequence</code> / <code>pad_packed_sequence</code></li>
+                        <li><strong>Always:</strong> gradient-clip, scale numeric inputs, add a task-specific head after the GRU</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter10.html" class="prev">&laquo; Previous: Chapter 10 - LSTM</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

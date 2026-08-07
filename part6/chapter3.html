@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: CNN Revolution - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part6">Part 6 &middot; ImageNet Story</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: CNN Revolution</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 6: ImageNet Story</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Why ImageNet Changed AI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: AlexNet</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: CNN Revolution</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: CNN Revolution</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is the CNN Revolution?</h3>
+                <p><strong>CNN Revolution</strong> वह explosive wave है जो AlexNet की 2012 की जीत के बाद आई। 2012 से 2017 तक, computer vision में हर साल नई CNN architectures आईं जिन्होंने ImageNet error rate को 15.3% से घटाकर <strong>human-level (5.1%) से भी नीचे</strong> ला दिया।</p>
+
+                <p>यह सिर्फ एक architecture की कहानी नहीं है — यह पूरे AI field के transformation की कहानी है। AlexNet ने साबित किया कि deep learning काम करती है; CNN Revolution ने साबित किया कि <strong>depth और smart design</strong> से machines इंसानों से बेहतर देख सकती हैं।</p>
+
+                <h3>The Key Architectures</h3>
+                <ol>
+                    <li><strong>ZFNet (2013):</strong> AlexNet का improved version — visualization techniques से filters को समझा</li>
+                    <li><strong>VGG (2014):</strong> "Depth is all you need" — बहुत सारी छोटी 3×3 convolutions, extremely simple design</li>
+                    <li><strong>GoogLeNet / Inception (2014):</strong> Wide design — अलग-अलग filter sizes parallel में, 22 layers</li>
+                    <li><strong>ResNet (2015):</strong> "Skip connections" — 152 layers तक depth संभव बनाई, error 3.57%</li>
+                    <li><strong>DenseNet (2017):</strong> हर layer को पिछली सभी layers से connect किया</li>
+                </ol>
+
+                <h3>Why Was It a "Revolution"?</h3>
+                <ul>
+                    <li><strong>Hand-crafted features खत्म:</strong> SIFT, HOG, SURF जैसे manually-designed features अब irrelevant हो गए</li>
+                    <li><strong>Deep learning mainstream बना:</strong> सिर्फ vision नहीं — speech, NLP, robotics सब में deep learning apply होने लगी</li>
+                    <li><strong>Transfer learning शुरू हुआ:</strong> ImageNet पर trained models को हर दूसरे task में reuse करने का pattern बना</li>
+                    <li><strong>Industry adoption:</strong> Google, Facebook, Microsoft ने CNN-based systems production में deploy किए</li>
+                    <li><strong>Hardware boom:</strong> GPU demand explosion — NVIDIA का stock और data center business बदल गया</li>
+                </ul>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>क्यों इतनी जल्दी इतना कुछ बदल गया?</h3>
+                <p>AlexNet ने एक खुला रास्ता दिखा दिया था। जब आपको पता चल जाए कि एक चीज़ काम करती है, तो हजारों smart people उसे बेहतर बनाने में लग जाते हैं। यही CNN Revolution है — <strong>compound growth</strong> का effect।</p>
+
+                <p>हर साल winner ने सिर्फ थोड़ा improve नहीं किया — उन्होंने दिखाया कि <strong>किस direction में जाना है</strong>:</p>
+                <ul>
+                    <li>AlexNet → ReLU, dropout, GPU training (2012)</li>
+                    <li>ZFNet → visualization, better hyperparameters (2013)</li>
+                    <li>VGG → depth बढ़ाओ (2014)</li>
+                    <li>GoogLeNet → width और efficiency (2014)</li>
+                    <li>ResNet → depth की limit तोड़ो (2015)</li>
+                </ul>
+
+                <p>सोचिए: एक बच्चा (AlexNet) ने पहली बार 1000 चीज़ों को पहचानना सीखा। अगले 3 सालों में उसके भाई-बहनों (VGG, Inception, ResNet) ने इंसानों से बेहतर पहचानना सीख लिया। <strong>यही "revolution" कहलाता है</strong> — incremental improvement नहीं, exponential jump।</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Architecture</th>
+                            <th scope="col">Layers</th>
+                            <th scope="col">Top-5 Error</th>
+                            <th scope="col">Key Idea</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet</td>
+                            <td>8</td>
+                            <td>15.3%</td>
+                            <td>ReLU, Dropout, GPU training</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>ZFNet</td>
+                            <td>8</td>
+                            <td>11.7%</td>
+                            <td>Feature visualization, tuned AlexNet</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>VGGNet</td>
+                            <td>19</td>
+                            <td>7.3%</td>
+                            <td>Depth + small 3×3 kernels</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>GoogLeNet</td>
+                            <td>22</td>
+                            <td>6.7%</td>
+                            <td>Inception modules, 1×1 convs</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>ResNet</td>
+                            <td>152</td>
+                            <td>3.57%</td>
+                            <td>Residual / skip connections</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>DenseNet</td>
+                            <td>121</td>
+                            <td>-</td>
+                            <td>Dense connectivity</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>SENet</td>
+                            <td>-</td>
+                            <td>2.25%</td>
+                            <td>Squeeze-and-Excitation</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Human-Level Milestone</h4>
+                    <p>2015 में ResNet ने 3.57% top-5 error हासिल किया — यह <strong>human-level performance (5.1%) से भी बेहतर</strong> था। उसी साल, Oxford के researchers ने यह claim challenge किया था कि "humans 5.1% error पर हैं", लेकिन बाद में deep learning community ने इसे accept कर लिया: machines, images को इंसानों से बेहतर classify कर रही थीं।</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>1. ZFNet (2013) — Visualization</h3>
+                <p>Matt Zeiler और Rob Fergus ने AlexNet को fine-tune किया और <strong>deconvolution networks</strong> से यह दिखाया कि हर layer क्या सीख रही है। उन्होंने पाया कि AlexNet के CONV1 में बड़े 11×11 kernels जानकारी खो देते हैं — उन्होंने 7×7 और 3×3 kernels use किए। Error: 15.3% → 11.7%।</p>
+
+                <h3>2. VGG (2014) — Uniform Depth</h3>
+                <p>VGG का दर्शन: <strong>design को simple रखो, depth को बढ़ाओ।</strong> सिर्फ 3×3 kernels (stride 1, pad 1) और 2×2 max pooling (stride 2) use किए। दो 3×3 convs का receptive field 5×5 के बराबर होता है, लेकिन parameters कम लगते हैं।</p>
+                <div class="ascii-diagram">
+VGG-16 Architecture (16 weight layers):
+┌──────────────────────────────────────────────────────────┐
+│ INPUT: 224×224×3                                         │
+├──────────────────────────────────────────────────────────┤
+│ CONV3-64  CONV3-64         → 224×224×64                 │
+│ POOL2                      → 112×112×64                 │
+├──────────────────────────────────────────────────────────┤
+│ CONV3-128 CONV3-128        → 112×112×128                │
+│ POOL2                      → 56×56×128                  │
+├──────────────────────────────────────────────────────────┤
+│ CONV3-256 ×3               → 56×56×256                  │
+│ POOL2                      → 28×28×256                  │
+├──────────────────────────────────────────────────────────┤
+│ CONV3-512 ×3               → 28×28×512                  │
+│ POOL2                      → 14×14×512                  │
+├──────────────────────────────────────────────────────────┤
+│ CONV3-512 ×3               → 14×14×512                  │
+│ POOL2                      → 7×7×512                    │
+├──────────────────────────────────────────────────────────┤
+│ FC 4096 → FC 4096 → FC 1000 (Softmax)                   │
+│ Total: ~138M parameters (VGG-16)                        │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>3. GoogLeNet (2014) — Inception Module</h3>
+                <p>VGG के विपरीत, GoogLeNet ने <strong>width</strong> पर ध्यान दिया। Inception module में 1×1, 3×3, और 5×5 convolutions <strong>parallel</strong> चलते हैं और उनके outputs concatenate होते हैं। 1×1 convolutions "bottleneck" की तरह काम करते हैं — channels घटाकर computation बचाते हैं।</p>
+                <div class="ascii-diagram">
+Inception Module (naive vs. with 1×1 bottlenecks):
+┌────────────────────────────────────────────────────────┐
+│                     Previous Layer                     │
+│                           │                            │
+│        ┌──────────┬───────┼────────┬─────────┐         │
+│        ▼          ▼       ▼        ▼         │         │
+│     1×1 Conv   3×3 Conv  5×5 Conv  3×3 Max  │         │
+│        │          │       │        Pool      │         │
+│        ▼          ▼       ▼        ▼         │         │
+│              Filter Concatenation            │         │
+│                           │                            │
+│              Next Layer (22 total in GoogLeNet)        │
+└────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>4. ResNet (2015) — Residual Connections</h3>
+                <p>ResNet ने सबसे बड़ा problem solve किया: <strong>very deep networks train नहीं हो पाते</strong> (degradation problem)। Solution: हर layer को target output की जगह <strong>residual (difference)</strong> सीखना सिखाओ। Skip connection gradient को बिना कम हुए आगे pass कर देता है।</p>
+                <div class="ascii-diagram">
+Residual Block (the heart of ResNet):
+        x ────────────────────────────┐
+        │                            │
+        ▼                            │
+┌───────────────┐                    │
+│ Conv 3×3      │                    │
+│ BatchNorm     │                    │
+│ ReLU          │                    │
+└───────┬───────┘                    │
+        ▼                            │
+┌───────────────┐                    │
+│ Conv 3×3      │                    │
+│ BatchNorm     │                    │
+└───────┬───────┘                    │
+        │                            │
+        ▼                            │
+      F(x)  ──────(+)←───────────────┘
+                  │
+                  ▼
+              ReLU
+                  │
+                  ▼
+            F(x) + x  ← Output
+                </div>
+
+                <h3>5. The Formula of Progress</h3>
+                <p>हर architecture ने एक नया engineering principle दिया:</p>
+                <ul>
+                    <li><strong>VGG:</strong> Small kernels + depth = simple, effective design</li>
+                    <li><strong>GoogLeNet:</strong> 1×1 conv = cheap dimensionality reduction</li>
+                    <li><strong>ResNet:</strong> Skip connections = gradient highways</li>
+                    <li><strong>BatchNorm (2015):</strong> हर mini-batch में activations normalize → training और stable</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Why 3×3 Kernels Beat 7×7 (Receptive Field Math)</h3>
+                <p>दो 3×3 conv layers (stride 1) का effective receptive field एक 5×5 conv के बराबर:</p>
+                <div class="math">
+Receptive field stacking:
+RF = (k1 - 1) + (k2 - 1) + 1
+   = (3-1) + (3-1) + 1
+   = 2 + 2 + 1
+   = 5  →  5×5 receptive field
+
+Parameter comparison (C input channels):
+One 5×5 conv:    25 × C × C  = 25C²
+Two 3×3 convs:   2 × 9 × C × C = 18C²
+
+→ 28% fewer parameters, same receptive field,
+  plus an extra non-linearity (ReLU) in between!
+                </div>
+
+                <h3>2. GoogLeNet's 1×1 Convolution</h3>
+                <p>1×1 conv channels को mix करता है बिना spatial size बदले। यह "learned pooling across channels" है:</p>
+                <div class="math">
+1×1 conv: output[i,j,c_out] = Σ_c weight[c_out, c] × input[i,j,c] + bias
+
+Dimensionality reduction:
+Input:    H×W×512  (512 channels)
+1×1 conv: H×W×512 → H×W×64  (64 filters)
+3×3 conv: H×W×64  → H×W×128
+
+Computation saved vs. 3×3 directly on 512 channels:
+Direct:   9 × 512 × 128 × H × W
+Bottleneck: (1×512×64 + 9×64×128) × H × W
+          = (32768 + 73728) × H×W = 106496 × H×W
+vs direct: 589824 × H×W
+→ ~5.5× fewer operations!
+                </div>
+
+                <h3>3. ResNet — Why Residuals Work</h3>
+                <p>Residual block का math बेहद simple है लेकिन powerful है:</p>
+                <div class="math">
+Block output:  y = F(x) + x
+where F(x) = conv layers applied to x
+
+Backpropagation (chain rule):
+∂L/∂x = ∂L/∂y × ∂y/∂x
+      = ∂L/∂y × (∂F/∂x + 1)
+
+→ The "+1" term means gradient flows through
+  the skip connection UNCHANGED (identity shortcut).
+  Even if ∂F/∂x → 0 (vanishing gradient),
+  the gradient still reaches earlier layers.
+                </div>
+
+                <h3>4. Batch Normalization (2015)</h3>
+                <p>BatchNorm ने deep training को radically stable बनाया:</p>
+                <div class="math">
+For each channel, over a mini-batch of size m:
+μ = (1/m) Σ x_i              (mean)
+σ² = (1/m) Σ (x_i - μ)²      (variance)
+
+Normalize:   x̂_i = (x_i - μ) / √(σ² + ε)
+
+Scale &amp; shift (learnable):
+y_i = γ × x̂_i + β
+
+→ γ, β are LEARNED parameters.
+   This makes each layer's inputs roughly
+   zero-mean, unit-variance → stable gradients.
+                </div>
+
+                <h3>5. Parameter Count Trend</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Architecture</th>
+                            <th scope="col">Parameters</th>
+                            <th scope="col">Top-5 Error</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>AlexNet (2012)</td>
+                            <td>60M</td>
+                            <td>15.3%</td>
+                        </tr>
+                        <tr>
+                            <td>VGG-16 (2014)</td>
+                            <td>138M</td>
+                            <td>7.3%</td>
+                        </tr>
+                        <tr>
+                            <td>GoogLeNet (2014)</td>
+                            <td>6.8M</td>
+                            <td>6.7%</td>
+                        </tr>
+                        <tr>
+                            <td>ResNet-152 (2015)</td>
+                            <td>60M</td>
+                            <td>3.57%</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+                <p><strong>Key insight:</strong> GoogLeNet सिर्फ 6.8M params में VGG (138M) से बेहतर था — स्मार्ट design, size से ज्यादा मायने रखता है।</p>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Error Rate Race</h3>
+                <div class="ascii-diagram">
+ImageNet Top-5 Error Rate (2012 → 2017):
+Error %
+16 ┤ ████
+   │ ████
+14 ┤ ████
+   │ ████
+12 ┤ ████ ████
+   │ ████ ████
+10 ┤ ████ ████ ████
+   │ ████ ████ ████
+ 8 ┤ ████ ████ ████ ████
+   │ ████ ████ ████ ████
+ 6 ┤ ████ ████ ████ ████ ██████████████
+   │ ████ ████ ████ ████ ████  ████  ████
+ 4 ┤ ████ ████ ████ ████ ████  ████  ████
+   │ ████ ████ ████ ████ ████  ████  ████
+ 2 ┤ ████ ████ ████ ████ ████  ████  ████  ← Human: 5.1%
+   └────┬────┬────┬────┬─────┬─────┬────┬──
+      2012 2013 2014 2014 2015  2016  2017
+     AlexNet ZFNet VGG GoogLe ResNet Dense SENet
+                      Net
+                </div>
+
+                <h3>2. Depth Progression</h3>
+                <div class="ascii-diagram">
+Depth of Winning Architectures:
+2012: AlexNet     ████████ (8)
+2013: ZFNet       ████████ (8)
+2014: VGG         ███████████████████ (19)
+2014: GoogLeNet   ██████████████████████ (22)
+2015: ResNet      ████████████████████████████████████████ (152)
+                  
+                  ← depth increased 19× in 3 years
+                </div>
+
+                <h3>3. Feature Hierarchy Comparison</h3>
+                <div class="ascii-diagram">
+How features evolve with depth (learned automatically):
+┌─────────────────────────────────────────────────────────┐
+│ Layer 1-2:   Edges, colors, gradients                   │
+│              ████░░░░  ░░░░████  █░░░░░█                │
+├─────────────────────────────────────────────────────────┤
+│ Layer 3-4:   Textures, simple patterns                  │
+│              ██░░██░░  ░░██░░██  █░░█░░█                │
+├─────────────────────────────────────────────────────────┤
+│ Layer 5-7:   Object parts (eyes, wheels, noses)         │
+│              █░░░░░░█  ░█░░░░█░  ░░████░░               │
+├─────────────────────────────────────────────────────────┤
+│ Layer 8-10:  Whole objects (faces, cars, dogs)          │
+│              ████████  ░░░██░░  ██░░░░██                │
+├─────────────────────────────────────────────────────────┤
+│ FC layers:   High-level semantic concepts               │
+└─────────────────────────────────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: VGG-16 Parameter Count</h3>
+                <div class="math">
+VGG-16 (all convs are 3×3, pad 1):
+CONV1:  3→64    (3×3×3+1)×64       = 1,792
+CONV2:  64→64   (3×3×64+1)×64      = 36,928
+CONV3:  64→128  (3×3×64+1)×128     = 73,856
+CONV4:  128→128 (3×3×128+1)×128    = 147,584
+CONV5-7: 128→256 (3×3×128+1)×256   = 295,168 each ×3
+CONV8-13: 256→512 (3×3×256+1)×512  = 1,180,160 each ×6
+CONV14-16: 512→512 (3×3×512+1)×512 = 2,359,808 each ×3
+FC6:    7×7×512 → 4096              = 102,764,544
+FC7:    4096 → 4096                 = 16,781,312
+FC8:    4096 → 1000                 = 4,097,000
+─────────────────────────────────────────────────────
+Total: ~138M parameters (most in FC layers!)
+                </div>
+
+                <h3>Example 2: ResNet-18 vs ResNet-152</h3>
+                <div class="math">
+Basic block (2 convs of 3×3, C channels):
+params = 2 × (9C² + C)  (plus 2 BN: 4C each)
+
+ResNet-18: 8 basic blocks → ~11.7M params, 1.8 GFLOPs
+ResNet-152: uses bottleneck blocks →
+  (1×1 conv: C² params)
+  Bottleneck: 1×1 (C→C/4) + 3×3 (C/4→C/4) + 1×1 (C/4→C)
+  params per block ≈ 0.69C²
+Total: ~60M params, 11.3 GFLOPs
+
+Key: bottleneck blocks keep ResNet-152 parameter
+efficient while being 10× deeper than VGG!
+                </div>
+
+                <h3>Example 3: GoogLeNet's Efficiency</h3>
+                <p>GoogLeNet की efficiency का रहस्य: 1×1 convolutions computation को तोड़ते हैं।</p>
+                <div class="ascii-diagram">
+GoogLeNet vs VGG at a glance:
+┌─────────────────────┬──────────────┬──────────────┐
+│                     │ VGG-16       │ GoogLeNet    │
+├─────────────────────┼──────────────┼──────────────┤
+│ Layers              │ 16 weight    │ 22 weight    │
+│ Parameters          │ 138M         │ 6.8M         │
+│ GFLOPs (1 image)    │ 15.5         │ 1.5          │
+│ Top-5 error         │ 7.3%         │ 6.7%         │
+│ Model size (float)  │ ~552 MB      │ ~27 MB       │
+└─────────────────────┴──────────────┴──────────────┘
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Skyscraper Analogy (Depth)</h3>
+                <p>AlexNet एक 8-floor building थी। VGG ने कहा "और floors बनाओ" — 19 floors। लेकिन जैसे ही buildings बहुत ऊंची हुईं, lift (gradient) नीचे तक पहुंचना बंद कर दिया। <strong>ResNet ने stairs के साथ-साथ emergency escape slides</strong> (skip connections) जोड़ दीं — अब gradient किसी भी floor पर सीधे पहुंच सकता है। 152 floors possible हो गईं।</p>
+
+                <h3>2. The Restaurant Analogy (Inception / Width)</h3>
+                <p>GoogLeNet एक buffet restaurant की तरह है — हर customer (neuron) अलग-अलग dish sizes (1×1, 3×3, 5×5 filters) में से choose कर सकता है। VGG सिर्फ एक dish (3×3) परोसता है। Buffet ज्यादा flexible है, और 1×1 convs छोटे plates की तरह हैं जो portions control करते हैं — कम खर्च, अच्छा result।</p>
+
+                <h3>3. The Relay Race Analogy (Feature Hierarchy)</h3>
+                <p>CNN एक relay race की तरह है — हर layer अपनी baton (features) अगली layer को देती है:</p>
+                <ul>
+                    <li>Layer 1: Edges (सबसे basic)</li>
+                    <li>Layer 2-3: Textures (edges को जोड़कर)</li>
+                    <li>Layer 4-6: Parts (textures को जोड़कर)</li>
+                    <li>Layer 7+: Whole objects (parts को जोड़कर)</li>
+                </ul>
+                <p>हर runner पिछले runner से बेहतर समझता है — यही hierarchy CNN की असली power है।</p>
+
+                <h3>4. The Deep Ocean Analogy (Degradation Problem)</h3>
+                <p>बहुत deep networks का training problem एक diver की तरह है — जैसे-जैसे आप गहराई में जाते हैं (more layers), दबाव बढ़ता है और gradient "drown" हो जाता है। ResNet के skip connections स्कूबा tanks की तरह हैं — हर कुछ layers पर fresh gradient supply मिलती है।</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: VGG-16 from Scratch</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class VGG16(nn.Module):
+    """
+    VGG-16: the "depth wins" architecture from
+    "Very Deep Convolutional Networks for Large-Scale
+    Image Recognition" (Simonyan &amp; Zisserman, 2014).
+
+    Design: ONLY 3x3 convolutions (pad=1) + 2x2 max pools (stride=2).
+    Config: [64, 64, 'M', 128, 128, 'M', 256, 256, 256, 'M',
+             512, 512, 512, 'M', 512, 512, 512, 'M']
+    """
+    def __init__(self, num_classes=1000):
+        super().__init__()
+
+        # Build conv layers from config
+        layers = []
+        in_channels = 3
+        config = [64, 64, 'M', 128, 128, 'M', 256, 256, 256, 'M',
+                  512, 512, 512, 'M', 512, 512, 512, 'M']
+        for v in config:
+            if v == 'M':
+                layers.append(nn.MaxPool2d(kernel_size=2, stride=2))
+            else:
+                # 3x3 conv, pad=1 keeps spatial size unchanged
+                layers.append(nn.Conv2d(in_channels, v,
+                                        kernel_size=3, padding=1))
+                layers.append(nn.ReLU(inplace=True))
+                in_channels = v
+
+        self.features = nn.Sequential(*layers)
+
+        # Classifier: 7x7x512 -&gt; 4096 -&gt; 4096 -&gt; 1000
+        self.classifier = nn.Sequential(
+            nn.Linear(512 * 7 * 7, 4096),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.5),
+            nn.Linear(4096, 4096),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.5),
+            nn.Linear(4096, num_classes),
+        )
+
+    def forward(self, x):
+        x = self.features(x)
+        x = torch.flatten(x, 1)
+        x = self.classifier(x)
+        return x
+
+
+if __name__ == "__main__":
+    model = VGG16(num_classes=1000)
+    x = torch.randn(1, 3, 224, 224)
+    out = model(x)
+    print(f"VGG-16 output shape: {out.shape}")  # (1, 1000)
+
+    total = sum(p.numel() for p in model.parameters())
+    print(f"VGG-16 parameters: {total:,}")       # ~138M
+</code></pre>
+
+                <h3>PyTorch: ResNet-18 with Residual Blocks</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class BasicBlock(nn.Module):
+    """
+    ResNet basic block:
+        x -&gt; [Conv3x3 -&gt; BN -&gt; ReLU -&gt; Conv3x3 -&gt; BN] -&gt; + x -&gt; ReLU
+    The skip connection (identity) solves the degradation problem.
+    """
+    expansion = 1
+
+    def __init__(self, in_channels, out_channels, stride=1):
+        super().__init__()
+
+        self.conv1 = nn.Conv2d(in_channels, out_channels,
+                               kernel_size=3, stride=stride,
+                               padding=1, bias=False)
+        self.bn1 = nn.BatchNorm2d(out_channels)
+        self.conv2 = nn.Conv2d(out_channels, out_channels,
+                               kernel_size=3, padding=1, bias=False)
+        self.bn2 = nn.BatchNorm2d(out_channels)
+        self.relu = nn.ReLU(inplace=True)
+
+        # Identity shortcut: adjust dimensions if needed
+        self.shortcut = nn.Sequential()
+        if stride != 1 or in_channels != out_channels:
+            self.shortcut = nn.Sequential(
+                nn.Conv2d(in_channels, out_channels, kernel_size=1,
+                          stride=stride, bias=False),
+                nn.BatchNorm2d(out_channels),
+            )
+
+    def forward(self, x):
+        identity = self.shortcut(x)
+
+        out = self.conv1(x)
+        out = self.bn1(out)
+        out = self.relu(out)
+        out = self.conv2(out)
+        out = self.bn2(out)
+
+        out += identity          # &lt;-- the residual connection
+        out = self.relu(out)
+        return out
+
+
+class ResNet18(nn.Module):
+    """
+    ResNet-18: [2, 2, 2, 2] blocks per stage.
+    "Deep Residual Learning for Image Recognition" (He et al., 2015).
+    """
+    def __init__(self, num_classes=1000):
+        super().__init__()
+
+        self.conv1 = nn.Conv2d(3, 64, kernel_size=7, stride=2,
+                               padding=3, bias=False)
+        self.bn1 = nn.BatchNorm2d(64)
+        self.relu = nn.ReLU(inplace=True)
+        self.maxpool = nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+
+        # Stages: 64 -&gt; 128 -&gt; 256 -&gt; 512, stride 2 at each stage start
+        self.layer1 = self._make_layer(64, 64, 2, stride=1)
+        self.layer2 = self._make_layer(64, 128, 2, stride=2)
+        self.layer3 = self._make_layer(128, 256, 2, stride=2)
+        self.layer4 = self._make_layer(256, 512, 2, stride=2)
+
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.fc = nn.Linear(512, num_classes)
+
+    def _make_layer(self, in_ch, out_ch, blocks, stride):
+        strides = [stride] + [1] * (blocks - 1)
+        layers = []
+        for s in strides:
+            layers.append(BasicBlock(in_ch, out_ch, stride=s))
+            in_ch = out_ch
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.conv1(x)
+        x = self.bn1(x)
+        x = self.relu(x)
+        x = self.maxpool(x)
+
+        x = self.layer1(x)
+        x = self.layer2(x)
+        x = self.layer3(x)
+        x = self.layer4(x)
+
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        x = self.fc(x)
+        return x
+
+
+if __name__ == "__main__":
+    model = ResNet18(num_classes=1000)
+    x = torch.randn(1, 3, 224, 224)
+    out = model(x)
+    print(f"ResNet-18 output shape: {out.shape}")  # (1, 1000)
+
+    total = sum(p.numel() for p in model.parameters())
+    print(f"ResNet-18 parameters: {total:,}")       # ~11.7M
+    # 11.7M params with BETTER accuracy than 138M VGG-16.
+</code></pre>
+
+                <h3>PyTorch: Transfer Learning Recipe</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+import torchvision
+import torchvision.transforms as transforms
+
+# 1. Load a pretrained backbone (the CNN Revolution's gift to the world)
+backbone = torchvision.models.resnet18(weights='IMAGENET1K_V1')
+
+# 2. Freeze the backbone - we only train the new head
+for param in backbone.parameters():
+    param.requires_grad = False
+
+# 3. Replace the final layer for our task (e.g. 10 classes)
+num_features = backbone.fc.in_features
+backbone.fc = nn.Linear(num_features, 10)
+
+# 4. Train ONLY the head (fast, needs little data)
+optimizer = optim.Adam(backbone.fc.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+
+# Pretrained features + small dataset = great accuracy in minutes.
+# This pattern is why ImageNet models changed the entire industry.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Which architecture introduced the idea of using many small 3×3 convolutions?
+                        <ol type="a">
+                            <li>AlexNet</li>
+                            <li>VGG</li>
+                            <li>GoogLeNet</li>
+                            <li>ZFNet</li>
+                        </ol>
+                    </li>
+                    <li>What is the effective receptive field of two stacked 3×3 convolutions?
+                        <ol type="a">
+                            <li>3×3</li>
+                            <li>5×5</li>
+                            <li>6×6</li>
+                            <li>9×9</li>
+                        </ol>
+                    </li>
+                    <li>What is the main purpose of 1×1 convolutions in GoogLeNet?
+                        <ol type="a">
+                            <li>Increase image resolution</li>
+                            <li>Dimensionality reduction (cheaper computation)</li>
+                            <li>Replace max pooling</li>
+                            <li>Add non-linearity only</li>
+                        </ol>
+                    </li>
+                    <li>What problem do ResNet's skip connections solve?
+                        <ol type="a">
+                            <li>Overfitting</li>
+                            <li>The degradation problem (very deep nets train poorly)</li>
+                            <li>Slow inference</li>
+                            <li>Large model size</li>
+                        </ol>
+                    </li>
+                    <li>Which architecture first beat human-level ImageNet top-5 error?
+                        <ol type="a">
+                            <li>VGG-16</li>
+                            <li>GoogLeNet</li>
+                            <li>ResNet-152</li>
+                            <li>DenseNet</li>
+                        </ol>
+                    </li>
+                    <li>What does BatchNorm normalize over?
+                        <ol type="a">
+                            <li>Each channel over the mini-batch</li>
+                            <li>The whole dataset once</li>
+                            <li>Spatial dimensions only</li>
+                            <li>Individual images</li>
+                        </ol>
+                    </li>
+                    <li>Why did the CNN Revolution make hand-crafted features (SIFT, HOG) obsolete?
+                        <ol type="a">
+                            <li>They were too slow</li>
+                            <li>CNNs learn features automatically from data</li>
+                            <li>They only worked on grayscale images</li>
+                            <li>They required too much memory</li>
+                        </ol>
+                    </li>
+                    <li>What are the learnable parameters in BatchNorm?
+                        <ol type="a">
+                            <li>μ and σ²</li>
+                            <li>γ (scale) and β (shift)</li>
+                            <li>Only γ</li>
+                            <li>None - it is not learnable</li>
+                        </ol>
+                    </li>
+                    <li>Which architecture has the FEWEST parameters among these?
+                        <ol type="a">
+                            <li>AlexNet (60M)</li>
+                            <li>VGG-16 (138M)</li>
+                            <li>GoogLeNet (6.8M)</li>
+                            <li>ResNet-152 (60M)</li>
+                        </ol>
+                    </li>
+                    <li>What is the "degradation problem"?
+                        <ol type="a">
+                            <li>More layers sometimes give HIGHER training error</li>
+                            <li>Models get too large to fit in memory</li>
+                            <li>Images get blurry in deeper layers</li>
+                            <li>Training becomes slower every epoch</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(c), 6(a), 7(b), 8(b), 9(c), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>VGG Block:</strong> Implement a reusable VGG conv-block function (conv → conv → pool) and build a mini-VGG with 2 blocks. Verify output sizes.</li>
+                    <li><strong>Residual Block from Scratch:</strong> Implement BasicBlock in pure PyTorch without nn.Sequential shortcuts, and verify that output shape equals input shape when stride=1.</li>
+                    <li><strong>Receptive Field Calculator:</strong> Write a function that computes the receptive field after N stacked 3×3 convolutions. Verify: N=1 → 3, N=2 → 5, N=3 → 7.</li>
+                    <li><strong>1×1 Bottleneck Comparison:</strong> Compare FLOPs of a 3×3 conv on 512 channels vs. a 1×1 (512→64) + 3×3 (64→64) bottleneck. Measure with torch profiler.</li>
+                    <li><strong>BatchNorm from Scratch:</strong> Implement batch normalization manually (compute μ, σ², normalize, scale with γ/β) and compare with nn.BatchNorm2d output.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Architecture Zoo:</strong> Train AlexNet, VGG-11, GoogLeNet (from torchvision) and ResNet-18 on CIFAR-10. Compare accuracy, parameters, and training time. Plot the Pareto frontier.</li>
+                    <li><strong>Degradation Reproduction:</strong> Train a 20-layer plain CNN and a 20-layer ResNet on CIFAR-10. Show that the ResNet achieves lower training error - reproduce the paper's finding.</li>
+                    <li><strong>Transfer Learning App:</strong> Build a small image classifier (e.g. cats vs dogs) using a frozen pretrained ResNet-18 + new head. Report accuracy with only 100, 500, 2000 training images.</li>
+                    <li><strong>Feature Visualization:</strong> Use the deconv approach (or activation maximization) to visualize what different layers of a pretrained VGG learn. Compare with ZFNet's 2013 findings.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Why did the CNN Revolution happen so fast after AlexNet?</li>
+                    <li>Explain why two 3×3 convolutions are better than one 5×5 convolution. Give the math.</li>
+                    <li>What is an Inception module? Why use different filter sizes in parallel?</li>
+                    <li>Explain the purpose of 1×1 convolutions. Where else are they used today?</li>
+                    <li>What is the degradation problem? How do residual connections solve it mathematically?</li>
+                    <li>Explain how BatchNorm works during training vs. inference. Why does it use running statistics at inference?</li>
+                    <li>What is transfer learning and why did ImageNet pretraining become the industry standard?</li>
+                    <li>Compare VGG and GoogLeNet: which has more parameters and why does the smaller one perform better?</li>
+                    <li>How did ZFNet's visualization techniques change how researchers designed networks?</li>
+                    <li>Why is the "+1" term in ∂L/∂x = ∂L/∂y × (∂F/∂x + 1) so important for training deep ResNets?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Compute the receptive field and parameter count of a VGG stage: conv(3×3,64) → conv(3×3,64) → pool(2×2).</li>
+                    <li>A 3×3 conv on 512 channels costs X FLOPs. Show the FLOPs saved by a 1×1(512→64) + 3×3(64→128) bottleneck.</li>
+                    <li>Design a ResNet with 4 stages [3,4,6,3] (ResNet-34 style). Compute its parameter count given BasicBlock.</li>
+                    <li>You have 10,000 images of 50 rare bird species. Which architecture and training strategy do you choose, and why?</li>
+                    <li>Explain how to modify a ResNet-18 (input 224×224) to accept 96×96 inputs. What changes and why?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a production image classification service using a pretrained CNN. Cover model serving, scaling, and monitoring.</li>
+                    <li>How would you serve 1000 QPS of image inference on limited GPUs? Consider batching, quantization, and model choice.</li>
+                    <li>Design an experiment to prove that skip connections (not just depth) are responsible for ResNet's success.</li>
+                    <li>How would you build an incremental training pipeline where new classes are added monthly without retraining from scratch?</li>
+                    <li>Compare CPU vs GPU serving for a VGG-16 (138M params) vs GoogLeNet (6.8M params). When does model size matter most?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Thinking deeper is always better</td>
+                            <td>Beyond a point, plain deeper networks hit the degradation problem</td>
+                            <td>Use residual connections (ResNet) or carefully designed blocks</td>
+                        </tr>
+                        <tr>
+                            <td>Using large kernels (7×7, 11×11) everywhere</td>
+                            <td>Large kernels = many parameters and more computation</td>
+                            <td>Stack 3×3 convolutions - same receptive field, fewer params</td>
+                        </tr>
+                        <tr>
+                            <td>Using BatchNorm at inference with batch statistics</td>
+                            <td>Inference must use running mean/variance, not per-batch stats</td>
+                            <td>Call model.eval() so BN uses the stored running statistics</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to switch to eval mode for dropout too</td>
+                            <td>Dropout at inference randomly kills neurons and hurts accuracy</td>
+                            <td>Always model.eval() before inference, model.train() before training</td>
+                        </tr>
+                        <tr>
+                            <td>Building a huge model for a small dataset</td>
+                            <td>VGG-16 on 1,000 images will overfit badly</td>
+                            <td>Use transfer learning: pretrained backbone + small head</td>
+                        </tr>
+                        <tr>
+                            <td>Not handling the identity shortcut when channels change</td>
+                            <td>ResNet skip connections need matching dimensions</td>
+                            <td>Use 1×1 conv (stride 2) shortcut when channels/stride change</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming more parameters = better accuracy</td>
+                            <td>GoogLeNet (6.8M) beat VGG (138M) with 20× fewer params</td>
+                            <td>Optimize architecture design (efficiency) first</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring modern tricks in old architectures</td>
+                            <td>Reproducing VGG without BatchNorm or augmentation misses the point</td>
+                            <td>Use modern training recipes (BN, cosine LR, MixUp) even on classic nets</td>
+                        </tr>
+                        <tr>
+                            <td>Freezing all layers in transfer learning</td>
+                            <td>For very different domains, frozen low-level features may not fit</td>
+                            <td>Fine-tune the last few blocks too (progressive unfreezing)</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing Inception width with depth</td>
+                            <td>GoogLeNet is deep (22 layers) AND wide (parallel branches)</td>
+                            <td>Study both axes: depth (VGG/ResNet) and width (GoogLeNet)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────────┐
+│                     CNN REVOLUTION KEY POINTS                 │
+├──────────────────────────────────────────────────────────────┤
+│  • 2012-2017: ImageNet top-5 error 15.3% → 2.25%            │
+│  • 2015: ResNet-152 beats human level (3.57% vs 5.1%)       │
+│  • Key architectures: ZFNet → VGG → GoogLeNet → ResNet      │
+│  • Three pillars: depth (VGG/ResNet), width (Inception),     │
+│    normalization (BatchNorm)                                 │
+│  • Hand-crafted features died; features became learned       │
+│  • Transfer learning became the industry standard            │
+└──────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Architecture Comparison Table</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────────┐
+│ ARCHITECTURE COMPARISON (ImageNet)                              │
+├─────────────┬────────┬──────┬───────────┬─────────┬─────────────┤
+│ Name        │ Year   │ Depth│ Params    │ Top-5   │ Key Idea    │
+├─────────────┼────────┼──────┼───────────┼─────────┼─────────────┤
+│ AlexNet     │ 2012   │ 8    │ 60M       │ 15.3%   │ ReLU, GPU   │
+│ ZFNet       │ 2013   │ 8    │ ~60M      │ 11.7%   │ Visualization│
+│ VGG-16      │ 2014   │ 19   │ 138M      │ 7.3%    │ Small kernels│
+│ GoogLeNet   │ 2014   │ 22   │ 6.8M      │ 6.7%    │ 1×1 convs   │
+│ ResNet-152  │ 2015   │ 152  │ 60M       │ 3.57%   │ Residuals   │
+│ DenseNet-121│ 2017   │ 121  │ 8M        │ ~5.1%   │ Dense connect│
+│ SENet       │ 2017   │ -    │ ~146M     │ 2.25%   │ Squeeze-Exc.│
+└─────────────┴────────┴──────┴───────────┴─────────┴─────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <div class="math">
+1. Receptive field stacking:
+   RF = (k1-1) + (k2-1) + ... + 1
+
+2. Two 3×3 convs = one 5×5, with 28% fewer params:
+   18C² vs 25C²
+
+3. Residual block:
+   y = F(x) + x
+   ∂L/∂x = ∂L/∂y × (∂F/∂x + 1)   ← gradient highway
+
+4. BatchNorm:
+   x̂ = (x - μ) / √(σ² + ε)
+   y = γx̂ + β   (γ, β learnable)
+
+5. 1×1 conv FLOPs (bottleneck):
+   Direct 3×3 on 512ch: 9×512×C_out×H×W
+   Bottleneck: (512×C_mid + 9×C_mid×C_out)×H×W
+                </div>
+
+                <h3>One-Page Cheat Sheet</h3>
+                <div class="ascii-diagram">
+CNN REVOLUTION CHEAT SHEET
+==========================
+
+WHY IT HAPPENED
+--------------
+AlexNet (2012) proved deep learning works
+→ Everyone raced to make it deeper, wider, smarter
+→ Error fell below human level by 2015
+
+THE 4 BIG IDEAS
+---------------
+1. DEPTH: VGG (small 3×3 kernels, 19 layers)
+2. WIDTH: GoogLeNet (Inception modules, 1×1 convs)
+3. RESIDUALS: ResNet (skip connections, 152 layers)
+4. NORMALIZATION: BatchNorm (stable training)
+
+THE 3×3 TRICK
+-------------
+Two 3×3 convs = 5×5 receptive field
+18C² params vs 25C² (28% saving) + extra ReLU
+
+RESNET MATH
+-----------
+y = F(x) + x
+gradient flows: ∂L/∂x = ∂L/∂y × (∂F/∂x + 1)
+→ "+1" = gradient highway, no vanishing gradient
+
+BATCHNORM
+---------
+Normalize batch → scale/shift with learnable γ, β
+Training: batch stats | Inference: running stats
+
+TRANSFER LEARNING (THE INDUSTRY GIFT)
+-------------------------------------
+Pretrained ImageNet weights + small new head
+= state-of-the-art on tiny datasets, in minutes
+
+MODERN HERITAGE
+---------------
+• CNN features still power vision backbones today
+• Residual ideas appear in Transformers (2017+)
+• Pretraining → fine-tuning became THE AI pattern
+                </div>
+            </section>
+
+            <!-- Navigation Links (last chapter: no next) -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - AlexNet</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

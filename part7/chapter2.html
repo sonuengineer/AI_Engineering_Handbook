@@ -1,0 +1,2256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 2: Tokens &amp; Vocabulary - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: Tokens &amp; Vocabulary</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: Tokens &amp; Vocabulary</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Vocabulary Is the Model's Alphabet</h3>
+                <p>Chapter 1 covered the <em>tokenizer</em> — the algorithm (BPE, WordPiece, Unigram) that decides <em>where</em> to cut a string. This chapter covers the artifact that algorithm produces and that the transformer actually consumes: the <strong>vocabulary</strong>, a finite, ordered, frozen set of token strings, and the <strong>token IDs</strong> that index it.</p>
+
+                <p>Formally, a vocabulary is a bijection between a set of byte strings and a contiguous range of integers:</p>
+
+                <div class="math">
+Voc = { t0, t1, t2, &hellip;, t(V-1) }        (V = |Voc| token strings)
+
+id : Voc &#8594; {0, 1, &hellip;, V&#8722;1}          (injective, total)
+str : {0, &hellip;, V&#8722;1} &#8594; Voc             (the exact inverse)
+
+encode : bytes &#8594; {0,&hellip;,V&#8722;1}*         (tokenizer; many-to-one in general)
+decode : {0,&hellip;,V&#8722;1}* &#8594; bytes         (concatenate str(&middot;), then interpret)
+
+REQUIRED INVARIANT (round-trip fidelity):
+    decode(encode(s)) == s   for every byte string s
+                </div>
+
+                <p>Everything downstream in the transformer touches the vocabulary at exactly two points, and only two:</p>
+
+                <ul>
+                    <li><strong>The input side.</strong> An embedding matrix <code>E &#8712; &#8477;<sup>V&times;d</sup></code> turns each ID into a <code>d</code>-dimensional vector. This is a <em>lookup</em>, not a matrix multiply (Chapter 3).</li>
+                    <li><strong>The output side.</strong> An unembedding matrix <code>U &#8712; &#8477;<sup>V&times;d</sup></code> turns the final hidden state back into <code>V</code> logits, one score per vocabulary entry, which softmax converts to a distribution over next tokens (Chapter 11).</li>
+                </ul>
+
+                <p>Between those two points the transformer never sees text. Attention, LayerNorm, feed-forward blocks — every mechanism in the rest of Part 7 — operates purely on <code>d</code>-dimensional vectors and has no idea what a "word" is. <strong>The vocabulary is the entire interface between language and linear algebra.</strong></p>
+
+                <h3>Token IDs Are Nominal, Not Ordinal</h3>
+                <p>A token ID is an <em>array index</em>. It carries no magnitude, no ordering, and no distance. Token 5000 is not "between" 4999 and 5001 in any semantic sense, and <code>id("cat") &minus; id("dog")</code> is meaningless arithmetic. The only structure IDs possess is the structure the <em>embedding matrix</em> learns to attach to each row. This is why the very first layer of every transformer is a lookup table rather than a numeric projection: there is nothing numeric about an ID to project.</p>
+
+                <p>The one exception is deliberate: many vocabularies impose a <em>convention</em> on the low IDs — bytes 0&ndash;255 first, or special tokens at 0, 1, 2 — so that code can reason about ranges. That is engineering convention layered on top, not semantics learned by the model.</p>
+
+                <h3>The Granularity Spectrum</h3>
+                <p>Every tokenization scheme is a choice of where to sit on a spectrum between two degenerate endpoints. At one end, the vocabulary is the raw byte alphabet (V = 256) and sequences are maximally long. At the other, the vocabulary is every word in the language (V &rarr; &infin;) and sequences are maximally short but the tail is unbounded.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Granularity</th>
+                            <th>Typical V</th>
+                            <th>Bytes / Token (English)</th>
+                            <th>OOV Possible?</th>
+                            <th>Used By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Byte</td>
+                            <td>256 (+ specials)</td>
+                            <td>1.0</td>
+                            <td>No &mdash; every byte is representable</td>
+                            <td>ByT5, MegaByte, bGPT</td>
+                        </tr>
+                        <tr>
+                            <td>Character (Unicode)</td>
+                            <td>~10<sup>2</sup>&ndash;10<sup>5</sup> (script-dependent)</td>
+                            <td>~1&ndash;3</td>
+                            <td>Yes &mdash; unseen codepoints</td>
+                            <td>CANINE, early char-RNNs</td>
+                        </tr>
+                        <tr>
+                            <td>Subword, no byte fallback</td>
+                            <td>30k&ndash;50k</td>
+                            <td>~3.5&ndash;4.5</td>
+                            <td>Yes &mdash; needs an UNK token</td>
+                            <td>BERT (WordPiece, <code>[UNK]</code>)</td>
+                        </tr>
+                        <tr>
+                            <td>Subword, byte-level / byte-fallback</td>
+                            <td>32k&ndash;256k</td>
+                            <td>~3.5&ndash;4.5</td>
+                            <td><strong>No</strong> &mdash; UNK is structurally impossible</td>
+                            <td>GPT-2/3/4, Llama, Mistral, Gemma</td>
+                        </tr>
+                        <tr>
+                            <td>Word</td>
+                            <td>10<sup>5</sup>&ndash;10<sup>6</sup>, still incomplete</td>
+                            <td>~5&ndash;6</td>
+                            <td>Yes &mdash; unavoidably, by Heaps' law</td>
+                            <td>Pre-2016 NMT and n-gram LMs</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p>Modern LLMs converged on the fourth row for one decisive reason: <strong>byte-level and byte-fallback subword vocabularies make the out-of-vocabulary rate exactly zero by construction</strong>, while still compressing text ~4&times; relative to bytes. Any input, in any script, including binary garbage and never-before-seen emoji, decomposes into tokens the model can at least represent.</p>
+
+                <h3>Special Tokens: The Out-of-Band Control Channel</h3>
+                <p>Not every vocabulary entry corresponds to a piece of text. A handful of entries are <strong>special tokens</strong> — reserved IDs that carry structural or control meaning and are (usually) impossible for the tokenizer to emit from ordinary user text. They are the model's only mechanism for expressing "this is where the document starts," "stop generating," or "this position is filler."</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Token</th>
+                            <th>Role</th>
+                            <th>Seen by Model?</th>
+                            <th>Real Examples</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>BOS / begin-of-sequence</td>
+                            <td>Marks the start of a document; gives the model a non-empty prefix to condition on when predicting token 1</td>
+                            <td>Yes &mdash; embedded and attended</td>
+                            <td><code>&lt;s&gt;</code> (Llama 2), <code>&lt;|begin_of_text|&gt;</code> (Llama 3), <code>[CLS]</code> (BERT)</td>
+                        </tr>
+                        <tr>
+                            <td>EOS / end-of-sequence</td>
+                            <td>Terminates generation; document separator during pretraining</td>
+                            <td>Yes &mdash; and is a valid <em>prediction target</em></td>
+                            <td><code>&lt;/s&gt;</code>, <code>&lt;|endoftext|&gt;</code> (GPT-2), <code>&lt;|eot_id|&gt;</code> (Llama 3 turn end)</td>
+                        </tr>
+                        <tr>
+                            <td>PAD</td>
+                            <td>Fills short sequences so a batch is rectangular</td>
+                            <td><strong>No</strong> &mdash; must be masked out of attention <em>and</em> loss</td>
+                            <td><code>&lt;pad&gt;</code>, <code>[PAD]</code>; many causal LMs reuse EOS and rely on masking</td>
+                        </tr>
+                        <tr>
+                            <td>UNK</td>
+                            <td>Stands in for anything the vocabulary cannot express</td>
+                            <td>Yes, but destroys information irreversibly</td>
+                            <td><code>[UNK]</code> (BERT), <code>&lt;unk&gt;</code> (SentencePiece id 0). <strong>Absent from byte-level vocabularies.</strong></td>
+                        </tr>
+                        <tr>
+                            <td>MASK</td>
+                            <td>Denotes a position to reconstruct in masked language modelling</td>
+                            <td>Yes &mdash; only meaningful for encoder objectives</td>
+                            <td><code>[MASK]</code> (BERT), <code>&lt;extra_id_0&gt;</code>&hellip; (T5 sentinels)</td>
+                        </tr>
+                        <tr>
+                            <td>SEP / role markers</td>
+                            <td>Delimits segments, turns, tool calls, or reasoning blocks</td>
+                            <td>Yes &mdash; the backbone of chat templates</td>
+                            <td><code>[SEP]</code>, <code>&lt;|im_start|&gt;</code>/<code>&lt;|im_end|&gt;</code>, <code>&lt;|start_header_id|&gt;</code></td>
+                        </tr>
+                        <tr>
+                            <td>Reserved / unused</td>
+                            <td>Pre-allocated blank IDs so later fine-tunes can add control tokens without resizing the embedding matrix</td>
+                            <td>Never during pretraining</td>
+                            <td>Llama 3's 256 <code>&lt;|reserved_special_token_N|&gt;</code> slots; T5's 100 <code>&lt;extra_id&gt;</code>s</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Special Tokens Must Not Be Reachable From User Text</h4>
+                    <p>If the literal string <code>&lt;|endoftext|&gt;</code> typed by a user tokenizes to the <em>special</em> ID rather than to the ordinary character tokens, a user can inject a document boundary, a fake system turn, or a premature stop signal into a prompt. Every production tokenizer therefore keeps special tokens out of the ordinary matching path and only inserts them from trusted code (HuggingFace's <code>add_special_tokens</code>, tiktoken's <code>allowed_special</code> / <code>disallowed_special</code> arguments). Treat "can a user forge a special token?" as a security question, not a formatting one.</p>
+                </div>
+
+                <h3>The Vocabulary Is Frozen at Pretraining Time</h3>
+                <p>Because <code>E</code> and <code>U</code> have exactly <code>V</code> rows, and because every one of those rows is trained jointly with the rest of the network, the vocabulary cannot change after pretraining begins without invalidating the weights. A checkpoint and its tokenizer are a <strong>single indivisible artifact</strong>. Serving a model with a mismatched tokenizer does not throw an error — it silently produces fluent-looking garbage, because every ID maps to the wrong embedding row.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The Vocabulary Is a Compression Codebook</h3>
+                <p>BPE was originally a <em>data compression</em> algorithm (Gage, 1994), and that lineage is the clearest way to understand vocabulary sizing. A vocabulary is a codebook: frequent byte sequences get short codes (one token), rare ones get spelled out (several tokens). A bigger codebook compresses better, so the same document becomes a shorter sequence. Since transformer cost is driven by sequence length, <strong>vocabulary size buys you compute</strong>.</p>
+
+                <p>But the codebook itself is not free — it lives in memory as <code>2Vd</code> parameters, and every single forward step must score <em>all</em> <code>V</code> entries to produce a next-token distribution. So you are paying for the codebook on every token, whether or not you use its rare entries.</p>
+
+                <h3>The Central Trade-off, in One Sentence</h3>
+                <p><strong>Growing the vocabulary shortens every sequence (cheaper attention, more text per context window) but widens the softmax and the embedding tables (more parameters, more output-layer FLOPs, fewer gradient updates per rare token).</strong> Everything else in this chapter is a quantification of that sentence.</p>
+
+                <div class="ascii-diagram">
+                          THE VOCABULARY TRADE-OFF
+
+   SMALLER V  &lt;-------------------------------------&gt;  LARGER V
+   (e.g. 256)                                          (e.g. 256k)
+
+ + tiny E / U matrices                    + shorter sequences (T down)
+ + cheap output softmax                   + attention cost ~ T^2 falls fast
+ + every token seen astronomically        + more real text fits in a fixed
+   often -> superb embeddings               context window
+ + trivially multilingual (bytes are      + better multilingual coverage IF
+   script-agnostic)                         trained on multilingual data
+
+ - sequences are 4x longer                - E and U dominate the parameter
+ - attention cost ~ T^2 explodes            budget on small models
+ - a fixed context window holds much      - rare tokens get few gradient
+   less actual text                         updates -> weak / dead embeddings
+ - model must relearn spelling from       - output softmax FLOPs and the
+   scratch every time                       logits tensor (B,T,V) blow up
+                </div>
+
+                <h3>Sequence Length Is the Real Currency</h3>
+                <p>It is tempting to think of tokenization efficiency as a billing detail. It is not — it is an architectural multiplier. Attention cost scales as <code>T&sup2;</code>. If tokenizer A produces sequences 20% shorter than tokenizer B on the same corpus, the attention FLOPs drop by roughly <code>1 &minus; 0.8&sup2; = 36%</code>, and a fixed 8k-token context window holds 25% more actual text. A tokenizer improvement is a free architectural improvement.</p>
+
+                <h3>Why Rare Tokens Are Dangerous</h3>
+                <p>Token frequencies follow a brutal power law. In a vocabulary of 100k, the top few hundred tokens cover a large majority of all occurrences, while the bottom thousands may appear a handful of times per billion tokens of training data. An embedding row that receives almost no gradient stays near its random initialization — it is not a "learned representation" at all, just noise the model has never had reason to organize. Feed such a token to the model and behavior becomes unpredictable. This is the mechanism behind the famous <em>glitch tokens</em> (see History).</p>
+
+                <div class="info-box tip">
+                    <h4>Mental Model: The Phrasebook</h4>
+                    <p>A traveller's phrasebook lists a few thousand useful phrases. Common ones ("where is the station?") are single entries — say them in one breath. Anything missing must be spelled out letter by letter, slowly. A thicker phrasebook means fewer things you have to spell out, but it is heavier to carry and you must scan every page to find the phrase you want. That scan is the softmax over <code>V</code>; the weight is <code>2Vd</code> parameters; the spelling-out is byte fallback.</p>
+                </div>
+
+                <h3>Special Tokens Are Envelope, Not Letter</h3>
+                <p>Think of the token stream as postal mail. The letter is the user's text; BOS/EOS/PAD/role-markers are the envelope, address, and stamp. The model reads both, which is precisely why they must live in a namespace the letter-writer cannot forge. Chat templates are nothing but a standardized envelope format built out of special tokens.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1948&ndash;1951</td>
+                            <td>Claude Shannon formalizes the entropy of English and estimates roughly 1&ndash;1.5 bits per character &mdash; the first quantitative statement that text is highly compressible, and the ancestor of every bits-per-byte comparison used to evaluate LLMs today</td>
+                        </tr>
+                        <tr>
+                            <td>1949</td>
+                            <td>George Zipf publishes <em>Human Behavior and the Principle of Least Effort</em>, describing the rank-frequency power law that makes word-level vocabularies structurally impossible to complete</td>
+                        </tr>
+                        <tr>
+                            <td>1960 / 1978</td>
+                            <td>Herdan and later Heaps describe vocabulary growth <code>V &#8776; kN<sup>&beta;</sup></code> with &beta; &#8776; 0.4&ndash;0.6 &mdash; the number of distinct word types <em>never saturates</em>, no matter how much text you collect</td>
+                        </tr>
+                        <tr>
+                            <td>1994</td>
+                            <td>Philip Gage publishes byte pair encoding as a general-purpose <strong>data compression</strong> algorithm in <em>The C Users Journal</em>. It has nothing to do with NLP for the next 22 years</td>
+                        </tr>
+                        <tr>
+                            <td>2003</td>
+                            <td>Bengio et al.'s neural probabilistic language model makes the output softmax over a large vocabulary the dominant computational cost of neural LMs &mdash; a bottleneck that shapes the next decade of research</td>
+                        </tr>
+                        <tr>
+                            <td>2005&ndash;2012</td>
+                            <td>Workarounds for the large-vocabulary softmax: hierarchical softmax (Morin &amp; Bengio, 2005), noise-contrastive estimation (Mnih &amp; Teh, 2012), and later adaptive softmax (Grave et al., 2017). Modern LLMs abandoned all of these in favour of simply computing the full softmax on GPUs</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>Schuster &amp; Nakajima introduce <strong>WordPiece</strong> for Japanese and Korean voice search &mdash; subword units chosen to maximize training-data likelihood</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>Sutskever, Vinyals &amp; Le's sequence-to-sequence paper uses an explicit <code>&lt;EOS&gt;</code> symbol so a decoder can signal termination &mdash; the direct ancestor of every EOS token in use today</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Luong et al. address the rare-word problem in NMT by post-hoc <code>UNK</code> replacement &mdash; a patch that made clear the real fix had to happen in the vocabulary itself</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>Sennrich, Haddow &amp; Birch repurpose Gage's BPE as a <strong>subword tokenizer</strong> for neural machine translation, finally making open-vocabulary NMT practical. Google's GNMT ships WordPiece with a 32k vocabulary the same year</td>
+                        </tr>
+                        <tr>
+                            <td>2016&ndash;2017</td>
+                            <td>Inan et al. and Press &amp; Wolf independently show that <strong>tying the input embedding and output unembedding</strong> (<code>U = E</code>) improves perplexity while halving vocabulary parameters &mdash; still standard practice in GPT-2, T5 and Gemma</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td><strong>"Attention Is All You Need"</strong> (Vaswani et al.) uses a <em>shared</em> source-target BPE vocabulary of about 37,000 tokens for WMT14 EN&ndash;DE and a 32,000-entry word-piece vocabulary for EN&ndash;FR, with input embeddings, output embeddings and the pre-softmax projection all sharing one weight matrix</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>Kudo introduces the <strong>Unigram LM</strong> tokenizer and subword regularization; Kudo &amp; Richardson release <strong>SentencePiece</strong>, which treats input as a raw Unicode stream (whitespace becomes the visible <code>&#9601;</code> marker) so tokenization is language-agnostic and perfectly reversible</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>BERT ships a 30,522-entry WordPiece vocabulary and normalizes the special-token taxonomy the field still uses: <code>[CLS]</code>, <code>[SEP]</code>, <code>[MASK]</code>, <code>[PAD]</code>, <code>[UNK]</code></td>
+                        </tr>
+                        <tr>
+                            <td>2019</td>
+                            <td>GPT-2 introduces <strong>byte-level BPE</strong>: the base alphabet is the 256 raw bytes, so the OOV rate is provably zero and there is no <code>UNK</code> token at all. Its vocabulary of 50,257 = 256 bytes + 50,000 learned merges + 1 <code>&lt;|endoftext|&gt;</code> becomes the de facto standard for years</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Llama 1/2 ship a 32,000-entry SentencePiece BPE vocabulary with <strong>byte fallback</strong> &mdash; SentencePiece's answer to byte-level BPE, keeping <code>&lt;unk&gt;</code> in the vocabulary but making it unreachable in practice</td>
+                        </tr>
+                        <tr>
+                            <td>Feb 2023</td>
+                            <td>Rumbelow &amp; Watkins document the <strong>"SolidGoldMagikarp" glitch tokens</strong>: strings present in GPT-2's <em>tokenizer</em> training data (Reddit usernames, scraped log fragments) but almost entirely filtered out of the <em>model's</em> training data. Their embedding rows never received meaningful gradient, and feeding them to GPT-2/GPT-3 produced bizarre, evasive, or entirely unrelated output</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Petrov et al. and Ahia et al. quantify the <strong>multilingual tokenization tax</strong>: for the same semantic content, some languages consume many times more tokens than English under English-centric tokenizers &mdash; a direct cost, latency and effective-context-length penalty</td>
+                        </tr>
+                        <tr>
+                            <td>2023&ndash;2024</td>
+                            <td>Vocabularies grow sharply: OpenAI's <code>cl100k_base</code> (&#8776;100k, GPT-3.5/4) and <code>o200k_base</code> (&#8776;200k, GPT-4o); Llama 3's 128,256 = 128,000 BPE + 256 reserved specials; Gemma's 256,128; Qwen2's 151,936. Larger models and multilingual coverage both push V up</td>
+                        </tr>
+                        <tr>
+                            <td>2024</td>
+                            <td>Tao et al., <em>"Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies"</em>, gives the first compute-optimal treatment of V as a scaling variable, finding that most contemporary models were <strong>under-vocabularized</strong> relative to their parameter count</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact: Where 50,257 Comes From</h4>
+                    <p>GPT-2's oddly specific vocabulary size is pure arithmetic, not tuning. The byte-level base alphabet contributes <strong>256</strong> entries, the BPE training run was configured for <strong>50,000</strong> merge operations (each merge creates exactly one new token), and exactly one special token, <code>&lt;|endoftext|&gt;</code>, was appended. 256 + 50,000 + 1 = <strong>50,257</strong>. Llama 3's 128,256 is the same story: 128,000 learned entries plus 256 reserved special slots. When a vocabulary size looks arbitrary, decompose it &mdash; it almost always factors into base alphabet + merges + specials + padding.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>The One Special Token That Did Two Jobs</h4>
+                    <p>GPT-2 shipped with a single special token, <code>&lt;|endoftext|&gt;</code> (ID 50256), which simultaneously served as document separator, BOS and EOS. This minimalism aged badly: the moment chat models needed to distinguish "end of the assistant's turn" from "end of the document," the field had to bolt on new special tokens (ChatML's <code>&lt;|im_start|&gt;</code>/<code>&lt;|im_end|&gt;</code>, Llama 3's <code>&lt;|eot_id|&gt;</code>) and, in some cases, retrain. Llama 3's 256 pre-reserved blank special slots are the lesson learned: <strong>reserve unused IDs during pretraining, because adding them later is expensive.</strong></p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>What a Vocabulary Actually Costs</h3>
+                <p>The vocabulary contributes <code>Vd</code> parameters for the embedding and another <code>Vd</code> for the unembedding (or <code>Vd</code> total if tied). On small models this is a startling fraction of the whole network; on large models it becomes negligible &mdash; which is precisely why large models can afford large vocabularies.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>V</th>
+                            <th>d</th>
+                            <th>Tied?</th>
+                            <th>Vocab Params</th>
+                            <th>Total Params</th>
+                            <th>Vocab Share</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>BERT-base</td>
+                            <td>30,522</td>
+                            <td>768</td>
+                            <td>Yes (MLM head)</td>
+                            <td>23.4M</td>
+                            <td>110M</td>
+                            <td>~21%</td>
+                        </tr>
+                        <tr>
+                            <td>GPT-2 small</td>
+                            <td>50,257</td>
+                            <td>768</td>
+                            <td>Yes</td>
+                            <td>38.6M</td>
+                            <td>124M</td>
+                            <td>~31%</td>
+                        </tr>
+                        <tr>
+                            <td>GPT-2 XL</td>
+                            <td>50,257</td>
+                            <td>1,600</td>
+                            <td>Yes</td>
+                            <td>80.4M</td>
+                            <td>1.56B</td>
+                            <td>~5%</td>
+                        </tr>
+                        <tr>
+                            <td>Llama 2 7B</td>
+                            <td>32,000</td>
+                            <td>4,096</td>
+                            <td>No</td>
+                            <td>262M (131M &times; 2)</td>
+                            <td>6.74B</td>
+                            <td>~3.9%</td>
+                        </tr>
+                        <tr>
+                            <td>Llama 3 8B</td>
+                            <td>128,256</td>
+                            <td>4,096</td>
+                            <td>No</td>
+                            <td>1.05B (525M &times; 2)</td>
+                            <td>8.03B</td>
+                            <td>~13%</td>
+                        </tr>
+                        <tr>
+                            <td>Gemma 2B</td>
+                            <td>256,128</td>
+                            <td>2,048</td>
+                            <td>Yes</td>
+                            <td>525M</td>
+                            <td>~2.5B</td>
+                            <td>~21%</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p>Two engineering consequences fall directly out of this table. First, on a 2B-parameter model with a 256k vocabulary, <em>a fifth of your parameter budget is a lookup table</em> — which is why small multilingual models almost always tie weights. Second, quoting "parameter count" without saying whether embeddings are included is ambiguous; scaling-law work distinguishes <strong>non-embedding parameters</strong> <code>N<sub>nv</sub></code> for exactly this reason.</p>
+
+                <h3>Tied vs. Untied Embeddings</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aspect</th>
+                            <th>Tied (<code>U = E</code>)</th>
+                            <th>Untied (separate <code>U</code>)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Parameters</td>
+                            <td><code>Vd</code></td>
+                            <td><code>2Vd</code></td>
+                        </tr>
+                        <tr>
+                            <td>Rare-token training signal</td>
+                            <td>Row <code>i</code> gets gradient whenever token <code>i</code> is a <em>target</em>, even if never an input &mdash; far more robust</td>
+                            <td>Input row gets gradient <em>only</em> when the token appears as input; a never-used token's row stays at initialization</td>
+                        </tr>
+                        <tr>
+                            <td>Expressiveness</td>
+                            <td>Forces "what this token means as input" = "what predicts this token" &mdash; a real constraint</td>
+                            <td>Input and output roles can specialize independently</td>
+                        </tr>
+                        <tr>
+                            <td>Typical users</td>
+                            <td>GPT-2, T5, Gemma, most models under ~2B params</td>
+                            <td>Llama 2/3, Mistral, most models above ~7B params</td>
+                        </tr>
+                        <tr>
+                            <td>Practical rule</td>
+                            <td>Tie when <code>Vd</code> is a large fraction of the budget</td>
+                            <td>Untie when parameters are cheap relative to the gain</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Pad the Vocabulary to a Nice Number</h3>
+                <p>The final projection is a matrix multiply of shape <code>(B&middot;T, d) &times; (d, V)</code>. GPU tensor cores want the output dimension to be a multiple of 8 (fp16/bf16), and cuBLAS/cuBLASLt heuristics pick dramatically better kernels when it is a multiple of 64 or 128. A "prime-ish" <code>V</code> like 50,257 falls off that path and forces a slow tail kernel.</p>
+
+                <p>The fix is to round <code>V</code> up to the next multiple of 64 or 128 and simply never emit the extra IDs. nanoGPT does exactly this — <code>vocab_size = 50304 = 64 &times; 786</code> instead of 50,257 — and Karpathy measured a double-digit percentage end-to-end training speedup from that one-line change. The 47 phantom rows cost 47&middot;d parameters and learn to predict nothing (the model drives their logits to <code>&minus;&infin;</code> since they never appear as targets). T5 does the same thing: 32,000 SentencePiece pieces + 100 sentinels padded up to 32,128 = 128 &times; 251.</p>
+
+                <div class="info-box tip">
+                    <h4>Cheapest Speedup in the Book</h4>
+                    <p>Round <code>vocab_size</code> up to the next multiple of 128, keep the tokenizer unchanged, and mask or ignore the phantom IDs. It costs a rounding error in parameters, requires no retraining logic, and is one of the few genuinely free wins in transformer engineering.</p>
+                </div>
+
+                <h3>Padding, Masks and Loss Masking</h3>
+                <p><code>PAD</code> is the one special token the model must be prevented from seeing. It requires <em>two</em> separate maskings, and forgetting either is a classic bug:</p>
+
+                <ul>
+                    <li><strong>Attention mask</strong> — pad positions must be excluded as attention <em>keys</em>, or real tokens will attend to filler and their representations will change depending on batch composition. Symptom: identical inputs give different outputs depending on what else was in the batch.</li>
+                    <li><strong>Loss mask</strong> — pad positions must be excluded as prediction <em>targets</em>. In PyTorch the idiom is to set those label entries to <code>-100</code>, the default <code>ignore_index</code> of <code>nn.CrossEntropyLoss</code>. Symptom: suspiciously low loss (predicting PAD is trivial) and a model that learns to emit PAD.</li>
+                </ul>
+
+                <p><strong>Padding side matters for generation.</strong> A decoder-only model generates from the last position of the sequence. With <em>right</em> padding, the last position of a short sequence is a PAD token and generation continues from filler. Batched generation therefore requires <strong>left padding</strong>, with the position IDs offset accordingly. Training, which reads the whole sequence at once, conventionally uses right padding.</p>
+
+                <h3>The Multilingual Tokenization Tax</h3>
+                <p>Tokenizer merges are learned from a corpus. If that corpus is 90% English, the merge table encodes English morphology, and every other language falls back toward per-character or even per-byte segmentation. Under UTF-8, a Latin character is 1 byte, but Devanagari, Chinese, Japanese, Korean and most other scripts use 3 bytes per character — so a script with no dedicated merges costs up to <em>three tokens per character</em>.</p>
+
+                <div class="ascii-diagram">
+FERTILITY: tokens needed for the SAME meaning
+(schematic, English = 1.0 baseline; exact values are
+ tokenizer- and corpus-specific)
+
+English    ##                             1.0x
+Spanish    ###                            1.3x
+German     ###                            1.4x
+Russian    #####                          2.2x
+Chinese    #####                          2.3x
+Hindi      ##########                     4.5x
+Burmese    ####################           9.0x+
+
+CONSEQUENCES, all at once:
+  - API cost scales directly with tokens  -> the same request
+    costs several times more in some languages
+  - latency scales with tokens            -> slower responses
+  - a fixed 8k context holds proportionally less real text
+  - fewer effective training examples per unit of text
+                </div>
+
+                <p>The engineering answer is to train the tokenizer on a corpus that is <em>sampled</em> toward the target language mix (usually with temperature-based upsampling of low-resource languages) and to spend more of the vocabulary budget accordingly — which is exactly why Gemma's 256k and Llama 3's 128k vocabularies exist.</p>
+
+                <h3>Extending a Vocabulary After Pretraining</h3>
+                <p>Domain adaptation sometimes requires new tokens (a new language, chemical notation, code identifiers, new chat control tokens). The mechanics are straightforward; the pitfalls are not:</p>
+                <ol>
+                    <li>Append the new tokens to the tokenizer so existing IDs <strong>do not shift</strong>. Renumbering existing tokens invalidates the entire checkpoint.</li>
+                    <li>Resize <code>E</code> (and <code>U</code>, if untied) by appending rows — <code>model.resize_token_embeddings(len(tokenizer))</code>.</li>
+                    <li><strong>Do not leave the new rows at the default random initialization.</strong> Initialize each new row to the mean of the embeddings of the tokens the new string would previously have decomposed into, or to the mean of all existing embeddings. Random rows have a norm wildly inconsistent with trained rows and produce enormous, destabilizing logits on the first steps.</li>
+                    <li>Re-check any <code>vocab_size</code> padding: resizing usually breaks the multiple-of-64 alignment.</li>
+                    <li>If weights are tied, verify the tie survived the resize; some code paths silently untie.</li>
+                </ol>
+
+                <div class="info-box warning">
+                    <h4>Untrained Embeddings Are a Live Failure Mode</h4>
+                    <p>Any embedding row that received little or no gradient during training — glitch tokens, unused reserved slots, freshly appended tokens, phantom padding rows — sits near its random initialization. Under weight tying such a row also acts as an <em>output</em> direction, and a random direction in <code>d</code>-dimensional space can produce a large dot product with some hidden states, occasionally making an untrained token the argmax. Audit embedding row norms after training and after any resize: rows whose norm is a clear outlier relative to the bulk distribution are almost always untrained.</p>
+                </div>
+
+                <h3>The Tokenizer Is Part of the Model Artifact</h3>
+                <p>Ship <code>tokenizer.json</code>, the merge table, the special-token map, and the chat template <em>with</em> the weights, versioned together. Three failure modes recur in production:</p>
+                <ul>
+                    <li><strong>Tokenizer/checkpoint drift</strong> — a tokenizer update changes an ID; the model now embeds the wrong row. No exception is raised; quality quietly degrades.</li>
+                    <li><strong>Train/serve template mismatch</strong> — training used <code>&lt;|im_end|&gt;</code> as the stop token but serving stops on <code>&lt;/s&gt;</code>, so generation runs past the intended end of turn.</li>
+                    <li><strong>Double BOS</strong> — the chat template inserts <code>&lt;|begin_of_text|&gt;</code> and the tokenizer <em>also</em> adds BOS automatically. Two BOS tokens is an out-of-distribution prefix and measurably degrades output.</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Step 1: Vocabulary Size Arithmetic</h3>
+                <p>For a BPE vocabulary the size is fully determined, not tuned:</p>
+                <div class="math">
+V = |base alphabet| + (number of merge operations) + |specials| + pad
+
+Each merge operation combines two existing tokens into exactly ONE
+new token, so #tokens grows by exactly 1 per merge.
+
+GPT-2 (byte-level BPE):
+    V = 256          (all possible bytes)
+      + 50,000       (merges)
+      + 1            (&lt;|endoftext|&gt;)
+      = 50,257
+
+nanoGPT training config rounds this up for kernel alignment:
+    V' = 50,304 = 64 &times; 786      (47 phantom rows, never emitted)
+
+Llama 3:
+    V = 128,000      (tiktoken-style BPE, multilingual corpus)
+      + 256          (specials, incl. &lt;|reserved_special_token_N|&gt;)
+      = 128,256 = 128 &times; 1002     (already 128-aligned by design)
+
+T5:
+    V = 32,000 SentencePiece pieces + 100 &lt;extra_id&gt; sentinels
+      = 32,100, padded to 32,128 = 128 &times; 251
+                </div>
+
+                <h3>Step 2: Why Word-Level Vocabularies Cannot Work &mdash; Heaps and Zipf</h3>
+                <p><strong>Heaps' law</strong> states that the number of distinct types <code>V</code> observed in a corpus of <code>N</code> tokens grows as a sublinear power law:</p>
+                <div class="math">
+V(N) = k &middot; N^&beta;        with k &#8776; 10&ndash;100,  &beta; &#8776; 0.4&ndash;0.6 for English
+
+Take &beta; = 0.5 for a clean argument:
+
+    V(100N) / V(N) = (100N)^0.5 / N^0.5 = 100^0.5 = 10
+
+    => a 100&times; LARGER corpus contains 10&times; MORE distinct word types.
+
+The vocabulary NEVER saturates. There is no corpus size at which
+you have "seen all the words." Any fixed word-level vocabulary is
+guaranteed to encounter OOV items on new data, forever.
+                </div>
+
+                <p>Now quantify how much a bigger vocabulary <em>helps</em>. Under a generalized <strong>Zipf</strong> law, the token of rank <code>r</code> has probability <code>p(r) &prop; r<sup>&minus;s</sup></code>. The OOV mass left outside a vocabulary of the top <code>V</code> ranks is the tail:</p>
+                <div class="math">
+p(r) = r^(-s) / &zeta;(s)        (normalized over an unbounded rank range, s &gt; 1)
+
+OOV(V) = &#8721;(r=V+1 to &#8734;) p(r)
+       &#8776; (1/&zeta;(s)) &#8747;(V to &#8734;) r^(-s) dr
+       = (1/&zeta;(s)) &middot; [ r^(1-s) / (1-s) ](V to &#8734;)
+       = V^(1-s) / ( (s-1) &middot; &zeta;(s) )
+
+So the OOV rate decays as a POWER LAW in V, with exponent (1-s),
+and for real text s is only slightly above 1.
+
+To HALVE the OOV rate you must multiply V by 2^(1/(s-1)):
+
+    s = 1.5  ->  2^2    =    4&times; larger vocabulary
+    s = 1.2  ->  2^5    =   32&times; larger vocabulary
+    s = 1.1  ->  2^10   = 1024&times; larger vocabulary
+
+This is the mathematical death sentence for word-level vocabularies:
+diminishing returns are catastrophic. Subword and byte-level
+vocabularies do not fight this battle -- they set OOV(V) = 0
+identically, by making every byte string representable.
+                </div>
+
+                <h3>Step 3: The Softmax Over the Vocabulary, Derived</h3>
+                <p>The output head produces a real-valued score for every vocabulary entry and must convert it into a distribution. Softmax is not an arbitrary choice — it is forced by four requirements.</p>
+                <div class="math">
+Let z &#8712; &#8477;^V be the logits. We want p = &phi;(z) on the simplex with:
+
+  (R1) p_i &gt; 0 for all i                (every token has some probability)
+  (R2) &#8721;_i p_i = 1                        (it is a distribution)
+  (R3) &phi;(z + c&#183;1) = &phi;(z) for any scalar c
+                                     (only logit DIFFERENCES matter --
+                                      an absolute score has no meaning)
+  (R4) &phi; is monotone increasing in each z_i
+
+Posit the normalized form forced by (R1)+(R2):
+
+    p_i = g(z_i) / &#8721;_k g(z_k),        g &gt; 0
+
+Impose (R3). Shifting every logit by c must leave every ratio fixed:
+
+    g(z_i + c) / g(z_k + c) = g(z_i) / g(z_k)    for all i, k, c
+
+Fix k and define &lambda;(c) = g(z_k + c)/g(z_k). Then
+
+    g(z + c) = &lambda;(c) &middot; g(z)        for all z, c
+
+which is Cauchy's exponential functional equation. Its only
+positive, monotone solution is
+
+    g(z) = A &middot; e^(&beta;z),   A &gt; 0,  &beta; &gt; 0   (&beta; &gt; 0 gives (R4))
+
+A cancels in the ratio; absorbing &beta; into the scale of z (that is
+the temperature) and setting &beta; = 1:
+
+    p_i = exp(z_i) / &#8721;_k exp(z_k)          &lt;-- SOFTMAX, uniquely determined
+                </div>
+
+                <h3>Step 4: Cross-Entropy, and Why Initial Loss Is exactly ln V</h3>
+                <div class="math">
+Target is a single true token y (a one-hot vector over V classes):
+
+    L = -log p_y = -log( exp(z_y) / &#8721;_k exp(z_k) )
+      = -z_y + log &#8721;_k exp(z_k)                       ... (*)
+
+(*) is the "logit minus log-sum-exp" form every framework computes.
+
+AT INITIALIZATION the output head is small-random, so all logits are
+approximately equal: z_k &#8776; z for all k. Then
+
+    p_i &#8776; e^z / (V &middot; e^z) = 1/V           (uniform over the vocabulary)
+    L   &#8776; -log(1/V) = log V
+
+    V = 50,257   ->  ln V = 10.825
+    V = 32,000   ->  ln V = 10.373
+    V = 128,256  ->  ln V = 11.762
+    V = 256,128  ->  ln V = 12.454
+
+This is the single most useful sanity check in LLM training: step 0
+loss MUST land on ln(V). A materially lower value means the head was
+initialized too large or labels leaked; a higher value means the
+initialization is broken or the logits are miscomputed. nanoGPT
+prints ~10.82 on step 0 with the GPT-2 vocabulary for exactly
+this reason.
+                </div>
+
+                <h3>Step 5: Gradients Into the Vocabulary Matrices</h3>
+                <p>This derivation explains, precisely, why rare tokens develop bad embeddings and why weight tying protects against it.</p>
+                <div class="math">
+Differentiate (*) with respect to logit z_j:
+
+    &#8706;L/&#8706;z_j = -&#948;(j,y) + exp(z_j)/&#8721;_k exp(z_k)
+           = p_j - 1[j = y]
+
+In vector form:   &#8706;L/&#8706;z = p - y          (the classic "p minus y")
+
+The logits come from the unembedding rows: z_j = u_j &middot; h, where
+u_j &#8712; &#8477;^d is row j of U and h &#8712; &#8477;^d is the final hidden state.
+
+UNEMBEDDING GRADIENT (output side):
+    &#8706;L/&#8706;u_j = (&#8706;L/&#8706;z_j) &middot; (&#8706;z_j/&#8706;u_j) = (p_j - 1[j=y]) &middot; h
+
+    => EVERY row of U gets a nonzero gradient on EVERY training
+       token: rows that are not the target are pushed AWAY from h
+       with strength p_j. Even a never-observed token is trained,
+       weakly, to have a low logit.
+
+HIDDEN-STATE GRADIENT (what flows back into the transformer):
+    &#8706;L/&#8706;h = &#8721;_j (p_j - 1[j=y]) &middot; u_j = U&#7488;(p - y)
+
+EMBEDDING GRADIENT (input side), for input IDs i_1..i_T:
+    &#8706;L/&#8706;E[m] = &#8721;(t : i_t = m) &#8706;L/&#8706;x_t
+
+    => row m of E gets a gradient ONLY at positions where token m
+       actually APPEARS IN THE INPUT. A token that never occurs in
+       the training corpus receives EXACTLY ZERO gradient and its
+       embedding row remains at its random initialization forever.
+
+CONSEQUENCE (untied):  a never-seen token has a random INPUT row.
+CONSEQUENCE (tied, U = E): the same row still receives the
+       unembedding gradient (p_m - 0)&middot;h on every single step, so it
+       is dragged toward a well-behaved low-logit region.
+
+This is the mechanism behind glitch tokens, stated exactly.
+                </div>
+
+                <h3>Step 6: Tokenization Efficiency &mdash; Fertility and Compression</h3>
+                <div class="math">
+For a corpus with N_byte bytes, N_char characters, N_word words,
+tokenized into N_tok tokens:
+
+    compression ratio  c = N_byte / N_tok      (bytes per token)
+    fertility          f = N_tok  / N_word     (tokens per word)
+    chars per token      = N_char / N_tok
+
+Typical English values for a modern 100k-vocabulary BPE tokenizer:
+    c &#8776; 4.0 bytes/token,  f &#8776; 1.3 tokens/word
+
+EFFECTIVE CONTEXT WINDOW. A context of T tokens holds
+
+    N_byte(T) = c &middot; T   bytes of real text
+
+    T = 8,192, c = 4.0  ->  ~32,800 bytes  (~32 KB, ~5,500 words)
+    T = 8,192, c = 1.5  ->  ~12,300 bytes  (a 2.7&times; worse tokenizer
+                                            shrinks the usable context
+                                            by the same factor)
+
+ATTENTION SAVINGS FROM BETTER COMPRESSION. Attention FLOPs scale as
+T&sup2;. If tokenizer A yields sequences a factor &rho; &lt; 1 shorter than B:
+
+    FLOPs_A / FLOPs_B = &rho;&sup2;
+
+    &rho; = 0.90  ->  0.81   (19% fewer attention FLOPs)
+    &rho; = 0.80  ->  0.64   (36% fewer attention FLOPs)
+
+A 20% better tokenizer is a 36% attention speedup, for free.
+                </div>
+
+                <h3>Step 7: Bits Per Byte &mdash; Comparing Models Across Tokenizers</h3>
+                <p>Perplexity is <em>per token</em>, so two models with different vocabularies produce perplexities that cannot be compared. A model with a coarser tokenizer predicts fewer, harder tokens and looks worse; a model with a finer tokenizer predicts more, easier tokens and looks better. The fix is to renormalize the total negative log-likelihood by a tokenizer-independent unit: the byte.</p>
+                <div class="math">
+Let the model assign, on a held-out corpus,
+
+    &#8467; = mean cross-entropy in NATS PER TOKEN
+    N_tok = number of tokens the tokenizer produced for that corpus
+    N_byte = number of bytes in that corpus (a tokenizer-INDEPENDENT
+             property of the text itself)
+
+Total NLL of the corpus (nats), by the chain rule of probability,
+is tokenizer-independent up to the segmentation choice:
+
+    NLL_total = &#8467; &middot; N_tok           nats
+
+Convert nats to bits (1 nat = 1/ln 2 bits) and divide by bytes:
+
+    BPB = (&#8467; &middot; N_tok) / (N_byte &middot; ln 2)
+
+Equivalently, using compression ratio c = N_byte/N_tok:
+
+    BPB = &#8467; / (c &middot; ln 2)
+
+WORKED COMPARISON:
+    Model A: &#8467; = 2.10 nats/token, c = 4.2 bytes/token
+             BPB = 2.10 / (4.2 &times; 0.6931) = 0.721
+    Model B: &#8467; = 1.55 nats/token, c = 2.9 bytes/token
+             BPB = 1.55 / (2.9 &times; 0.6931) = 0.771
+
+Model B has MUCH lower perplexity per token (e^1.55 = 4.7 vs
+e^2.10 = 8.2) yet is the WORSE language model on this text:
+it only looked better because its tokenizer chopped the text
+into smaller, easier pieces.
+
+Related identity, for reference:
+    perplexity = exp(&#8467;)          (per token; NOT comparable across
+                                   tokenizers)
+    BPB        = &#8467; / (c &middot; ln 2)  (per byte; comparable across ANY
+                                   tokenizers, including byte-level)
+                </div>
+
+                <div class="info-box">
+                    <h4>Why Every Serious Evaluation Reports Bits-Per-Byte</h4>
+                    <p>The Pile, and most subsequent pretraining evaluations, report bits-per-byte precisely because it is the only cross-tokenizer-comparable likelihood metric. If a paper reports raw perplexity while changing the tokenizer, the comparison is invalid — and this is one of the most reliable "gotcha" questions in an LLM interview.</p>
+                </div>
+
+                <h3>Step 8: The Compute-Optimal Vocabulary Size, Derived</h3>
+                <p>Now put the trade-off on a footing. Fix a corpus of <code>B</code> bytes and a model with <code>N<sub>nv</sub></code> non-vocabulary parameters and width <code>d</code>. Training cost is proportional to (tokens processed) &times; (FLOPs per token).</p>
+                <div class="math">
+Tokens produced from B bytes:      N_tok(V) = B / c(V)
+FLOPs per token (fwd+bwd &#8776; 6&times; params, dense):
+                                   &#966;(V) = 6 &middot; ( N_nv + V&middot;d )
+                                   (V&middot;d covers the unembedding, whose
+                                    matmul cost is the vocabulary's real
+                                    per-token expense; add another V&middot;d
+                                    if untied and both are updated)
+
+Total training cost:
+    C(V) = N_tok(V) &middot; &#966;(V) = 6B &middot; ( N_nv + V d ) / c(V)
+
+Empirically, compression improves only LOGARITHMICALLY with V
+(each doubling of the vocabulary buys a roughly constant additive
+gain in bytes-per-token, because Zipf's tail is flat):
+
+    c(V) &#8776; c0 + &alpha; &middot; ln(V / V0)      =>   c'(V) = &alpha; / V
+
+Minimize C over V. Drop the constant 6B and set the derivative
+of f(V) = (N_nv + V d)/c(V) to zero via the quotient rule:
+
+    f'(V) = [ d &middot; c(V) - (N_nv + V d) &middot; c'(V) ] / c(V)&sup2; = 0
+  =>  d &middot; c(V) = (N_nv + V d) &middot; &alpha;/V
+  =>  V d &middot; c(V) / &alpha; = N_nv + V d
+  =>  V d &middot; ( c(V)/&alpha; - 1 ) = N_nv
+
+                    N_nv
+    ==>   V* = --------------------
+               d &middot; ( c(V*)/&alpha; - 1 )
+
+READING THE RESULT:
+  1. V* grows LINEARLY with non-vocabulary parameters N_nv.
+     Bigger models genuinely deserve bigger vocabularies.
+  2. V* shrinks with width d: a wide model pays more per
+     vocabulary entry, so it wants fewer of them.
+  3. V* grows with &alpha; -- if extra vocabulary bought MORE
+     compression, you would buy more of it. Because &alpha; is small
+     (logarithmic returns), V* stays in the 10^4-10^6 range and
+     never approaches word-level sizes.
+
+ILLUSTRATIVE NUMBERS (c0, &alpha; fitted per tokenizer family; treat
+these as an order-of-magnitude estimate, not a recipe):
+    N_nv = 6.5e9, d = 4096, c &#8776; 4.0 bytes/token, &alpha; &#8776; 0.45
+    c/&alpha; - 1 = 4.0/0.45 - 1 = 7.9
+    V* &#8776; 6.5e9 / (4096 &times; 7.9) &#8776; 2.0 &times; 10^5
+
+An order 10^5 optimum -- which is where Llama 3 (128k), GPT-4o
+(~200k) and Gemma (256k) actually landed, and well ABOVE the
+32k that 7B-class models used in 2023. Tao et al. (2024) reach
+the same qualitative conclusion from fitted scaling laws:
+most 2023-era models were UNDER-vocabularized.
+                </div>
+
+                <h3>Step 9: Memory Cost of the Logits Tensor</h3>
+                <p>One frequently overlooked cost: the logits tensor itself is materialized at shape <code>(B, T, V)</code>, and it is often the single largest activation in the entire model.</p>
+                <div class="math">
+Logits memory (bf16, 2 bytes/element):
+    M = 2 &middot; B &middot; T &middot; V   bytes
+
+B = 8, T = 8192, V = 128,256:
+    M = 2 &times; 8 &times; 8192 &times; 128,256
+      = 1.68 &times; 10^10 bytes &#8776; 16.8 GB   -- for ONE tensor
+
+Compare the whole 8B-parameter model in bf16: ~16 GB.
+The logits tensor can exceed the model itself.
+
+Worse, a naive cross-entropy in fp32 materializes softmax
+intermediates too, tripling this. Mitigations used in practice:
+  - compute the loss in CHUNKS along the T axis, never
+    materializing the full (B,T,V) tensor
+  - fused cross-entropy kernels (e.g. Liger-style) that compute
+    logits and loss tile-by-tile and never store all of z
+  - cast to bf16 and keep only the log-sum-exp accumulator in fp32
+
+This is why very large V is not "free even for big models":
+it costs ACTIVATION memory, not just parameters.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>The Full Round Trip, With Tensor Shapes</h3>
+                <div class="ascii-diagram">
+  "The cat sat"            &lt;- raw text (str)
+        |
+        v
+  [ TOKENIZER ]            &lt;- Chapter 1: BPE merges over UTF-8 bytes
+        |
+        v
+  ["The", " cat", " sat"]  &lt;- token STRINGS (pieces)
+        |
+        v
+  [ VOCABULARY LOOKUP ]    &lt;- THIS CHAPTER: str -&gt; id, a hash map
+        |
+        v
+  [464, 3797, 3332]        &lt;- token IDs, shape (T,)  dtype int64
+        |
+        | batch + pad
+        v
+  ids: (B, T)              &lt;- e.g. (8, 1024) int64.  ~64 KB total.
+        |
+        v
+  [ EMBEDDING  E: (V, d) ] &lt;- gather rows.  NOT a matmul.
+        |
+        v
+  x:   (B, T, d)           &lt;- e.g. (8, 1024, 4096) bf16.  ~64 MB.
+        |
+        v
+  [ N x TRANSFORMER BLOCK ]&lt;- Chapters 4-10. Shape is INVARIANT here;
+        |                      the vocabulary is completely invisible.
+        v
+  h:   (B, T, d)
+        |
+        v
+  [ UNEMBEDDING U: (V, d) ]&lt;- matmul h @ U^T.  THE vocabulary again.
+        |
+        v
+  z:   (B, T, V)           &lt;- LOGITS. (8, 1024, 128256) bf16 = ~2.1 GB!
+        |
+        v
+  [ SOFTMAX over last dim ]&lt;- Chapter 11
+        |
+        v
+  p:   (B, T, V)           &lt;- next-token distribution per position
+        |
+        | sample / argmax
+        v
+  next_id: (B,)            &lt;- an integer in [0, V)
+        |
+        v
+  [ DECODE: id -&gt; bytes, concatenate, then UTF-8 decode ONCE ]
+        |
+        v
+  " on"                    &lt;- text again
+                </div>
+
+                <h3>The Vocabulary Table Itself</h3>
+                <div class="ascii-diagram">
+ ID     | token string (shown with visible space marker)  | kind
+--------+------------------------------------------------+-------------
+      0 | b"\x00"                                        | byte
+      1 | b"\x01"                                        | byte
+    ... |                                                |
+     32 | b" "     (space)                               | byte
+     65 | b"A"                                           | byte
+    ... |                                                |
+    255 | b"\xff"                                        | byte
+--------+------------------------------------------------+-------------
+    256 | "th"                                           | merge #1
+    257 | &#9601;"t"      (&#9601; = leading space)                 | merge #2
+    ... |                                                |
+    464 | &#9601;"The"                                        | merge
+   3797 | &#9601;"cat"                                        | merge
+   3332 | &#9601;"sat"                                        | merge
+    ... |                                                |
+ 50,255 | "ization"                                      | merge #50,000
+--------+------------------------------------------------+-------------
+ 50,256 | &lt;|endoftext|&gt;                                  | SPECIAL
+--------+------------------------------------------------+-------------
+ 50,257 | (phantom, padding to 64-alignment)             | never emitted
+    ... |                                                |
+ 50,303 | (phantom)                                      | never emitted
+
+INVARIANTS:
+  * bytes FIRST  -> guarantees zero OOV (byte fallback always works)
+  * merges NEXT  -> IDs are stable as the merge table is appended to
+  * specials LAST-> new control tokens can be added without renumbering
+  * padding LAST -> alignment rows cost d params each, learn nothing
+                </div>
+
+                <h3>The Same Sentence at Four Granularities</h3>
+                <div class="ascii-diagram">
+Input:  "unbelievable tokenization"     (25 characters, 25 bytes)
+
+BYTE-LEVEL  (V = 256)                         -> 25 tokens
+ u|n|b|e|l|i|e|v|a|b|l|e| |t|o|k|e|n|i|z|a|t|i|o|n
+ zero OOV, maximal sequence length, model must learn spelling
+
+CHARACTER   (V ~ 10^3-10^5 for full Unicode)  -> 25 tokens
+ same segmentation for ASCII; differs only for multi-byte scripts
+ OOV possible for unseen codepoints
+
+SUBWORD BPE (V = 50,257)                      ->  4 tokens
+ "un" | "bel" | "iev" | "able"      (+ 3 for &#9601;"token","ization")
+ morphology emerges WITHOUT being told about morphology
+
+WORD        (V = 10^6, still incomplete)      ->  2 tokens
+ "unbelievable" | "tokenization"
+ shortest, but "unbelievablest" -&gt; [UNK], irrecoverably
+
+           bytes/token   sequence len   OOV    V
+ byte          1.0          25          0%     256
+ char          1.0          25          &gt;0%    10^3+
+ subword       3.6           7          0%     5&times;10^4
+ word         12.5           2          &gt;0%    10^6 (and growing)
+                </div>
+
+                <h3>A Padded Batch: Three Masks That Must Agree</h3>
+                <div class="ascii-diagram">
+Two sequences of unequal length, right-padded to T = 8.
+BOS=1, EOS=2, PAD=0.
+
+              t=0   1     2     3     4     5     6     7
+seq 0 ids  [   1   842   19   771    2     0     0     0  ]
+              BOS  "The" "cat" "sat" EOS   PAD   PAD   PAD
+
+seq 1 ids  [   1   615   88    41   903   77     2     0  ]
+              BOS  ...                            EOS   PAD
+
+attention_mask   (1 = attend, 0 = never a key)
+seq 0      [   1    1     1     1     1     0     0     0  ]
+seq 1      [   1    1     1     1     1     1     1     0  ]
+
+labels (shifted by one; -100 = ignored by CrossEntropyLoss)
+seq 0      [ 842   19   771     2  -100  -100  -100  -100  ]
+seq 1      [ 615   88    41   903    77     2  -100  -100  ]
+                                            ^
+                        EOS IS a real prediction target --
+                        the model must LEARN to stop. Masking it
+                        out produces a model that never terminates.
+
+WHAT BREAKS IF YOU FORGET:
+  no attention mask -> real tokens attend to PAD; identical inputs
+                       give different outputs depending on batchmates
+  no label mask     -> loss is dominated by trivially predicting PAD;
+                       loss looks great, generation emits PAD
+  EOS masked out    -> model never emits EOS; generation runs to the
+                       max-length cap on every request
+                </div>
+
+                <h3>Left vs Right Padding During Generation</h3>
+                <div class="ascii-diagram">
+A decoder-only model continues from the LAST position.
+
+RIGHT PADDING (correct for training, BROKEN for generation)
+  seq 0 [ BOS  A  B  C  PAD  PAD ]   &lt;- last position is PAD
+  seq 1 [ BOS  D  E  F   G    H  ]
+                            ^^^^
+        generation for seq 0 continues from a PAD token,
+        which the model has never been trained to continue from
+
+LEFT PADDING (correct for batched generation)
+  seq 0 [ PAD  PAD  BOS  A  B  C ]   &lt;- last position is a real token
+  seq 1 [ BOS   D    E   F  G  H ]
+                              ^^^
+        both sequences generate from real content.
+        position_ids must be offset so the first REAL token
+        is at position 0, not at the pad offset.
+
+RULE OF THUMB:  train right-padded, generate left-padded.
+                </div>
+
+                <h3>Zipf's Law and the Long Tail of the Vocabulary</h3>
+                <div class="ascii-diagram">
+log10(frequency)
+   ^
+ 8 |*
+   | **
+ 6 |   ***                       slope &#8776; -s (s slightly above 1)
+   |      ****
+ 4 |          *****
+   |               *******
+ 2 |                      **********
+   |                                *****************
+ 0 +---------------------------------------------------&gt; log10(rank)
+   0        1        2        3        4        5
+
+   |&lt;- top 100 ->|                    |&lt;-- the tail: 10,000s of  --&gt;|
+   | ~50% of ALL |                    |  tokens each seen a handful  |
+   | occurrences |                    |  of times per BILLION tokens |
+
+  well-trained embeddings ------------&gt;  near-random embeddings
+                                         (GLITCH TOKEN territory)
+
+Diagnostic: plot ||E[i]|| against training-corpus frequency of
+token i. Trained rows cluster tightly; untrained rows sit at the
+initialization norm (&#8776; &sigma;&#8730;d) and stand out immediately.
+                </div>
+
+                <h3>Where the Parameters Go, as V Grows</h3>
+                <div class="ascii-diagram">
+Vocabulary share of total parameters, d = 4096, untied (2Vd):
+
+V=32k    [##                                  ]  3.9%   (Llama 2 7B)
+V=64k    [####                                ]  7.3%
+V=128k   [#######                             ] 13.1%   (Llama 3 8B)
+V=256k   [#############                       ] 23.2%
+V=512k   [#########################           ] 37.7%
+V=1M     [###################################-] 54.7%   absurd
+
+Same V, but a LARGER model (d = 8192, ~70B non-vocab params):
+
+V=32k    [                                    ]  0.7%
+V=128k   [##                                  ]  2.9%
+V=256k   [###                                 ]  5.7%
+V=512k   [######                              ] 10.7%
+
+=> the SAME vocabulary that is unaffordable at 7B is cheap at 70B.
+   This is the mechanism behind "larger models deserve larger
+   vocabularies" (Tao et al., 2024).
+                </div>
+
+                <h3>Tied vs Untied Vocabulary Matrices</h3>
+                <div class="ascii-diagram">
+UNTIED                              TIED (U = E, one tensor)
+
+  ids                                 ids
+   |                                   |
+   v                                   v
+ +--------+   E: (V,d)              +--------+   E: (V,d)
+ | gather |&lt;--[  V rows  ]          | gather |&lt;--[  V rows  ]--+
+ +--------+                         +--------+                 |
+   |                                   |                       |
+   v                                   v                       |
+ [ transformer blocks ]             [ transformer blocks ]     | SAME
+   |                                   |                       | TENSOR
+   v                                   v                       |
+ +--------+   U: (V,d)              +--------+                 |
+ | matmul |&lt;--[  V rows  ]          | matmul |&lt;----------------+
+ +--------+   (independent)         +--------+
+   |                                   |
+   v                                   v
+ logits (B,T,V)                     logits (B,T,V)
+
+ params: 2Vd                         params: Vd
+ row m of E trained only when        row m of E trained on EVERY
+ token m appears as INPUT            step (via the U gradient)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Byte-Level Encoding of a Leading Space</h3>
+                <p>GPT-2's byte-level BPE never operates on characters — it operates on bytes, then maps each byte to a printable Unicode character so the merge table is human-readable. The space character (byte 32) is not in the printable ranges the mapping preserves, so it is shifted by 256.</p>
+                <div class="math">
+GPT-2's bytes_to_unicode() keeps these byte ranges as themselves:
+    '!'..'~'  (33..126),  '&#161;'..'&#172;'  (161..172),  '&#174;'..'&#255;'  (174..255)
+
+Every OTHER byte b is mapped to codepoint 256 + n, where n counts
+those "other" bytes in order. The other bytes are 0..32, 127..160, 173.
+
+Space is byte 32 -- the 33rd such byte, so n = 32:
+
+    32  ->  chr(256 + 32) = chr(288) = '&#288;'
+
+Which is why every GPT-2 merge table is full of tokens like:
+    "&#288;the"   =  " the"
+    "&#288;cat"   =  " cat"
+    "&#288;&#288;&#288;&#288;" =  four spaces (a single token! -- crucial for
+                        indented code)
+
+CONSEQUENCE: " cat" and "cat" are DIFFERENT tokens with different IDs
+and different embeddings. This is why prompts should not end with a
+trailing space -- doing so forces the model to continue from a
+"space-suffixed" token that rarely appears in that position during
+training, and measurably degrades the next prediction.
+                </div>
+
+                <h3>Example 2: Verifying Step-0 Loss</h3>
+                <div class="math">
+You start training a GPT-2-sized model and see these step-0 losses.
+Diagnose each.
+
+V = 50,257  =&gt;  expected initial loss = ln(50,257) = 10.825
+
+  observed 10.83  -> CORRECT. Head initialized small, logits ~uniform.
+
+  observed 11.60  -> Too HIGH. ln V is the loss of a UNIFORM
+                     distribution; you cannot do worse unless the
+                     model is actively confident and WRONG. Cause:
+                     output head initialized with too large a
+                     variance, so logits are large random numbers.
+                     Fix: scale down the lm_head init (GPT-2 uses
+                     std 0.02, further scaled by 1/sqrt(2N_layer)
+                     on residual projections).
+
+  observed  6.20  -> Too LOW at step 0. The model cannot legitimately
+                     know anything yet. Causes, in order of
+                     likelihood: (a) labels not shifted -- the model
+                     is "predicting" the input it can already see;
+                     (b) a large fraction of labels are PAD and PAD
+                     is not masked; (c) you resumed from a checkpoint
+                     without realizing.
+
+  observed  0.00  -> Labels are identical to the inputs at the same
+                     position. Off-by-one in the shift.
+                </div>
+
+                <h3>Example 3: Perplexity Lies, Bits-Per-Byte Does Not</h3>
+                <div class="math">
+Evaluate two models on the SAME 1,000,000-byte held-out corpus.
+
+Model A (V = 32,000 SentencePiece)
+    tokenized the corpus into      N_tok = 250,000 tokens
+    => c_A = 1,000,000 / 250,000 = 4.00 bytes/token
+    mean loss                      &#8467;_A = 2.10 nats/token
+    perplexity_A = e^2.10 = 8.17
+
+Model B (V = 256, byte-level)
+    tokenized the corpus into      N_tok = 1,000,000 tokens
+    => c_B = 1.00 bytes/token
+    mean loss                      &#8467;_B = 0.55 nats/token
+    perplexity_B = e^0.55 = 1.73
+
+Naive reading: "B has perplexity 1.73 vs A's 8.17, B is 5x better!"
+This is WRONG -- the units are different.
+
+Normalize to bits per byte:
+    BPB_A = &#8467;_A / (c_A &middot; ln2) = 2.10 / (4.00 &times; 0.69315) = 0.757
+    BPB_B = &#8467;_B / (c_B &middot; ln2) = 0.55 / (1.00 &times; 0.69315) = 0.793
+
+    A: 0.757 bits/byte      B: 0.793 bits/byte
+
+MODEL A IS THE BETTER LANGUAGE MODEL. It compresses the same text
+into fewer total bits. B's tiny perplexity is an artifact of being
+asked much easier questions (predict the next BYTE, not the next
+subword).
+
+Sanity anchor: strong LLMs land around 0.6-0.8 BPB on natural
+English text; general-purpose compressors like gzip land around
+2.5-3 bits/byte on the same text.
+                </div>
+
+                <h3>Example 4: Sizing the Parameter Budget</h3>
+                <div class="math">
+You are designing a 1.3B-parameter multilingual model, d = 2048.
+How much vocabulary can you afford?
+
+Non-vocab budget target: N_nv = 1.3e9
+
+  V = 32,000,  tied:    32,000 &times; 2048 =    65.5M  ->  4.8% of 1.36B
+  V = 32,000,  untied:                       131.1M  ->  9.2%
+  V = 128,000, tied:   128,000 &times; 2048 =   262.1M  -> 16.8%
+  V = 128,000, untied:                       524.3M  -> 28.7%
+  V = 256,000, tied:   256,000 &times; 2048 =   524.3M  -> 28.7%
+  V = 256,000, untied:                     1,048.6M  -> 44.6%  &lt;-- no
+
+DECISION: at 1.3B and d = 2048, a 256k vocabulary is only viable
+TIED, and even then it consumes nearly 30% of the budget. Gemma 2B
+made exactly this call: V = 256,128, tied, ~21% of parameters --
+accepted because broad multilingual coverage was the product goal.
+
+Now redo it at d = 8192, N_nv = 70e9:
+  V = 256,000, untied:  2 &times; 256,000 &times; 8192 = 4.19G -> 5.7% of 74B
+
+Same vocabulary. Utterly different affordability.
+                </div>
+
+                <h3>Example 5: Effective Context Across Languages</h3>
+                <div class="math">
+An 8,192-token context window, with an English-centric tokenizer
+whose per-language compression ratios are roughly:
+
+  Language   c (bytes/token)   text that fits in 8,192 tokens
+  ---------  ---------------   -------------------------------
+  English         4.0          32,768 bytes ~ 32.8 KB ~ 5,500 words
+  Spanish         3.4          27,853 bytes            ~ 4,400 words
+  Russian         2.6          21,299 bytes  (Cyrillic: 2 bytes/char)
+  Chinese         2.2          18,022 bytes  (3 bytes/char in UTF-8
+                                              -> ~6,000 characters)
+  Hindi           1.4          11,469 bytes  (3 bytes/char
+                                              -> ~3,800 characters)
+
+An English user gets ~5,500 words of context. A Hindi user, with
+the SAME 8,192-token window and at the SAME per-token API price,
+gets roughly a quarter of the usable content and pays about four
+times as much per unit of meaning.
+
+This is not a rounding error -- it is a structural fairness and
+cost problem created entirely by the vocabulary, and it is why
+Llama 3 (128k) and Gemma (256k) expanded so aggressively over
+Llama 2's 32k.
+                </div>
+
+                <h3>Example 6: The Anatomy of a Glitch Token</h3>
+                <div class="math">
+Setup (this is the real GPT-2/GPT-3 story):
+
+  1. The TOKENIZER was trained on a corpus that included, among
+     other things, scraped Reddit content -- including a thread
+     where users posted long lists of usernames.
+  2. BPE noticed that a string like " SolidGoldMagikarp" occurred
+     often enough IN THAT CORPUS to deserve its own merge, and
+     allocated it a vocabulary ID.
+  3. The MODEL was then trained on a differently filtered corpus,
+     from which that content was largely removed.
+
+Result, in the notation of Step 5:
+
+  count(token appears as INPUT)  &#8776; 0
+  =>  &#8706;L/&#8706;E[m] = &#8721;(t : i_t = m) (...)  =  empty sum  =  0
+
+  The embedding row E[m] receives EXACTLY ZERO gradient for the
+  entire pretraining run. It ends training at its random
+  initialization: a vector of norm &#8776; &sigma;&#8730;d pointing in a
+  direction with no relationship to anything the model learned.
+
+Feed that token in, and the first layer receives pure noise from
+that position. Observed behavior included the model refusing to
+repeat the token, emitting an unrelated word, or producing
+nonsense -- because "unrelated random direction in embedding
+space" is exactly what it was given.
+
+THE LESSON, stated as an engineering rule:
+    Train the tokenizer on the SAME data distribution the model
+    will be trained on, or audit for tokens whose model-corpus
+    frequency is near zero and remove them before pretraining.
+
+SECONDARY LESSON: under weight TYING this failure mode is much
+milder, because E[m] = U[m] still receives the (p_m - 0)&middot;h
+gradient on every step and never stays at initialization.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>The Vocabulary as a ZIP Dictionary</h3>
+                <p>A ZIP archive stores a dictionary of repeated byte sequences and replaces each occurrence with a short reference. A vocabulary is exactly that dictionary, learned once and frozen. A larger dictionary compresses better but must be shipped with every file and searched on every lookup — precisely the <code>2Vd</code> parameters and the <code>O(V)</code> softmax. This is not a loose metaphor: BPE <em>was</em> a compression algorithm before it was a tokenizer, and bits-per-byte literally measures the model as a compressor.</p>
+
+                <h3>Token IDs as Library Call Numbers</h3>
+                <p>A book's call number tells you which shelf to walk to. It does not tell you the book is "bigger" than the one numbered one lower, and averaging two call numbers gives you nothing. Token IDs are call numbers: pure addresses into the embedding shelf. All meaning lives in the book (the embedding row), never in the number.</p>
+
+                <h3>Special Tokens as Stage Directions</h3>
+                <p>A play's script contains dialogue the actors speak and stage directions they obey but never read aloud. BOS, EOS, PAD and role markers are stage directions: the model reads them and changes behavior, but they are not part of the utterance. And as in a real script, a stage direction accidentally typed into a character's line — a user forging <code>&lt;|im_end|&gt;</code> — causes the performance to go badly wrong, which is exactly why the two namespaces must be kept separate.</p>
+
+                <h3>Byte Fallback as Spelling a Name Over the Phone</h3>
+                <p>Asked for a name the listener does not recognize, you spell it: "R-a-t-h-i." Slower, more syllables, but always possible. Byte fallback is the model's ability to spell: any string it lacks a dedicated token for is decomposed to bytes it definitely has. This is the guarantee that makes <code>UNK</code> obsolete — you never have to say "I don't know that word," only "let me spell it out."</p>
+
+                <h3>Vocabulary Size as Shipping Container Size</h3>
+                <p>Move a warehouse with a few enormous containers and you make few trips (short sequences) but each container is expensive to build, hard to fill efficiently, and many sit half-empty (rare tokens with weak embeddings). Use tiny containers and every one is fully utilized and cheap (byte-level), but the number of trips explodes and the road is the bottleneck (<code>T&sup2;</code> attention). The compute-optimal container size derived in Step 8 is exactly the point where marginal trip savings equal marginal container cost.</p>
+
+                <h3>Bits-Per-Byte as Price Per Kilogram</h3>
+                <p>Two supermarkets quote "&pound;3 per pack" and "&pound;1 per pack." The comparison is meaningless until you know the pack size. Perplexity is price per pack; the tokenizer determines the pack. Bits-per-byte is price per kilogram — the only quote you can compare across shops.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. A Complete Vocabulary Class With Byte Fallback and Safe Specials</h3>
+                <pre><code>from typing import Dict, List, Iterable, Optional
+
+class Vocabulary:
+    """A byte-backed vocabulary: an explicit bijection between token
+    byte-strings and integer IDs, with (a) guaranteed-zero OOV via byte
+    fallback and (b) special tokens that user text can never forge."""
+
+    def __init__(self, learned: Iterable[bytes], specials: List[str]):
+        self.id_to_token: List[bytes] = []
+        self.token_to_id: Dict[bytes, int] = {}
+        # Only entries in `match_to_id` are reachable from raw text.
+        # Special tokens are deliberately EXCLUDED from this map.
+        self.match_to_id: Dict[bytes, int] = {}
+
+        # 1) The 256 single-byte tokens go FIRST. This single decision
+        #    is what makes the OOV rate exactly zero: every possible
+        #    byte string has at least one valid segmentation.
+        for b in range(256):
+            self._add(bytes([b]), matchable=True)
+
+        # 2) Learned multi-byte tokens (BPE merges / WordPiece pieces).
+        for tok in learned:
+            self._add(tok, matchable=True)
+
+        # 3) Specials LAST, so adding more later never renumbers
+        #    existing IDs and never invalidates a checkpoint.
+        self.special_to_id: Dict[str, int] = {}
+        for s in specials:
+            self.special_to_id[s] = self._add(s.encode("utf-8"),
+                                              matchable=False)
+
+        self.max_match_len = max(len(t) for t in self.match_to_id)
+
+    def _add(self, tok: bytes, matchable: bool) -&gt; int:
+        if tok in self.token_to_id:
+            return self.token_to_id[tok]
+        idx = len(self.id_to_token)
+        self.id_to_token.append(tok)
+        self.token_to_id[tok] = idx
+        if matchable:
+            self.match_to_id[tok] = idx
+        return idx
+
+    def __len__(self) -&gt; int:
+        return len(self.id_to_token)
+
+    def encode(self, text: str,
+               bos: Optional[str] = None,
+               eos: Optional[str] = None) -&gt; List[int]:
+        """Greedy longest-match over UTF-8 BYTES (not characters).
+        Cannot fail: the length-1 case always matches a byte token."""
+        data = text.encode("utf-8")
+        out: List[int] = []
+        if bos is not None:
+            out.append(self.special_to_id[bos])
+        i = 0
+        while i &lt; len(data):
+            hi = min(self.max_match_len, len(data) - i)
+            for L in range(hi, 0, -1):
+                piece = data[i:i + L]
+                tid = self.match_to_id.get(piece)
+                if tid is not None:
+                    out.append(tid)
+                    i += L
+                    break
+            # L == 1 always succeeds, so the loop always advances.
+        if eos is not None:
+            out.append(self.special_to_id[eos])
+        return out
+
+    def decode(self, ids: List[int], skip_special: bool = True) -&gt; str:
+        """Concatenate BYTES first, decode UTF-8 exactly ONCE.
+        Decoding token-by-token corrupts any multi-byte character
+        that BPE split across a token boundary."""
+        special_ids = set(self.special_to_id.values())
+        raw = b"".join(
+            self.id_to_token[i]
+            for i in ids
+            if not (skip_special and i in special_ids)
+        )
+        return raw.decode("utf-8", errors="replace")
+
+
+vocab = Vocabulary(
+    learned=[b"th", b"the", b" the", b"ing", b"token", b" token",
+             b"ization", b" is", b" a"],
+    specials=["&lt;|bos|&gt;", "&lt;|eos|&gt;", "&lt;|pad|&gt;"],
+)
+
+print("V =", len(vocab))                      # 256 + 9 + 3 = 268
+
+ids = vocab.encode(" tokenization is a the", bos="&lt;|bos|&gt;", eos="&lt;|eos|&gt;")
+print("ids       :", ids)
+print("pieces    :", [vocab.id_to_token[i] for i in ids])
+print("round trip:", vocab.decode(ids) == " tokenization is a the")  # True
+
+# Zero OOV, guaranteed -- even for text with no learned tokens at all.
+exotic = "नमस्ते \U0001f600 \x00\xff"
+print("exotic ok :", vocab.decode(vocab.encode(exotic)) == exotic)   # True
+
+# Special tokens are NOT forgeable from user text.
+forged = vocab.encode("&lt;|eos|&gt;")
+print("forged len:", len(forged), "-- many byte tokens, not 1 special")
+print("is special:", vocab.special_to_id["&lt;|eos|&gt;"] in forged)       # False
+</code></pre>
+
+                <h3>2. Embedding and Unembedding From Raw Tensor Ops</h3>
+                <pre><code>import torch
+
+torch.manual_seed(0)
+V, d, B, T = 268, 32, 2, 5
+
+E = torch.randn(V, d) * 0.02          # input embedding matrix (V, d)
+ids = torch.randint(0, V, (B, T))     # a batch of token IDs   (B, T)
+
+# --- The way it is ACTUALLY done: a gather. Cost O(B*T*d). -----------
+x_gather = E[ids]                                    # (B, T, d)
+
+# --- The way it is often DESCRIBED: one-hot @ E. Cost O(B*T*V*d). ----
+one_hot = torch.zeros(B, T, V)
+one_hot.scatter_(2, ids.unsqueeze(-1), 1.0)          # (B, T, V)
+x_matmul = one_hot @ E                               # (B, T, d)
+
+print(torch.allclose(x_gather, x_matmul, atol=1e-6))  # True
+print("shapes:", x_gather.shape, x_matmul.shape)
+
+# The two are mathematically identical; the gather is V/1 times
+# cheaper. This is why "the embedding layer is a matrix multiply
+# with a one-hot vector" is true on paper and never true in code.
+
+# --- Unembedding: the vocabulary appears a second time. -------------
+h = torch.randn(B, T, d)                             # final hidden states
+U = E                                                # WEIGHT TYING: U is E
+logits = h @ U.t()                                   # (B, T, V)
+print("logits:", logits.shape)
+
+# Untied version -- an independent second (V, d) tensor:
+U_untied = torch.randn(V, d) * 0.02
+logits_untied = h @ U_untied.t()
+print("tied params  :", E.numel())
+print("untied params:", E.numel() + U_untied.numel())
+</code></pre>
+
+                <h3>3. A GPT-Style Vocabulary Head, With Tying and Padding</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class VocabInterface(nn.Module):
+    """Everything in a transformer that touches the vocabulary:
+    the embedding on the way in, the unembedding on the way out."""
+
+    def __init__(self, vocab_size: int, d_model: int,
+                 tie_weights: bool = True, pad_to_multiple_of: int = 64):
+        super().__init__()
+        self.true_vocab_size = vocab_size
+        # Round V up for tensor-core-friendly matmuls. The extra rows
+        # are never emitted by the tokenizer; the model simply learns
+        # to drive their logits very negative.
+        self.padded_vocab_size = (
+            (vocab_size + pad_to_multiple_of - 1)
+            // pad_to_multiple_of * pad_to_multiple_of
+        )
+        self.wte = nn.Embedding(self.padded_vocab_size, d_model)
+        self.lm_head = nn.Linear(d_model, self.padded_vocab_size,
+                                 bias=False)
+        if tie_weights:
+            # ONE tensor, referenced twice -- exactly what GPT-2 and
+            # nanoGPT do. Assigning the Parameter object (not .data)
+            # is what makes the tie survive optimizer construction.
+            self.lm_head.weight = self.wte.weight
+        # GPT-2's initialization: normal(0, 0.02). Keeping this small
+        # is what makes step-0 loss land on ln(V).
+        nn.init.normal_(self.wte.weight, mean=0.0, std=0.02)
+
+    def embed(self, ids: torch.Tensor) -&gt; torch.Tensor:
+        return self.wte(ids)                       # (B,T) -&gt; (B,T,d)
+
+    def unembed(self, h: torch.Tensor,
+                mask_phantom: bool = False) -&gt; torch.Tensor:
+        logits = self.lm_head(h)                   # (B,T,d) -&gt; (B,T,V')
+        if mask_phantom:
+            # Belt-and-braces: make padded rows unsamplable.
+            logits[..., self.true_vocab_size:] = float("-inf")
+        return logits
+
+    def vocab_param_count(self) -&gt; int:
+        n = self.wte.weight.numel()
+        if self.lm_head.weight is not self.wte.weight:
+            n += self.lm_head.weight.numel()
+        return n
+
+
+for tie in (True, False):
+    m = VocabInterface(vocab_size=50257, d_model=768, tie_weights=tie)
+    print(f"tie={tie!s:&lt;5} V={m.true_vocab_size} -&gt; "
+          f"padded {m.padded_vocab_size} "
+          f"({m.padded_vocab_size // 64} x 64), "
+          f"vocab params = {m.vocab_param_count()/1e6:.1f}M")
+
+# tie=True  V=50257 -&gt; padded 50304 (786 x 64), vocab params = 38.6M
+# tie=False V=50257 -&gt; padded 50304 (786 x 64), vocab params = 77.3M
+
+m = VocabInterface(50257, 768, tie_weights=True)
+ids = torch.randint(0, 50257, (2, 16))
+h = torch.randn(2, 16, 768)
+print(m.embed(ids).shape, m.unembed(h).shape)
+# torch.Size([2, 16, 768]) torch.Size([2, 16, 50304])
+</code></pre>
+
+                <h3>4. Numerically Stable Cross-Entropy Over the Vocabulary</h3>
+                <pre><code>import torch
+import torch.nn.functional as F
+
+def log_softmax_stable(logits: torch.Tensor) -&gt; torch.Tensor:
+    """log softmax via the log-sum-exp trick.
+
+    Softmax is invariant to a constant shift (requirement R3 in the
+    derivation), so subtracting the row max is free -- and it caps the
+    largest exponent at e^0 = 1, making overflow impossible.
+    """
+    m = logits.max(dim=-1, keepdim=True).values          # (..., 1)
+    z = logits - m                                       # max is now 0
+    return z - torch.log(torch.exp(z).sum(dim=-1, keepdim=True))
+
+def cross_entropy_from_scratch(logits, targets, ignore_index=-100):
+    """logits: (N, V) float, targets: (N,) int64. Returns mean NLL
+    over non-ignored positions -- the same contract as
+    nn.CrossEntropyLoss(ignore_index=-100)."""
+    logp = log_softmax_stable(logits)                    # (N, V)
+    keep = targets != ignore_index
+    safe = targets.clamp(min=0)                          # gather-safe
+    nll = -logp.gather(1, safe.unsqueeze(1)).squeeze(1)  # (N,)
+    return (nll * keep).sum() / keep.sum()
+
+torch.manual_seed(0)
+V, N = 50257, 64
+
+# Deliberately huge logits: naive exp() would overflow to inf here.
+logits = torch.randn(N, V) * 200.0
+targets = torch.randint(0, V, (N,))
+targets[:8] = -100                                       # ignored slots
+
+mine = cross_entropy_from_scratch(logits, targets)
+ref = F.cross_entropy(logits, targets, ignore_index=-100)
+print(f"scratch={mine.item():.6f}  torch={ref.item():.6f}  "
+      f"match={torch.allclose(mine, ref, atol=1e-4)}")
+
+# --- The ln(V) sanity check every training run must pass ------------
+uniform_logits = torch.zeros(N, V)                       # untrained head
+loss0 = F.cross_entropy(uniform_logits, torch.randint(0, V, (N,)))
+import math
+print(f"step-0 loss = {loss0.item():.4f}  |  ln(V) = {math.log(V):.4f}")
+# step-0 loss = 10.8246  |  ln(V) = 10.8246
+
+# --- Verify the gradient identity dL/dz = p - y ---------------------
+z = torch.randn(1, V, requires_grad=True)
+y = torch.tensor([1234])
+F.cross_entropy(z, y).backward()
+p = torch.softmax(z.detach(), dim=-1)
+expected = p.clone()
+expected[0, y] -= 1.0
+print("dL/dz == p - y :", torch.allclose(z.grad, expected, atol=1e-6))
+</code></pre>
+
+                <h3>5. Building a Padded Batch: Attention Mask and Label Mask</h3>
+                <pre><code>import torch
+import torch.nn.functional as F
+
+PAD_ID, BOS_ID, EOS_ID = 0, 1, 2
+IGNORE = -100                       # nn.CrossEntropyLoss default
+
+def collate(sequences, pad_id=PAD_ID, pad_left=False):
+    """sequences: list[list[int]] already containing BOS/EOS.
+    Returns ids, attention_mask, and shifted labels with pads ignored."""
+    T = max(len(s) for s in sequences)
+    B = len(sequences)
+    ids = torch.full((B, T), pad_id, dtype=torch.long)
+    attn = torch.zeros(B, T, dtype=torch.long)
+    for i, s in enumerate(sequences):
+        n = len(s)
+        if pad_left:                       # for batched GENERATION
+            ids[i, T - n:] = torch.tensor(s)
+            attn[i, T - n:] = 1
+        else:                              # for TRAINING
+            ids[i, :n] = torch.tensor(s)
+            attn[i, :n] = 1
+
+    # Causal LM labels: predict token t+1 from position t.
+    labels = ids.clone()
+    labels[attn == 0] = IGNORE             # never learn to emit PAD
+    inputs = ids[:, :-1]
+    targets = labels[:, 1:]                # the shift
+    return ids, attn, inputs, targets
+
+seqs = [
+    [BOS_ID, 842, 19, 771, EOS_ID],
+    [BOS_ID, 615, 88, 41, 903, 77, EOS_ID],
+]
+ids, attn, inputs, targets = collate(seqs)
+print("ids     :\n", ids)
+print("attn    :\n", attn)
+print("targets :\n", targets)          # -100 where padding was
+
+# targets:
+#  tensor([[ 842,   19,  771,    2, -100, -100],
+#          [ 615,   88,   41,  903,   77,    2]])
+# Note: EOS (2) IS a target. A model whose EOS is masked out
+# never learns to stop generating.
+
+# --- Prove the loss actually ignores pads --------------------------
+V = 1000
+logits = torch.randn(*targets.shape, V)
+loss = F.cross_entropy(logits.reshape(-1, V), targets.reshape(-1),
+                       ignore_index=IGNORE)
+n_scored = (targets != IGNORE).sum().item()
+print(f"loss={loss.item():.4f} over {n_scored} positions "
+      f"(not {targets.numel()})")
+
+# --- The additive attention mask the transformer actually uses -----
+# (B, 1, 1, T) broadcast over heads and query positions; combined
+# with the causal mask in Chapters 5-6.
+key_pad_bias = (1.0 - attn[:, None, None, :].float()) * torch.finfo(
+    torch.float32).min
+print("additive key-padding bias:", key_pad_bias.shape)
+</code></pre>
+
+                <h3>6. Measuring Tokenization Efficiency and Bits-Per-Byte</h3>
+                <pre><code>import math
+from typing import Callable, List
+
+def tokenizer_stats(texts: List[str], encode: Callable[[str], List[int]]):
+    """Compression ratio, fertility and chars-per-token for any
+    tokenizer exposing a str -&gt; list[int] encode function."""
+    n_bytes = sum(len(t.encode("utf-8")) for t in texts)
+    n_chars = sum(len(t) for t in texts)
+    n_words = sum(len(t.split()) for t in texts)
+    n_tok = sum(len(encode(t)) for t in texts)
+    return {
+        "tokens": n_tok,
+        "bytes_per_token": n_bytes / n_tok,
+        "chars_per_token": n_chars / n_tok,
+        "fertility_tok_per_word": n_tok / n_words,
+    }
+
+def bits_per_byte(mean_nats_per_token: float,
+                  n_tokens: int, n_bytes: int) -&gt; float:
+    """The ONLY likelihood metric comparable across tokenizers.
+        BPB = (nats/token * tokens) / (bytes * ln 2)
+    """
+    return (mean_nats_per_token * n_tokens) / (n_bytes * math.log(2))
+
+def perplexity(mean_nats_per_token: float) -&gt; float:
+    """Per-token, and therefore NOT comparable across tokenizers."""
+    return math.exp(mean_nats_per_token)
+
+
+# Two toy tokenizers on identical text: byte-level vs a word-ish one.
+corpus = [
+    "the cat sat on the mat and the dog sat on the log",
+    "tokenization determines how much text fits in a context window",
+]
+
+byte_encode = lambda s: list(s.encode("utf-8"))
+word_encode = lambda s: s.split()          # length is all we need here
+
+for name, enc in [("byte-level", byte_encode), ("word-level", word_encode)]:
+    print(name, tokenizer_stats(corpus, enc))
+
+# Now the cross-tokenizer comparison that perplexity gets wrong.
+n_bytes = sum(len(t.encode("utf-8")) for t in corpus)
+
+for name, nats, ntok in [
+    ("Model A (subword, V=32k)", 2.10, n_bytes // 4),
+    ("Model B (byte-level, V=256)", 0.55, n_bytes),
+]:
+    print(f"{name:&lt;30} ppl={perplexity(nats):6.2f}  "
+          f"BPB={bits_per_byte(nats, ntok, n_bytes):.3f}")
+
+# Model A (subword, V=32k)       ppl=  8.17  BPB=0.757
+# Model B (byte-level, V=256)    ppl=  1.73  BPB=0.793
+# B "wins" on perplexity and LOSES on bits-per-byte. BPB is correct.
+</code></pre>
+
+                <h3>7. Why Vocabulary Padding Speeds Up the Output Projection</h3>
+                <pre><code>import time
+import torch
+
+def bench(V, d=768, B=8, T=1024, iters=30, device="cpu"):
+    """Time the (B*T, d) x (d, V) output projection for a given V."""
+    h = torch.randn(B * T, d, device=device)
+    W = torch.randn(d, V, device=device)
+    for _ in range(5):                     # warm up
+        _ = h @ W
+    if device == "cuda":
+        torch.cuda.synchronize()
+    t0 = time.perf_counter()
+    for _ in range(iters):
+        _ = h @ W
+    if device == "cuda":
+        torch.cuda.synchronize()
+    return (time.perf_counter() - t0) / iters * 1e3   # ms
+
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+for V in (50257, 50304):                   # 50304 = 64 * 786
+    ms = bench(V, device=dev)
+    aligned = "aligned" if V % 64 == 0 else "MISALIGNED"
+    print(f"V={V} ({aligned:&lt;10}) {ms:7.3f} ms/iter  device={dev}")
+
+# On GPU the aligned case picks a better cuBLAS kernel. Karpathy's
+# nanoGPT sets vocab_size=50304 instead of 50257 for exactly this
+# reason and measured a large end-to-end training speedup from the
+# one-line change. Extra params: (50304-50257)*768 = 36,096 -- a
+# 0.03% increase for a double-digit-percent throughput win.
+
+extra_rows = 50304 - 50257
+print(f"phantom rows={extra_rows}, extra params={extra_rows*768:,} "
+      f"({extra_rows*768/38_597_376:.3%} of the embedding table)")
+</code></pre>
+
+                <h3>8. Auditing for Untrained and Glitch Tokens</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+def audit_embeddings(embedding: nn.Embedding, k: int = 10,
+                     z_threshold: float = 3.0):
+    """Untrained rows sit near their random initialization, so their
+    L2 norm is an outlier relative to the bulk of trained rows.
+    Returns the most suspicious token IDs."""
+    with torch.no_grad():
+        norms = embedding.weight.norm(dim=1)          # (V,)
+    med = norms.median()
+    # Median absolute deviation: robust to the outliers we are hunting.
+    mad = (norms - med).abs().median().clamp(min=1e-8)
+    z = (norms - med).abs() / (1.4826 * mad)          # robust z-score
+    suspicious = torch.nonzero(z &gt; z_threshold).flatten()
+    order = z[suspicious].argsort(descending=True)
+    return norms, z, suspicious[order][:k]
+
+torch.manual_seed(0)
+V, d = 2000, 256
+emb = nn.Embedding(V, d)
+nn.init.normal_(emb.weight, std=0.02)
+
+# Simulate training: most rows get pulled to a larger, structured norm.
+with torch.no_grad():
+    emb.weight *= 20.0
+    # ...except 5 tokens that never appeared in the training corpus.
+    never_seen = [7, 42, 1337, 1999, 500]
+    for i in never_seen:
+        emb.weight[i] = torch.randn(d) * 0.02          # still at init
+
+norms, z, flagged = audit_embeddings(emb)
+print("median norm :", norms.median().item())
+print("flagged IDs :", flagged.tolist())
+print("ground truth:", sorted(never_seen))
+print("norms of flagged:", norms[flagged].tolist())
+
+
+def resize_vocab(embedding: nn.Embedding, new_size: int) -&gt; nn.Embedding:
+    """Grow the embedding table WITHOUT randomly initializing the new
+    rows. New rows start at the mean of all trained rows, which has a
+    sane norm and produces sane logits from step 1."""
+    old_size, dim = embedding.weight.shape
+    assert new_size &gt;= old_size, "never shrink: IDs would be remapped"
+    new = nn.Embedding(new_size, dim)
+    with torch.no_grad():
+        new.weight[:old_size] = embedding.weight
+        mean_row = embedding.weight.mean(dim=0, keepdim=True)
+        new.weight[old_size:] = mean_row      # NOT randn()
+    return new
+
+bigger = resize_vocab(emb, V + 8)
+print("new rows norm:", bigger.weight[V:].norm(dim=1)[:3].tolist())
+print("bulk   norm  :", bigger.weight[:V].norm(dim=1).median().item())
+# The two are the same order of magnitude -- which is the point.
+</code></pre>
+
+                <h3>9. Chunked Cross-Entropy: Never Materialize (B, T, V)</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+def chunked_lm_loss(h, targets, lm_head: nn.Linear,
+                    chunk: int = 1024, ignore_index: int = -100):
+    """Compute logits and cross-entropy in slices along the flattened
+    (B*T) axis so the full (B*T, V) logits tensor never exists at once.
+
+    For B=8, T=8192, V=128256 in bf16 the full tensor is ~16.8 GB;
+    with chunk=1024 the peak is ~0.26 GB. This is what production
+    trainers (and fused CE kernels) do."""
+    B, T, d = h.shape
+    hf = h.reshape(B * T, d)
+    tf = targets.reshape(B * T)
+
+    total = hf.new_zeros(())
+    count = 0
+    for s in range(0, hf.shape[0], chunk):
+        hc = hf[s:s + chunk]
+        tc = tf[s:s + chunk]
+        logits = lm_head(hc)                      # (chunk, V) only
+        n = int((tc != ignore_index).sum())
+        if n == 0:
+            continue
+        total = total + F.cross_entropy(
+            logits, tc, ignore_index=ignore_index, reduction="sum")
+        count += n
+    return total / max(count, 1)
+
+torch.manual_seed(0)
+B, T, d, V = 2, 128, 64, 5000
+h = torch.randn(B, T, d)
+targets = torch.randint(0, V, (B, T))
+targets[0, :10] = -100
+lm_head = nn.Linear(d, V, bias=False)
+
+chunked = chunked_lm_loss(h, targets, lm_head, chunk=32)
+naive = F.cross_entropy(lm_head(h).reshape(-1, V),
+                        targets.reshape(-1), ignore_index=-100)
+print(f"chunked={chunked.item():.6f}  naive={naive.item():.6f}  "
+      f"match={torch.allclose(chunked, naive, atol=1e-5)}")
+
+# Peak logits memory, analytically:
+for name, rows in [("naive", B * T), ("chunked(32)", 32)]:
+    print(f"{name:&lt;12} logits bytes = {rows * V * 2:,} (bf16)")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>A model has a vocabulary of 128,256. What loss should you expect at training step 0?
+                        <ol type="a">
+                            <li>0.0</li>
+                            <li>1.0</li>
+                            <li>ln(128,256) &#8776; 11.76</li>
+                            <li>128,256</li>
+                        </ol>
+                    </li>
+                    <li>Why do byte-level BPE vocabularies have no <code>UNK</code> token?
+                        <ol type="a">
+                            <li>Because <code>UNK</code> was deprecated by the Unicode consortium</li>
+                            <li>Because the 256 single-byte tokens in the base alphabet make every possible byte string representable</li>
+                            <li>Because they discard characters they cannot encode</li>
+                            <li>Because they replace unknown text with the EOS token instead</li>
+                        </ol>
+                    </li>
+                    <li>Two models are evaluated on the same corpus with different tokenizers. Which metric permits a valid comparison?
+                        <ol type="a">
+                            <li>Per-token perplexity</li>
+                            <li>Mean cross-entropy in nats per token</li>
+                            <li>Bits per byte</li>
+                            <li>Total number of tokens produced</li>
+                        </ol>
+                    </li>
+                    <li>Under weight tying (<code>U = E</code>), what happens to the embedding row of a token that never appears as an <em>input</em> during training?
+                        <ol type="a">
+                            <li>It receives exactly zero gradient and stays at its random initialization</li>
+                            <li>It still receives gradient on every step through the unembedding path <code>(p_j &minus; 1[j=y])h</code></li>
+                            <li>It is automatically deleted from the vocabulary</li>
+                            <li>It is set to the zero vector by the optimizer</li>
+                        </ol>
+                    </li>
+                    <li>nanoGPT uses <code>vocab_size = 50304</code> rather than GPT-2's actual 50,257. Why?
+                        <ol type="a">
+                            <li>50,304 is the true GPT-2 vocabulary size; 50,257 is a documentation error</li>
+                            <li>The extra 47 rows encode additional special tokens</li>
+                            <li>50,304 is a multiple of 64, which lets cuBLAS select much faster kernels for the output projection</li>
+                            <li>It reduces the model's memory usage</li>
+                        </ol>
+                    </li>
+                    <li>A model trained with right padding produces poor output when generating in batches. What is the most likely cause?
+                        <ol type="a">
+                            <li>The learning rate was too high</li>
+                            <li>Generation continues from a <code>PAD</code> position instead of the last real token; batched generation requires left padding</li>
+                            <li>The vocabulary is too small</li>
+                            <li>The attention mask was applied twice</li>
+                        </ol>
+                    </li>
+                    <li>Under Zipf's law with exponent <code>s</code>, the out-of-vocabulary rate for a word-level vocabulary of size V decays as:
+                        <ol type="a">
+                            <li>Exponentially, as <code>e<sup>&minus;V</sup></code></li>
+                            <li>As a power law <code>V<sup>1&minus;s</sup></code>, so halving OOV can require a 1000&times; larger vocabulary</li>
+                            <li>Linearly in V</li>
+                            <li>It does not decay at all</li>
+                        </ol>
+                    </li>
+                    <li>Tokenizer A produces sequences 20% shorter than tokenizer B on the same corpus. Approximately how do attention FLOPs change?
+                        <ol type="a">
+                            <li>They fall by 20%</li>
+                            <li>They fall by about 36%, since attention cost scales as T&sup2; and 0.8&sup2; = 0.64</li>
+                            <li>They are unchanged</li>
+                            <li>They rise by 20%</li>
+                        </ol>
+                    </li>
+                    <li>Why is the derivation of the compute-optimal vocabulary size <code>V* = N<sub>nv</sub> / (d(c/&alpha; &minus; 1))</code> important?
+                        <ol type="a">
+                            <li>It shows the optimal vocabulary is always 32,000</li>
+                            <li>It shows V* grows linearly with non-vocabulary parameters, so larger models justify larger vocabularies</li>
+                            <li>It shows vocabulary size does not affect compute</li>
+                            <li>It shows the optimum shrinks as models grow</li>
+                        </ol>
+                    </li>
+                    <li>In GPT-2's byte-level BPE, why are <code>"cat"</code> and <code>" cat"</code> different tokens with different IDs?
+                        <ol type="a">
+                            <li>Because of a bug in the original implementation</li>
+                            <li>Because the leading space is part of the token string, encoded as the visible marker <code>&#288;</code>; word-initial and word-internal occurrences are genuinely different contexts</li>
+                            <li>Because spaces are stripped before tokenization</li>
+                            <li>Because <code>"cat"</code> is a special token</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(c), 2(b), 3(c), 4(b), 5(c), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Round-Trip Fuzzer:</strong> Extend the <code>Vocabulary</code> class from the Code section with a property test that generates 10,000 random Unicode strings (including surrogate-adjacent codepoints, emoji, control bytes and mixed scripts) and asserts <code>decode(encode(s)) == s</code> for every one.</li>
+                    <li><strong>Special Token Injection Test:</strong> Write a test suite proving that no user-supplied string can produce a special token ID through <code>encode()</code>, then deliberately break the guarantee by adding specials to the match map and show how a prompt could forge a chat turn boundary.</li>
+                    <li><strong>ln(V) Sanity Harness:</strong> Build a reusable <code>assert_initial_loss(model, vocab_size)</code> helper that runs one forward pass on random data and fails loudly if step-0 loss deviates from <code>ln(V)</code> by more than 2%.</li>
+                    <li><strong>Bits-Per-Byte Evaluator:</strong> Implement a complete BPB evaluation over a text file for an arbitrary HuggingFace causal LM, correctly handling sequence chunking, the first-token edge case, and byte counting of the original file.</li>
+                    <li><strong>Fertility Profiler:</strong> Write a script that measures bytes-per-token and tokens-per-word for one tokenizer across at least six languages using parallel sentences, and renders the multilingual tax as a table.</li>
+                    <li><strong>Padding Alignment Benchmark:</strong> Benchmark the output projection for V &#8712; {32000, 32001, 32064, 50257, 50304, 128000, 128256} on your hardware and plot throughput against V mod 64.</li>
+                    <li><strong>Glitch Token Detector:</strong> Load a real pretrained checkpoint, compute the embedding-norm distribution, flag outlier rows with a robust z-score, and decode the flagged IDs to inspect what strings they correspond to.</li>
+                    <li><strong>Safe Vocabulary Extension:</strong> Add 16 new domain tokens to a pretrained tokenizer and model, initializing each new embedding row as the mean of the embeddings of the sub-tokens the new string previously decomposed into, and show this converges faster than random initialization.</li>
+                    <li><strong>Loss Masking Ablation:</strong> Train a tiny causal LM twice — once with <code>ignore_index=-100</code> on pads and once without — and quantify how much of the "improved" loss in the second run is explained purely by predicting <code>PAD</code>.</li>
+                    <li><strong>Chunked vs Fused Cross-Entropy:</strong> Measure peak memory and wall-clock time for naive, chunked and (if available) fused cross-entropy at V = 128,256 and T = 4096, and derive the crossover chunk size.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Vocabulary Size Scaling Study:</strong> Train identically-sized small transformers (~30M non-embedding params) with V &#8712; {1k, 4k, 16k, 32k, 64k} on a fixed byte budget of text, holding total training FLOPs constant. Report final bits-per-byte (not perplexity) against V, locate the empirical optimum, and compare it to the analytic <code>V*</code> from Step 8.</li>
+                    <li><strong>Multilingual Fairness Audit:</strong> Build a tool that, given any tokenizer, produces a report of per-language cost multipliers, effective context window in characters, and estimated API cost for a fixed document, using a parallel corpus such as FLORES-200. Include a recommendation for how many merges to reallocate.</li>
+                    <li><strong>Tied vs Untied Controlled Experiment:</strong> Pretrain matched models with tied and untied embeddings at two scales (say 50M and 300M non-embedding params) and measure both final loss and the embedding-norm distribution of the rarest 1% of tokens, empirically testing the claim in Step 5 that tying protects rare-token rows.</li>
+                    <li><strong>Production Tokenizer Contract Tester:</strong> Build a CI-runnable suite that pins a tokenizer/checkpoint pair and fails the build on any of: an ID whose string changed, a change in <code>vocab_size</code>, a chat template that emits a double BOS, a stop-token mismatch between training config and serving config, or a special token reachable from user text.</li>
+                    <li><strong>Byte-Level vs Subword Head-to-Head:</strong> Train a byte-level model (V = 256) and a subword model (V = 32k) to the same total training FLOPs, and compare them on bits-per-byte, throughput, robustness to typos and character-level tasks (reversing strings, counting letters), and effective context in characters. Write up when each wins and why.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Derive, from first principles, why the expected loss at step 0 of training a language model equals <code>ln V</code>. Then explain what a step-0 loss of 6.2 with V = 50,257 tells you about the training pipeline.</li>
+                    <li>Two models report perplexities of 8.2 and 1.7 on the same corpus. Can you conclude the second is better? Derive the metric that would let you compare them, and show the algebra converting per-token cross-entropy to bits per byte.</li>
+                    <li>Starting from <code>&#8706;L/&#8706;z = p &minus; y</code>, derive the gradient with respect to a row of the unembedding matrix and a row of the input embedding matrix. Use the difference between the two to explain the glitch-token phenomenon, and explain why weight tying mitigates it.</li>
+                    <li>Derive the compute-optimal vocabulary size for a model with <code>N<sub>nv</sub></code> non-vocabulary parameters and width <code>d</code>, assuming compression grows logarithmically in V. Explain each of the three qualitative conclusions your result implies.</li>
+                    <li>Why did the field move from word-level to subword vocabularies? Use Heaps' law and the Zipf tail integral to show that no fixed word-level vocabulary can achieve a low OOV rate.</li>
+                    <li>Derive softmax as the <em>unique</em> function satisfying positivity, normalization, shift-invariance and monotonicity. Why does shift-invariance matter for numerical stability at V = 128,256?</li>
+                    <li>Explain the two independent maskings <code>PAD</code> requires and give a distinct observable symptom for omitting each one. Why must EOS <em>not</em> be masked out of the loss?</li>
+                    <li>You are told a 7B model with a 32k vocabulary and a 70B model with a 32k vocabulary. Argue quantitatively which one is further from its compute-optimal vocabulary size, and in which direction.</li>
+                    <li>Explain why the logits tensor can be larger than the entire model in memory. Compute the figure for B = 8, T = 8192, V = 128,256 in bf16, and describe three mitigations.</li>
+                    <li>What is the "multilingual tokenization tax"? Explain its mechanism in terms of UTF-8 byte counts and merge-table training data, and describe its three simultaneous consequences for cost, latency and effective context.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement a vocabulary class with guaranteed-zero OOV and special tokens that cannot be forged from user text. Prove both properties with tests.</li>
+                    <li>Implement numerically stable log-softmax and cross-entropy over a vocabulary of 128k from scratch, without <code>F.cross_entropy</code> or <code>F.log_softmax</code>, and verify it against PyTorch for logits with magnitude 200.</li>
+                    <li>Given an embedding matrix <code>E</code> of shape <code>(V, d)</code> and IDs of shape <code>(B, T)</code>, implement the lookup two ways — gather and one-hot matmul — prove they are numerically identical, and state the asymptotic cost of each.</li>
+                    <li>Write a <code>collate_fn</code> that produces <code>input_ids</code>, <code>attention_mask</code> and shifted <code>labels</code> with <code>-100</code> on padding, supporting both left and right padding, and explain in a comment which one generation requires.</li>
+                    <li>Implement bits-per-byte evaluation for a causal LM over a file, correctly handling chunk boundaries so no byte is scored twice or skipped.</li>
+                    <li>Write a function that safely extends a model's vocabulary by <code>k</code> tokens: resize the embedding (and untied unembedding), initialize the new rows sensibly rather than randomly, preserve weight tying if present, and restore multiple-of-64 alignment.</li>
+                    <li>Implement chunked cross-entropy that never materializes the full <code>(B, T, V)</code> logits tensor, and prove it returns exactly the same value as the naive version including <code>ignore_index</code> handling.</li>
+                    <li>Given a pretrained <code>nn.Embedding</code>, write a detector that flags likely-untrained rows using a robust (median/MAD) outlier statistic rather than mean/std, and explain why the robust version is required here.</li>
+                    <li>Write a benchmark demonstrating the throughput difference between <code>V = 50257</code> and <code>V = 50304</code> for the output projection, and compute the parameter cost of the padding as a percentage.</li>
+                    <li>Implement a function that, given a tokenizer and a parallel corpus, returns per-language bytes-per-token and the implied cost multiplier relative to English.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>Training starts at loss 10.82 with V = 50,257 (correct), drops to 2.1 within 200 steps, then the model generates only <code>&lt;|endoftext|&gt;</code> at inference. The training loop is below. Diagnose it.
+                        <pre><code>ids, attn = collate(batch)             # right-padded
+labels = ids.clone()                   # &lt;-- inspect this line
+loss = F.cross_entropy(model(ids).logits[:, :-1].reshape(-1, V),
+                       labels[:, 1:].reshape(-1))</code></pre>
+                    </li>
+                    <li>A fine-tuned model produces fluent text that is subtly, consistently wrong — as if answering a different question. The serving code loads weights from checkpoint <code>v3</code> and the tokenizer from the base repo. What single-line check would confirm the hypothesis, and what is the underlying failure?</li>
+                    <li>Batched generation gives different outputs for the same prompt depending on which other prompts are in the batch. Single-prompt generation is fine. Name the two most likely causes and how to distinguish them.</li>
+                    <li>Your evaluation harness reports a perplexity of 1.4 for a newly trained model versus 12.0 for the baseline, and the team is celebrating. The new model uses a byte-level tokenizer; the baseline uses a 32k subword tokenizer. Explain what is wrong and compute the correct comparison given mean losses of 0.34 and 2.48 nats/token with compression ratios of 1.0 and 4.1 bytes/token.</li>
+                    <li>After <code>resize_token_embeddings(len(tokenizer))</code> to add four control tokens, training loss spikes from 2.1 to 9.7 on the first step and takes 2,000 steps to recover. Explain the mechanism and give the fix.</li>
+                    <li>A model occasionally emits a token that decodes to an unprintable string no user ever typed, always the same ID. Describe the diagnostic you would run on the embedding matrix and what result would confirm your hypothesis.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Comparing perplexity across models with different tokenizers</td>
+                            <td>Perplexity is per <em>token</em>; a finer tokenizer asks easier questions and always looks better. The units are literally different</td>
+                            <td>Report <strong>bits per byte</strong>: <code>BPB = &#8467;/(c &middot; ln 2)</code>, which normalizes by a tokenizer-independent unit</td>
+                        </tr>
+                        <tr>
+                            <td>Serving a checkpoint with a mismatched or updated tokenizer</td>
+                            <td>Every ID maps to a different embedding row. No exception is raised — output stays fluent but is systematically wrong</td>
+                            <td>Version and ship the tokenizer <em>with</em> the weights; add a CI check that pins ID&rarr;string for a fixed probe set</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to mask <code>PAD</code> out of the loss</td>
+                            <td>Predicting PAD is trivial, so the loss curve looks excellent while the model learns to emit padding at inference</td>
+                            <td>Set padded label positions to <code>-100</code> (<code>nn.CrossEntropyLoss</code>'s default <code>ignore_index</code>) — and separately mask them in attention</td>
+                        </tr>
+                        <tr>
+                            <td>Masking <code>EOS</code> out of the loss along with the padding</td>
+                            <td>EOS is a genuine prediction target; if it is never scored, the model never learns to stop and generation always runs to the length cap</td>
+                            <td>Mask only positions after EOS. The EOS position itself must remain a scored target</td>
+                        </tr>
+                        <tr>
+                            <td>Using right padding for batched generation</td>
+                            <td>A decoder-only model continues from the final position, which for short sequences is a PAD token it was never trained to continue from</td>
+                            <td>Left-pad for generation (with offset position IDs), right-pad for training</td>
+                        </tr>
+                        <tr>
+                            <td>Randomly initializing embedding rows added by <code>resize_token_embeddings</code></td>
+                            <td>Random rows have a norm inconsistent with trained rows and produce enormous logits, spiking the loss and destabilizing early fine-tuning</td>
+                            <td>Initialize new rows to the mean of existing embeddings, or to the mean of the sub-tokens the new string previously decomposed into</td>
+                        </tr>
+                        <tr>
+                            <td>Letting user text tokenize into special-token IDs</td>
+                            <td>A user can forge document boundaries, fake system turns or premature stop signals — a prompt-injection primitive, not a formatting quirk</td>
+                            <td>Keep specials out of the ordinary matching path; use <code>disallowed_special</code> / explicit <code>add_special_tokens</code> control at every entry point</td>
+                        </tr>
+                        <tr>
+                            <td>Leaving <code>vocab_size</code> at an unaligned value like 50,257 or 32,001</td>
+                            <td>The <code>(B&middot;T, d)&times;(d, V)</code> output projection falls off the fast cuBLAS/tensor-core path for badly-shaped V</td>
+                            <td>Round up to the next multiple of 64 (or 128) and never emit the phantom IDs — a ~0.03% parameter cost for a large throughput win</td>
+                        </tr>
+                        <tr>
+                            <td>Training the tokenizer on a different corpus than the model</td>
+                            <td>Tokens frequent in the tokenizer corpus but filtered out of the model corpus get zero input-embedding gradient and stay at random initialization — the glitch-token mechanism</td>
+                            <td>Train the tokenizer on the same distribution, and audit embedding-norm outliers before and after pretraining</td>
+                        </tr>
+                        <tr>
+                            <td>Decoding tokens one at a time and concatenating the strings</td>
+                            <td>BPE can split a multi-byte UTF-8 character across two tokens; decoding each piece separately corrupts it into replacement characters</td>
+                            <td>Concatenate the raw <em>bytes</em> of all tokens first, then run a single UTF-8 decode over the joined buffer</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+TOKENS &amp; VOCABULARY CHEAT SHEET
+================================
+
+WHAT IT IS
+  Vocabulary = a frozen bijection {token bytes} &lt;-&gt; {0..V-1}.
+  It is the ENTIRE interface between text and the transformer.
+  It appears exactly TWICE: embedding E (V,d) in, unembedding U (V,d) out.
+  Token IDs are NOMINAL (addresses), never ordinal.
+
+SIZE ARITHMETIC
+  V = |base alphabet| + #merges + |specials| + alignment padding
+  GPT-2   : 256 + 50,000 + 1        = 50,257  (padded to 50,304 = 64x786)
+  Llama 3 : 128,000 + 256           = 128,256 = 128 x 1002
+  T5      : 32,000 + 100 sentinels  = 32,100  (padded to 32,128)
+
+THE FOUR NUMBERS TO KNOW
+  step-0 loss   = ln V            (50,257 -&gt; 10.825;  128,256 -&gt; 11.76)
+  vocab params  = Vd tied, 2Vd untied
+  logits memory = 2*B*T*V bytes in bf16   (can EXCEED the model)
+  BPB           = nats_per_token / (bytes_per_token * ln 2)
+
+THE TRADE-OFF
+  V up   -> shorter sequences (T down, attention ~ T^2 down),
+            more real text per context window
+  V up   -> bigger E/U, wider softmax, bigger logits tensor,
+            fewer gradient updates per rare token
+  optimum: V* = N_nv / ( d * (c/alpha - 1) )   -- grows LINEARLY with
+           non-vocab params. Big models deserve big vocabularies.
+
+SPECIAL TOKENS
+  BOS  start of document      | seen by model
+  EOS  stop signal            | seen AND a required prediction target
+  PAD  batch filler           | masked from attention AND from loss (-100)
+  UNK  unrepresentable text   | ABSENT from byte-level vocabularies
+  MASK reconstruct-here       | encoder objectives only
+  reserved  blank slots       | pre-allocate them; adding later is costly
+
+GRANULARITY
+  byte    V=256    1.0 B/tok   OOV=0     longest sequences
+  subword V=32k+   ~4.0 B/tok  OOV=0*    the modern default
+  word    V=10^6   ~5-6 B/tok  OOV&gt;0     dead (Heaps' law)
+  (* with byte-level BPE or byte fallback)
+
+RULES THAT PREVENT MOST BUGS
+  1. assert step-0 loss == ln(V)
+  2. pad V up to a multiple of 64
+  3. -100 on pad labels, 0 in the attention mask, EOS stays scored
+  4. left-pad to generate, right-pad to train
+  5. ship tokenizer + weights as ONE versioned artifact
+  6. never randomly init rows added by a vocab resize
+</div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Round-trip invariant:</strong> <code>decode(encode(s)) == s</code> for every byte string <code>s</code> — the defining property of a usable vocabulary, guaranteed by byte fallback</li>
+                    <li><strong>Softmax, uniquely determined:</strong> <code>p_i = e^{z_i} / &#8721;_k e^{z_k}</code> — the only form satisfying positivity, normalization, shift-invariance and monotonicity</li>
+                    <li><strong>Cross-entropy:</strong> <code>L = &minus;z_y + log &#8721;_k e^{z_k}</code>; at initialization all logits are equal so <code>L &#8776; ln V</code></li>
+                    <li><strong>Gradient into logits:</strong> <code>&#8706;L/&#8706;z = p &minus; y</code>; into unembedding rows <code>&#8706;L/&#8706;u_j = (p_j &minus; 1[j=y])h</code> (every row, every step); into embedding rows only where the token actually appeared as input (hence glitch tokens)</li>
+                    <li><strong>Bits per byte:</strong> <code>BPB = &#8467;&middot;N<sub>tok</sub> / (N<sub>byte</sub>&middot;ln 2) = &#8467;/(c&middot;ln 2)</code> — the only cross-tokenizer-comparable likelihood metric</li>
+                    <li><strong>Heaps' law:</strong> <code>V(N) = kN<sup>&beta;</sup></code>, &beta; &#8776; 0.5 — vocabulary never saturates, so word-level schemes always have OOV</li>
+                    <li><strong>Zipf tail / OOV rate:</strong> <code>OOV(V) &#8776; V<sup>1&minus;s</sup>/((s&minus;1)&zeta;(s))</code> — power-law decay; halving OOV needs a <code>2<sup>1/(s&minus;1)</sup></code>&times; larger vocabulary</li>
+                    <li><strong>Compute-optimal vocabulary:</strong> <code>V* = N<sub>nv</sub> / (d(c(V*)/&alpha; &minus; 1))</code> — linear in non-vocab parameters, inverse in width</li>
+                    <li><strong>Attention savings from compression:</strong> sequences a factor &rho; shorter give &rho;&sup2; the attention FLOPs; 20% shorter = 36% cheaper</li>
+                    <li><strong>Logits memory:</strong> <code>2&middot;B&middot;T&middot;V</code> bytes in bf16 — often the largest single activation in the model</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Step zero is ln V."</strong> The single fastest way to tell whether a new training run's data pipeline is correct, before spending a single GPU-hour.</li>
+                    <li><strong>"Perplexity is price per pack; BPB is price per kilo."</strong> Never compare packs of different sizes.</li>
+                    <li><strong>"Bytes first, merges next, specials last, padding after that."</strong> That ordering makes OOV impossible, IDs stable, and extensions cheap — in one sentence.</li>
+                    <li><strong>"Train right, generate left."</strong> Padding side, remembered.</li>
+                    <li><strong>"Two masks for PAD, none for EOS."</strong> Pad is masked from attention and from the loss; EOS must stay a scored target or the model never stops.</li>
+                    <li><strong>"IDs are addresses, not amounts."</strong> Nothing about a token ID is numeric except its role as a row index.</li>
+                    <li><strong>"Big models deserve big vocabularies."</strong> <code>V*</code> is linear in non-vocabulary parameters — the one-line summary of Tao et al. (2024).</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Decompose Any Vocabulary Size You See</h4>
+                    <p>When you meet an unfamiliar <code>vocab_size</code>, factor it. 50,257 = 256 + 50,000 + 1. 128,256 = 128,000 + 256. 32,128 = 32,000 + 100, padded to 128&times;251. 50,304 = 64&times;786. Within thirty seconds this tells you the base alphabet, whether the model is byte-level, how many special slots were reserved, and whether the author bothered with kernel alignment — four genuine engineering facts from a single integer.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: The Vocabulary Is the One Thing You Cannot Change Later</h4>
+                    <p>Depth, width, learning rate, data mix and even architecture can all be revised between pretraining runs. The vocabulary cannot: it is baked into <code>V</code> rows of two matrices and into every token ID in every cached dataset. Getting <code>V</code>, the special-token set, and the reserved slots right <em>before</em> the pretraining run starts is a genuinely irreversible decision — which is why Llama 3 reserved 256 blank special tokens it did not yet need.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Vocabulary size:</strong> <code>V = base + merges + specials + alignment padding</code>; always factor it</li>
+                        <li><strong>Zero OOV:</strong> put all 256 byte tokens in the base alphabet; then <code>UNK</code> is structurally impossible</li>
+                        <li><strong>Parameters:</strong> <code>Vd</code> tied, <code>2Vd</code> untied; tie when <code>Vd</code> is a large share of the budget</li>
+                        <li><strong>Sanity check:</strong> step-0 loss must equal <code>ln V</code></li>
+                        <li><strong>Alignment:</strong> round <code>V</code> up to a multiple of 64; never emit the phantom IDs</li>
+                        <li><strong>Batching:</strong> <code>attention_mask</code> zeros on pads, labels <code>-100</code> on pads, EOS stays scored</li>
+                        <li><strong>Generation:</strong> left padding, offset position IDs</li>
+                        <li><strong>Evaluation:</strong> bits per byte, never raw perplexity, across tokenizers</li>
+                        <li><strong>Auditing:</strong> flag embedding rows whose norm is a robust-z outlier — those are untrained</li>
+                        <li><strong>Shipping:</strong> tokenizer, special-token map and chat template are versioned with the weights</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Tokenizer</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - Embeddings &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

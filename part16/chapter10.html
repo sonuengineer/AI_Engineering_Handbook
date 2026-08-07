@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 10: Communication &amp; Scaling - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part16">Part 16 &middot; Forward Deploy Engineer</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 10: Communication &amp; Scaling</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 16: Forward Deploy Engineer</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FDE Role &amp; Mindset</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Customer Discovery</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Rapid Prototyping</a></li>
+                    <li><a href="chapter4.html">Chapter 4: RAG in Production</a></li>
+                    <li><a href="chapter5.html">Chapter 5: AI Agents</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Evals &amp; Quality</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Deployment &amp; Integration</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Monitoring</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security &amp; Compliance</a></li>
+                    <li><a href="chapter10.html" class="active">Chapter 10: Communication &amp; Scaling</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Pricing &amp; Engagement</a></li>
+                    <li><a href="chapter12.html">Chapter 12: FDE Career &amp; Interviews</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 10: Communication &amp; Scaling</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Communication kyun zaroori (FDE mein)?</h3>
+                <p>FDE ka 50% kaam <strong>technical</strong> hai, 50% <strong>human</strong>. Ek perfect solution bhi fail ho sakta hai agar stakeholders onboard nahi, expectations clear nahi, ya handoff kharab ho. Communication = solution ka <strong>adoption engine</strong>.</p>
+
+                <h3>Communication ke 4 audiences</h3>
+                <ol>
+                    <li><strong>Executive sponsor:</strong> ROI, risk, timeline — business language</li>
+                    <li><strong>End users:</strong> Kaise use karna hai, kya milega — simple language</li>
+                    <li><strong>IT/Security:</strong> Architecture, compliance, ops — technical details</li>
+                    <li><strong>Internal team:</strong> Code, evals, runbooks — engineering language</li>
+                </ol>
+
+                <h3>Scaling kya hai (FDE context)?</h3>
+                <ul>
+                    <li><strong>Product scaling:</strong> 1 customer → 10 customers (reusable solution)</li>
+                    <li><strong>Org scaling:</strong> 1 FDE → FDE team (process + documentation)</li>
+                    <li><strong>Technical scaling:</strong> Load, cost, reliability (Chapter 7-8)</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p><strong>"Culture eats strategy for breakfast"</strong> (Peter Drucker) — aur FDE mein: <strong>communication eats engineering for breakfast</strong>. Tera code perfect ho sakta hai, par agar koi use nahi karega, toh value zero.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Translator + tour guide analogy</h3>
+                <p>FDE ek <strong>tour guide</strong> hai jo tourists (customer) ko ek naye sheher (AI system) mein ghoomata hai. Agar guide sirf map aur directions padhe (technical), tourist khoya hua feel karega. Achha guide <strong>kahaniyan, context aur confidence</strong> deta hai.</p>
+
+                <h3>Adoption ki physics</h3>
+                <p>Ek AI system tabhi value deta hai jab log <strong>actually use</strong> karte hain. Usage nahi = value nahi, chahe code kitna bhi accha ho. Communication ka kaam hai: usage ke barriers hatana (dar, confusion, trust issues).</p>
+
+                <div class="ascii-diagram">
+Value = Solution quality × Adoption × Usage
+
+Quality 0.9, Adoption 0.2 → Value = 0.18 (fail)
+Quality 0.8, Adoption 0.9 → Value = 0.72 (success)
+
+Isliye: communication &amp; training = adoption booster
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1990s</td>
+                            <td>Enterprise software failure analysis — 70% failures "people/process" issues, not tech</td>
+                        </tr>
+                        <tr>
+                            <td>2003</td>
+                            <td>Palantir FDE model — embedded engineers + strong customer comms</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>Agile + Scrum — communication ceremonies (standup, demo, retro) standard</td>
+                        </tr>
+                        <tr>
+                            <td>2018+</td>
+                            <td>Design thinking + UX research — adoption-first mindset</td>
+                        </tr>
+                        <tr>
+                            <td>2023+</td>
+                            <td>AI adoption consulting — FDEs ne "change management" role bhi sambhala</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Studies kehte hain ki enterprise software projects mein <strong>70-80% failures</strong> technical nahi, balki adoption/communication issues hote hain. Isliye FDE role mein soft skills utna hi important jitna code.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Communication artifacts (templates)</h3>
+                <ol>
+                    <li><strong>Kickoff doc:</strong> Problem, scope, metrics, timeline, RACI</li>
+                    <li><strong>Weekly status:</strong> Progress, blockers, decisions, next week</li>
+                    <li><strong>Demo script:</strong> 10-min live demo — story + metrics</li>
+                    <li><strong>Runbook:</strong> Ops ke liye — incidents, monitoring, recovery</li>
+                    <li><strong>Handoff doc:</strong> Architecture, config, known issues, roadmap</li>
+                </ol>
+
+                <h3>Scaling playbook (1 → N customers)</h3>
+                <ol>
+                    <li><strong>Productize:</strong> Customer-specific code ko configurable banao (env vars, config files)</li>
+                    <li><strong>Package:</strong> Docker image + Helm chart + deployment doc</li>
+                    <li><strong>Templatize:</strong> Kickoff/runbook/handoff templates ready</li>
+                    <li><strong>Automate:</strong> CI/CD + monitoring setup — repeatable</li>
+                    <li><strong>Enable team:</strong> Onboarding runbook, training sessions</li>
+                </ol>
+
+                <h3>Meeting framework (FDE standard)</h3>
+                <ul>
+                    <li><strong>Standup (15 min):</strong> Kal kya hua, aaj kya, blockers</li>
+                    <li><strong>Weekly sync (30 min):</strong> Demo, metrics, risks, decisions</li>
+                    <li><strong>Monthly review:</strong> ROI update, roadmap, sponsorship renewal</li>
+                    <li><strong>Incident call:</strong> When things break (Chapter 8 runbooks)</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Adoption metrics</h3>
+                <div class="math">
+Adoption rate = active users / eligible users
+Usage depth   = actions per active user / week
+Retention     = users still active after 90 days / initial
+
+Example:
+  Adoption 60%, Usage 12/wk, Retention 70%
+  → healthy; if Adoption &lt; 30% → communication/training problem
+                </div>
+
+                <h3>Scaling economics</h3>
+                <div class="math">
+Cost per customer (FDE model):
+  Onboard cost = setup + integration + training
+  Run cost     = infra + LLM + support (monthly)
+
+  Fixed: productized stack (cheaper each time)
+  Variable: per-customer customization
+
+  Scaling saves: 1st customer $50k → 10th customer $15k
+  (playbook + templates = 3× cheaper)
+                </div>
+
+                <h3>Net promoter/feedback math</h3>
+                <div class="math">
+NPS = %promoters - %detractors
+  (9-10 = promoters, 0-6 = detractors)
+
+  Positive NPS &gt; 50 = excellent for enterprise AI
+  NPS &lt; 0 → adoption likely to fail
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Stakeholder communication map</h3>
+                <div class="ascii-diagram">
+              ┌────────────────────┐
+              │ Executive Sponsor  │  monthly: ROI, risk
+              │ (CFO/VP)           │
+              └─────────┬──────────┘
+                        │
+        ┌───────────────┼───────────────┐
+        ▼               ▼               ▼
+┌────────────┐  ┌────────────┐  ┌────────────┐
+│ End Users  │  │ IT/Sec     │  │ Internal   │
+│ weekly:    │  │ weekly:    │  │ daily:     │
+│ demos,     │  │ arch,      │  │ standup,   │
+│ training,  │  │ compliance │  │ code,      │
+│ feedback   │  │ ops        │  │ evals      │
+└────────────┘  └────────────┘  └────────────┘
+                </div>
+
+                <h3>2. Scaling: 1 customer → N customers</h3>
+                <div class="ascii-diagram">
+Customer 1 (bespoke):
+  [code for customer A] ── manual, slow
+
+Customer 2-3 (productized):
+  [config-driven app] + [template docs] ── faster
+
+Customer N (platform):
+  [self-serve deploy] + [auto monitoring] ── scale
+                </div>
+
+                <h3>3. Handoff ownership</h3>
+                <div class="ascii-diagram">
+Phase 1: FDE leads           Phase 2: Joint          Phase 3: Customer leads
+FDE ████████  Customer ░░   FDE ████  Customer ████   FDE ░░  Customer ████████
+  ────────► weeks ─────────►  ────► months ────►  ─────────►
+  FDE builds + trains      FDE supports           FDE on-call only
+  customer shadowing       customer operating     (runbooks ready)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Executive demo that won renewal</h3>
+                <p><strong>Problem:</strong> 3 mahine ho gaye, CFO ko value dikh nahi rahi — renewal risk.</p>
+                <p><strong>FDE action:</strong> Before/after dashboard: support cost $80k → $52k/month, resolution time -60%. 10-min demo: live tickets + ROI slide. CFO sponsor ban gaya.</p>
+
+                <h3>Example 2: User training program</h3>
+                <p><strong>Problem:</strong> Adoption 25% — support agents tool use nahi kar rahe.</p>
+                <p><strong>FDE action:</strong> 30-min hands-on workshops ×3, cheat-sheet cards, champion users (power users) appointed. Adoption 25% → 70% in 6 weeks.</p>
+
+                <h3>Example 3: Scaling to second customer</h3>
+                <p><strong>Problem:</strong> Customer 2 same chatbot chahta hai — bespoke rebuild 8 hafte.</p>
+                <p><strong>FDE action:</strong> Config-driven version (docs source, prompts, branding via config) — Customer 2 onboard 2 hafte mein. Playbook + templates save 75% time.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Tour guide analogy</h3>
+                <p>Pehle bhi explain kiya — <strong>tour guide</strong> technical detail + story dono deta hai. Sirf map (tech) nahi, culture aur confidence bhi. Guide ka kaam tourist ko "ghumna" (use karna) par hai.</p>
+
+                <h3>2. Cooking show analogy</h3>
+                <p>Chef sirf dish nahi banata, <strong>process bhi explain</strong> karta hai (show mein) — taaki viewer ghar par bana sake. FDE ka demo bhi aisa hi hai: kya banaya + kaise + kyun — taaki customer khud (handoff) bana sake.</p>
+
+                <h3>3. Relay race analogy</h3>
+                <p>Handoff ek <strong>relay race</strong> ka baton (baton) pass hai. FDE ne race ke 2 laps (build + deploy) daude; ab customer ko baton dena hai (ops). Baton pass clear na ho toh race haarti hai — isliye handoff doc + training = baton pass.</p>
+
+                <div class="ascii-diagram">
+FDE lap 1 ──► FDE lap 2 ──► [baton pass] ──► Customer lap
+   build          deploy        handoff doc      ops
+                                + training
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Weekly status report generator</h3>
+                <pre><code># scripts/weekly_report.py - status report from data
+
+from datetime import date
+from dataclasses import dataclass, field
+
+
+@dataclass
+class WeeklyReport:
+    """Build a stakeholder-ready weekly status."""
+    customer: str
+    week: str
+    highlights: list = field(default_factory=list)
+    metrics: dict = field(default_factory=dict)
+    blockers: list = field(default_factory=list)
+    next_week: list = field(default_factory=list)
+
+    def render(self) -> str:
+        lines = []
+        lines.append("=" * 60)
+        lines.append(f" {self.customer} — Weekly Status ({self.week})")
+        lines.append("=" * 60)
+        lines.append("\nHIGHLIGHTS")
+        for h in self.highlights:
+            lines.append(f"  ✓ {h}")
+        if self.metrics:
+            lines.append("\nMETRICS (this week)")
+            for k, v in self.metrics.items():
+                lines.append(f"  {k}: {v}")
+        lines.append("\nBLOCKERS")
+        for b in self.blockers:
+            lines.append(f"  ! {b}")
+        lines.append("\nNEXT WEEK")
+        for n in self.next_week:
+            lines.append(f"  → {n}")
+        lines.append("=" * 60)
+        return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    report = WeeklyReport(
+        customer="Acme Manufacturing",
+        week=str(date.today()),
+        highlights=[
+            "AI defect detection 93% → 97% on production line",
+            "Plant 2 pilot started",
+        ],
+        metrics={
+            "queries/week": 850,
+            "accuracy (golden set)": "96%",
+            "no-hit rate": "11%",
+            "user feedback": "4.4/5",
+        },
+        blockers=[
+            "NOC access for new region (pending approval)",
+        ],
+        next_week=[
+            "Plant 2 full rollout",
+            "No-hit rate fix (re-index legacy docs)",
+        ],
+    )
+    print(report.render())
+</code></pre>
+
+                <h3>Python: Handoff document generator</h3>
+                <pre><code># scripts/handoff.py - generate handoff doc skeleton
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class HandoffDoc:
+    """Build the customer handoff documentation."""
+    customer: str
+    architecture: str = ""
+    env_vars: list = field(default_factory=list)
+    runbooks: list = field(default_factory=list)
+    known_issues: list = field(default_factory=list)
+    contacts: dict = field(default_factory=dict)
+    roadmap: list = field(default_factory=list)
+
+    def render(self) -> str:
+        doc = []
+        doc.append(f"# {self.customer} — Handoff Document")
+        doc.append(f"\n## Architecture\n{self.architecture}")
+        doc.append("\n## Environment Variables")
+        for e in self.env_vars:
+            doc.append(f"- `{e}`")
+        doc.append("\n## Runbooks")
+        for r in self.runbooks:
+            doc.append(f"- {r}")
+        doc.append("\n## Known Issues")
+        for i in self.known_issues:
+            doc.append(f"- {i}")
+        doc.append("\n## Contacts")
+        for role, person in self.contacts.items():
+            doc.append(f"- {role}: {person}")
+        doc.append("\n## Roadmap")
+        for r in self.roadmap:
+            doc.append(f"- {r}")
+        return "\n".join(doc)
+
+
+if __name__ == "__main__":
+    doc = HandoffDoc(
+        customer="Acme Manufacturing",
+        architecture=(
+            "FastAPI service + Postgres(pgvector) + "
+            "OpenAI API, deployed in customer AWS VPC"),
+        env_vars=["DATABASE_URL", "OPENAI_API_KEY",
+                  "REDIS_URL", "REGION"],
+        runbooks=["incident-response.md",
+                  "reindex-docs.md", "restart-service.md"],
+        known_issues=["Re-index manual hai (v2 mein auto)",
+                      "P95 latency Friday peak par 5.2s"],
+        contacts={"Technical": "Priya (Acme IT)",
+                  "Business": "Rahul (Ops head)",
+                  "Escalation": "FDE team on-call"},
+        roadmap=["Auto re-index on doc upload",
+                 "Multi-plant dashboard"],
+    )
+    print(doc.render())
+</code></pre>
+
+                <h3>Python: Adoption metrics tracker</h3>
+                <pre><code># scripts/adoption.py - track adoption over time
+
+from datetime import date, timedelta
+
+
+class AdoptionTracker:
+    """Track and alert on adoption metrics."""
+
+    def __init__(self, eligible_users: int):
+        self.eligible = eligible_users
+        self.weekly = {}   # week -> (active_users, actions)
+
+    def record_week(self, active_users: int, actions: int):
+        week = date.today().strftime("%Y-W%W")
+        self.weekly[week] = (active_users, actions)
+
+    def adoption_rate(self, week=None):
+        if week is None:
+            week = max(self.weekly.keys())
+        active, _ = self.weekly[week]
+        return active / self.eligible
+
+    def usage_depth(self, week=None):
+        if week is None:
+            week = max(self.weekly.keys())
+        active, actions = self.weekly[week]
+        return actions / max(active, 1)
+
+    def health_check(self) -> str:
+        adoption = self.adoption_rate()
+        depth = self.usage_depth()
+        status = "healthy"
+        if adoption < 0.30:
+            status = ("LOW ADOPTION — training + "
+                      "communication needed")
+        elif depth < 5:
+            status = ("LOW USAGE DEPTH — feature awareness "
+                      "campaign needed")
+        return (f"Adoption: {adoption:.0%} | "
+                f"Usage/wk: {depth:.1f} | {status}")
+
+
+if __name__ == "__main__":
+    t = AdoptionTracker(eligible_users=100)
+    t.record_week(25, 60)   # week 1
+    t.record_week(70, 840)  # week 6 (after training)
+    print(t.health_check())
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>FDE communication ka audience 1 (executive) ko kya dena chahiye?
+                        <ol type="a">
+                            <li>Code details</li>
+                            <li>ROI, risk, timeline</li>
+                            <li>SQL queries</li>
+                            <li>Model weights</li>
+                        </ol>
+                    </li>
+                    <li>Adoption rate ka formula?
+                        <ol type="a">
+                            <li>Active users / eligible users</li>
+                            <li>Total users × eligible</li>
+                            <li>Eligible / active</li>
+                            <li>Active - eligible</li>
+                        </ol>
+                    </li>
+                    <li>Enterprise software failures ka main reason?
+                        <ol type="a">
+                            <li>Technical bugs</li>
+                            <li>Adoption/communication issues</li>
+                            <li>Slow hardware</li>
+                            <li>Network issues</li>
+                        </ol>
+                    </li>
+                    <li>Handoff doc mein kya hota hai?
+                        <ol type="a">
+                            <li>Architecture, env vars, runbooks, contacts</li>
+                            <li>Sirf passwords</li>
+                            <li>Sirf roadmap</li>
+                            <li>Sirf code files</li>
+                        </ol>
+                    </li>
+                    <li>Scaling mein "productize" ka matlab?
+                        <ol type="a">
+                            <li>Har customer ke liye naya code</li>
+                            <li>Customer-specific code ko configurable banana</li>
+                            <li>Code delete karna</li>
+                            <li>Sirf docs likhna</li>
+                        </ol>
+                    </li>
+                    <li>NPS ka formula?
+                        <ol type="a">
+                            <li>%promoters - %detractors</li>
+                            <li>%promoters + %detractors</li>
+                            <li>%detractors / %promoters</li>
+                            <li>%promoters × %detractors</li>
+                        </ol>
+                    </li>
+                    <li>Retention metric kya measure karta hai?
+                        <ol type="a">
+                            <li>90 din baad bhi kitne users active hain</li>
+                            <li>Kitne users ne login kiya</li>
+                            <li>Kitna cost laga</li>
+                            <li>Kitne errors aaye</li>
+                        </ol>
+                    </li>
+                    <li>Weekly status mein kya hota hai?
+                        <ol type="a">
+                            <li>Progress, blockers, metrics, next steps</li>
+                            <li>Sirf success stories</li>
+                            <li>Sirf code diffs</li>
+                            <li>Sirf meetings ke minutes</li>
+                        </ol>
+                    </li>
+                    <li>"Champion users" kaun hote hain?
+                        <ol type="a">
+                            <li>Power users jo dusro ko help/train karte hain</li>
+                            <li>Jo system use nahi karte</li>
+                            <li>Sirf testers</li>
+                            <li>Sirf managers</li>
+                        </ol>
+                    </li>
+                    <li>Adoption &lt; 30% hone par kya karna chahiye?
+                        <ol type="a">
+                            <li>Code rewrite</li>
+                            <li>Training + communication + barriers remove</li>
+                            <li>System band karo</li>
+                            <li>Model badlo</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(a), 3(b), 4(a), 5(b), 6(a), 7(a), 8(a), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>WeeklyReport mein "decisions made this week" section add karo.</li>
+                    <li>HandoffDoc mein deployment steps ka section add karo (ordered list).</li>
+                    <li>AdoptionTracker mein retention calculation add karo (90-day).</li>
+                    <li>Ek demo script generator banao (talking points + timing).</li>
+                    <li>RACI matrix generator banao (roles × tasks × R/A/C/I).</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Real handoff:</strong> Apne kisi project (Chapter 4 RAG ya koi app) ka handoff doc banao jaise customer ko dena hai.</li>
+                    <li><strong>Demo day:</strong> Apne solution ka 10-min demo script likho + 3 baar practice karo (time it).</li>
+                    <li><strong>Mock stakeholder:</strong> Kisi dost ko executive sponsor bana kar monthly ROI review present karo.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Non-technical stakeholder ko LLM system kaise explain karoge?</li>
+                    <li>Adoption low hai — diagnostic approach batao.</li>
+                    <li>1 customer solution ko 10 customers ke liye kaise scale karoge?</li>
+                    <li>Handoff process design karo jo customer ko self-sufficient banaye.</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Customer ne system use karna band kar diya — kaise handle karoge?</li>
+                    <li>Executive ko demo dena hai, sirf 10 min — kya dikhaoge?</li>
+                    <li>Customer ka internal politics hai (do departments lad rahe) — kaise navigate karoge?</li>
+                    <li>Kisi stakeholder ne public meeting mein solution ko criticize kiya — kya karoge?</li>
+                    <li>Koi success story batao jab tumne communication se koi project bachaya.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Ek FDE team onboarding playbook design karo.</li>
+                    <li>Customer feedback → product improvement ka loop design karo.</li>
+                    <li>Multi-customer support model design karo (tiered support + runbooks).</li>
+                    <li>Adoption analytics system design karo (metrics + dashboards + alerts).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Sabse technical language mein baat</td>
+                            <td>Executive/end-user "RAG", "tokens" sun kar disconnect</td>
+                            <td>Audience ke hisaab se language (business first)</td>
+                        </tr>
+                        <tr>
+                            <td>Adoption track hi nahi</td>
+                            <td>System ban gaya, usage pata nahi</td>
+                            <td>Adoption/usage/retention metrics weekly</td>
+                        </tr>
+                        <tr>
+                            <td>Demo sirf features ka</td>
+                            <td>"Yeh feature hai, woh feature hai" — value nahi</td>
+                            <td>Story + before/after + ROI numbers</td>
+                        </tr>
+                        <tr>
+                            <td>Handoff nahi karna</td>
+                            <td>FDE chala gaya, customer operate nahi kar sakta</td>
+                            <td>Handoff doc + training + shadowing</td>
+                        </tr>
+                        <tr>
+                            <td>Har customer bespoke</td>
+                            <td>1:N scaling impossible, har baar rebuild</td>
+                            <td>Productize: config-driven + templates</td>
+                        </tr>
+                        <tr>
+                            <td>Bad news chhupana</td>
+                            <td>Delay/issue late bataya — trust kharab</td>
+                            <td>Early + transparent updates</td>
+                        </tr>
+                        <tr>
+                            <td>Meetings bina agenda</td>
+                            <td>Time waste, decisions nahi hote</td>
+                            <td>Agenda + decisions + action items</td>
+                        </tr>
+                        <tr>
+                            <td>Sirf sponsor ko report</td>
+                            <td>End users ko pata nahi kya ho raha</td>
+                            <td>Har audience ko update (map ke hisaab se)</td>
+                        </tr>
+                        <tr>
+                            <td>Docs koi nahi padhega assume</td>
+                            <td>Bina training ke docs chhod diye</td>
+                            <td>Training sessions + champions + cheat sheets</td>
+                        </tr>
+                        <tr>
+                            <td>Feedback loop nahi</td>
+                            <td>Users ki complaints kabhi product tak nahi pahunchti</td>
+                            <td>Feedback channel + prioritization + closure</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│    COMMUNICATION &amp; SCALING CHEAT SHEET            │
+├────────────────────────────────────────────────────┤
+│  Value = Quality × Adoption × Usage               │
+│  4 audiences: exec (ROI) / users (how) /          │
+│              IT (arch) / internal (code)          │
+│  Artifacts: kickoff, weekly, demo, runbook,       │
+│              handoff                              │
+│  Metrics: adoption, usage depth, retention, NPS   │
+│  Scaling: bespoke → productized → platform        │
+│  Handoff: docs + training + shadowing + contacts  │
+│  "Communication eats engineering for breakfast"   │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Communication checklist</h3>
+                <ol>
+                    <li>Kickoff doc + RACI (day 1)</li>
+                    <li>Weekly status (progress, blockers, metrics)</li>
+                    <li>Demo: story + value + numbers</li>
+                    <li>Runbooks + handoff doc (production ke saath)</li>
+                    <li>Training sessions + champion users</li>
+                    <li>Adoption/usage/retention tracked</li>
+                    <li>Feedback loop closed (issues → fixes)</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter9.html" class="prev">&laquo; Previous: Chapter 9 - Security &amp; Compliance</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter11.html" class="next">Next: Chapter 11 - Pricing &amp; Engagement &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

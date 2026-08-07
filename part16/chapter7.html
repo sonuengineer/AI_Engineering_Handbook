@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 7: Deployment &amp; Integration - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part16">Part 16 &middot; Forward Deploy Engineer</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Deployment &amp; Integration</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 16: Forward Deploy Engineer</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FDE Role &amp; Mindset</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Customer Discovery</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Rapid Prototyping</a></li>
+                    <li><a href="chapter4.html">Chapter 4: RAG in Production</a></li>
+                    <li><a href="chapter5.html">Chapter 5: AI Agents</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Evals &amp; Quality</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Deployment &amp; Integration</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Monitoring</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security &amp; Compliance</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Communication &amp; Scaling</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Pricing &amp; Engagement</a></li>
+                    <li><a href="chapter12.html">Chapter 12: FDE Career &amp; Interviews</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Deployment &amp; Integration</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Deployment kya hai (FDE context mein)?</h3>
+                <p><strong>Deployment</strong> matlab — tera AI solution prototype se nikal kar <strong>customer ke environment</strong> mein chalaana jahan real users use karenge. FDE ke liye deployment ka matlab hai: <strong>customer ke systems se integrate</strong> karna (CRM, ERP, ticketing, email), unke infra par chalaana, aur production quality standards maintain karna.</p>
+
+                <h3>Integration kya hai?</h3>
+                <p><strong>Integration</strong> — AI system ko customer ke existing tools/data flows se jodna. Example: Support bot ko Zendesk se jodna, invoice agent ko ERP API se, ya RAG ko Sharepoint docs se.</p>
+
+                <h3>Deployment ke 3 core decisions</h3>
+                <ol>
+                    <li><strong>Kahan deploy:</strong> Customer ke cloud (on-prem) ya tera cloud (SaaS)</li>
+                    <li><strong>Kaise expose:</strong> API, UI, ya workflow mein embed (background job)</li>
+                    <li><strong>Kaise release:</strong> Blue-green, canary, ya feature flag</li>
+                </ol>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p><strong>"Deployment is where the prototype becomes a product."</strong> Yehi woh stage hai jahan code quality, security, reliability aur ops sab ek saath decide hote hain.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Restaurant khulne ki analogy</h3>
+                <p>Prototype = kitchen mein <strong>recipe test</strong> karna. Deployment = <strong>restaurant kholna</strong> — ab hygiene license, staff, menu printing, seating, health inspection sab chahiye. Recipe acchi thi, lekin restaurant chalana alag skill hai.</p>
+
+                <h3>Customer environment = tera office nahi</h3>
+                <p>Customer ke systems mein <strong>rules alag</strong> hote hain: unka firewall, unki security policy, unka vendor approval process. FDE ko apna code unke "ghar ke rules" mein fit karna padta hai.</p>
+
+                <div class="ascii-diagram">
+Prototype (teri machine):        Production (customer cloud):
+┌────────────────────┐           ┌────────────────────────────┐
+│ FastAPI :8000      │           │ Docker + K8s / cloud       │
+│ SQLite local       │           │ Managed Postgres           │
+│ .env with key      │           │ Secrets manager            │
+│ no auth            │           │ SSO + RBAC                 │
+│ no logs            │           │ Structured logs + alerts   │
+└────────────────────┘           └────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Monolithic apps, manual deploys, "it works on my machine" era</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>Docker — "build once, run anywhere" — deploy problem solved</td>
+                        </tr>
+                        <tr>
+                            <td>2014-2015</td>
+                            <td>Kubernetes — container orchestration standard</td>
+                        </tr>
+                        <tr>
+                            <td>2015+</td>
+                            <td>CI/CD (GitHub Actions, GitLab CI) — automated pipelines</td>
+                        </tr>
+                        <tr>
+                            <td>2018-2021</td>
+                            <td>MLOps — model deployment (MLflow, Sagemaker, Triton)</td>
+                        </tr>
+                        <tr>
+                            <td>2023+</td>
+                            <td>LLMOps — prompt/RAG/agent deployment, evals in CI, LLM APIs as infra</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>LLM era mein deploy model khud nahi karna padta (API use karo) — deployment ka focus ab <strong>pipeline, integration aur evals</strong> par hai. Yeh FDE ke liye kaam easy banata hai.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Deployment architecture (FDE production stack)</h3>
+                <ol>
+                    <li><strong>API service:</strong> FastAPI (Python) — endpoints for chat/RAG/agent</li>
+                    <li><strong>Containerization:</strong> Dockerfile + docker-compose (dev) / K8s (scale)</li>
+                    <li><strong>Database:</strong> Postgres (relational + pgvector), Redis (cache)</li>
+                    <li><strong>Secrets:</strong> AWS Secrets Manager / Vault / env via cloud</li>
+                    <li><strong>CI/CD:</strong> GitHub Actions — tests → evals → build → deploy</li>
+                </ol>
+
+                <h3>Integration patterns</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Pattern</th>
+                            <th scope="col">Use case</th>
+                            <th scope="col">Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>API-to-API</td>
+                            <td>Real-time request/response</td>
+                            <td>Bot → order lookup API</td>
+                        </tr>
+                        <tr>
+                            <td>Webhook / event</td>
+                            <td>Async events (new ticket, new doc)</td>
+                            <td>Zendesk → RAG re-index</td>
+                        </tr>
+                        <tr>
+                            <td>Batch job</td>
+                            <td>Scheduled processing</td>
+                            <td>Nightly invoice scan</td>
+                        </tr>
+                        <tr>
+                            <td>Embedded</td>
+                            <td>AI feature customer app ke andar</td>
+                            <td>SDK/widget in CRM</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Release strategies</h3>
+                <ul>
+                    <li><strong>Blue-green:</strong> Do environments, switch instantly, rollback easy</li>
+                    <li><strong>Canary:</strong> 5% → 25% → 100% traffic</li>
+                    <li><strong>Feature flag:</strong> Code deployed par off; toggle se on</li>
+                    <li><strong>Shadow mode:</strong> AI output log karo, real action mat lo (test)</li>
+                </ul>
+
+                <h3>Customer infra constraints (FDE reality)</h3>
+                <ul>
+                    <li>Customer ka cloud/VPN — tumhari machine se access nahi</li>
+                    <li>Vendor security review — approve hone mein hafte lag sakte hain</li>
+                    <li>Data residency — data apne region mein hi rehna chahiye</li>
+                    <li>Budget — customer ke paas jo infra hai, usme hi chalana</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Throughput and latency targets</h3>
+                <div class="math">
+QPS (queries/sec) needed = peak daily queries / (hours × 3600)
+
+Example:
+  100,000 queries/day, peak in 8 hours
+  QPS = 100,000 / (8 × 3600) ≈ 3.5 QPS average
+  Peak burst (2×): ≈ 7 QPS → design for 10 QPS
+
+Latency budget:
+  P95 &lt; 5s for chat (user tolerable)
+  P99 &lt; 10s (rare failures)
+                </div>
+
+                <h3>Capacity planning</h3>
+                <div class="math">
+Concurrency needed = QPS × avg latency (Little's Law)
+
+  10 QPS × 2s avg = 20 concurrent requests
+  Worker threads/pods = concurrency + headroom (2×) = 40
+                </div>
+
+                <h3>Cost of running vs cost of LLM</h3>
+                <div class="math">
+Total monthly cost =
+  LLM API cost + infra cost + integration maintenance
+
+  LLM  = tokens/month × price
+  Infra= pods × $/pod/month
+
+  Target: total &lt; customer benefit (Chapter 1 ROI)
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Deployment architecture</h3>
+                <div class="ascii-diagram">
+                    ┌─────────────────────────────────────────┐
+                    │  Customer Cloud / VPC                   │
+                    │  ┌──────────┐  ┌──────────┐            │
+User ──► API GW ──►│  │ App pods │  │ Worker   │            │
+                    │  │ (FastAPI)│  │ (batch)  │            │
+                    │  └────┬─────┘  └────┬─────┘            │
+                    │       │             │                  │
+                    │  ┌────▼─────┐  ┌────▼─────┐            │
+                    │  │ Postgres │  │ Redis    │            │
+                    │  │ +pgvector│  │ cache    │            │
+                    │  └──────────┘  └──────────┘            │
+                    │       │                                  │
+                    │       └────► LLM API (cloud/self-host)  │
+                    └─────────────────────────────────────────┘
+                </div>
+
+                <h3>2. CI/CD pipeline with eval gate</h3>
+                <div class="ascii-diagram">
+push ─► lint ─► tests ─► evals ─► build image ─► deploy
+                              │
+                              ├── pass ──► deploy (blue-green)
+                              │
+                              └── fail ──► block + report
+                </div>
+
+                <h3>3. Canary release</h3>
+                <div class="ascii-diagram">
+Time ──────────────────────────────────►
+v1  ████████████████████████████████
+v2       ██    █████    ████████████
+         5%     25%       100%
+         │       │          │
+      watch    watch     full
+      errors   errors    rollout
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Support bot integration with Zendesk</h3>
+                <p><strong>Deploy:</strong> FastAPI service on customer's AWS (their account, their VPN).</p>
+                <p><strong>Integrations:</strong> Zendesk webhook → bot; bot API → order lookup; escalation → new ticket + human.</p>
+                <p><strong>Release:</strong> Canary — pehle 10% tickets, phir 50%, phir all.</p>
+
+                <h3>Example 2: Invoice agent as batch job</h3>
+                <p><strong>Deploy:</strong> Docker container, scheduled cron (nightly).</p>
+                <p><strong>Integrations:</strong> Read inbox (IMAP), extract fields, match PO (ERP API), approve/escalate.</p>
+                <p><strong>Release:</strong> Shadow mode pehle (logs only) 1 week, phir real approvals.</p>
+
+                <h3>Example 3: Internal KB chatbot as embedded widget</h3>
+                <p><strong>Deploy:</strong> Service + iframe widget in customer's intranet portal.</p>
+                <p><strong>Integrations:</strong> SSO (customer's IdP), docs source (SharePoint), feedback API.</p>
+                <p><strong>Release:</strong> Feature flag — sirf pilot team ke liye on, badme sabke liye.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Moving to a new house analogy</h3>
+                <p>Deployment ek naye ghar mein <strong>shift</strong> karne jaisa hai. Tumhare purane ghar (laptop) mein sab set tha. Naye ghar (customer infra) mein: bijli ka connection (network), furniture fit (compatibilities), neighbors (firewall rules), security (auth). Har ghar alag hota hai.</p>
+
+                <h3>2. Airport analogy</h3>
+                <p>Flight <strong>take-off</strong> se pehle checks hote hain: fuel, weather, clearance. Deployment ka CI/CD bhi "pre-flight checks" hai — tests, evals, lint. Bina checks ke take-off dangerous hai, bina gates ke deploy bhi.</p>
+
+                <h3>3. Bridge construction analogy</h3>
+                <p>Integration ek <strong>bridge</strong> banane jaisa hai jo do systems ko jodta hai. Bridge ke dono ends strong honge (both APIs stable), load handle hoga (rate limits), aur rainy day mein bhi safe (timeouts, retries). Weak bridge = flaky integration.</p>
+
+                <div class="ascii-diagram">
+System A (customer CRM) ═══bridge═══ System B (AI service)
+                            │
+                     timeouts, retries,
+                     rate limits, auth,
+                     circuit breaker
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Dockerfile for a FastAPI AI service</h3>
+                <pre><code># Dockerfile - AI service (RAG/agent) for customer deployment
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install dependencies first (layer caching)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy app code
+COPY app/ ./app/
+
+# Non-root user for security
+RUN useradd -m appuser
+USER appuser
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+</code></pre>
+
+                <h3>requirements.txt</h3>
+                <pre><code>fastapi==0.115.0
+uvicorn[standard]==0.30.0
+openai==1.40.0
+psycopg2-binary==2.9.9
+redis==5.0.0
+pydantic==2.8.0
+python-dotenv==1.0.0
+</code></pre>
+
+                <h3>Python: FastAPI app with health + basic endpoints</h3>
+                <pre><code># app/main.py - production-grade FastAPI service
+
+import os
+import time
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+import redis
+from app.rag import ProductionRAG  # Chapter 4 example
+
+app = FastAPI(title="Customer AI Service", version="1.0.0")
+
+# Redis cache (optional, if available)
+try:
+    cache = redis.Redis.from_url(
+        os.getenv("REDIS_URL", "redis://localhost:6379"))
+    cache.ping()
+except Exception:
+    cache = None
+
+rag = ProductionRAG(os.getenv("DATABASE_URL"))
+
+
+class AskRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=2000)
+    top_k: int = Field(5, ge=1, le=10)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    sources: list
+    latency_ms: int
+
+
+@app.get("/health")
+def health():
+    """Load balancer / k8s probe endpoint."""
+    return {"status": "ok", "version": "1.0.0"}
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest):
+    """Main RAG endpoint with caching + timing."""
+    start = time.perf_counter()
+
+    # Cache lookup (repeat questions cheap)
+    if cache:
+        cached = cache.get(f"qa:{req.query}")
+        if cached:
+            return AskResponse(
+                answer=cached.decode(),
+                sources=[], latency_ms=0)
+
+    result = rag.ask(req.query, top_k=req.top_k)
+
+    if cache:
+        cache.setex(f"qa:{req.query}", 3600, result["answer"])
+
+    latency = int((time.perf_counter() - start) * 1000)
+    return AskResponse(
+        answer=result["answer"],
+        sources=result["sources"],
+        latency_ms=latency,
+    )
+</code></pre>
+
+                <h3>GitHub Actions: CI with eval gate</h3>
+                <pre><code># .github/workflows/ci.yml
+name: CI + Eval Gate
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Lint
+        run: ruff check app tests
+
+      - name: Unit tests
+        run: pytest tests/ -q
+
+      - name: Run evals (golden set)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python scripts/run_evals.py --gate 0.90
+
+      - name: Build image
+        run: docker build -t customer-ai:${{ github.sha }} .
+
+      - name: Deploy (only on main)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "Deploying to customer staging..."
+          # (cloud-specific deploy step)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>Docker ka main benefit kya hai?
+                        <ol type="a">
+                            <li>Code fast likhna</li>
+                            <li>"Build once, run anywhere" — environment consistency</li>
+                            <li>Model training</li>
+                            <li>LLM API bhejna</li>
+                        </ol>
+                    </li>
+                    <li>Canary release kya hota hai?
+                        <ol type="a">
+                            <li>Ek baar mein full deploy</li>
+                            <li>Traffic gradually naye version par badhana</li>
+                            <li>Rollback kabhi nahi</li>
+                            <li>Sirf test environment</li>
+                        </ol>
+                    </li>
+                    <li>Shadow mode mein kya hota hai?
+                        <ol type="a">
+                            <li>AI real actions karta hai</li>
+                            <li>AI output log hota hai par action nahi leta</li>
+                            <li>AI off hota hai</li>
+                            <li>Sirf UI dikhta hai</li>
+                        </ol>
+                    </li>
+                    <li>Blue-green deploy mein rollback kaise?
+                        <ol type="a">
+                            <li>Code fix karke redeploy</li>
+                            <li>Traffic wapas purane environment par switch</li>
+                            <li>Server restart</li>
+                            <li>Database restore</li>
+                        </ol>
+                    </li>
+                    <li>Secrets management kyun zaroori?
+                        <ol type="a">
+                            <li>API keys/credentials safe rakhne ke liye</li>
+                            <li>Speed ke liye</li>
+                            <li>UI ke liye</li>
+                            <li>Logging ke liye</li>
+                        </ol>
+                    </li>
+                    <li>Integration pattern "webhook" kab use hota hai?
+                        <ol type="a">
+                            <li>Real-time request-response</li>
+                            <li>Async events (new ticket, new doc)</li>
+                            <li>Scheduled batch</li>
+                            <li>SDK embed</li>
+                        </ol>
+                    </li>
+                    <li>Little's Law ka formula?
+                        <ol type="a">
+                            <li>Concurrency = QPS × latency</li>
+                            <li>QPS = concurrency × latency</li>
+                            <li>Latency = QPS × concurrency</li>
+                            <li>Concurrency = QPS / latency</li>
+                        </ol>
+                    </li>
+                    <li>CI/CD mein eval gate ka matlab?
+                        <ol type="a">
+                            <li>Evals hamesha skip</li>
+                            <li>Threshold pass na ho toh deploy block</li>
+                            <li>Evals sirf manual</li>
+                            <li>Evals sirf production mein</li>
+                        </ol>
+                    </li>
+                    <li>Feature flag kya hai?
+                        <ol type="a">
+                            <li>Deployed code ko toggle se on/off</li>
+                            <li>Database flag</li>
+                            <li>Logo flag</li>
+                            <li>API version</li>
+                        </ol>
+                    </li>
+                    <li>FDE ko customer ke infra mein deploy karte waqt kya aata hai?
+                        <ol type="a">
+                            <li>Kuch nahi, direct deploy</li>
+                            <li>Firewall, security review, data residency jaise constraints</li>
+                            <li>Sirf code quality</li>
+                            <li>Sirf UI design</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(a), 6(b), 7(a), 8(b), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>FastAPI app mein rate limiting middleware add karo (e.g., 10 req/min per user).</li>
+                    <li>Health endpoint mein DB + LLM connectivity check add karo (readiness probe).</li>
+                    <li>Cache miss/write logs add karo (Chapter 8 ke liye base).</li>
+                    <li>Batch job pattern: ek script banao jo daily RAG re-index kar sake (cron-friendly).</li>
+                    <li>Dockerfile mein multi-stage build (builder + runtime) implement karo.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Full deploy:</strong> Apne Chapter 4 RAG ko Docker + FastAPI mein deploy karo locally, health + ask endpoint test karo.</li>
+                    <li><strong>CI pipeline:</strong> GitHub Actions mein lint + tests + eval gate + build wali pipeline banao.</li>
+                    <li><strong>Integration demo:</strong> Kisi free API (weather, CRM mock) ke saath apne service ko integrate karo aur end-to-end flow dikhao.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>LLM service deploy karne ke steps batao (Docker se production tak).</li>
+                    <li>Blue-green vs canary vs feature flag — kab kya?</li>
+                    <li>Customer ke private cloud mein deploy karte waqt kya challenges aate hain?</li>
+                    <li>Secrets aur config ko safely kaise manage karoge?</li>
+                    <li>API service ke liye health checks kaise design karoge?</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Customer ke prod mein deploy karte waqt issue aaya — incident kaise handle karoge?</li>
+                    <li>Customer ka IT team vendor approval mein hafte der kar raha hai — kya karoge?</li>
+                    <li>Customer ko "shadow mode" samjhana hai — kaise explain karoge?</li>
+                    <li>Release raat ko karna hai (customer peak time) — kaise plan karoge?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Ek RAG service design karo jo 100 QPS handle kare.</li>
+                    <li>Multi-tenant deployment design karo (har customer alag environment ya shared?).</li>
+                    <li>Batch + realtime dono processing ka architecture design karo.</li>
+                    <li>Rollback strategy design karo jo LLM evals fail hone par turant wapas le jaaye.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>API keys code mein</td>
+                            <td>Git repo mein secrets commit — leak risk</td>
+                            <td>Secrets manager + .env + .gitignore + rotation</td>
+                        </tr>
+                        <tr>
+                            <td>Bina health checks deploy</td>
+                            <td>Load balancer ko pata nahi service dead hai</td>
+                            <td>/health + /ready endpoints + probes</td>
+                        </tr>
+                        <tr>
+                            <td>Rollback plan nahi</td>
+                            <td>Galat release — wapas jaane ka rasta nahi</td>
+                            <td>Blue-green / image versioning + rollback script</td>
+                        </tr>
+                        <tr>
+                            <td>Big-bang release</td>
+                            <td>Ek baar mein sab users — risk zyada</td>
+                            <td>Canary + feature flags + shadow mode</td>
+                        </tr>
+                        <tr>
+                            <td>Integration bina timeout/retry</td>
+                            <td>External API slow — request hang</td>
+                            <td>Timeouts, retries (backoff), circuit breaker</td>
+                        </tr>
+                        <tr>
+                            <td>Customer infra constraints ignore</td>
+                            <td>Unke firewall/data residency rules baad mein pata</td>
+                            <td>Deploy plan ke shuru mein constraints discuss</td>
+                        </tr>
+                        <tr>
+                            <td>Logs nahi</td>
+                            <td>Production mein kya ho raha hai — koi idea nahi</td>
+                            <td>Structured logs (Chapter 8) from day 1</td>
+                        </tr>
+                        <tr>
+                            <td>Config hardcode</td>
+                            <td>Environment change par code change</td>
+                            <td>Env vars + config files + secrets</td>
+                        </tr>
+                        <tr>
+                            <td>Eval gate skip</td>
+                            <td>Deploy karke dekhenge — production mein regression</td>
+                            <td>CI mein eval gate (Chapter 6)</td>
+                        </tr>
+                        <tr>
+                            <td>Non-root container</td>
+                            <td>Root user se container — security risk</td>
+                            <td>USER nonroot in Dockerfile</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│       DEPLOYMENT &amp; INTEGRATION CHEAT SHEET        │
+├────────────────────────────────────────────────────┤
+│  Deploy = prototype → customer production          │
+│  Integrate = AI ↔ customer systems (API/webhook)  │
+│  Stack: FastAPI + Docker + Postgres + Redis + CI  │
+│  Release: blue-green / canary / flag / shadow      │
+│  Secrets: manager, never in code                  │
+│  Health: /health + readiness probes               │
+│  Evals gate in CI before deploy                   │
+│  Little's law: concurrency = QPS × latency        │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Deploy checklist</h3>
+                <ol>
+                    <li>Secrets manager + .env + rotation</li>
+                    <li>Health + readiness endpoints</li>
+                    <li>CI/CD: lint → tests → evals gate → build</li>
+                    <li>Release strategy (canary/flag) + rollback</li>
+                    <li>Timeouts/retries on integrations</li>
+                    <li>Structured logs from day 1</li>
+                    <li>Customer infra constraints confirmed</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Evals &amp; Quality</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - Monitoring &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

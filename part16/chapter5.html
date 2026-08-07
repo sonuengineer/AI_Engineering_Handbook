@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 5: AI Agents - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part16">Part 16 &middot; Forward Deploy Engineer</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: AI Agents</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 16: Forward Deploy Engineer</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FDE Role &amp; Mindset</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Customer Discovery</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Rapid Prototyping</a></li>
+                    <li><a href="chapter4.html">Chapter 4: RAG in Production</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: AI Agents</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Evals &amp; Quality</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Deployment &amp; Integration</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Monitoring</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security &amp; Compliance</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Communication &amp; Scaling</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Pricing &amp; Engagement</a></li>
+                    <li><a href="chapter12.html">Chapter 12: FDE Career &amp; Interviews</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: AI Agents</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>AI Agent kya hai?</h3>
+                <p><strong>AI Agent</strong> ek system hai jo sirf jawab nahi deta — woh <strong>kaam karta hai</strong>. Uske paas <strong>tools</strong> hote hain (search, database, APIs, email), woh <strong>plan</strong> banata hai, <strong>tools call</strong> karta hai, results dekhta hai, aur task complete karne tak <strong>iterate</strong> karta hai.</p>
+
+                <h3>Agent vs Chatbot</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Chatbot</th>
+                            <th scope="col">Agent</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Ek answer deta hai</td>
+                            <td>Multi-step task complete karta hai</td>
+                        </tr>
+                        <tr>
+                            <td>Koi tool access nahi</td>
+                            <td>Tools call karta hai (DB, APIs, files)</td>
+                        </tr>
+                        <tr>
+                            <td>Stateless (mostly)</td>
+                            <td>State maintain karta hai (memory)</td>
+                        </tr>
+                        <tr>
+                            <td>Ek-shot</td>
+                            <td>Plan → act → observe → iterate loop</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Agent ke core building blocks</h3>
+                <ol>
+                    <li><strong>LLM brain:</strong> Reasoning + decision making</li>
+                    <li><strong>Tools:</strong> Functions jo agent call kar sakta hai (typed schema ke saath)</li>
+                    <li><strong>Memory:</strong> Conversation history, short/long-term</li>
+                    <li><strong>Loop:</strong> Think → Act → Observe (ReAct style)</li>
+                    <li><strong>Guardrails:</strong> Permissions, limits, human approval checkpoints</li>
+                </ol>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p><strong>"An agent is an LLM with hands."</strong> LLM sirf sochta hai; tools use karke woh duniya (customer ka system) mein kaam karta hai.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>New employee analogy</h3>
+                <p>Ek naya <strong>employee</strong> company mein join hota hai. Usko tools mile hain (email, CRM, database). Tumi bolo: "Saare churned customers ko email bhejo."</p>
+                <p>Woh employee: CRM mein <strong>query</strong> karega (tool 1), list nikaalega, email <strong>draft</strong> karega (tool 2), bhejne se pehle tumse <strong>approval</strong> maangega. Yeh hai agent ka kaam — tools use karke task complete karna, with checkpoints.</p>
+
+                <div class="ascii-diagram">
+"Churned customers ko email bhejo"
+        │
+        ▼
+┌───────────────────────────────────────────┐
+│  AGENT LOOP                               │
+│  ┌───────┐   ┌────────┐   ┌────────────┐  │
+│  │ Think │ → │ Act    │ → │ Observe    │  │
+│  │ plan  │   │ (tool  │   │ (tool      │  │
+│  │       │   │  call) │   │  result)   │  │
+│  └───────┘   └────────┘   └────────────┘  │
+│        ↑_______________│                  │
+│        (repeat until done)                │
+└───────────────────────────────────────────┘
+        │
+        ▼
+Tools: [CRM query] [email draft] [email send]
+        │
+        ▼
+Human approval checkpoint → send
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1950s-60s</td>
+                            <td>Early AI "agents" research (GOFAI, planning)</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Transformer — LLM foundation</td>
+                        </tr>
+                        <tr>
+                            <td>2022</td>
+                            <td>ReAct paper (Yao et al.) — reasoning + acting loop; ChatGPT plugin/tool era shuru</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Function calling (OpenAI); AutoGPT/BabyAGI hype; LangChain/LangGraph rise</td>
+                        </tr>
+                        <tr>
+                            <td>2024</td>
+                            <td>Agent SDKs (OpenAI Agents SDK, Anthropic MCP); multi-agent systems</td>
+                        </tr>
+                        <tr>
+                            <td>2025+</td>
+                            <td>Production agents: human-in-the-loop, guardrails, evals standard ban gaye</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>2023 ke "AutoGPT hype" ne sabko agents dikhaye, lekin production mein unse zyada reliable <strong>constrained agents</strong> (limited tools + human approval) saabit hue — jo FDEs banate hain.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Tool calling — kaise kaam karta hai</h3>
+                <ol>
+                    <li>Agent ko <strong>tool schemas</strong> do (name, description, JSON params)</li>
+                    <li>LLM decide karta hai: kaunsa tool, kya arguments</li>
+                    <li>LLM ka response: <code>tool_call</code> object return hota hai</li>
+                    <li>Tera code tool execute karta hai (safely)</li>
+                    <li>Result LLM ko wapas (observe), loop continue</li>
+                </ol>
+
+                <h3>Production agent design patterns</h3>
+                <ul>
+                    <li><strong>Router:</strong> Ek orchestrator joh decide kare: RAG, tool, ya human</li>
+                    <li><strong>Tool-per-task:</strong> Har tool ek simple, well-scoped kaam</li>
+                    <li><strong>Human-in-the-loop:</strong> Risky actions (email send, payment) par approval</li>
+                    <li><strong>Max steps / budget:</strong> Infinite loop se bachne ke liye limit</li>
+                    <li><strong>Structured output:</strong> Har step ka output JSON — evals + debugging aasan</li>
+                </ul>
+
+                <h3>Frameworks (2025 view)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Framework</th>
+                            <th scope="col">Best for</th>
+                            <th scope="col">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Plain function calling</td>
+                            <td>Simple 1-2 tools</td>
+                            <td>No dependency; full control</td>
+                        </tr>
+                        <tr>
+                            <td>LangChain / LangGraph</td>
+                            <td>Complex graphs, memory</td>
+                            <td>Rich ecosystem, learning curve</td>
+                        </tr>
+                        <tr>
+                            <td>OpenAI Agents SDK</td>
+                            <td>OpenAI models, fast start</td>
+                            <td>Handoffs, guardrails built-in</td>
+                        </tr>
+                        <tr>
+                            <td>Claude + MCP</td>
+                            <td>Tool ecosystem (MCP servers)</td>
+                            <td>Standard tool protocol</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>FDE perspective: agents ka kaam kahan hota hai</h3>
+                <p>Customer ke real workflows agents ke saath judte hain: support triage, invoice processing, lead qualification, compliance checks, data enrichment. FDE ka kaam — agent ko <strong>customer ke tools se jodna</strong> (CRM API, ERP, ticketing).</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Token budget — agent cost control</h3>
+                <div class="math">
+Agent run cost = Σ over steps (input_tokens × p_in + output_tokens × p_out)
+
+Example — 5-step agent:
+  Step avg input  = 2,000 tokens (history growing)
+  Step avg output = 300 tokens
+
+  Input tokens    = 5 × 2,000 = 10,000
+  Output tokens   = 5 × 300   = 1,500
+  Price (mid-tier)≈ $0.60/1M in, $2.50/1M out
+
+  Cost = (10000×0.60 + 1500×2.50)/1,000,000
+       = (6000 + 3750)/1,000,000 = $0.00975/run
+
+  100 runs/day ≈ $1/day ≈ $30/month
+                </div>
+
+                <h3>Success rate — multi-step reliability</h3>
+                <div class="math">
+If har step ka success rate = p:
+  Agent success rate = p^n   (n = steps)
+
+p = 0.9, n = 3  →  0.9³ = 72.9%
+p = 0.9, n = 5  →  0.9⁵ = 59%
+
+Isliye:
+  - steps kam rakho
+  - har step ko robust banao (retries, validations)
+  - riskier steps par human checkpoint
+                </div>
+
+                <h3>Latency math</h3>
+                <div class="math">
+Agent total latency ≈ Σ (LLM call + tool call) per step
+  5 steps × (2s LLM + 0.5s tool) = 12.5 sec
+
+Design tips:
+  - parallel tool calls (ek saath do queries)
+  - caching (same query ke results)
+  - streaming (pehla output jaldi)
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. ReAct loop</h3>
+                <div class="ascii-diagram">
+            ┌────────────────────────────────┐
+            ▼                                │
+  ┌──────────────┐   tool name + args    ┌──────────┐
+  │  THINK       │ ─────────────────────► │  ACT     │
+  │  "is search  │                        │  (call   │
+  │   needed?"   │                        │   tool)  │
+  └──────┬───────┘                        └────┬─────┘
+         │                                    │
+         │  "now I know, compose answer"      │ result
+         ▼                                    ▼
+  ┌──────────────┐                        ┌──────────┐
+  │  FINAL       │ ◄───────────────────── │ OBSERVE  │
+  │  answer      │     observed result     │          │
+  └──────────────┘                        └──────────┘
+                </div>
+
+                <h3>2. Support agent architecture (customer example)</h3>
+                <div class="ascii-diagram">
+User message
+     │
+     ▼
+┌───────────────────────────────┐
+│  Router agent                 │
+│  ┌────────┬────────┬────────┐ │
+│  │ RAG    │ CRM    │ Human  │ │
+│  │ (docs) │ (order │ agent  │ │
+│  │        │  lookup)│  handoff │
+│  └────────┴────────┴────────┘ │
+└───────────────────────────────┘
+     │
+     ▼
+Tools:
+  - search_docs(query)      → RAG
+  - get_order(order_id)     → CRM API
+  - escalate_to_human(summary) → ticketing
+                </div>
+
+                <h3>3. Guardrails architecture</h3>
+                <div class="ascii-diagram">
+User → Input filter → Agent loop → Output filter → User
+         │              │   │              │
+         │ PII/harm     │   │ max steps    │ PII leak /
+         │ check        │   │ budget       │ unsafe output
+         ▼              ▼   ▼              ▼
+      reject         stop after N     redact/reject
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Invoice processing agent</h3>
+                <p><strong>Task:</strong> Incoming invoice → validate → approve/reject → update ERP.</p>
+                <p><strong>Agent steps:</strong> Extract fields (vision/OCR) → check against PO (DB tool) → flag mismatches → human approval for mismatch → update ERP (write tool).</p>
+                <p><strong>Result:</strong> 70% invoices auto-approved, 30% human review — 5× faster processing.</p>
+
+                <h3>Example 2: Lead qualification agent</h3>
+                <p><strong>Task:</strong> New CRM lead → research company (web search tool) → score → assign rep / draft email.</p>
+                <p><strong>Agent steps:</strong> Get lead (CRM tool) → enrich (search + company DB) → score with rules → draft personalized email → human approves.</p>
+
+                <h3>Example 3: Compliance monitoring agent</h3>
+                <p><strong>Task:</strong> Daily: scan transactions (DB tool) → detect anomalies → generate report → escalate high-risk.</p>
+                <p><strong>Agent steps:</strong> Query transactions → rule + LLM analysis → classify risk → report (dashboard write) → alert on high risk (Slack tool).</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Office assistant analogy</h3>
+                <p>Agent ek <strong>office assistant</strong> ki tarah hai jiske paas company ke tools ka access hai. Tum "meeting schedule karo" bolo — woh calendar (tool) kholta hai, slots dhoondhta hai, invite bhejta hai. Assistant ko tools ke bina kaam nahi kar sakta — bilkul agent ki tarah.</p>
+
+                <h3>2. Mission control analogy</h3>
+                <p>Space mission mein <strong>mission control</strong> har action ko monitor karta hai — rocket ki har firing approval se hoti hai. Production agents bhi waise hi: risky tool calls (email, payment, delete) human approval ke bina nahi chalte.</p>
+
+                <h3>3. Recipe with substitutions analogy</h3>
+                <p>Ek chef (LLM) recipe (plan) follow karta hai, lekin ingredient missing ho toh <strong>substitute</strong> dhoondhta hai (tool use). Agar substitute bhi nahi mila, toh guest (human) se puchta hai. Yeh agent ka adaptive loop hai — plan ke stuck hone par tools aur humans se solve karna.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Simple agent with tool calling (OpenAI style)</h3>
+                <pre><code># Minimal agent: LLM + tools + loop (ReAct style)
+# Plain function calling - no framework dependency
+
+import os
+import json
+from openai import OpenAI
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+# ---------- Tools (functions the agent can call) ----------
+
+def get_order_status(order_id: str) -> dict:
+    """Customer order lookup (simulated)."""
+    db = {
+        "ORD-1001": {"status": "shipped",
+                     "eta": "2026-08-12", "items": 3},
+        "ORD-1002": {"status": "processing",
+                     "eta": "2026-08-15", "items": 1},
+    }
+    return db.get(order_id, {"status": "not found"})
+
+def get_refund_policy() -> str:
+    """Return the refund policy summary."""
+    return ("Full refund within 30 days of purchase. "
+            "After 30 days, store credit only.")
+
+# Tool registry: name -> (function, description, param schema)
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_order_status",
+            "description": "Look up an order by its ID",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "order_id": {"type": "string"}
+                },
+                "required": ["order_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_refund_policy",
+            "description": "Get the refund policy",
+            "parameters": {"type": "object",
+                           "properties": {}},
+        },
+    },
+]
+
+FUNCTIONS = {
+    "get_order_status": get_order_status,
+    "get_refund_policy": get_refund_policy,
+}
+
+
+class SupportAgent:
+    """A minimal tool-calling agent with a step limit."""
+
+    def __init__(self, model="gpt-4o-mini", max_steps=5):
+        self.model = model
+        self.max_steps = max_steps
+        self.history = []
+
+    def run(self, user_message: str) -> str:
+        self.history = [{"role": "user", "content": user_message}]
+        for step in range(1, self.max_steps + 1):
+            print(f"--- step {step} ---")
+            resp = client.chat.completions.create(
+                model=self.model,
+                messages=self.history,
+                tools=TOOLS,
+                tool_choice="auto",
+            )
+            msg = resp.choices[0].message
+            self.history.append(msg)
+
+            if not msg.tool_calls:
+                # No tool calls -> final answer
+                return msg.content
+
+            for call in msg.tool_calls:
+                fn = call.function.name
+                args = json.loads(call.function.arguments or "{}")
+                print(f"  tool: {fn}({args})")
+                result = FUNCTIONS[fn](**args)
+                self.history.append({
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": json.dumps(result),
+                })
+
+        return "Max steps reached. Escalating to human."
+
+
+if __name__ == "__main__":
+    agent = SupportAgent(max_steps=4)
+    print(agent.run("Mera order ORD-1001 kab aayega?"))
+    print()
+    print(agent.run("Refund policy kya hai?"))
+</code></pre>
+
+                <h3>Python: Agent with guardrails + human approval</h3>
+                <pre><code># Production-ish agent: input/output filters + approvals
+
+import json
+from dataclasses import dataclass
+
+
+@dataclass
+class Guardrail:
+    """Simple rule-based guardrails."""
+
+    blocked_words = ["password", "secret", "ssn"]  # PII examples
+
+    def check_input(self, text: str) -> bool:
+        low = text.lower()
+        blocked = [w for w in self.blocked_words if w in low]
+        if blocked:
+            print(f"[INPUT BLOCKED] contains: {blocked}")
+            return False
+        return True
+
+    def check_output(self, text: str) -> bool:
+        # Reject outputs that try to leak system prompts etc.
+        if "system" in text.lower() and "prompt" in text.lower():
+            print("[OUTPUT BLOCKED] prompt leak pattern")
+            return False
+        return True
+
+
+APPROVAL_ACTIONS = {"send_email", "create_payment", "delete_record"}
+
+
+def requires_approval(tool_name: str) -> bool:
+    """Which tools need a human in the loop."""
+    return tool_name in APPROVAL_ACTIONS
+
+
+class GuardedAgent:
+    """Agent wrapper that adds guardrails + approvals."""
+
+    def __init__(self, inner_agent, guardrail=None):
+        self.inner = inner_agent
+        self.guard = guardrail or Guardrail()
+
+    def execute_tool(self, tool_name: str, args: dict):
+        if requires_approval(tool_name):
+            print(f"[APPROVAL NEEDED] {tool_name}({args})")
+            ok = input("Approve? (y/n): ").strip().lower() == "y"
+            if not ok:
+                return {"status": "cancelled by user"}
+        return self.inner.execute_tool(tool_name, args)
+
+    def run(self, user_message: str) -> str:
+        if not self.guard.check_input(user_message):
+            return "Input rejected by guardrails."
+        answer = self.inner.run(user_message)
+        if not self.guard.check_output(answer):
+            return "Output blocked by guardrails."
+        return answer
+
+
+# Usage (conceptual - inner agent from previous example)
+# guarded = GuardedAgent(SupportAgent())
+# print(guarded.run("Mera order status batao"))
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>AI Agent chatbot se kyun alag hai?
+                        <ol type="a">
+                            <li>Agent jaldi answer deta hai</li>
+                            <li>Agent tools call karke tasks complete karta hai</li>
+                            <li>Agent bada model use karta hai</li>
+                            <li>Koi difference nahi</li>
+                        </ol>
+                    </li>
+                    <li>ReAct loop ke 3 steps kya hain?
+                        <ol type="a">
+                            <li>Think, Act, Observe</li>
+                            <li>Train, Test, Deploy</li>
+                            <li>Fetch, Parse, Render</li>
+                            <li>Read, Write, Delete</li>
+                        </ol>
+                    </li>
+                    <li>Agent ko tools kaise describe karte hain?
+                        <ol type="a">
+                            <li>Binary format mein</li>
+                            <li>JSON schema (name, description, params)</li>
+                            <li>SQL query se</li>
+                            <li>Image mein</li>
+                        </ol>
+                    </li>
+                    <li>Production agent mein risky tool calls par kya hota hai?
+                        <ol type="a">
+                            <li>Automatic execute</li>
+                            <li>Human approval checkpoint</li>
+                            <li>Ignore ho jaata hai</li>
+                            <li>Agent retry karta hai</li>
+                        </ol>
+                    </li>
+                    <li>p=0.9 success wale 5-step agent ki overall success rate?
+                        <ol type="a">
+                            <li>90%</li>
+                            <li>59%</li>
+                            <li>99%</li>
+                            <li>45%</li>
+                        </ol>
+                    </li>
+                    <li>Agent ko infinite loop se kaise bachate hain?
+                        <ol type="a">
+                            <li>Max steps limit</li>
+                            <li>Better GPU</li>
+                            <li>Bada context</li>
+                            <li>Temperature 2</li>
+                        </ol>
+                    </li>
+                    <li>ReAct paper kab aaya?
+                        <ol type="a">
+                            <li>2017</li>
+                            <li>2022</li>
+                            <li>2024</li>
+                            <li>2015</li>
+                        </ol>
+                    </li>
+                    <li>MCP kya hai?
+                        <ol type="a">
+                            <li>Model Control Protocol — tools ka standard protocol</li>
+                            <li>Memory Cache Protocol</li>
+                            <li>Multi-Core Processing</li>
+                            <li>Model Configuration Pack</li>
+                        </ol>
+                    </li>
+                    <li>Agent memory kis liye use hoti hai?
+                        <ol type="a">
+                            <li>Speed ke liye</li>
+                            <li>Multi-step tasks mein context maintain karne ke liye</li>
+                            <li>Cost kam karne ke liye</li>
+                            <li>Security ke liye</li>
+                        </ol>
+                    </li>
+                    <li>Guardrails kya karte hain?
+                        <ol type="a">
+                            <li>Agent ko tez karte hain</li>
+                            <li>Input/output ko filter karke safety enforce karte hain</li>
+                            <li>Model ko train karte hain</li>
+                            <li>UI banate hain</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(a), 3(b), 4(b), 5(b), 6(a), 7(b), 8(a), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>SupportAgent mein ek naya tool add karo — <code>track_return(order_id)</code> (return status).</li>
+                    <li>Tool call validation add karo — galat args par error message + retry.</li>
+                    <li>Agent history mein max context size enforce karo (old messages trim).</li>
+                    <li>Parallel tool calls implement karo (do tools ek saath call hote hain).</li>
+                    <li>Agent ke har step ka cost track karo (token usage) aur run-end par print karo.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Personal agent:</strong> Ek agent banao jo emails/notes summarize kare (read file tool + LLM).</li>
+                    <li><strong>Support agent:</strong> Ek support agent banao — RAG (Chapter 4) + order lookup tool + escalate.</li>
+                    <li><strong>Multi-agent:</strong> 2 agents banao (router + worker) aur unka handoff demo karo.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Agent aur workflow mein kya difference hai?</li>
+                    <li>Tool calling kaise kaam karta hai (LLM ke perspective se)?</li>
+                    <li>Agent ko production mein safe kaise banate hain?</li>
+                    <li>Agent stalls/fails ho jaata hai — debugging approach batao.</li>
+                    <li>Multi-agent systems kab use karna chahiye, kab single agent?</li>
+                </ol>
+
+                <h3>Behavioral Questions</h3>
+                <ol>
+                    <li>Customer ka agent galat email bhej sakta hai — kaise design karoge?</li>
+                    <li>Customer agent se "machines se trust" nahi karta — adoption kaise badhoge?</li>
+                    <li>Agent ek critical task par fail ho raha hai (60% success) — kya karoge?</li>
+                    <li>Agent ka cost zyada ho raha hai — optimization plan banao.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Ek invoice processing agent design karo (extract → validate → approve).</li>
+                    <li>Ek multi-tenant agent platform design karo (har customer ke alag tools/data).</li>
+                    <li>Human-in-the-loop agent design karo (approval workflow).</li>
+                    <li>Ek monitoring system design karo jo 1000 agent runs/day track kare.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Unlimited agent loop</td>
+                            <td>Agent hamesha ke liye iterate karta rahe, cost/latency blow up</td>
+                            <td>Max steps + token budget + timeout</td>
+                        </tr>
+                        <tr>
+                            <td>Risky tools bina approval</td>
+                            <td>Email/payment/delete bina human check</td>
+                            <td>Risky actions par human-in-the-loop</td>
+                        </tr>
+                        <tr>
+                            <td>Tool schemas vague</td>
+                            <td>LLM confuse — galat args pass karta hai</td>
+                            <td>Clear description + strict JSON schema + validation</td>
+                        </tr>
+                        <tr>
+                            <td>Error handling nahi</td>
+                            <td>Tool fail hua toh agent silently wrong answer deta hai</td>
+                            <td>Tool errors LLM ko return karo + retry policy</td>
+                        </tr>
+                        <tr>
+                            <td>No guardrails</td>
+                            <td>Prompt injection, PII leak, unsafe outputs</td>
+                            <td>Input/output filters + tool permissions</td>
+                        </tr>
+                        <tr>
+                            <td>Har cheez agent bana dena</td>
+                            <td>Simple deterministic task par bhi agent</td>
+                            <td>Deterministic work: workflow/code; agent sirf reasoning wale steps</td>
+                        </tr>
+                        <tr>
+                            <td>Memory uncontrolled</td>
+                            <td>History grow hoti jaaye, cost + confusion</td>
+                            <td>Context window mgmt + summarization</td>
+                        </tr>
+                        <tr>
+                            <td>No evals on agent</td>
+                            <td>Agent behaviour unpredictable — regression miss</td>
+                            <td>Scenario-based agent evals (Chapter 6)</td>
+                        </tr>
+                        <tr>
+                            <td>Over-permissioned tools</td>
+                            <td>Agent ke paas write/delete access jo zaroori nahi</td>
+                            <td>Least privilege: sirf wahi tools jo task ke liye chahiye</td>
+                        </tr>
+                        <tr>
+                            <td>Human dependency miss</td>
+                            <td>Agent ke stuck hone par fallback nahi</td>
+                            <td>Escalation path: human handoff har flow mein</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────┐
+│            AI AGENTS CHEAT SHEET                   │
+├────────────────────────────────────────────────────┤
+│  Agent = LLM with hands (tools)                   │
+│  Loop: Think → Act → Observe (ReAct)              │
+│  Blocks: LLM + tools + memory + loop + guardrails │
+│  Tools: JSON schema; call → execute → observe     │
+│  Safety: max steps, approvals, least privilege    │
+│  Cost: Σ(tokens × price) per step                 │
+│  Success: p^n drops fast — steps kam rakho        │
+│  Frameworks: plain calls, LangGraph, Agents SDK   │
+└────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Production agent checklist</h3>
+                <ol>
+                    <li>Tools well-scoped + strict schemas</li>
+                    <li>Max steps + token budget</li>
+                    <li>Risky actions → human approval</li>
+                    <li>Input/output guardrails</li>
+                    <li>Tool error handling + retries</li>
+                    <li>Scenario evals + monitoring</li>
+                    <li>Escalation path har flow mein</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - RAG in Production</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Evals &amp; Quality &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

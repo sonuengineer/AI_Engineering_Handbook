@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 5: Database &amp; Data Modeling - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part17">Part 17 &middot; Production Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Database &amp; Data Modeling</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 17: Production Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Backend Interview Questions</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Frontend Interview Questions</a></li>
+                    <li><a href="chapter3.html">Chapter 3: System Design Questions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: API Design &amp; REST</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Database &amp; Data Modeling</a></li>
+                    <li><a href="chapter6.html">Chapter 6: DevOps &amp; Infrastructure</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Performance &amp; Scalability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Security &amp; Authentication</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Observability &amp; Monitoring</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Incident Response &amp; Debugging</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Behavioral &amp; Leadership Questions</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Production Coding Challenges</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Database &amp; Data Modeling</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Database kya hai?</h3>
+                <p><strong>Database</strong> ek organized collection hai data ki jo electronically store hota hai. Tumhara har application — chat app, e-commerce, social media — sab ke peeche ek database hai jo data ko safely rakhta hai aur jab chahiye tab data deta hai.</p>
+
+                <h3>SQL vs NoSQL</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Feature</th>
+                            <th scope="col">SQL (Relational)</th>
+                            <th scope="col">NoSQL (Non-Relational)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Schema</td>
+                            <td>Fixed schema (tables + columns)</td>
+                            <td>Flexible schema (documents, key-value)</td>
+                        </tr>
+                        <tr>
+                            <td>Examples</td>
+                            <td>PostgreSQL, MySQL, SQLite</td>
+                            <td>MongoDB, Redis, Cassandra, DynamoDB</td>
+                        </tr>
+                        <tr>
+                            <td>Scaling</td>
+                            <td>Vertical (bigger server)</td>
+                            <td>Horizontal (more servers)</td>
+                        </tr>
+                        <tr>
+                            <td>Consistency</td>
+                            <td>Strong (ACID)</td>
+                            <td>Eventual (BASE)</td>
+                        </tr>
+                        <tr>
+                            <td>Best for</td>
+                            <td>Complex queries, transactions, relationships</td>
+                            <td>High throughput, flexible data, rapid iteration</td>
+                        </tr>
+                        <tr>
+                            <td>Query Language</td>
+                            <td>SQL (Structured Query Language)</td>
+                            <td>API-specific (no standard)</td>
+                        </tr>
+                        <tr>
+                            <td>Joins</td>
+                            <td>Native JOIN support</td>
+                            <td>No joins (denormalize or embed)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>ACID Properties</h3>
+                <p>Jab tum ek bank transaction karte ho — paise ek account se doosre mein jaate hain — database ko guarantee deni padti hai ki yeh <strong>safely aur consistently</strong> ho. Iske liye ACID properties use hoti hain:</p>
+                <ol>
+                    <li><strong>Atomicity:</strong> Transaction ya toh <strong>poora</strong> ho ya <strong>kuch na ho</strong>. Beech mein failure ho gaya toh sab rollback.</li>
+                    <li><strong>Consistency:</strong> Transaction ke baad database <strong>valid state</strong> mein hona chahiye. Rules kabhi break nahi honge.</li>
+                    <li><strong>Isolation:</strong> Ek saath chal rahe transactions <strong>ek doosre ko affect na karein</strong>. Parallel execution safe honi chahiye.</li>
+                    <li><strong>Durability:</strong> Transaction commit ho gaya toh <strong>power failure ya crash</strong> ke baad bhi data safe rahega.</li>
+                </ol>
+
+                <div class="math">
+ACID Example — Bank Transfer:
+
+BEGIN TRANSACTION;
+  UPDATE accounts SET balance = balance - 500 WHERE id = 'A';
+  UPDATE accounts SET balance = balance + 500 WHERE id = 'B';
+COMMIT;
+
+Atomicity:  Agar pehla UPDATE ho jaye, doosra fail → ROLLBACK
+Consistency: A ka balance < 0 nahi ho sakta (constraint)
+Isolation:   Dusra transaction A ka balance galat na pade
+Durability:  COMMIT ke baad data disk pe permanently save
+                </div>
+
+                <h3>CAP Theorem</h3>
+                <p>Distributed database mein tum <strong>teen mein se sirf do</strong> properties ek saath guarantee kar sakte ho:</p>
+                <ul>
+                    <li><strong>Consistency (C):</strong> Har node same data dikhaye</li>
+                    <li><strong>Availability (A):</strong> Har request ka response aaye (chahe stale data ho)</li>
+                    <li><strong>Partition Tolerance (P):</strong> Network partition hone par bhi system kaam kare</li>
+                </ul>
+                <div class="info-box warning">
+                    <h4>CAP Theorem</h4>
+                    <p>Distributed systems mein partition tolerance (P) mandatory hai — network tootega hi. Isliye tum <strong>CP</strong> (Consistency + Partition Tolerance, e.g. PostgreSQL cluster) ya <strong>AP</strong> (Availability + Partition Tolerance, e.g. Cassandra) choose karte ho.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Library analogy</h3>
+                <p>Database ek <strong>library</strong> ki tarah hai. Books (data) shelves (tables) pe rakhi hain. Librarian (database engine) tumhe book dhoondhke deta hai. Index cards (indexes) librarian ko jaldi dhoondhne madad karte hain — bina index ke har shelf khudani padti hai.</p>
+
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────┐
+│                    DATABASE = LIBRARY                  │
+├──────────────────────────────────────────────────────┤
+│                                                      │
+│  Books (Rows)      →  Data records                   │
+│  Shelves (Tables)  →  Data tables                    │
+│  Librarian         →  Query engine                   │
+│  Index Cards       →  Indexes (speed up searches)    │
+│  Dewey Decimal     →  Primary key (unique ID)        │
+│  Checkout system   →  Transactions (ACID)            │
+│  Multiple branches→  Replication / Sharding          │
+│                                                      │
+└──────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Indexing intuition</h3>
+                <p>Soch ek <strong>phone book</strong> hai jismein names alphabetical order mein hain. Agar tum "Sharma" dhoondhna chaho toh seedha S section mein jaate ho — yeh <strong>B-Tree index</strong> hai. Bina index ke har page palatni padti hai (full table scan).</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1970</td>
+                            <td>Edgar Codd proposes relational model</td>
+                        </tr>
+                        <tr>
+                            <td>1974</td>
+                            <td>SEQUEL (later SQL) developed at IBM</td>
+                        </tr>
+                        <tr>
+                            <td>1979</td>
+                            <td>Oracle releases first commercial SQL database</td>
+                        </tr>
+                        <tr>
+                            <td>1995</td>
+                            <td>MySQL released — open source SQL database</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>NoSQL movement begins (Google BigTable, Amazon Dynamo)</td>
+                        </tr>
+                        <tr>
+                            <td>2009</td>
+                            <td>MongoDB released — document-oriented NoSQL</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>NewSQL emerges (CockroachDB, TiDB) — SQL + distributed</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>Serverless databases (Neon, PlanetScale), vector DBs for AI</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Indexing strategies</h3>
+
+                <h4>B-Tree Index</h4>
+                <p>Sabse common index type. Sorted tree structure jo range queries ke liye fast hai.</p>
+                <ul>
+                    <li><strong>Kahan use karein:</strong> WHERE column = value, WHERE column BETWEEN x AND y, ORDER BY column</li>
+                    <li><strong>Time complexity:</strong> O(log n) for lookup</li>
+                    <li>PostgreSQL mein default index type</li>
+                </ul>
+
+                <h4>Hash Index</h4>
+                <p>Exact match ke liye fastest — O(1) average lookup. Lekin range queries ke liye useful nahi.</p>
+                <ul>
+                    <li><strong>Kahan use karein:</strong> WHERE column = exact_value (equality only)</li>
+                    <li>Redis mein default data structure</li>
+                </ul>
+
+                <h4>Composite Index</h4>
+                <p>Do ya zyada columns pe combined index. Order matters — pehle wala column filter pehle hota hai.</p>
+                <pre><code>-- Composite index on (last_name, first_name)
+-- Useful for:
+SELECT * FROM users WHERE last_name = 'Sharma';
+SELECT * FROM users WHERE last_name = 'Sharma' AND first_name = 'Rahul';
+
+-- NOT useful for (column order mismatch):
+SELECT * FROM users WHERE first_name = 'Rahul';
+</code></pre>
+
+                <h3>Normalization (1NF / 2NF / 3NF)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Normal Form</th>
+                            <th scope="col">Rule</th>
+                            <th scope="col">Problem Solved</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1NF</td>
+                            <td>Har column mein atomic value; no repeating groups</td>
+                            <td>Eliminates multi-valued columns</td>
+                        </tr>
+                        <tr>
+                            <td>2NF</td>
+                            <td>1NF + har non-key column poore primary key pe depend kare</td>
+                            <td>Eliminates partial dependencies</td>
+                        </tr>
+                        <tr>
+                            <td>3NF</td>
+                            <td>2NF + non-key columns sirf primary key pe depend karein, ek doosre pe nahi</td>
+                            <td>Eliminates transitive dependencies</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Query Optimization with EXPLAIN</h3>
+                <p><strong>EXPLAIN</strong> tumhe dikhata hai database query plan kaise banata hai — konsa index use ho raha hai, kitne rows scan ho rahe hain.</p>
+                <pre><code>-- PostgreSQL EXPLAIN ANALYZE
+EXPLAIN ANALYZE
+SELECT u.name, o.total
+FROM users u
+JOIN orders o ON u.id = o.user_id
+WHERE u.city = 'Mumbai'
+ORDER BY o.created_at DESC
+LIMIT 10;
+
+-- Output mein dekho:
+-- Seq Scan vs Index Scan
+-- Rows removed by filter
+-- Actual vs estimated rows
+-- Sort method (quicksort vs top-N heapsort)
+</code></pre>
+
+                <h3>Connection Pooling</h3>
+                <p>Har request ke liye naya database connection banana <strong>50-200ms</strong> leta hai. Connection pooling ek <strong>pool</strong> mein pre-made connections rakhta hai — request aaye toh connection do, kaam ho jaye toh wapas pool mein daal do.</p>
+                <div class="ascii-diagram">
+Without Connection Pool:
+  Request → Create connection (50ms) → Query → Close → Repeat
+
+With Connection Pool:
+  Request → Get connection from pool (0ms) → Query → Return to pool
+                                    ↑
+                            Pre-created connections
+                </div>
+
+                <h3>Sharding</h3>
+                <p>Jab data itna bada ho ki ek server pe na aaye, toh data ko <strong>chunks (shards)</strong> mein divide karte hain aur alag alag servers pe rakhte hain.</p>
+                <ul>
+                    <li><strong>Horizontal sharding:</strong> Rows ko divide karo (e.g. user 1-1M on Shard A, 1M-2M on Shard B)</li>
+                    <li><strong>Vertical sharding:</strong> Columns ko divide karo (e.g. profile on Shard A, orders on Shard B)</li>
+                    <li><strong>Sharding key:</strong> Kis column ke basis pe divide hoga (user_id, region, etc.)</li>
+                </ul>
+
+                <h3>Replication</h3>
+                <p>Data ki <strong>copies</strong> banake multiple servers pe rakhna — availability badhata hai aur read load distribute karta hai.</p>
+                <ul>
+                    <li><strong>Primary-Replica:</strong> Ek primary (writes), multiple replicas (reads)</li>
+                    <li><strong>Multi-Primary:</strong> Multiple nodes write kar sakte hain (conflict resolution chahiye)</li>
+                    <li><strong>Synchronous vs Asynchronous:</strong> Sync = data guaranteed replica pe; Async = faster but risk of lag</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Index selectivity</h3>
+                <div class="math">
+Selectivity = (Number of distinct values) / (Total rows)
+
+High selectivity (> 10%): Index useful nahi — zyada distinct values
+Low selectivity (< 1%):   Index bahut useful — kam distinct values
+
+Example: Gender column (M/F/Other)
+  Selectivity = 3 / 1000000 = 0.000003 → Index BANEFICIAL nahi
+  Full scan faster
+
+Example: Email column (unique)
+  Selectivity = 1000000 / 1000000 = 1.0 → Index VERY useful
+                </div>
+
+                <h3>Query cost estimation</h3>
+                <div class="math">
+Total Query Cost = CPU cost + I/O cost + Network cost
+
+I/O cost dominates:
+  - Sequential scan:  O(n) pages read
+  - Index scan:       O(log n) + O(result) pages
+  - Hash lookup:      O(1) average
+
+Example: 1M rows, 4KB pages, 100MB table
+  Full scan:    ~25,000 page reads
+  Index scan:   ~20 page reads (B-tree height 3-4)
+  Speedup:      1000x faster
+                </div>
+
+                <h3>Sharding distribution</h3>
+                <div class="math">
+Hash-based sharding:
+  shard_id = hash(key) % num_shards
+
+Consistent hashing:
+  hash(key) → position on ring
+  Each shard owns arc on ring
+  Adding/removing shard only remaps ~1/n keys
+
+Example: 100M users, 10 shards
+  Naive hash: 10M users per shard
+  Consistent hash: ~10M, with ~10% reshuffled on resize
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. B-Tree Index Structure</h3>
+                <div class="ascii-diagram">
+                    ┌───────────────────────┐
+                    │       [50]            │
+                    └───────┬───────────────┘
+                  ┌─────────┴─────────┐
+            ┌─────┴─────┐       ┌─────┴─────┐
+            │  [20, 30] │       │  [70, 80] │
+            └─┬─────┬───┘       └─┬─────┬───┘
+         ┌────┘     └────┐   ┌────┘     └────┐
+     ┌───┴──┐  ┌───┴──┐  ┌───┴──┐  ┌───┴──┐  ┌───┴──┐
+     │10,15│  │25,28│  │35,45│  │60,65│  │75,78│  │85,95│
+     └─────┘  └─────┘  └─────┘  └─────┘  └─────┘  └─────┘
+
+Lookup "35":
+  Root [50] → 35 < 50 → go left
+  Node [20,30] → 30 < 35 → go right
+  Leaf [35,45] → Found!
+  Height: 3 → 3 page reads → O(log n)
+                </div>
+
+                <h3>2. Normalization Example</h3>
+                <div class="ascii-diagram">
+BEFORE (Denormalized — 1NF violation):
+┌────┬────────┬──────────────┬────────────┐
+│ ID │ Name   │ Orders       │ Items      │
+├────┼────────┼──────────────┼────────────┤
+│ 1  │ Rahul  │ O1, O2       │ A, B, C    │  ← Multi-valued!
+└────┴────────┴──────────────┴────────────┘
+
+AFTER (3NF — Normalized):
+Users Table:              Orders Table:           OrderItems Table:
+┌────┬────────┐          ┌─────┬──────┐         ┌─────┬────────┐
+│ ID │ Name   │          │ OID │ UID  │         │ OID │ Item   │
+├────┼────────┤          ├─────┼──────┤         ├─────┼────────┤
+│ 1  │ Rahul  │          │ O1  │ 1    │         │ O1  │ A      │
+└────┴────────┘          │ O2  │ 1    │         │ O1  │ B      │
+                        └─────┴──────┘         │ O2  │ C      │
+                                               └─────┴────────┘
+                </div>
+
+                <h3>3. Primary-Replica Replication</h3>
+                <div class="ascii-diagram">
+     ┌─────────────┐
+     │   Client     │
+     └──────┬──────┘
+            │
+     ┌──────▼──────┐
+     │ Load Balancer│──── Reads ────┐
+     └──────┬──────┘               │
+            │ Writes               │
+     ┌──────▼──────┐    ┌─────────┴─────────┐
+     │   Primary   │    │    Replicas        │
+     │  (Write)    │───►│  ┌─────┐ ┌─────┐  │
+     └─────────────┘    │  │ R1  │ │ R2  │  │
+        WAL stream      │  │Read │ │Read │  │
+                        │  └─────┘ └─────┘  │
+                        └───────────────────┘
+
+Primary handles all writes
+Replicas handle read queries
+Async replication: ~100ms lag typical
+                </div>
+
+                <h3>4. Sharding Architecture</h3>
+                <div class="ascii-diagram">
+Application
+     │
+     ▼
+┌─────────────────┐
+│  Shard Router    │  hash(user_id) % 4
+│  (Middleware)    │
+└──┬──────┬──────┬┘
+   │      │      │
+   ▼      ▼      ▼
+┌─────┐┌─────┐┌─────┐┌─────┐
+│Shard││Shard││Shard││Shard│
+│  0  ││  1  ││  2  ││  3  │
+│u0-25││u25-5││u50-7││u75-1│
+│     ││     ││     ││     │
+└─────┘└─────┘└─────┘└─────┘
+
+Each shard: independent DB server
+Cross-shard queries: expensive (scatter-gather)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Choosing between SQL and NoSQL</h3>
+                <p><strong>Scenario:</strong> Tum ek e-commerce platform bana rahe ho.</p>
+                <ul>
+                    <li><strong>Orders + Payments (SQL):</strong> Transactional consistency chahiye — paise ka hisaab galat nahi hona chahiye. PostgreSQL choose karo.</li>
+                    <li><strong>Product Catalog (NoSQL):</strong> Har product ke alag attributes hain (shirt ka size, phone ka RAM). MongoDB flexible schema ke liye best.</li>
+                    <li><strong>Session Store (NoSQL):</strong> High-speed read/write, TTL support. Redis choose karo.</li>
+                </ul>
+
+                <h3>Example 2: Index design for a query</h3>
+                <p><strong>Query:</strong> <code>SELECT * FROM orders WHERE user_id = 42 AND status = 'pending' ORDER BY created_at DESC LIMIT 10;</code></p>
+                <p><strong>Optimal index:</strong> <code>CREATE INDEX idx_orders_user_status_created ON orders(user_id, status, created_at DESC);</code></p>
+                <p>Composite index mein column order: <strong>equality columns first, then sort column</strong>.</p>
+
+                <h3>Example 3: When to denormalize</h3>
+                <p><strong>Scenario:</strong> Dashboard page 10 queries run karta hai — normalize karke JOIN badh rahe hain.</p>
+                <p><strong>Approach:</strong> Frequently accessed read-heavy data ko <strong>denormalize</strong> karo (materialized view ya duplicate column). Write-heavy data ko normalized rakho.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Index = Book index</h3>
+                <p>Kitab ke end mein index hota hai — "Chapter 5: 42-58". Bina index ke tumhe kitab palat palat ke dhundhna padta hai. Database index bhi wahi karta hai — seedha row tak pahunchata hai bina poori table scan kiye.</p>
+
+                <h3>2. ACID = Bank locker</h3>
+                <p>Bank locker mein tumara saman safe hai (durability). Locker sirf tumhare fingerprint se khulta hai (isolation). Ek baar lock hua toh koi doosra nahi khol sakta (atomicity). Locker ka contents hamesha correct record rakhta hai (consistency).</p>
+
+                <h3>3. Sharding = Library branches</h3>
+                <p>Ek library mein sab books rakhna mushkil hai — isliye <strong>multiple branches</strong> banao. Mumbai branch mein Mumbai ke readers ki books, Delhi branch mein Delhi ke. Har branch ek <strong>shard</strong> hai. Problem: agar tumhe Delhi se Mumbai book chahiye toh inter-branch transfer lagega.</p>
+
+                <h3>4. Replication = Xerox copies</h3>
+                <p>Ek important document ki <strong>multiple photocopies</strong> banao. Original (primary) pe likho, copies (replicas) se padho. Agar original kharab ho jaye toh copy se kaam chalao. Problem: naya content likhne ke baad copies update karna padega (replication lag).</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python + SQLAlchemy: Database Model Design</h3>
+                <pre><code>from sqlalchemy import (
+    create_engine, Column, Integer, String,
+    Float, ForeignKey, Index, DateTime
+)
+from sqlalchemy.orm import (
+    declarative_base, relationship, sessionmaker
+)
+from datetime import datetime
+
+Base = declarative_base()
+
+# ---------- Normalized Models (3NF) ----------
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    email = Column(String(255), unique=True, nullable=False)
+    city = Column(String(50))
+
+    # Composite index for common query pattern
+    __table_args__ = (
+        Index("idx_user_city_name", "city", "name"),
+    )
+
+    orders = relationship("Order", back_populates="user")
+
+    def __repr__(self):
+        return f"&lt;User(id={self.id}, name='{self.name}')&gt;"
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    total = Column(Float, nullable=False)
+    status = Column(String(20), default="pending")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # Index for filtering orders by user + status + sorting
+    __table_args__ = (
+        Index("idx_order_user_status_created",
+              "user_id", "status", "created_at"),
+    )
+
+    user = relationship("User", back_populates="orders")
+    items = relationship("OrderItem", back_populates="order")
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey("orders.id"), nullable=False)
+    product_name = Column(String(200), nullable=False)
+    quantity = Column(Integer, default=1)
+    price = Column(Float, nullable=False)
+
+    order = relationship("Order", back_populates="items")
+
+
+# ---------- Database Setup ----------
+
+engine = create_engine(
+    "postgresql://user:pass@localhost:5432/mydb",
+    pool_size=20,        # Connection pool size
+    max_overflow=10,     # Extra connections if pool full
+    pool_pre_ping=True,  # Verify connections before use
+)
+Session = sessionmaker(bind=engine)
+
+# Create all tables
+Base.metadata.create_all(engine)
+
+
+# ---------- Query Examples ----------
+
+def get_pending_orders_by_user(user_id: int):
+    """Optimized query using composite index."""
+    session = Session()
+    try:
+        orders = (
+            session.query(Order)
+            .filter(Order.user_id == user_id)
+            .filter(Order.status == "pending")
+            .order_by(Order.created_at.desc())
+            .limit(10)
+            .all()
+        )
+        return orders
+    finally:
+        session.close()
+
+
+def get_user_with_orders(user_id: int):
+    """Eager loading to avoid N+1 problem."""
+    session = Session()
+    try:
+        user = (
+            session.query(User)
+            .filter(User.id == user_id)
+            .first()
+        )
+        # Orders loaded via relationship (lazy loading)
+        # For bulk: use joinedload() to avoid N+1
+        return user
+    finally:
+        session.close()
+
+
+# ---------- EXPLAIN Analysis ----------
+
+def analyze_query():
+    """Run EXPLAIN ANALYZE on a query."""
+    session = Session()
+    try:
+        result = session.execute(
+            "EXPLAIN ANALYZE "
+            "SELECT u.name, COUNT(o.id) as order_count "
+            "FROM users u "
+            "LEFT JOIN orders o ON u.id = o.user_id "
+            "WHERE u.city = 'Mumbai' "
+            "GROUP BY u.id, u.name "
+            "HAVING COUNT(o.id) > 5"
+        )
+        for row in result:
+            print(row[0])
+    finally:
+        session.close()
+</code></pre>
+
+                <h3>Python + PyMongo: MongoDB Document Design</h3>
+                <pre><code>from pymongo import MongoClient
+from datetime import datetime
+
+client = MongoClient("mongodb://localhost:27017")
+db = client["ecommerce"]
+
+# ---------- Embedded Design (denormalized) ----------
+# Order with embedded items — no JOIN needed
+
+order_doc = {
+    "user_id": "user_42",
+    "status": "pending",
+    "total": 2599.00,
+    "created_at": datetime.now(),
+    "shipping_address": {
+        "street": "MG Road",
+        "city": "Mumbai",
+        "pincode": "400001"
+    },
+    "items": [
+        {"product_id": "p100", "name": "T-Shirt",
+         "qty": 2, "price": 499.00},
+        {"product_id": "p200", "name": "Jeans",
+         "qty": 1, "price": 1599.00},
+    ]
+}
+
+# Insert
+db.orders.insert_one(order_doc)
+
+# ---------- Indexes ----------
+
+# Single field index
+db.orders.create_index("user_id")
+
+# Compound index (like composite SQL index)
+db.orders.create_index([("user_id", 1), ("status", 1)])
+
+# TTL index — auto-delete documents after 30 days
+db.sessions.create_index(
+    "created_at",
+    expireAfterSeconds=2592000  # 30 days
+)
+
+# ---------- Queries ----------
+
+# Find pending orders for a user (uses compound index)
+pending = db.orders.find({
+    "user_id": "user_42",
+    "status": "pending"
+}).sort("created_at", -1).limit(10)
+
+# Aggregation pipeline (like SQL GROUP BY)
+pipeline = [
+    {"$match": {"status": "completed"}},
+    {"$group": {
+        "_id": "$user_id",
+        "total_orders": {"$sum": 1},
+        "total_spent": {"$sum": "$total"}
+    }},
+    {"$sort": {"total_spent": -1}},
+    {"$limit": 10}
+]
+top_customers = list(db.orders.aggregate(pipeline))
+
+# Explain query plan
+db.orders.find({"user_id": "user_42"}).explain()
+</code></pre>
+
+                <h3>Python: Connection Pooling with psycopg2</h3>
+                <pre><code>from psycopg2 import pool
+import psycopg2
+
+# Create connection pool
+connection_pool = pool.ThreadedConnectionPool(
+    minconn=5,
+    maxconn=20,
+    host="localhost",
+    database="mydb",
+    user="user",
+    password="password"
+)
+
+
+def get_user_orders(user_id: int):
+    """Use connection from pool."""
+    conn = None
+    try:
+        conn = connection_pool.getconn()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, total, status FROM orders "
+            "WHERE user_id = %s ORDER BY created_at DESC",
+            (user_id,)
+        )
+        return cur.fetchall()
+    finally:
+        if conn:
+            connection_pool.putconn(conn)  # Return to pool
+
+
+# Thread-safe usage
+import threading
+
+def worker(user_id):
+    orders = get_user_orders(user_id)
+    print(f"User {user_id}: {len(orders)} orders")
+
+threads = [threading.Thread(target=worker, args=(i,)) for i in range(100)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+# All share the pool — no connection creation overhead
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>ACID mein 'A' kya hai?
+                        <ol type="a">
+                            <li>Availability</li>
+                            <li>Atomicity</li>
+                            <li>Asynchrony</li>
+                            <li>Authentication</li>
+                        </ol>
+                    </li>
+                    <li>B-Tree index best hai kis type ke query ke liye?
+                        <ol type="a">
+                            <li>Exact match only</li>
+                            <li>Range queries (BETWEEN, &gt;, &lt;)</li>
+                            <li>Full text search</li>
+                            <li>Geospatial queries</li>
+                        </ol>
+                    </li>
+                    <li>3NF mein kya hota hai?
+                        <ol type="a">
+                            <li>Sirf atomic values</li>
+                            <li>Non-key columns sirf primary key pe depend karein</li>
+                            <li>Har table ka ek column ho</li>
+                            <li>Data duplicate ho</li>
+                        </ol>
+                    </li>
+                    <li>CAP Theorem mein partition tolerance kyun mandatory hai?
+                        <ol type="a">
+                            <li>Network partition impossible hai</li>
+                            <li>Distributed systems mein network failure guaranteed hai</li>
+                            <li>Consistency optional hai</li>
+                            <li>Availability optional hai</li>
+                        </ol>
+                    </li>
+                    <li>Connection pooling ka main benefit kya hai?
+                        <ol type="a">
+                            <li>Security badhana</li>
+                            <li>Connection creation overhead avoid karna</li>
+                            <li>Memory kam karna</li>
+                            <li>Query optimize karna</li>
+                        </ol>
+                    </li>
+                    <li>Sharding mein cross-shard query kyun expensive hai?
+                        <ol type="a">
+                            <li>Data duplicate hota hai</li>
+                            <li>Sab shards pe query jaati hai (scatter-gather)</li>
+                            <li>Index nahi use hota</li>
+                            <li>Network slow hota hai</li>
+                        </ol>
+                    </li>
+                    <li>Composite index mein column order important kyun hai?
+                        <ol type="a">
+                            <li>Order se size kam hota hai</li>
+                            <li>Leftmost prefix rule hoti hai</li>
+                            <li>Order se data safe hota hai</li>
+                            <li>Koi importance nahi</li>
+                        </ol>
+                    </li>
+                    <li>EXPLAIN ANALYZE kya dikhata hai?
+                        <ol type="a">
+                            <li>Query ka answer</li>
+                            <li>Query execution plan with actual timings</li>
+                            <li>Database size</li>
+                            <li>Server health</li>
+                        </ol>
+                    </li>
+                    <li>Replication mein async replication ka risk kya hai?
+                        <ol type="a">
+                            <li>Slow writes</li>
+                            <li>Replication lag se stale data read ho sakta hai</li>
+                            <li>Data loss</li>
+                            <li>Koi risk nahi</li>
+                        </ol>
+                    </li>
+                    <li>MongoDB mein embedded design kab use karein?
+                        <ol type="a">
+                            <li>Har baar jab data bada ho</li>
+                            <li>Jab related data frequently together read ho</li>
+                            <li>Har baar jab transaction chahiye</li>
+                            <li>Kabhi nahi</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Ek <strong>database schema design</strong> karo for a blog platform — users, posts, comments, tags tables with proper relationships and indexes.</li>
+                    <li><strong>EXPLAIN ANALYZE</strong> chalao apne kisi slow query pe aur index suggestion do.</li>
+                    <li>Ek <strong>connection pool</strong> implement karo from scratch using Python threads + queue.</li>
+                    <li>MongoDB mein ek <strong>aggregation pipeline</strong> banao jo monthly revenue report generate kare.</li>
+                    <li>Ek <strong>simple sharding logic</strong> likho — given a user_id, determine konsa shard use hoga.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>E-commerce DB:</strong> Full schema design with users, products, orders, payments, inventory — normalized with proper indexes.</li>
+                    <li><strong>Query optimizer:</strong> 10 slow queries lo, EXPLAIN se analyze karo, indexes suggest karo, benchmark karo.</li>
+                    <li><strong>Multi-database app:</strong> Ek app banao jo SQL (users) aur NoSQL (sessions) dono use kare — decide kyun.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Core Database Questions</h3>
+                <ol>
+                    <li>SQL aur NoSQL mein se konsa choose karoge ek new project ke liye? Kya factors dekhoge?</li>
+                    <li>Indexing kaise kaam karti hai? B-Tree aur Hash index mein kya difference hai?</li>
+                    <li>N+1 query problem kya hai? Kaise solve karte hain?</li>
+                    <li>Distributed database mein CAP Theorem kaise apply hota hai? CP vs AP systems examples do.</li>
+                    <li>Database sharding kab karna chahiye? Sharding key kaise choose karein?</li>
+                    <li>Primary-replica vs multi-primary replication — kab konsa use karein?</li>
+                    <li>Connection pooling kyun zaroori hai? Pool size kaise decide karein?</li>
+                    <li>Denormalization kab karna chahiye? Trade-offs kya hain?</li>
+                    <li>Database migration live system pe kaise karte hain bina downtime ke?</li>
+                    <li>Query optimization approach kya hai? EXPLAIN se kya seekhte hain?</li>
+                </ol>
+
+                <h3>Production Questions</h3>
+                <ol>
+                    <li>Database load badh raha hai — horizontal scaling (sharding) vs vertical scaling (bigger server) mein se kya choose karoge?</li>
+                    <li>Primary database crash ho gaya — recovery steps kya honge?</li>
+                    <li>Ek table mein 1 billion rows hain — kaise optimize karoge?</li>
+                    <li>Real-time analytics ke liye OLTP database use karna sahi hai ya OLAP? Kyun?</li>
+                    <li>Database backups strategy kya honi chahiye? RPO aur RTO kya hai?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Index overuse</td>
+                            <td>Har column pe index laga diya — write performance slow</td>
+                            <td>Sirf frequently queried columns pe index; monitor slow queries</td>
+                        </tr>
+                        <tr>
+                            <td>N+1 query problem</td>
+                            <td>Har record ke liye separate DB call — 100 records = 101 queries</td>
+                            <td>JOIN use karo ya eager loading (SQLAlchemy joinedload)</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring EXPLAIN output</td>
+                            <td>Query plan mein Seq Scan dikhta hai lekin index nahi lagaya</td>
+                            <td>EXPLAIN ANALYZE hamesha chalao before deploying queries</td>
+                        </tr>
+                        <tr>
+                            <td>No connection pool</td>
+                            <td>Har request pe naya connection — 50-200ms overhead per request</td>
+                            <td>Connection pool use karo with proper size tuning</td>
+                        </tr>
+                        <tr>
+                            <td>Wrong composite index order</td>
+                            <td>CREATE INDEX(a, b) bana diya lekin sirf b pe query karte ho</td>
+                            <td>Leftmost prefix rule follow karo — equality columns first</td>
+                        </tr>
+                        <tr>
+                            <td>Over-normalization</td>
+                            <td>Har cheez ke liye separate table — 10 JOINs for one query</td>
+                            <td>Read-heavy paths denormalize karo; write-heavy normalized rakho</td>
+                        </tr>
+                        <tr>
+                            <td>SELECT * in production</td>
+                            <td>Sab columns fetch karte ho jab sirf 2-3 chahiye</td>
+                            <td>Sirf required columns select karo — bandwidth + memory save</td>
+                        </tr>
+                        <tr>
+                            <td>Missing foreign key constraints</td>
+                            <td>Data integrity khatam — orphan records</td>
+                            <td>Hamesha foreign keys define karo with ON DELETE CASCADE/RESTRICT</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│            DATABASE & DATA MODELING CHEAT SHEET           │
+├──────────────────────────────────────────────────────────┤
+│  SQL: Structured, ACID, JOINs, complex queries           │
+│  NoSQL: Flexible, scalable, high throughput              │
+│  ACID: Atomicity, Consistency, Isolation, Durability     │
+│  Indexing: B-Tree (range), Hash (exact), Composite       │
+│  Normalization: 1NF/2NF/3NF — reduce redundancy         │
+│  EXPLAIN: Analyze query plans before deploying           │
+│  Connection Pool: Reuse connections, avoid overhead      │
+│  Sharding: Horizontal data split for scale               │
+│  Replication: Read replicas for availability             │
+│  CAP: Choose CP or AP, can't have all three              │
+│  Design: Normalize for writes, denormalize for reads     │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>When to use what</h3>
+                <ol>
+                    <li><strong>Transactions + complex queries:</strong> SQL (PostgreSQL)</li>
+                    <li><strong>Flexible schema + high throughput:</strong> NoSQL (MongoDB)</li>
+                    <li><strong>Real-time cache / sessions:</strong> Redis</li>
+                    <li><strong>Analytics / OLAP:</strong> Columnar DB (BigQuery, ClickHouse)</li>
+                    <li><strong>Full text search:</strong> Elasticsearch</li>
+                    <li><strong>Vector search (AI):</strong> Pinecone, Weaviate, pgvector</li>
+                </ol>
+
+                <h3>Interview day checklist</h3>
+                <ol>
+                    <li>Requirements samjho — reads vs writes, consistency needs, scale</li>
+                    <li>Schema design karo — entities, relationships, constraints</li>
+                    <li>Indexes suggest karo — based on query patterns</li>
+                    <li>EXPLAIN se verify karo — no full table scans</li>
+                    <li>Trade-offs discuss karo — consistency vs availability, normalize vs denormalize</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - API Design &amp; REST</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - DevOps &amp; Infrastructure &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

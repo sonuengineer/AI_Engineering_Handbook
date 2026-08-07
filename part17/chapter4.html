@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 4: API Design &amp; REST - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part17">Part 17 &middot; Production Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: API Design &amp; REST</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 17: Production Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Backend Interview Questions</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Frontend Interview Questions</a></li>
+                    <li><a href="chapter3.html">Chapter 3: System Design Questions</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: API Design &amp; REST</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Database &amp; Data Modeling</a></li>
+                    <li><a href="chapter6.html">Chapter 6: DevOps &amp; Infrastructure</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Performance &amp; Scalability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Security &amp; Authentication</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Observability &amp; Monitoring</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Incident Response &amp; Debugging</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Behavioral &amp; Leadership Questions</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Production Coding Challenges</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: API Design &amp; REST</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>API kya hota hai?</h3>
+                <p><strong>API (Application Programming Interface)</strong> ek contract hai — do systems ke beech communication ka tarika. Jaise restaurant menu: tum order dete ho (request), kitchen food banata hai (processing), aur waiter response laata hai (response).</p>
+
+                <h3>REST API Principles</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Principle</th>
+                            <th scope="col">Meaning</th>
+                            <th scope="col">Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Stateless</td>
+                            <td>Server client ki state nahi rakhta</td>
+                            <td>Har request mein auth token bhejo</td>
+                        </tr>
+                        <tr>
+                            <td>Client-Server</td>
+                            <td>Frontend aur backend alag</td>
+                            <td>React app + FastAPI backend</td>
+                        </tr>
+                        <tr>
+                            <td>Cacheable</td>
+                            <td>Response cache ho sakta hai</td>
+                            <td>Cache-Control header use karo</td>
+                        </tr>
+                        <tr>
+                            <td>Uniform Interface</td>
+                            <td>Standard HTTP methods + URIs</td>
+                            <td>GET /users, POST /users</td>
+                        </tr>
+                        <tr>
+                            <td>Layered System</td>
+                            <td>Client ko pata nahi direct server se baat ho rahi hai</td>
+                            <td>Load balancer, API gateway beech mein</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>HTTP Methods</h3>
+                <div class="ascii-diagram">
+Method    Purpose              Idempotent    Safe    Example
+──────────────────────────────────────────────────────────────
+GET       Read resource        Yes           Yes     GET /users/1
+POST      Create resource      No            No      POST /users
+PUT       Replace resource     Yes           No      PUT /users/1
+PATCH     Partial update       No*           No      PATCH /users/1
+DELETE    Delete resource      Yes           No      DELETE /users/1
+HEAD      Headers only         Yes           Yes     HEAD /users
+OPTIONS   Allowed methods      Yes           Yes     OPTIONS /users
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>API = Restaurant Menu</h3>
+                <p>Restaurant mein tum menu dekhte ho — alag alag dishes (endpoints) hain. Tum order dete ho (HTTP request), kitchen (server) food banata hai, aur waiter (response) food laata hai. Tumhe nahi pata kitchen mein kya ho raha hai — bas food milta hai.</p>
+
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────┐
+│              API = RESTAURANT MENU               │
+├────────────────────────────────────────────────┤
+│                                                │
+│  Menu = API Documentation (OpenAPI/Swagger)    │
+│                                                │
+│  Order (Request):                              │
+│    "Mujhe 1 Pizza do"                          │
+│    = GET /menu/pizza                           │
+│                                                │
+│  Kitchen (Server):                             │
+│    Pizza banata hai, price check karta hai     │
+│                                                │
+│  Food (Response):                              │
+│    "Ye lo pizza, ₹200"                         │
+│    = { "item": "pizza", "price": 200 }         │
+│                                                │
+│  Error:                                        │
+│    "Sorry, pizza out of stock"                 │
+│    = 404 Not Found                             │
+│                                                │
+└────────────────────────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2000</td><td>Roy Fielding defines REST in PhD thesis</td></tr>
+                        <tr><td>2000s</td><td>SOAP-based APIs dominate (XML, WSDL)</td></tr>
+                        <tr><td>2010s</td><td>REST becomes standard (JSON, HTTP)</td></tr>
+                        <tr><td>2015</td><td>GraphQL released by Facebook</td></tr>
+                        <tr><td>2016</td><td>gRPC released by Google (HTTP/2 + Protobuf)</td></tr>
+                        <tr><td>2020s</td><td>OpenAPI spec, API-first design, AI APIs</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>REST API Best Practices</h3>
+                <h4>URL Design</h4>
+                <div class="ascii-diagram">
+GOOD:
+  GET    /users           (list users)
+  GET    /users/123       (get user 123)
+  POST   /users           (create user)
+  PUT    /users/123       (update user 123)
+  DELETE /users/123       (delete user 123)
+  GET    /users/123/posts (user 123's posts)
+
+BAD:
+  GET /getUsers
+  POST /createUser
+  GET /user/delete/123
+  POST /users/123/update
+                </div>
+
+                <h4>HTTP Status Codes</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Code</th>
+                            <th scope="col">Meaning</th>
+                            <th scope="col">When to Use</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>200</td><td>OK</td><td>GET successful, PUT/PATCH successful</td></tr>
+                        <tr><td>201</td><td>Created</td><td>POST successful, resource created</td></tr>
+                        <tr><td>204</td><td>No Content</td><td>DELETE successful, no response body</td></tr>
+                        <tr><td>400</td><td>Bad Request</td><td>Invalid input, validation error</td></tr>
+                        <tr><td>401</td><td>Unauthorized</td><td>No auth token</td></tr>
+                        <tr><td>403</td><td>Forbidden</td><td>Valid token but no permission</td></tr>
+                        <tr><td>404</td><td>Not Found</td><td>Resource doesn't exist</td></tr>
+                        <tr><td>409</td><td>Conflict</td><td>Duplicate resource, version conflict</td></tr>
+                        <tr><td>429</td><td>Too Many Requests</td><td>Rate limit exceeded</td></tr>
+                        <tr><td>500</td><td>Internal Server Error</td><td>Unexpected server error</td></tr>
+                        <tr><td>502</td><td>Bad Gateway</td><td>Upstream service down</td></tr>
+                        <tr><td>503</td><td>Service Unavailable</td><td>Maintenance, overloaded</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Pagination</h4>
+                <div class="ascii-diagram">
+Offset-based:
+  GET /users?offset=0&limit=20
+  GET /users?offset=20&limit=20
+
+Cursor-based (better for large datasets):
+  GET /users?cursor=abc123&limit=20
+  Response includes next_cursor for next page
+                </div>
+
+                <h4>Versioning</h4>
+                <div class="ascii-diagram">
+Option 1: URL path (most common)
+  /api/v1/users
+  /api/v2/users
+
+Option 2: Header
+  Accept: application/vnd.myapi.v2+json
+
+Option 3: Query parameter
+  /api/users?version=2
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Rate Limiting Math</h3>
+                <div class="math">
+Token Bucket:
+  bucket_size = 100 tokens
+  refill_rate = 10 tokens/second
+  
+  If user sends 15 requests in 1 second:
+    First 10 → Allowed (consume tokens)
+    Next 5  → Blocked (no tokens left)
+    After 1 second → 10 new tokens available
+                </div>
+
+                <h3>API Response Time Budget</h3>
+                <div class="math">
+Total allowed: 200ms (for 95th percentile)
+
+Breakdown:
+  Network latency     = 50ms
+  Auth + validation   = 10ms
+  Business logic      = 30ms
+  Database query      = 80ms
+  Serialization       = 10ms
+  Network response    = 20ms
+  ──────────────────────────
+  Total               = 200ms ✓
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. REST vs GraphQL vs gRPC</h3>
+                <div class="ascii-diagram">
+┌─────────────┬──────────────┬──────────────┬──────────────┐
+│ Feature     │ REST         │ GraphQL      │ gRPC         │
+├─────────────┼──────────────┼──────────────┼──────────────┤
+│ Protocol    │ HTTP/1.1     │ HTTP         │ HTTP/2       │
+│ Format      │ JSON         │ JSON         │ Protobuf     │
+│ Schema      │ OpenAPI      │ SDL          │ .proto       │
+│ Over-fetch  │ Yes          │ No           │ No           │
+│ Under-fetch │ Yes          │ No           │ No           │
+│ Real-time   │ Polling      │ Subscriptions│ Streaming    │
+│ Browser     │ Yes          │ Yes          │ Yes (gRPC-Web│
+│ Use case    │ CRUD APIs    │ Complex data │ Microservices│
+└─────────────┴──────────────┴──────────────┴──────────────┘
+                </div>
+
+                <h3>2. Request/Response Flow</h3>
+                <div class="ascii-diagram">
+Client                          Server
+  │                               │
+  │  POST /api/users              │
+  │  Content-Type: application/json│
+  │  Authorization: Bearer xxx    │
+  │  Body: { "name": "John" }     │
+  │ ─────────────────────────────► │
+  │                               │
+  │              ┌───────────────┐│
+  │              │ 1. Validate   ││
+  │              │ 2. Auth check ││
+  │              │ 3. Business   ││
+  │              │ 4. DB write   ││
+  │              │ 5. Log        ││
+  │              └───────────────┘│
+  │                               │
+  │  201 Created                  │
+  │  Location: /api/users/456     │
+  │  { "id": 456, "name": "John"}│
+  │ ◄───────────────────────────── │
+  │                               │
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Design a Blog API</h3>
+                <pre><code># Blog API endpoints
+
+# Users
+POST   /api/v1/users              # Register
+POST   /api/v1/auth/login         # Login
+GET    /api/v1/users/me           # Get current user
+
+# Posts
+GET    /api/v1/posts              # List posts (pagination)
+POST   /api/v1/posts              # Create post
+GET    /api/v1/posts/:id          # Get single post
+PUT    /api/v1/posts/:id          # Update post
+DELETE /api/v1/posts/:id          # Delete post
+
+# Comments
+GET    /api/v1/posts/:id/comments # List comments for post
+POST   /api/v1/posts/:id/comments # Add comment
+
+# Search
+GET    /api/v1/posts?q=keyword    # Search posts
+</code></pre>
+
+                <h3>Example 2: Error Response Format</h3>
+                <pre><code>// Consistent error response
+{
+    "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "Invalid input data",
+        "details": [
+            {
+                "field": "email",
+                "message": "Must be a valid email address"
+            },
+            {
+                "field": "password",
+                "message": "Must be at least 8 characters"
+            }
+        ],
+        "timestamp": "2026-08-07T12:00:00Z",
+        "request_id": "req_abc123"
+    }
+}
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. REST = Phone Call</h3>
+                <p>Phone call mein tum dial karte ho (HTTP method), number dial karte ho (URL), baat karte ho (request body), aur sunte ho (response). Har call independent hai (stateless).</p>
+
+                <h3>2. GraphQL = Buffet</h3>
+                <p>REST mein chef (server) decide karta hai tumhe kya milega. GraphQL mein tum buffet (schema) se apni marzi ki cheezein (fields) choose karte ho. Kitna bhi le sakte ho — but tumhari plate (query complexity) limited hai.</p>
+
+                <h3>3. Rate Limiter = Traffic Signal</h3>
+                <p>Traffic signal ek time pe sirf itni gaadiyon ko jaane deta hai. Rate limiter bhi ek time pe sirf itne requests ko jaane deta hai — baaki wait karte hain ya block ho jaate hain.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python FastAPI: Complete REST API</h3>
+                <pre><code>from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, EmailStr
+from typing import Optional
+import uvicorn
+
+app = FastAPI(title="User API", version="1.0.0")
+
+# In-memory database
+users_db = {}
+next_id = 1
+
+class UserCreate(BaseModel):
+    name: str
+    email: EmailStr
+    age: Optional[int] = None
+
+class UserResponse(BaseModel):
+    id: int
+    name: str
+    email: str
+    age: Optional[int]
+
+@app.post("/api/v1/users", response_model=UserResponse, status_code=201)
+async def create_user(user: UserCreate):
+    global next_id
+    # Check duplicate email
+    for u in users_db.values():
+        if u["email"] == user.email:
+            raise HTTPException(status_code=409, detail="Email already exists")
+    
+    user_data = {"id": next_id, **user.dict()}
+    users_db[next_id] = user_data
+    next_id += 1
+    return user_data
+
+@app.get("/api/v1/users", response_model=list[UserResponse])
+async def list_users(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100)
+):
+    users = list(users_db.values())
+    return users[offset:offset + limit]
+
+@app.get("/api/v1/users/{user_id}", response_model=UserResponse)
+async def get_user(user_id: int):
+    if user_id not in users_db:
+        raise HTTPException(status_code=404, detail="User not found")
+    return users_db[user_id]
+
+@app.delete("/api/v1/users/{user_id}", status_code=204)
+async def delete_user(user_id: int):
+    if user_id not in users_db:
+        raise HTTPException(status_code=404, detail="User not found")
+    del users_db[user_id]
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs</h3>
+                <ol>
+                    <li>REST API ka fundamental principle kya hai?
+                        <ol type="a">
+                            <li>Stateful communication</li>
+                            <li>Stateless communication</li>
+                            <li>TCP only</li>
+                            <li>XML only</li>
+                        </ol>
+                    </li>
+                    <li>POST request ka ideal status code kya hai?
+                        <ol type="a">
+                            <li>200</li>
+                            <li>201</li>
+                            <li>204</li>
+                            <li>301</li>
+                        </ol>
+                    </li>
+                    <li>Pagination ke liye kaunsa approach better hai large datasets ke liye?
+                        <ol type="a">
+                            <li>Offset-based</li>
+                            <li>Cursor-based</li>
+                            <li>No pagination</li>
+                            <li>Page numbers</li>
+                        </ol>
+                    </li>
+                    <li>API versioning ka most common approach kya hai?
+                        <ol type="a">
+                            <li>Query parameter</li>
+                            <li>URL path (/v1/)</li>
+                            <li>Request body</li>
+                            <li>Cookies</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Build a REST API for a todo app with CRUD operations, pagination, and filtering.</li>
+                    <li>Implement rate limiting middleware for FastAPI.</li>
+                    <li>Design and implement a versioned API (v1 and v2).</li>
+                    <li>Build an API with proper error handling and validation.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+                <ol>
+                    <li>REST vs GraphQL — when to use which?</li>
+                    <li>How do you handle API versioning?</li>
+                    <li>What is HATEOAS? Is it practical?</li>
+                    <li>How would you design a public API?</li>
+                    <li>Explain idempotency. Why is it important for PUT/DELETE?</li>
+                    <li>How do you handle long-running operations in REST?</li>
+                    <li>What is API gateway? When do you need one?</li>
+                    <li>How do you test APIs? (Unit, Integration, Contract testing)</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Wrong HTTP methods</td>
+                            <td>GET for mutations, POST for reads</td>
+                            <td>Use correct verbs: GET=read, POST=create, PUT=update</td>
+                        </tr>
+                        <tr>
+                            <td>No pagination</td>
+                            <td>Returning all records at once</td>
+                            <td>Always paginate list endpoints</td>
+                        </tr>
+                        <tr>
+                            <td>Inconsistent error format</td>
+                            <td>Different error structures across endpoints</td>
+                            <td>Standardize error response format</td>
+                        </tr>
+                        <tr>
+                            <td>No rate limiting</td>
+                            <td>API abuse and DDoS vulnerability</td>
+                            <td>Rate limit per user/IP</td>
+                        </tr>
+                        <tr>
+                            <td>Exposing internal IDs</td>
+                            <td>Sequential DB IDs in URLs</td>
+                            <td>Use UUIDs or slugs for public APIs</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────┐
+│            API DESIGN CHEAT SHEET                     │
+├──────────────────────────────────────────────────────┤
+│  REST: Stateless, Uniform Interface, Cacheable       │
+│  Methods: GET(read), POST(create), PUT/update, DELETE│
+│  Status: 2xx(success), 4xx(client error), 5xx(server)│
+│  Versioning: /v1/ path, Accept header                │
+│  Pagination: Cursor-based for large datasets         │
+│  Errors: Consistent JSON format with codes           │
+│  Security: Auth token, CORS, Rate limiting           │
+│  Documentation: OpenAPI/Swagger spec                 │
+└──────────────────────────────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - System Design Questions</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Database &amp; Data Modeling &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>
