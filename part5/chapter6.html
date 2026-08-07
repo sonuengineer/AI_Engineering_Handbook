@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 6: Loss Functions - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Loss Functions</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Loss Functions</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is a Loss Function?</h3>
+                <p>A <strong>loss function</strong> <code>L(&#375;, y)</code> is a scalar-valued function that measures how far a model's prediction <code>&#375;</code> is from the true target <code>y</code> for a single example. Training a neural network is, mechanically, nothing more than adjusting the network's weights <code>&theta;</code> to minimize the <strong>average loss</strong> across the training set — the quantity backpropagation differentiates and gradient descent descends.</p>
+
+                <p>Three related terms are often used loosely but mean slightly different things:</p>
+                <ul>
+                    <li><strong>Loss:</strong> the error on a <em>single</em> training example, <code>L(&#375;&#8305;, y&#8305;)</code>.</li>
+                    <li><strong>Cost function</strong> (or <strong>empirical risk</strong>): the average loss over the whole training set (or a mini-batch), <code>J(&theta;) = (1/m) &#8721; L(&#375;&#8305;, y&#8305;)</code> — this is what gradient descent actually minimizes.</li>
+                    <li><strong>Objective function:</strong> the most general term — the cost function plus any additional terms such as an L2 weight-decay penalty. Every cost function is an objective function; not every objective function is a pure cost function.</li>
+                </ul>
+
+                <p>The choice of loss function is not cosmetic. It defines what "good" means for the model, shapes the gradient signal that flows backward through every layer, and encodes assumptions about the <em>noise distribution</em> of the target variable. Two networks with identical architecture and identical data can learn to behave completely differently depending only on which loss function trains them.</p>
+
+                <h3>The Two Broad Families</h3>
+                <p>Almost every loss function used in deep learning falls into one of two families, matching the two broad prediction tasks:</p>
+                <ul>
+                    <li><strong>Regression losses:</strong> the target is a continuous real number (price, temperature, a bounding-box coordinate). The model's raw output is used directly as the prediction. Mean Squared Error (MSE) and Mean Absolute Error (MAE) are the canonical choices.</li>
+                    <li><strong>Classification losses:</strong> the target is one of a fixed set of discrete classes. The model outputs unnormalized scores ("logits") that are converted to probabilities via sigmoid (binary) or softmax (multi-class), and the loss compares those probabilities to the true class. Binary Cross-Entropy (BCE), Categorical Cross-Entropy, and Hinge Loss are the canonical choices.</li>
+                </ul>
+
+                <h3>Loss Functions at a Glance</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Loss</th>
+                            <th>Task</th>
+                            <th>Formula (single example)</th>
+                            <th>PyTorch class</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Mean Squared Error (MSE / L2)</td>
+                            <td>Regression</td>
+                            <td>(&#375; - y)&sup2;</td>
+                            <td><code>nn.MSELoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Mean Absolute Error (MAE / L1)</td>
+                            <td>Regression, outlier-robust</td>
+                            <td>|&#375; - y|</td>
+                            <td><code>nn.L1Loss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Huber / Smooth L1</td>
+                            <td>Regression, robust + smooth</td>
+                            <td>quadratic near 0, linear far away</td>
+                            <td><code>nn.HuberLoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Binary Cross-Entropy (BCE)</td>
+                            <td>Binary classification</td>
+                            <td>-[y log&#375; + (1-y)log(1-&#375;)]</td>
+                            <td><code>nn.BCEWithLogitsLoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Categorical Cross-Entropy</td>
+                            <td>Multi-class classification</td>
+                            <td>-&#8721; y&#8305; log &#375;&#8305;</td>
+                            <td><code>nn.CrossEntropyLoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Hinge Loss</td>
+                            <td>Binary classification, max-margin</td>
+                            <td>max(0, 1 - y&middot;f(x))</td>
+                            <td><code>nn.HingeEmbeddingLoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>KL Divergence</td>
+                            <td>Distribution matching</td>
+                            <td>&#8721; p&#8305; log(p&#8305;/q&#8305;)</td>
+                            <td><code>nn.KLDivLoss</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Loss vs. Metric</h4>
+                    <p>A loss function must be <strong>differentiable</strong> (or sub-differentiable) because gradient descent needs a gradient. A metric — accuracy, F1, precision@k — does not need to be differentiable, because it is only ever computed, never backpropagated through. This is why accuracy is never used directly as a training loss: it is piecewise constant, with a gradient of zero almost everywhere.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Loss as a Compass, Not a Destination</h3>
+                <p>A loss function does not tell the network "you are wrong" in the abstract — it produces a single number that shrinks as predictions improve, and a gradient that points in the direction each weight should move to shrink it further. Training is a long walk guided entirely by this compass: at every step, look at the local gradient of the loss and move a little bit against it.</p>
+
+                <div class="ascii-diagram">
+   forward pass                          backward pass
+┌───────────┐   y&#770;   ┌───────────┐   dL/dy&#770;  ┌───────────┐
+│  network  │ ───────&gt; │   loss    │ ─────────&gt; │  network  │
+│  f(x; &theta;) │          │  L(y&#770;, y) │            │  weights  │
+└───────────┘          └───────────┘            │  updated  │
+      ^                       ^                  └───────────┘
+      │                       │
+      x (input)          y (true label)
+
+The loss is the ONLY place ground truth enters the computation.
+Every weight update traces back, through the chain rule, to this
+single scalar number.
+                </div>
+
+                <h3>Why Square the Error Instead of Taking the Absolute Value?</h3>
+                <p>Squaring a residual does two things simultaneously: it makes every term non-negative (so overshoots and undershoots cannot cancel), and it grows <em>disproportionately</em> for large errors — an error of 10 contributes 100 to the loss, an error of 1 contributes only 1. That quadratic growth makes MSE extremely sensitive to outliers, which is sometimes exactly what you want (astronomical measurement, where a large deviation is diagnostic) and sometimes exactly what you don't (real-world sensor data with occasional garbage readings) — hence the existence of MAE and Huber loss as alternatives.</p>
+
+                <h3>Why Cross-Entropy for Classification?</h3>
+                <p>Cross-entropy is not an arbitrary choice — it falls directly out of asking the network to output a <em>probability</em> and then maximizing the likelihood of the true label under that probability. If the model predicts <code>&#375; = 0.99</code> for the correct class, cross-entropy assigns it almost no loss. If it predicts <code>&#375; = 0.01</code> for the correct class — confidently wrong — the loss explodes toward infinity as <code>-log(&#375;)</code> blows up near zero. This asymmetric, unbounded penalty for confident wrongness is precisely what drives a classifier to be not just "mostly right" but well-calibrated.</p>
+
+                <h3>The Loss Landscape as Terrain</h3>
+                <p>With millions of parameters, the cost function <code>J(&theta;)</code> is a surface in an impossibly high-dimensional space, but the useful mental picture is the same 2D or 3D terrain used for linear regression: valleys are good parameter settings, ridges and peaks are bad ones. Unlike linear regression's single convex bowl, a deep network's loss landscape is riddled with local minima, saddle points, and long flat plateaus — which is precisely why optimizer design (Chapter 7) matters as much as loss function design.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1805</td>
+                            <td>Legendre publishes the method of least squares, the ancestor of MSE</td>
+                        </tr>
+                        <tr>
+                            <td>1922</td>
+                            <td>Ronald Fisher formalizes <strong>maximum likelihood estimation</strong>, giving squared error and cross-entropy a shared probabilistic foundation</td>
+                        </tr>
+                        <tr>
+                            <td>1948</td>
+                            <td>Claude Shannon publishes <em>A Mathematical Theory of Communication</em>, defining entropy and cross-entropy in an information-theoretic sense</td>
+                        </tr>
+                        <tr>
+                            <td>1951</td>
+                            <td>Kullback and Leibler introduce the KL divergence, later foundational for distribution-matching losses (VAEs, distillation)</td>
+                        </tr>
+                        <tr>
+                            <td>1958</td>
+                            <td>David Cox develops logistic regression, pairing the sigmoid with what is now recognized as binary cross-entropy loss</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Rumelhart, Hinton, and Williams popularize backpropagation, making gradient-based loss minimization practical for multi-layer networks</td>
+                        </tr>
+                        <tr>
+                            <td>1995</td>
+                            <td>Cortes and Vapnik formalize the soft-margin Support Vector Machine, cementing hinge loss as the max-margin classification loss</td>
+                        </tr>
+                        <tr>
+                            <td>2005</td>
+                            <td>Huber loss (introduced by Peter Huber in 1964 for robust statistics) becomes a standard choice for robust regression in machine learning pipelines</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Softmax cross-entropy becomes the near-universal default output loss for deep classifiers, standardized in frameworks like TensorFlow and (later) PyTorch</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Lin et al. introduce <strong>Focal Loss</strong> in RetinaNet, down-weighting easy examples to combat extreme class imbalance in object detection</td>
+                        </tr>
+                        <tr>
+                            <td>2018&ndash;present</td>
+                            <td>Contrastive and triplet losses (SimCLR, CLIP) drive self-supervised and multi-modal representation learning without hand-labeled classes</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Cross-entropy loss and the "negative log-likelihood" you see in statistics textbooks are the same formula wearing two different names. Deep learning inherited the term "cross-entropy" from Shannon's information theory, where it measures the average number of bits needed to encode events from a true distribution <code>p</code> using a code optimized for a different distribution <code>q</code> — exactly the mismatch between the true label distribution and the model's predicted distribution.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Numerical Stability: The Silent Killer of Naive Implementations</h3>
+                <p>Textbook loss formulas assume infinite floating-point precision; real hardware does not have it. Two failure modes recur constantly in production training code:</p>
+                <ul>
+                    <li><strong><code>log(0) = -&infin;</code>:</strong> if a sigmoid or softmax output ever rounds to exactly <code>0.0</code> or <code>1.0</code> in float32, computing <code>log(&#375;)</code> or <code>log(1-&#375;)</code> produces <code>NaN</code>, which then poisons every downstream gradient.</li>
+                    <li><strong><code>exp()</code> overflow:</strong> softmax computes <code>exp(z&#8305;)</code> for raw logits that can be large; unshifted exponentials overflow float32 well before they mathematically should matter.</li>
+                </ul>
+                <p>The fix in both cases is to never materialize the intermediate probability at all. PyTorch's <code>BCEWithLogitsLoss</code> and <code>CrossEntropyLoss</code> take raw <strong>logits</strong> as input and internally use the numerically stable <strong>log-sum-exp trick</strong>, fusing the sigmoid/softmax and the log into one operation that never computes a value near 0 or &infin; explicitly.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: Never Apply Sigmoid/Softmax Before These Losses</h4>
+                    <p><code>nn.BCEWithLogitsLoss</code> and <code>nn.CrossEntropyLoss</code> already include the activation internally. Passing pre-activated probabilities into them (or worse, applying sigmoid/softmax and then also using <code>nn.BCELoss</code>/<code>nn.NLLLoss</code> incorrectly) either double-applies the non-linearity or reintroduces the exact numerical instability the fused kernel was built to avoid. The single most common bug reported in PyTorch classification code is a stray <code>sigmoid()</code> or <code>softmax()</code> before <code>BCEWithLogitsLoss</code>/<code>CrossEntropyLoss</code>.</p>
+                </div>
+
+                <h3>Reduction: mean vs. sum</h3>
+                <p>Every built-in PyTorch loss accepts a <code>reduction</code> argument: <code>'mean'</code> (default), <code>'sum'</code>, or <code>'none'</code>. This choice is not cosmetic — it changes the <em>effective learning rate</em>. Summing losses over a batch of size <code>B</code> produces gradients <code>B</code> times larger than averaging them, so switching reduction modes without retuning the learning rate silently changes training dynamics. <code>'none'</code> is used when you need to reweight or mask individual losses (e.g., ignoring padding tokens) before reducing manually.</p>
+
+                <h3>Class Imbalance: Weighting the Loss</h3>
+                <p>When one class vastly outnumbers another (fraud detection, medical anomaly detection, rare-object detection), an unweighted loss lets the majority class dominate the gradient — the model learns to always predict the majority class and still achieves a deceptively low average loss. The standard fix is a per-class weight, either computed from inverse class frequency or tuned as a hyperparameter, passed directly into the loss (<code>weight=</code> in <code>CrossEntropyLoss</code>, <code>pos_weight=</code> in <code>BCEWithLogitsLoss</code>).</p>
+
+                <div class="ascii-diagram">
+Unweighted loss on 95% / 5% imbalanced data:
+
+  class 0 (majority, 95%)   ########################  gradient dominated
+  class 1 (minority, 5%)    ##                          by majority class
+                                                          model learns to
+                                                          always predict 0
+
+After applying pos_weight = 95/5 = 19 to the minority class:
+
+  class 0 contribution      ########################
+  class 1 contribution      ####################      balanced gradient
+                                                         signal per class
+                </div>
+
+                <h3>Loss Scaling Under Mixed Precision</h3>
+                <p>Training in float16 saves memory and speeds up matrix multiplies, but float16 gradients can underflow to zero long before they reach the weight update. <strong>Loss scaling</strong> multiplies the loss by a large constant (e.g., 1024 or 65536) before the backward pass — inflating every gradient by the same factor so it survives float16's limited dynamic range — then divides the weights' gradients back down by that same factor before the optimizer step. <code>torch.cuda.amp.GradScaler</code> automates this and adaptively adjusts the scale factor.</p>
+
+                <h3>Which Loss for Which Task</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Task</th>
+                            <th>Final layer</th>
+                            <th>Loss</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Regression (unbounded target)</td>
+                            <td>Linear (no activation)</td>
+                            <td>MSE, MAE, or Huber</td>
+                        </tr>
+                        <tr>
+                            <td>Binary classification</td>
+                            <td>Linear (raw logit)</td>
+                            <td><code>BCEWithLogitsLoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Multi-class, single label</td>
+                            <td>Linear (raw logits, one per class)</td>
+                            <td><code>CrossEntropyLoss</code></td>
+                        </tr>
+                        <tr>
+                            <td>Multi-label (several labels can be true at once)</td>
+                            <td>Linear (raw logits)</td>
+                            <td><code>BCEWithLogitsLoss</code> applied independently per label</td>
+                        </tr>
+                        <tr>
+                            <td>Max-margin binary classification (SVM-style)</td>
+                            <td>Linear</td>
+                            <td>Hinge loss</td>
+                        </tr>
+                        <tr>
+                            <td>Extreme class imbalance (object detection)</td>
+                            <td>Linear (raw logits)</td>
+                            <td>Focal loss</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Mean Squared Error and Its Gradient</h3>
+                <p>For a single training example, the (half) squared error is:</p>
+                <div class="math">
+L(&#375;, y) = (1/2)(&#375; - y)&sup2;
+
+The 1/2 exists purely to cancel the 2 produced when
+differentiating a square -- it does not change the
+location of the minimum.
+
+Gradient with respect to the prediction:
+dL/d&#375; = &#375; - y
+
+Over a batch of m examples, the cost function is the mean:
+J(&theta;) = (1/2m) &#8721;(i=1 to m) (&#375;&#8305; - y&#8305;)&sup2;
+                </div>
+                <p>This gradient — simply <code>&#375; - y</code> — is the very first term the backward pass computes; the chain rule then propagates it through every preceding layer (see Chapter 5, Backpropagation).</p>
+
+                <h3>Binary Cross-Entropy, Derived from Maximum Likelihood</h3>
+                <p>Model a binary target <code>y &#8712; {0, 1}</code> as a Bernoulli random variable with the network's sigmoid output <code>&#375; = &sigma;(z)</code> as the probability of class 1. The likelihood of observing the true label is:</p>
+                <div class="math">
+P(y | x) = &#375;&#7509; (1 - &#375;)&#7488;&#8315;&#7509;
+
+(this compactly encodes both cases: if y=1, P = &#375;;
+ if y=0, P = 1-&#375;)
+
+Log-likelihood:
+log P(y|x) = y log&#375; + (1-y) log(1-&#375;)
+
+Maximizing log-likelihood is equivalent to minimizing its
+negative -- this negative log-likelihood IS binary cross-entropy:
+
+L_BCE(&#375;, y) = -[ y log&#375; + (1-y) log(1-&#375;) ]
+                </div>
+
+                <h3>The Elegant Gradient of Sigmoid + BCE</h3>
+                <p>Differentiating BCE with respect to <code>&#375;</code> directly gives a fraction that is numerically dangerous near 0 or 1:</p>
+                <div class="math">
+dL/d&#375; = -y/&#375; + (1-y)/(1-&#375;) = (&#375; - y) / [&#375;(1-&#375;)]
+                </div>
+                <p>But no production system differentiates with respect to <code>&#375;</code> in isolation — it differentiates with respect to the pre-sigmoid logit <code>z</code>, where <code>&#375; = &sigma;(z)</code> and <code>d&#375;/dz = &#375;(1-&#375;)</code>. Applying the chain rule:</p>
+                <div class="math">
+dL/dz = dL/d&#375; &middot; d&#375;/dz
+      = [(&#375; - y) / (&#375;(1-&#375;))] &middot; [&#375;(1-&#375;)]
+      = &#375; - y
+
+The &#375;(1-&#375;) terms cancel EXACTLY. The gradient flowing
+into the logit is simply (predicted probability - true label)
+-- as clean as the MSE gradient above. This cancellation is
+the mathematical reason sigmoid+BCE are always fused into a
+single numerically stable operation (BCEWithLogitsLoss) rather
+than computed as two separate steps.
+                </div>
+
+                <h3>Categorical Cross-Entropy with Softmax</h3>
+                <p>For <code>K</code> classes with one-hot target vector <code>y</code> and logits <code>z&#8321;...z_K</code>, softmax converts logits to a probability distribution:</p>
+                <div class="math">
+&#375;&#8305; = softmax(z)&#8305; = exp(z&#8305;) / &#8721;(k=1 to K) exp(z_k)
+
+Categorical cross-entropy loss:
+L(&#375;, y) = -&#8721;(i=1 to K) y&#8305; log &#375;&#8305;
+
+Since y is one-hot (y&#8305;=1 for the true class c, 0 elsewhere),
+this collapses to a single term:
+L = -log &#375;_c    (the predicted probability of the TRUE class)
+                </div>
+                <p>Differentiating with respect to the logit <code>z_j</code> requires the softmax Jacobian, but the result is famously simple:</p>
+                <div class="math">
+dL/dz_j = &#375;_j - y_j       for every class j
+
+Same elegant form as sigmoid+BCE: (predicted - true),
+just applied across the whole probability vector at once.
+This is why nn.CrossEntropyLoss fuses log-softmax and
+negative-log-likelihood into one kernel -- the combined
+gradient is trivial to compute directly, without ever
+forming the individually unstable exp() and log() terms.
+                </div>
+
+                <h3>Hinge Loss and the Max-Margin Objective</h3>
+                <p>For binary labels encoded as <code>y &#8712; {-1, +1}</code> and a raw score <code>f(x)</code> (no sigmoid), hinge loss penalizes predictions that are not confidently and correctly classified with a margin of at least 1:</p>
+                <div class="math">
+L_hinge(f(x), y) = max(0, 1 - y &middot; f(x))
+
+If y&middot;f(x) &ge; 1: correct AND confident -> loss = 0
+If 0 &lt; y&middot;f(x) &lt; 1: correct but inside the margin -> small positive loss
+If y&middot;f(x) &le; 0: WRONG side of the boundary -> loss &ge; 1, grows linearly
+
+Subgradient:
+dL/df(x) = -y   if  y&middot;f(x) &lt; 1
+           0    if  y&middot;f(x) &gt; 1
+           (undefined at exactly 1; either endpoint works in practice)
+                </div>
+                <p>Unlike cross-entropy, hinge loss is exactly zero once a point is correctly classified with sufficient margin — it stops pushing on examples that are already "safe," which is the geometric basis of the Support Vector Machine's max-margin decision boundary.</p>
+
+                <h3>Cross-Entropy and KL Divergence</h3>
+                <div class="math">
+Cross-entropy between true distribution p and predicted q:
+H(p, q) = -&#8721; p&#8305; log q&#8305;
+
+Entropy of p alone:
+H(p) = -&#8721; p&#8305; log p&#8305;
+
+KL divergence ("relative entropy"):
+KL(p || q) = &#8721; p&#8305; log(p&#8305;/q&#8305;) = H(p,q) - H(p)
+
+=&gt;  H(p, q) = H(p) + KL(p || q)
+
+When p is a one-hot label, H(p) = 0 (a certain outcome has
+zero entropy), so minimizing cross-entropy loss is
+EXACTLY equivalent to minimizing KL(p || q) -- training
+pushes the model's predicted distribution as close as
+possible to the true label distribution.
+                </div>
+
+                <h3>Focal Loss: Down-Weighting Easy Examples</h3>
+                <p>Focal loss modifies cross-entropy with a modulating factor that shrinks the loss contribution of already-well-classified examples, letting hard/rare examples dominate the gradient:</p>
+                <div class="math">
+FL(&#375;_t) = -&alpha;(1 - &#375;_t)&#947; log(&#375;_t)
+
+&#375;_t = predicted probability of the TRUE class
+&#947; (gamma) &ge; 0 is the focusing parameter (typically 2)
+&alpha; balances class frequency, similar to class weighting
+
+When &#375;_t is close to 1 (easy, correct, confident):
+  (1-&#375;_t)&#947; -&gt; 0, loss is heavily suppressed
+When &#375;_t is small (hard or misclassified):
+  (1-&#375;_t)&#947; -&gt; 1, loss is close to ordinary cross-entropy
+
+Setting &#947;=0 recovers standard cross-entropy exactly.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>MSE vs. MAE vs. Huber: Shape of the Penalty</h3>
+                <div class="ascii-diagram">
+Loss                                  Loss                        Loss
+  |    MSE (quadratic)                  |    MAE (linear)            |   Huber (hybrid)
+  |\                    /               |\                  /        |\                /
+  | \                  /                | \                /         | \   quad.      /
+  |  \                /                 |  \              /          |  \  near 0    /
+  |   \              /                  |   \            /           |   \_        _/
+  |    \            /                   |    \          /            |     \_linear_/
+  |     \          /                    |     \        /             |
+  |      \        /                     |      \      /              |
+  |       \______/                      |       \____/               |
+  +----------------&gt; error              +----------------&gt; error     +----------------&gt; error
+  Large errors punished    Constant penalty per unit    Quadratic near 0 (smooth
+  QUADRATICALLY more       error, robust to outliers    gradient), linear far away
+  -&gt; sensitive to outliers                              (robust, still smooth)
+                </div>
+
+                <h3>Cross-Entropy: The Cost of Confident Wrongness</h3>
+                <div class="ascii-diagram">
+-log(&#375;)
+  ^
+10|.
+  | .
+ 8|  .
+  |   ..
+ 6|     ..
+  |       ...
+ 4|          ....
+  |              .....
+ 2|                   ........
+  |                            .............
+ 0+---------------------------------------------&gt; &#375; (predicted prob. of TRUE class)
+  0.0   0.2   0.4   0.6   0.8   1.0
+
+At &#375;=0.99 (confident + correct): loss &#8776; 0.01  (nearly nothing)
+At &#375;=0.50 (uncertain):            loss &#8776; 0.69
+At &#375;=0.01 (confident + WRONG):    loss &#8776; 4.6   (steep, punishing)
+As &#375; -&gt; 0, loss -&gt; infinity: an UNBOUNDED penalty for
+confident wrong answers is what forces well-calibrated outputs.
+                </div>
+
+                <h3>Convex vs. Non-Convex Loss Landscapes</h3>
+                <div class="ascii-diagram">
+LINEAR REGRESSION (MSE):            DEEP NETWORK (same MSE, many layers):
+convex -- single global minimum     non-convex -- local minima, saddle points
+
+Cost                                Cost
+  |\                    /             |\  local  /\    global    /\  local
+  | \                  /              | \  min  /  \    min     /  \  min
+  |  \                /               |  \_____/    \__________/    \____
+  |   \              /                |     ^saddle point (flat, tricky
+  |    \____________/                 |      to escape without momentum)
+  +------------------&gt; &theta;              +------------------------------&gt; &theta;
+  Gradient descent ALWAYS             Gradient descent can get stuck;
+  finds the global minimum            optimizer choice (Ch. 7) matters
+                </div>
+
+                <h3>Hinge Loss and the Margin</h3>
+                <div class="ascii-diagram">
+        class -1              margin=1        class +1
+    o    o    o    |    ·    ·    |    x    x    x
+    o    o         |    ·    ·    |         x    x
+                    <--- 2 ---->
+                 decision boundary (f(x)=0)
+
+Points marked · are INSIDE the margin: y&middot;f(x) &lt; 1,
+they still contribute positive hinge loss even though some
+may be on the correct side of the boundary. Only points
+strictly outside both margins (o's and x's shown) have
+zero loss and zero gradient -- those are the "safe" points
+hinge loss stops optimizing for once the margin is achieved.
+                </div>
+
+                <h3>Backward Pass Through Softmax + Cross-Entropy</h3>
+                <div class="ascii-diagram">
+logits z              softmax &#375;                 loss L
+┌───┐                ┌───────┐               ┌─────────┐
+│z&#8321;│──┐             │&#375;&#8321;=0.7 │──┐            │          │
+├───┤  │  softmax    ├───────┤  │  -&#8721;y&#8305;log&#375;&#8305; │  scalar  │
+│z&#8322;│──┼──────────&gt; │&#375;&#8322;=0.2 │──┼──────────&gt; │  L=0.357 │
+├───┤  │             ├───────┤  │            │          │
+│z&#8323;│──┘             │&#375;&#8323;=0.1 │──┘            └─────────┘
+└───┘                └───────┘
+
+BACKWARD: dL/dz&#8305; = &#375;&#8305; - y&#8305;    (true class one-hot: y=[1,0,0])
+  dL/dz&#8321; = 0.7 - 1 = -0.3   (push logit 1 UP)
+  dL/dz&#8322; = 0.2 - 0 =  0.2   (push logit 2 DOWN)
+  dL/dz&#8323; = 0.1 - 0 =  0.1   (push logit 3 DOWN)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: MSE for a Small Regression Batch</h3>
+                <div class="math">
+Predictions:  &#375; = [3.2, 5.5, 2.0]
+True values:  y = [3.0, 5.0, 4.0]
+
+Squared errors: (0.2)&sup2;, (0.5)&sup2;, (-2.0)&sup2; = 0.04, 0.25, 4.00
+
+MSE = (0.04 + 0.25 + 4.00) / 3 = 4.29 / 3 = 1.43
+
+Notice the third point (error = -2.0) contributes 4.00 --
+93% of the total loss -- despite being only 4x the error
+magnitude of the second point. This is the quadratic
+amplification of outliers in action.
+                </div>
+
+                <h3>Example 2: Binary Cross-Entropy for a Single Prediction</h3>
+                <div class="math">
+True label: y = 1 (positive class)
+Model's predicted probability: &#375; = 0.8
+
+L = -[y log&#375; + (1-y) log(1-&#375;)]
+  = -[1 &middot; log(0.8) + 0 &middot; log(0.2)]
+  = -log(0.8)
+  = 0.223
+
+If instead the model had predicted &#375; = 0.2 for the SAME
+true label y=1 (confidently wrong):
+L = -log(0.2) = 1.609   (about 7x larger loss)
+                </div>
+
+                <h3>Example 3: Categorical Cross-Entropy, 3-Class Problem</h3>
+                <div class="math">
+Logits: z = [2.0, 1.0, 0.1]
+Softmax denominator: e&sup2;&middot;&sup0; + e&sup1;&middot;&sup0; + e&#8304;&middot;&sup1; = 7.389 + 2.718 + 1.105 = 11.212
+
+&#375; = [7.389/11.212, 2.718/11.212, 1.105/11.212]
+  = [0.659, 0.242, 0.099]
+
+True class = class 1 (index 0), one-hot y = [1, 0, 0]
+
+L = -log(&#375;_true class) = -log(0.659) = 0.417
+                </div>
+
+                <h3>Example 4: Hinge Loss for Three Points</h3>
+                <div class="math">
+Point A: y=+1, f(x)=2.5   -&gt; y&middot;f(x)=2.5 &ge; 1 -&gt; loss = max(0, 1-2.5) = 0
+Point B: y=+1, f(x)=0.4   -&gt; y&middot;f(x)=0.4 &lt; 1 -&gt; loss = max(0, 1-0.4) = 0.6
+Point C: y=-1, f(x)=0.3   -&gt; y&middot;f(x)=-0.3 &lt; 1 -&gt; loss = max(0, 1-(-0.3)) = 1.3
+
+Point A is safely and confidently classified: zero loss,
+zero gradient contribution. Point C is on the wrong side
+of the boundary (f(x) &gt; 0 but true label is -1): it
+receives the largest penalty and the largest gradient push.
+                </div>
+
+                <h3>Example 5: Effect of Class Weighting on Imbalanced BCE</h3>
+                <div class="math">
+Dataset: 950 negative examples, 50 positive examples (19:1 imbalance)
+
+Unweighted: every example contributes equally to average loss.
+A model that predicts &#375;=0.05 for EVERYTHING achieves a
+deceptively low average loss (~0.16) while catching zero
+positives.
+
+With pos_weight = 950/50 = 19 applied to positive-class terms:
+L_weighted = -[19&middot;y&middot;log&#375; + (1-y)&middot;log(1-&#375;)]
+
+Now every missed positive example contributes 19x its
+unweighted loss, forcing the optimizer to pay real attention
+to the minority class instead of ignoring it.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Loss as a Report Card, Graded Differently by Subject</h3>
+                <p>MSE grades like a strict math teacher who docks exponentially more points the further your answer is from correct — being off by 10 costs 100x more than being off by 1. Cross-entropy grades like an oral exam judge who cares less about being "somewhat right" and much more about being "confidently wrong" — a hesitant right answer barely dents your score, but a confident wrong answer nearly fails you.</p>
+
+                <h3>Hinge Loss as a Bouncer with a Buffer Zone</h3>
+                <p>A bouncer at max-margin nightclub doesn't just check whether you're on the guest list (correctly classified) — they also want you standing a comfortable distance from the rope line (the margin), not lingering right at the boundary. Standing safely inside the venue costs you nothing. Standing at the rope, or worse, outside it, gets you penalized proportionally to how far over the line you are.</p>
+
+                <h3>Cross-Entropy as Betting Odds</h3>
+                <p>If you bet with 99% confidence on the correct horse, you win almost nothing extra and lose almost nothing when right — the "loss" of a near-certain correct bet is tiny. But bet with 99% confidence on the <em>wrong</em> horse, and the "loss" — the money and credibility you put behind a confidently bad call — is enormous. Cross-entropy is that same asymmetric penalty structure, applied to probability predictions instead of money.</p>
+
+                <h3>Class Weighting as Adjusting a Scale</h3>
+                <p>Imagine a two-pan balance scale where the majority class sits on one side in overwhelming quantity and the minority class sits on the other in a tiny pile. An unweighted loss lets the heavier side dictate every decision. Class weighting is putting a multiplier on the minority pan — not changing how many minority examples exist, but making each one "count" more so the scale actually has to listen to both sides.</p>
+
+                <h3>Focal Loss as a Teacher Who Stops Repeating Easy Material</h3>
+                <p>A good tutor stops drilling a student on problems they already answer confidently and correctly, and instead spends disproportionate time on the problems the student still gets wrong. Focal loss automates exactly this: it multiplies down the loss (and gradient) contribution of examples the model already classifies with high confidence, redirecting the training signal toward the hard, rare, or currently-misclassified examples.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>MSE Loss From Scratch and with PyTorch</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+y_hat = torch.tensor([3.2, 5.5, 2.0], requires_grad=True)
+y_true = torch.tensor([3.0, 5.0, 4.0])
+
+# From scratch
+mse_manual = torch.mean((y_hat - y_true) ** 2)
+print(f"Manual MSE: {mse_manual.item():.4f}")
+
+# Built-in
+mse_loss_fn = nn.MSELoss()  # reduction='mean' by default
+mse_builtin = mse_loss_fn(y_hat, y_true)
+print(f"Built-in MSE: {mse_builtin.item():.4f}")
+
+mse_manual.backward()
+print(f"Gradient dL/dy_hat: {y_hat.grad}")   # matches (y_hat - y_true) / n
+</code></pre>
+
+                <h3>Training a Tiny Regression Model with MSE</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+# Synthetic data: y = 3x + 2 + noise
+X = torch.linspace(-1, 1, 100).unsqueeze(1)
+y = 3 * X + 2 + 0.1 * torch.randn_like(X)
+
+model = nn.Linear(in_features=1, out_features=1)
+loss_fn = nn.MSELoss()
+optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+
+for epoch in range(200):
+    y_pred = model(X)
+    loss = loss_fn(y_pred, y)
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+    if epoch % 50 == 0:
+        print(f"Epoch {epoch:3d} | MSE loss: {loss.item():.4f}")
+
+w, b = model.weight.item(), model.bias.item()
+print(f"Learned: y = {w:.2f}x + {b:.2f}  (target: y = 3.00x + 2.00)")
+</code></pre>
+
+                <h3>Binary Cross-Entropy: Naive vs. Numerically Stable</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+logits = torch.tensor([5.0, -5.0, 0.0], requires_grad=True)
+targets = torch.tensor([1.0, 0.0, 1.0])
+
+# NAIVE (dangerous): sigmoid then BCELoss
+sigmoid_out = torch.sigmoid(logits)
+bce_naive = nn.BCELoss()(sigmoid_out, targets)
+print(f"Naive BCE: {bce_naive.item():.4f}")
+
+# For an extreme logit, sigmoid saturates and log() can misbehave
+extreme_logit = torch.tensor([50.0])
+p = torch.sigmoid(extreme_logit)
+print(f"sigmoid(50) = {p.item()}")          # rounds to exactly 1.0
+# log(1 - 1.0) = log(0) = -inf -> NaN gradient risk downstream
+
+# STABLE: BCEWithLogitsLoss fuses sigmoid + log via log-sum-exp,
+# and never forms the problematic intermediate value
+bce_stable = nn.BCEWithLogitsLoss()(logits, targets)
+print(f"Stable BCE (from logits): {bce_stable.item():.4f}")
+</code></pre>
+
+                <h3>Manual Stable BCE Using the Log-Sum-Exp Identity</h3>
+                <pre><code>import torch
+
+def bce_with_logits_manual(z: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    """
+    Numerically stable binary cross-entropy computed directly from
+    logits z, using the identity:
+        BCE = max(z, 0) - z*y + log(1 + exp(-|z|))
+    This never evaluates exp() on a large positive argument.
+    """
+    return torch.mean(
+        torch.clamp(z, min=0) - z * y + torch.log1p(torch.exp(-torch.abs(z)))
+    )
+
+logits = torch.tensor([5.0, -5.0, 0.0])
+targets = torch.tensor([1.0, 0.0, 1.0])
+
+manual = bce_with_logits_manual(logits, targets)
+builtin = torch.nn.functional.binary_cross_entropy_with_logits(logits, targets)
+print(f"Manual stable BCE: {manual.item():.6f}")
+print(f"torch built-in BCE: {builtin.item():.6f}")   # should match closely
+</code></pre>
+
+                <h3>Categorical Cross-Entropy From Scratch vs. nn.CrossEntropyLoss</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+logits = torch.tensor([[2.0, 1.0, 0.1],
+                        [0.1, 0.2, 3.0]])
+targets = torch.tensor([0, 2])   # class indices, NOT one-hot
+
+# From scratch: log-softmax + negative log-likelihood
+log_probs = F.log_softmax(logits, dim=1)
+nll_manual = -log_probs[range(len(targets)), targets].mean()
+print(f"Manual cross-entropy: {nll_manual.item():.4f}")
+
+# Built-in: expects RAW logits, applies log-softmax internally
+ce_builtin = nn.CrossEntropyLoss()(logits, targets)
+print(f"Built-in CrossEntropyLoss: {ce_builtin.item():.4f}")
+
+assert torch.allclose(nll_manual, ce_builtin, atol=1e-6)
+print("Manual and built-in cross-entropy match.")
+</code></pre>
+
+                <h3>Hinge Loss (Max-Margin) Implementation</h3>
+                <pre><code>import torch
+
+def hinge_loss(scores: torch.Tensor, labels_pm1: torch.Tensor) -> torch.Tensor:
+    """
+    scores:     raw model outputs f(x), shape (batch,)
+    labels_pm1: true labels encoded as -1 or +1, shape (batch,)
+    """
+    margins = 1 - labels_pm1 * scores
+    return torch.clamp(margins, min=0).mean()
+
+scores = torch.tensor([2.5, 0.4, 0.3], requires_grad=True)
+labels = torch.tensor([1.0, 1.0, -1.0])   # +1, +1, -1
+
+loss = hinge_loss(scores, labels)
+print(f"Hinge loss: {loss.item():.4f}")   # matches Example 4: (0+0.6+1.3)/3
+
+loss.backward()
+print(f"Gradients: {scores.grad}")   # zero where margin already satisfied
+</code></pre>
+
+                <h3>Class-Weighted Cross-Entropy for Imbalanced Data</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+# Binary case: 950 negatives, 50 positives in the training set
+pos_weight = torch.tensor([950.0 / 50.0])   # = 19.0
+
+logits = torch.tensor([-2.0, 3.0, -1.5])     # raw scores for 3 examples
+targets = torch.tensor([0.0, 1.0, 1.0])
+
+loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+loss = loss_fn(logits, targets)
+print(f"Class-weighted BCE: {loss.item():.4f}")
+
+# Multi-class case: per-class weight vector for CrossEntropyLoss
+class_counts = torch.tensor([950.0, 30.0, 20.0])   # 3 classes
+class_weights = class_counts.sum() / (len(class_counts) * class_counts)
+print(f"Per-class weights: {class_weights}")
+
+ce_loss_fn = nn.CrossEntropyLoss(weight=class_weights)
+</code></pre>
+
+                <h3>Custom Focal Loss as an nn.Module</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class FocalLoss(nn.Module):
+    """
+    Focal Loss for multi-class classification.
+    FL(p_t) = -alpha * (1 - p_t)^gamma * log(p_t)
+    gamma=0 recovers standard cross-entropy exactly.
+    """
+    def __init__(self, gamma: float = 2.0, alpha: float = 1.0):
+        super().__init__()
+        self.gamma = gamma
+        self.alpha = alpha
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        log_probs = F.log_softmax(logits, dim=1)
+        probs = log_probs.exp()
+
+        # Gather the predicted log-prob / prob of the TRUE class per example
+        log_pt = log_probs.gather(1, targets.unsqueeze(1)).squeeze(1)
+        pt = probs.gather(1, targets.unsqueeze(1)).squeeze(1)
+
+        focal_term = (1 - pt) ** self.gamma
+        loss = -self.alpha * focal_term * log_pt
+        return loss.mean()
+
+logits = torch.tensor([[3.0, 0.1, 0.1], [0.1, 0.1, 0.2]])
+targets = torch.tensor([0, 2])
+
+focal = FocalLoss(gamma=2.0)
+ce = nn.CrossEntropyLoss()
+
+print(f"Focal loss:        {focal(logits, targets).item():.4f}")
+print(f"Cross-entropy loss: {ce(logits, targets).item():.4f}")
+# The confidently-correct first example is suppressed more by focal loss
+</code></pre>
+
+                <h3>A Small Loss Dispatcher for Task-Type Selection</h3>
+                <pre><code>import torch.nn as nn
+
+def get_loss_fn(task_type: str, **kwargs) -> nn.Module:
+    """
+    Central place to pick a loss function by task type, so model
+    training code never has to hardcode a loss and risk mismatching
+    it against the final layer's activation.
+    """
+    registry = {
+        "regression": lambda: nn.MSELoss(),
+        "regression_robust": lambda: nn.HuberLoss(delta=kwargs.get("delta", 1.0)),
+        "binary_classification": lambda: nn.BCEWithLogitsLoss(
+            pos_weight=kwargs.get("pos_weight")
+        ),
+        "multiclass_classification": lambda: nn.CrossEntropyLoss(
+            weight=kwargs.get("class_weights")
+        ),
+        "multilabel_classification": lambda: nn.BCEWithLogitsLoss(
+            pos_weight=kwargs.get("pos_weight")
+        ),
+    }
+    if task_type not in registry:
+        raise ValueError(f"Unknown task_type: {task_type!r}. "
+                          f"Choose from {list(registry)}")
+    return registry[task_type]()
+
+mse = get_loss_fn("regression")
+bce = get_loss_fn("binary_classification", pos_weight=None)
+ce  = get_loss_fn("multiclass_classification")
+print(mse, bce, ce)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why is accuracy never used directly as a training loss for gradient-based optimization?
+                        <ol type="a">
+                            <li>Accuracy is always higher than loss, which confuses optimizers</li>
+                            <li>Accuracy is piecewise constant and has a gradient of zero almost everywhere</li>
+                            <li>Accuracy cannot be computed on a GPU</li>
+                            <li>Accuracy requires labels, but loss does not</li>
+                        </ol>
+                    </li>
+                    <li>What is the gradient of binary cross-entropy with respect to the pre-sigmoid logit z?
+                        <ol type="a">
+                            <li>&#375;(1-&#375;)</li>
+                            <li>&#375; - y</li>
+                            <li>y - &#375;</li>
+                            <li>log(&#375;) - log(y)</li>
+                        </ol>
+                    </li>
+                    <li>Why does PyTorch's <code>BCEWithLogitsLoss</code> take raw logits instead of sigmoid outputs?
+                        <ol type="a">
+                            <li>It is a stylistic convention with no numerical benefit</li>
+                            <li>It fuses sigmoid and log via the log-sum-exp trick, avoiding log(0) instability</li>
+                            <li>Logits train faster on CPU only</li>
+                            <li>Sigmoid outputs cannot be backpropagated</li>
+                        </ol>
+                    </li>
+                    <li>What happens to hinge loss for a point that is correctly classified with a margin greater than 1?
+                        <ol type="a">
+                            <li>The loss and gradient are both exactly zero</li>
+                            <li>The loss grows without bound</li>
+                            <li>The loss equals the squared distance to the boundary</li>
+                            <li>The gradient becomes negative</li>
+                        </ol>
+                    </li>
+                    <li>Minimizing cross-entropy loss against one-hot labels is mathematically equivalent to minimizing:
+                        <ol type="a">
+                            <li>Mean squared error between logits and labels</li>
+                            <li>The Kullback-Leibler divergence between the true and predicted distributions</li>
+                            <li>The hinge loss margin</li>
+                            <li>The entropy of the predicted distribution alone</li>
+                        </ol>
+                    </li>
+                    <li>Why does MSE penalize outliers more heavily than MAE?
+                        <ol type="a">
+                            <li>MSE is undefined for negative errors</li>
+                            <li>MSE squares the error, so large errors contribute quadratically more to the total loss</li>
+                            <li>MAE is only valid for classification</li>
+                            <li>MSE always produces a smaller numeric value</li>
+                        </ol>
+                    </li>
+                    <li>What does the <code>gamma</code> parameter control in Focal Loss?
+                        <ol type="a">
+                            <li>The learning rate used during training</li>
+                            <li>How strongly easy, well-classified examples are down-weighted</li>
+                            <li>The number of output classes</li>
+                            <li>The batch size</li>
+                        </ol>
+                    </li>
+                    <li>Switching a loss's <code>reduction</code> from <code>'mean'</code> to <code>'sum'</code> without changing anything else will:
+                        <ol type="a">
+                            <li>Have no effect on training dynamics</li>
+                            <li>Scale the effective gradient magnitude by the batch size, changing the effective learning rate</li>
+                            <li>Automatically normalize gradients to compensate</li>
+                            <li>Only affect the reported loss value, never the gradients</li>
+                        </ol>
+                    </li>
+                    <li>For a multi-label classification problem where several labels can be true simultaneously, which loss is appropriate?
+                        <ol type="a">
+                            <li><code>CrossEntropyLoss</code> with softmax</li>
+                            <li>Hinge loss on a single score</li>
+                            <li><code>BCEWithLogitsLoss</code> applied independently per label</li>
+                            <li>Mean squared error on class indices</li>
+                        </ol>
+                    </li>
+                    <li>Why is loss scaling used during mixed-precision (float16) training?
+                        <ol type="a">
+                            <li>To make the reported loss value easier to read</li>
+                            <li>To prevent small gradients from underflowing to zero in float16's limited range</li>
+                            <li>To reduce the number of training epochs needed</li>
+                            <li>To convert the loss function from classification to regression</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(a), 5(b), 6(b), 7(b), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>MSE From Scratch:</strong> Implement mean squared error using only <code>torch</code> tensor operations (no <code>nn.MSELoss</code>) and verify it matches the built-in loss on random data.</li>
+                    <li><strong>Stable BCE:</strong> Implement the log-sum-exp identity for binary cross-entropy with logits and confirm it produces no <code>NaN</code> for extreme logits (e.g., ±100), unlike a naive sigmoid-then-log implementation.</li>
+                    <li><strong>Manual Softmax Gradient:</strong> Compute <code>dL/dz</code> for a 4-class cross-entropy example by hand, then verify your result against <code>logits.grad</code> after calling <code>.backward()</code> in PyTorch.</li>
+                    <li><strong>Hinge vs. Cross-Entropy Comparison:</strong> Train the same linear binary classifier once with hinge loss and once with BCE on a toy 2D dataset, and plot both decision boundaries to compare margin behavior.</li>
+                    <li><strong>Huber Loss Delta Sweep:</strong> Implement Huber loss from scratch with a configurable <code>delta</code>, and plot the loss curve for <code>delta &#8712; [0.1, 1.0, 5.0]</code> to visualize the quadratic-to-linear transition point.</li>
+                    <li><strong>Class-Weighted Training:</strong> Create a synthetic 19:1 imbalanced binary dataset, train a model with and without <code>pos_weight</code>, and compare recall on the minority class.</li>
+                    <li><strong>Focal Loss Gamma Sweep:</strong> Implement Focal Loss and train a classifier on an imbalanced dataset with <code>gamma &#8712; [0, 1, 2, 5]</code>, reporting how minority-class recall changes.</li>
+                    <li><strong>Custom Combined Loss:</strong> Write an <code>nn.Module</code> that combines MSE (for a regression head) and cross-entropy (for a classification head) with a tunable weighting coefficient, for a multi-task model.</li>
+                    <li><strong>Loss Landscape Visualization:</strong> For a tiny 2-parameter linear model, compute MSE loss over a grid of <code>(w, b)</code> values and plot the resulting contour/surface to visualize convexity.</li>
+                    <li><strong>Label Smoothing:</strong> Implement label-smoothed cross-entropy (replace one-hot targets with <code>(1-&epsilon;)</code> on the true class and <code>&epsilon;/(K-1)</code> elsewhere) and compare model calibration against standard cross-entropy.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Loss Function Playground:</strong> Build a small tool that trains identical models on the same regression dataset under MSE, MAE, and Huber loss, then visualizes how each handles injected outliers differently.</li>
+                    <li><strong>Imbalanced Fraud Detector:</strong> Using a public imbalanced binary dataset (e.g., credit card fraud), build a classifier and systematically compare unweighted BCE, weighted BCE, and Focal Loss on precision/recall trade-offs.</li>
+                    <li><strong>Loss Landscape Explorer:</strong> Build an interactive visualization (matplotlib slider or simple web app) that plots a small network's loss surface across two chosen weight dimensions, showing local minima and saddle points.</li>
+                    <li><strong>Numerical Stability Auditor:</strong> Write a testing harness that feeds extreme logits/predictions into naive vs. fused loss implementations and reports which produce <code>NaN</code>/<code>Inf</code> gradients first.</li>
+                    <li><strong>Multi-Task Loss Balancer:</strong> Build a multi-task model (e.g., simultaneous age regression + gender classification on the same input) and implement/compare fixed-weight vs. uncertainty-weighted loss combination strategies.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Derive the gradient of binary cross-entropy with respect to the pre-sigmoid logit, and explain why the result is so simple.</li>
+                    <li>Why is cross-entropy loss theoretically justified for classification rather than an arbitrary design choice? Connect it to maximum likelihood estimation.</li>
+                    <li>Explain the relationship between cross-entropy and KL divergence. Why does minimizing one minimize the other when labels are one-hot?</li>
+                    <li>Compare MSE, MAE, and Huber loss in terms of outlier sensitivity and gradient smoothness. When would you choose each?</li>
+                    <li>Why must <code>BCEWithLogitsLoss</code> and <code>CrossEntropyLoss</code> receive raw logits rather than post-activation probabilities?</li>
+                    <li>Explain hinge loss geometrically. Why does it produce sparse support-vector-like solutions while cross-entropy does not?</li>
+                    <li>How does class imbalance affect an unweighted loss function, and what are two different engineering strategies to address it?</li>
+                    <li>What problem does Focal Loss solve that class weighting alone does not fully address?</li>
+                    <li>Why does the choice of <code>reduction='mean'</code> vs. <code>'sum'</code> in a loss function interact with the learning rate?</li>
+                    <li>Explain why a deep network's loss landscape is non-convex even though the loss function itself (e.g., MSE, cross-entropy) is convex in its own output.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement mean squared error and its gradient from scratch using only NumPy, and verify against PyTorch's autograd.</li>
+                    <li>Implement a numerically stable binary cross-entropy from raw logits using the log-sum-exp identity, without calling any built-in loss function.</li>
+                    <li>Given raw logits and integer class targets, implement categorical cross-entropy manually (log-softmax + negative log-likelihood) and confirm it matches <code>nn.CrossEntropyLoss</code>.</li>
+                    <li>Implement hinge loss and its subgradient for a batch of scores and ±1 labels.</li>
+                    <li>Write a custom <code>nn.Module</code> implementing Focal Loss with configurable <code>alpha</code> and <code>gamma</code>.</li>
+                    <li>Given a class-imbalanced dataset, write code to compute inverse-frequency class weights and pass them into <code>CrossEntropyLoss</code>.</li>
+                    <li>Implement label smoothing for cross-entropy loss from scratch (no built-in <code>label_smoothing</code> argument) and verify the loss increases slightly relative to standard cross-entropy on a confidently-correct prediction.</li>
+                    <li>Write code that deliberately feeds an extreme logit value into a naive sigmoid+BCE pipeline versus <code>BCEWithLogitsLoss</code>, and shows the naive version producing <code>NaN</code> while the fused version does not.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A model trained with this code produces <code>NaN</code> loss after a few hundred steps. What is the likely cause, and how would you fix it?
+                        <pre><code>probs = torch.sigmoid(logits)
+loss = nn.BCELoss()(probs, targets)</code></pre>
+                    </li>
+                    <li>Why does the validation loss for this multi-class model never drop below <code>ln(num_classes)</code> even after many epochs, and what would you check first?
+                        <pre><code>logits = model(x)               # shape (batch, num_classes)
+probs = torch.softmax(logits, dim=1)
+loss = nn.CrossEntropyLoss()(probs, targets)   # note: probs, not logits</code></pre>
+                    </li>
+                    <li>A binary classifier trained on a 99:1 imbalanced dataset reports 99% accuracy but 0% recall on the minority class. Walk through what is happening in the loss and how you would fix the training setup.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Applying sigmoid/softmax before <code>BCEWithLogitsLoss</code>/<code>CrossEntropyLoss</code></td>
+                            <td>These losses already apply the activation internally via a fused, numerically stable kernel; pre-activating double-applies the non-linearity and reintroduces instability</td>
+                            <td>Pass raw logits directly into these loss functions; never call <code>sigmoid()</code>/<code>softmax()</code> beforehand</td>
+                        </tr>
+                        <tr>
+                            <td>Using <code>nn.MSELoss</code> on raw classification logits</td>
+                            <td>MSE assumes a continuous target and Gaussian noise; it produces poorly-scaled, poorly-shaped gradients for discrete class problems</td>
+                            <td>Use cross-entropy (binary or categorical) for classification, MSE only for genuinely continuous targets</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring class imbalance in the loss function</td>
+                            <td>An unweighted loss lets the majority class dominate; the model can achieve low average loss while never correctly predicting the minority class</td>
+                            <td>Use <code>pos_weight</code> / class <code>weight</code>, resampling, or Focal Loss for imbalanced data</td>
+                        </tr>
+                        <tr>
+                            <td>Changing <code>reduction</code> from <code>'mean'</code> to <code>'sum'</code> without retuning the learning rate</td>
+                            <td>Summed loss produces gradients scaled by batch size, effectively multiplying the learning rate and destabilizing training</td>
+                            <td>Keep <code>reduction='mean'</code> unless you deliberately account for the batch-size scaling elsewhere</td>
+                        </tr>
+                        <tr>
+                            <td>Passing one-hot vectors to <code>nn.CrossEntropyLoss</code></td>
+                            <td>PyTorch's <code>CrossEntropyLoss</code> expects integer class indices, not one-hot encoded targets, unlike many other frameworks</td>
+                            <td>Pass class indices (<code>torch.long</code> tensor of shape <code>(batch,)</code>), or use <code>nn.KLDivLoss</code>/manual cross-entropy if you truly need soft targets</td>
+                        </tr>
+                        <tr>
+                            <td>Computing <code>log(&#375;)</code> or <code>log(1-&#375;)</code> manually without clamping</td>
+                            <td>Floating-point rounding can push <code>&#375;</code> to exactly 0.0 or 1.0, producing <code>-inf</code> and then <code>NaN</code> gradients</td>
+                            <td>Use fused, stable built-in losses; if implementing manually, clamp probabilities away from the boundaries or work from logits directly</td>
+                        </tr>
+                        <tr>
+                            <td>Treating a validation metric (accuracy, F1) as if it could replace the training loss</td>
+                            <td>These metrics are non-differentiable (piecewise constant), so gradient descent has no usable gradient to follow</td>
+                            <td>Optimize a differentiable proxy loss (cross-entropy, hinge, etc.) and monitor the non-differentiable metric separately for model selection</td>
+                        </tr>
+                        <tr>
+                            <td>Using hinge loss with labels encoded as {0, 1} instead of {-1, +1}</td>
+                            <td>Hinge loss's margin formula <code>1 - y&middot;f(x)</code> is only meaningful with ±1 encoding; {0,1} labels produce nonsensical margins</td>
+                            <td>Convert labels to {-1, +1} before computing hinge loss, or use a framework's hinge implementation that documents its expected encoding</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming a lower training loss always means a better model</td>
+                            <td>A shrinking training loss with a rising validation loss signals overfitting; the loss curve alone does not reveal generalization</td>
+                            <td>Always track training and validation loss together, and use early stopping or regularization when they diverge</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting that loss scaling is needed under float16 mixed precision</td>
+                            <td>Small gradients can silently underflow to exactly zero in float16, stalling learning without any visible error</td>
+                            <td>Use <code>torch.cuda.amp.GradScaler</code> (or the equivalent in your framework) whenever training in reduced precision</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+LOSS FUNCTIONS CHEAT SHEET
+============================
+
+REGRESSION:
+MSE   (L2):  L = (1/2)(y_hat - y)^2         grad: y_hat - y
+MAE   (L1):  L = |y_hat - y|                grad: sign(y_hat - y)
+Huber:       quadratic near 0, linear far   robust + smooth gradient
+
+BINARY CLASSIFICATION:
+BCE:  L = -[y*log(y_hat) + (1-y)*log(1-y_hat)]
+      with y_hat = sigmoid(z):  dL/dz = y_hat - y   (elegant!)
+
+MULTI-CLASS CLASSIFICATION:
+CCE:  L = -sum(y_i * log(y_hat_i)),  y_hat = softmax(z)
+      dL/dz_i = y_hat_i - y_i        (elegant, same pattern!)
+
+MAX-MARGIN (SVM-style):
+Hinge: L = max(0, 1 - y*f(x)),  y in {-1, +1}
+       zero loss once correctly classified with margin >= 1
+
+IMBALANCE-AWARE:
+Weighted BCE/CE: multiply minority-class loss by pos_weight/class_weight
+Focal Loss:      FL = -alpha*(1-p_t)^gamma * log(p_t)  (gamma=0 -> CE)
+
+RULE OF THUMB:
+  Continuous target        -> MSE / MAE / Huber
+  Two classes               -> BCEWithLogitsLoss (from RAW logits)
+  Many mutually exclusive   -> CrossEntropyLoss  (from RAW logits)
+  Several labels at once    -> BCEWithLogitsLoss per label
+  Severe class imbalance    -> weighted loss or Focal Loss
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>MSE gradient:</strong> <code>dL/d&#375; = &#375; - y</code> — identical pattern shows up again for sigmoid+BCE and softmax+cross-entropy with respect to the logit.</li>
+                    <li><strong>Sigmoid + BCE gradient w.r.t. logit:</strong> <code>dL/dz = &#375; - y</code> — the &#375;(1-&#375;) terms cancel exactly, which is why these two are always fused.</li>
+                    <li><strong>Softmax + cross-entropy gradient w.r.t. logit:</strong> <code>dL/dz&#8305; = &#375;&#8305; - y&#8305;</code> — same elegant form, generalized across all classes.</li>
+                    <li><strong>Cross-entropy = entropy + KL divergence:</strong> <code>H(p,q) = H(p) + KL(p||q)</code>; with one-hot labels, <code>H(p)=0</code>, so minimizing cross-entropy minimizes KL divergence exactly.</li>
+                    <li><strong>Hinge loss margin condition:</strong> zero loss only when <code>y&middot;f(x) &ge; 1</code> — correct AND confidently outside the margin.</li>
+                    <li><strong>Focal loss reduces to cross-entropy at &gamma;=0</strong> — it is a strict generalization, not a different family.</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Predicted minus true":</strong> for both sigmoid+BCE and softmax+cross-entropy, the gradient into the logit is always just <code>&#375; - y</code> — memorize this one pattern instead of two separate derivatives.</li>
+                    <li><strong>"Logits in, logits only":</strong> any PyTorch loss with "WithLogits" or that is named <code>CrossEntropyLoss</code> wants raw, unactivated scores — never pre-apply sigmoid or softmax.</li>
+                    <li><strong>"Square punishes, absolute forgives":</strong> MSE's quadratic penalty makes it outlier-sensitive; MAE's linear penalty makes it outlier-robust; Huber is the compromise.</li>
+                    <li><strong>"Cross-entropy hates confident lies":</strong> the closer a wrong prediction is to certainty, the more explosively cross-entropy punishes it, thanks to the unbounded <code>-log(&#375;)</code> as &#375;&rarr;0.</li>
+                    <li><strong>"Hinge stops pushing once safe":</strong> unlike cross-entropy, which keeps improving confidence forever, hinge loss's gradient is exactly zero for any point already outside the margin.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Match the Loss to the Output Layer, Not the Other Way Around</h4>
+                    <p>Decide the task type first (continuous target vs. mutually exclusive classes vs. independent multi-label), then let that decision dictate both the final layer's activation (or lack of one) and the loss function together — as a matched pair, never independently. Framework losses like <code>BCEWithLogitsLoss</code> and <code>CrossEntropyLoss</code> are named the way they are specifically to remind you which activation they already include.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: A Falling Training Loss Is Not Proof of a Good Model</h4>
+                    <p>Loss is a proxy objective, not the end goal. A model can drive training loss arbitrarily low by memorizing the training set while validation loss climbs, or by exploiting a mismatched loss (e.g., MSE on a bounded target) in ways that hurt real-world performance. Always pair loss curves with held-out validation metrics before trusting a training run.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Regression:</strong> <code>nn.MSELoss()</code>, <code>nn.L1Loss()</code>, <code>nn.HuberLoss(delta=1.0)</code></li>
+                        <li><strong>Binary classification:</strong> <code>nn.BCEWithLogitsLoss(pos_weight=...)</code> — feed raw logits</li>
+                        <li><strong>Multi-class classification:</strong> <code>nn.CrossEntropyLoss(weight=...)</code> — feed raw logits, integer class targets</li>
+                        <li><strong>Multi-label classification:</strong> <code>nn.BCEWithLogitsLoss</code> per independent label</li>
+                        <li><strong>Max-margin:</strong> hinge loss with &plusmn;1 labels, zero gradient once margin is satisfied</li>
+                        <li><strong>Imbalance:</strong> <code>pos_weight</code> / class <code>weight</code>, or Focal Loss for extreme cases</li>
+                        <li><strong>Always:</strong> pass raw logits to fused losses, watch train vs. validation loss together, retune learning rate if you change <code>reduction</code></li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Backpropagation</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Optimizers &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>
