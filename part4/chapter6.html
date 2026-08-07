@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 6: Classification - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Classification</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Classification</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is Classification?</h3>
+                <p><strong>Classification</strong> is a supervised learning task where the model learns to assign a discrete <strong>label</strong> (a class) to an input, based on a training set of examples that already carry the correct label. Unlike regression, which predicts a continuous number, classification predicts <strong>membership in one of a finite set of categories</strong> — spam or not spam, malignant or benign, cat, dog, or horse.</p>
+
+                <p>Formally, given a feature vector <code>x ∈ ℝⁿ</code>, classification learns a function:</p>
+
+                <div class="math">
+f: ℝⁿ → {1, 2, ..., K}
+
+where K is the number of classes.
+For binary classification, K = 2 and labels are typically {0, 1}.
+                </div>
+
+                <p>Most classifiers do not output a hard label directly. Instead they output a <strong>probability distribution</strong> over classes, <code>P(y = k | x)</code>, and the predicted label is the class with the highest probability (or the one that clears a chosen decision threshold). This distinction — probability first, decision second — is central to everything else in this chapter: metrics, thresholds, and calibration all live in that gap.</p>
+
+                <h3>Binary vs. Multi-class vs. Multi-label</h3>
+                <ul>
+                    <li><strong>Binary classification:</strong> Exactly two mutually exclusive classes (fraud / not fraud).</li>
+                    <li><strong>Multi-class classification:</strong> More than two mutually exclusive classes (digit recognition: 0&ndash;9). An example belongs to exactly one class.</li>
+                    <li><strong>Multi-label classification:</strong> An example can belong to several classes simultaneously (a news article can be tagged both "politics" and "economy"). This is really K independent binary problems.</li>
+                </ul>
+
+                <h3>Logistic Regression: The Workhorse Baseline</h3>
+                <p><strong>Logistic regression</strong> is the canonical linear classifier. Despite the name, it is a classification algorithm, not a regression algorithm — it predicts the <strong>probability</strong> that an example belongs to the positive class by passing a linear combination of features through the <strong>sigmoid (logistic) function</strong>, which squashes any real number into the range (0, 1).</p>
+
+                <p>Logistic regression is the natural starting point for this chapter because nearly every other classifier — decision trees, SVMs, neural networks — is best understood as "logistic regression with a different way of drawing the decision boundary." Master this chapter and the rest of Part 4 becomes variations on a theme.</p>
+
+                <div class="info-box">
+                    <h4>Why "Logistic"?</h4>
+                    <p>The name comes from the <strong>logistic function</strong> (the sigmoid), originally used in the 19th century to model population growth curves that start slow, accelerate, then saturate — the same S-shaped curve that maps a linear score to a bounded probability.</p>
+                </div>
+
+                <h3>The Decision Boundary</h3>
+                <p>A classifier partitions the feature space into regions, one per class. The boundary between regions is the <strong>decision boundary</strong>. For logistic regression the boundary is a straight line (in 2D), a plane (in 3D), or a hyperplane (in higher dimensions) — logistic regression is a <strong>linear classifier</strong>. Tree-based models and kernel SVMs can produce non-linear, arbitrarily shaped boundaries, which is often the deciding factor in choosing between them.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>From a Score to a Probability</h3>
+                <p>Imagine you compute a raw "score" for an email being spam: <code>score = 2.3 &times; (num_links) + 1.1 &times; (has_urgent_words) − 0.5 &times; (sender_known)</code>. This score can be any real number — negative, zero, huge. It is not a probability. The sigmoid function bends this unbounded score into a number between 0 and 1 that behaves like a probability: very negative scores squash toward 0, very positive scores squash toward 1, and a score of exactly 0 lands at 0.5.</p>
+
+                <div class="ascii-diagram">
+Sigmoid function: squashes any real number into (0, 1)
+
+  1.0 |                        . . . . . . . .
+      |                    .
+      |                 .
+  0.5 |. . . . . . . . +  (score = 0 -> probability = 0.5)
+      |             .
+      |         .
+  0.0 |. . .
+      +------------------------------------------
+        -6  -4  -2    0    2    4    6   score (z)
+
+Far left  -> probability near 0  (confidently class 0)
+Far right -> probability near 1  (confidently class 1)
+Near zero -> uncertain, close to a coin flip
+                </div>
+
+                <h3>Why Not Just Use Linear Regression?</h3>
+                <p>You could fit a straight line to 0/1 labels directly, but two problems arise: (1) the line can predict values below 0 or above 1, which makes no sense as a probability, and (2) linear regression's squared-error loss is not the right objective for a discrete outcome — it punishes confident-and-correct predictions the same way it punishes confident-and-wrong ones near the boundary. Logistic regression fixes both by bounding the output with sigmoid and by using a loss function (log loss) shaped around probabilities.</p>
+
+                <h3>Threshold Is a Choice, Not a Law</h3>
+                <p>By default we call <code>P(y=1|x) &ge; 0.5</code> a positive prediction. But 0.5 is just a convention. If missing a cancer diagnosis is far more costly than a false alarm, you lower the threshold to 0.2 and accept more false positives in exchange for catching more true positives. Every metric in this chapter — precision, recall, ROC — exists because the "right" threshold depends on the cost of being wrong in each direction, and that cost is a business decision, not a math one.</p>
+
+                <div class="info-box tip">
+                    <h4>Mental Model</h4>
+                    <p>Think of a classifier as a dial, not a switch. It outputs a continuous confidence level; you choose where on that dial "yes" begins. Changing the threshold trades precision for recall — it does not require retraining the model.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1838</td>
+                            <td>Pierre François Verhulst introduces the logistic function to model population growth</td>
+                        </tr>
+                        <tr>
+                            <td>1936</td>
+                            <td>Ronald Fisher publishes Linear Discriminant Analysis, an early statistical classifier</td>
+                        </tr>
+                        <tr>
+                            <td>1943</td>
+                            <td>McCulloch &amp; Pitts propose the first mathematical model of a neuron (a linear classifier)</td>
+                        </tr>
+                        <tr>
+                            <td>1958</td>
+                            <td>Frank Rosenblatt invents the Perceptron, an early trainable binary classifier</td>
+                        </tr>
+                        <tr>
+                            <td>1958</td>
+                            <td>David Cox formalizes the logistic regression model for binary outcomes</td>
+                        </tr>
+                        <tr>
+                            <td>1967</td>
+                            <td>Cover &amp; Hart publish the k-Nearest Neighbors classification rule</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Backpropagation popularized, enabling multi-layer neural network classifiers</td>
+                        </tr>
+                        <tr>
+                            <td>1995</td>
+                            <td>Cortes &amp; Vapnik publish the modern Support Vector Machine with the soft margin</td>
+                        </tr>
+                        <tr>
+                            <td>2001</td>
+                            <td>Leo Breiman publishes Random Forests, a robust ensemble classifier</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>XGBoost wins numerous Kaggle competitions, cementing gradient-boosted trees as the go-to tabular classifier</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The ROC curve traces its origin to <strong>radar signal detection</strong> in World War II — "Receiver Operating Characteristic" described how well radar operators distinguished enemy aircraft from noise. The same curve now grades spam filters and cancer detectors.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Classification Pipeline</h3>
+                <p>A production classification system is more than a single <code>fit()</code> call. It is a pipeline of stages, each of which can silently degrade model quality if handled carelessly.</p>
+
+                <div class="ascii-diagram">
+Raw Data
+   │
+   ▼
+┌───────────────────┐
+│ Data Cleaning      │  missing values, duplicates, outliers
+└─────────┬──────────┘
+          ▼
+┌───────────────────┐
+│ Feature Engineering│  scaling, encoding, feature selection
+└─────────┬──────────┘
+          ▼
+┌───────────────────┐
+│ Train / Val / Test │  stratified split to preserve class ratios
+│      Split         │
+└─────────┬──────────┘
+          ▼
+┌───────────────────┐
+│ Model Training     │  fit on train, tune on validation
+└─────────┬──────────┘
+          ▼
+┌───────────────────┐
+│ Threshold Tuning   │  choose decision threshold using business cost
+└─────────┬──────────┘
+          ▼
+┌───────────────────┐
+│ Evaluation         │  confusion matrix, precision/recall, ROC-AUC
+└─────────┬──────────┘
+          ▼
+┌───────────────────┐
+│ Deployment &       │  monitor for data/label drift
+│ Monitoring         │
+└────────────────────┘
+                </div>
+
+                <h3>Feature Scaling Matters</h3>
+                <p>Logistic regression is trained with gradient-based optimizers. If one feature ranges 0&ndash;1 and another ranges 0&ndash;1,000,000, the loss surface becomes a narrow, elongated valley and gradient descent converges slowly or not at all. <strong>Standardization</strong> (zero mean, unit variance) is standard practice before fitting a linear classifier; tree-based classifiers are scale-invariant and do not need it.</p>
+
+                <h3>Handling Class Imbalance</h3>
+                <p>Real-world classification problems are rarely balanced. Fraud is 0.1% of transactions; disease is rare in a screening population. A naive classifier that predicts "not fraud" for everyone scores 99.9% accuracy while being useless. Engineering responses include:</p>
+                <ul>
+                    <li><strong>Class weighting:</strong> Penalize misclassifying the minority class more heavily in the loss function (<code>class_weight='balanced'</code> in scikit-learn).</li>
+                    <li><strong>Resampling:</strong> Oversample the minority class (e.g. SMOTE) or undersample the majority class.</li>
+                    <li><strong>Threshold adjustment:</strong> Keep the model as-is but move the decision threshold to compensate for the base rate.</li>
+                    <li><strong>Metric choice:</strong> Abandon accuracy in favor of precision, recall, F1, or PR-AUC, which are far less misleading on imbalanced data.</li>
+                </ul>
+
+                <h3>Stratified Splitting</h3>
+                <p>When splitting data into train/validation/test sets, a plain random split can accidentally starve the test set of minority-class examples. <strong>Stratified splitting</strong> preserves the class proportions in every split, which is why scikit-learn's <code>train_test_split</code> exposes a <code>stratify</code> parameter and cross-validation defaults to <code>StratifiedKFold</code> for classifiers.</p>
+
+                <h3>Calibration</h3>
+                <p>A classifier's predicted probabilities are not automatically trustworthy. A model that says "70% confident" should be right about 70% of the time it says so, across many predictions — that property is called <strong>calibration</strong>. Some models (logistic regression trained with log loss) are naturally well calibrated; others (raw SVM margins, some tree ensembles) need post-hoc calibration via <strong>Platt scaling</strong> or <strong>isotonic regression</strong> before their probabilities can be trusted for downstream decisions like risk pricing.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: Accuracy Is Often the Wrong Metric</h4>
+                    <p>On an imbalanced dataset, accuracy can be high while the model is worthless for the class you actually care about. Always inspect the confusion matrix and per-class metrics before trusting a single aggregate number.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Sigmoid Function</h3>
+                <div class="math">
+σ(z) = 1 / (1 + e^(−z))
+
+Properties:
+  σ(0)  = 0.5
+  σ(∞)  → 1
+  σ(−∞) → 0
+  σ'(z) = σ(z) &middot; (1 − σ(z))   (a convenient derivative for backprop)
+                </div>
+
+                <h3>The Logistic Regression Model</h3>
+                <div class="math">
+z = w&#8407;&middot;x&#8407; + b  =  w₁x₁ + w₂x₂ + ... + wₙxₙ + b
+
+P(y = 1 | x) = σ(z) = 1 / (1 + e^(−(w&#8407;&middot;x&#8407; + b)))
+
+P(y = 0 | x) = 1 − P(y = 1 | x)
+
+Decision rule: predict class 1 if P(y=1|x) ≥ threshold (default 0.5)
+                </div>
+
+                <h3>Log Loss (Binary Cross-Entropy)</h3>
+                <p>Logistic regression is fit by minimizing <strong>log loss</strong>, the negative log-likelihood of the true labels under the model. It heavily penalizes confident, wrong predictions.</p>
+
+                <div class="math">
+For one example:
+  L(y, ŷ) = −[y &middot; log(ŷ) + (1 − y) &middot; log(1 − ŷ)]
+
+For the whole dataset of m examples:
+  J(w, b) = −(1/m) &middot; Σᵢ [ yᵢ log(ŷᵢ) + (1 − yᵢ) log(1 − ŷᵢ) ]
+
+Intuition:
+  y = 1, ŷ = 0.99  ->  loss ≈ 0.01   (confident and correct: tiny penalty)
+  y = 1, ŷ = 0.01  ->  loss ≈ 4.6    (confident and wrong: huge penalty)
+                </div>
+
+                <h3>Gradient of the Loss</h3>
+                <p>Because of the sigmoid's clean derivative, the gradient of log loss with respect to the weights takes a remarkably simple form — structurally identical to linear regression's gradient, just with <code>ŷ</code> now coming from the sigmoid instead of a raw linear output.</p>
+
+                <div class="math">
+∂J/∂w = (1/m) &middot; Xᵀ &middot; (ŷ − y)
+∂J/∂b = (1/m) &middot; Σᵢ (ŷᵢ − yᵢ)
+
+Gradient descent update:
+  w := w − α &middot; ∂J/∂w
+  b := b − α &middot; ∂J/∂b
+                </div>
+
+                <h3>Regularization</h3>
+                <p>To prevent overfitting, an L2 (ridge) or L1 (lasso) penalty is added to the loss. Scikit-learn's <code>LogisticRegression</code> applies L2 regularization by default, controlled by the inverse-strength parameter <code>C</code> (smaller <code>C</code> = stronger regularization).</p>
+
+                <div class="math">
+J(w, b) = −(1/m) Σᵢ [yᵢ log(ŷᵢ) + (1−yᵢ) log(1−ŷᵢ)]  +  (λ/2m) &middot; Σⱼ wⱼ²
+                                                        └── L2 penalty ──┘
+                </div>
+
+                <h3>The Confusion Matrix</h3>
+                <p>Every classification metric in this chapter is derived from four counts, tallied by comparing predicted labels to true labels on held-out data.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th></th><th>Predicted Positive</th><th>Predicted Negative</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>Actual Positive</strong></td><td>True Positive (TP)</td><td>False Negative (FN)</td></tr>
+                        <tr><td><strong>Actual Negative</strong></td><td>False Positive (FP)</td><td>True Negative (TN)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Precision, Recall, and F1</h3>
+                <div class="math">
+Accuracy  = (TP + TN) / (TP + TN + FP + FN)
+
+Precision = TP / (TP + FP)      "Of predicted positives, how many were right?"
+
+Recall    = TP / (TP + FN)      "Of actual positives, how many did we catch?"
+            (also called Sensitivity or True Positive Rate)
+
+F1 Score  = 2 &middot; (Precision &middot; Recall) / (Precision + Recall)
+            (harmonic mean — punishes a large gap between precision and recall)
+
+Specificity = TN / (TN + FP)    "Of actual negatives, how many did we correctly reject?"
+                </div>
+
+                <h3>ROC Curve and AUC</h3>
+                <p>The <strong>ROC curve</strong> plots the True Positive Rate against the False Positive Rate as the decision threshold sweeps from 1 down to 0. The <strong>Area Under the Curve (AUC)</strong> summarizes the whole curve in a single number: the probability that a randomly chosen positive example is ranked higher than a randomly chosen negative example.</p>
+
+                <div class="math">
+TPR (Recall) = TP / (TP + FN)
+FPR          = FP / (FP + TN)
+
+AUC = 1.0   -> perfect ranking of positives above negatives
+AUC = 0.5   -> no better than random guessing
+AUC &lt; 0.5   -> worse than random (predictions are inverted)
+                </div>
+
+                <h3>Multi-class: Softmax and Cross-Entropy</h3>
+                <p>For K &gt; 2 classes, sigmoid generalizes to <strong>softmax</strong>, which converts K raw scores into a probability distribution that sums to 1.</p>
+
+                <div class="math">
+softmax(z)ₖ = e^(zₖ) / Σⱼ e^(zⱼ)     for k = 1 ... K
+
+Categorical cross-entropy loss:
+  J = −(1/m) &middot; Σᵢ Σₖ  yᵢₖ &middot; log(ŷᵢₖ)
+
+  where yᵢₖ = 1 if example i belongs to class k, else 0 (one-hot encoding)
+                </div>
+
+                <div class="info-box">
+                    <h4>One-vs-Rest vs. Softmax</h4>
+                    <p>Scikit-learn's <code>LogisticRegression</code> can extend to multi-class either by training K independent binary classifiers (<strong>One-vs-Rest</strong>) or by directly optimizing a single softmax/multinomial objective. Multinomial is generally preferred when classes are mutually exclusive, as it models them jointly rather than independently.</p>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Linear Decision Boundary (2 Features)</h3>
+                <div class="ascii-diagram">
+Feature 2
+   │
+   │   x  x  x           x = Class 1
+   │  x  x   x   x
+   │    x  x     \
+   │  x    x      \  <- decision boundary (w·x + b = 0)
+   │- - - - - - - -\- - - - - - - -
+   │                 \    o   o
+   │           o       \    o  o
+   │        o    o       \  o
+   │      o        o       \
+   │                         o    o = Class 0
+   └───────────────────────────────── Feature 1
+                                (a straight line splits the plane)
+                </div>
+
+                <h3>Non-linear Decision Boundary (Tree / Kernel SVM)</h3>
+                <div class="ascii-diagram">
+Feature 2
+   │   x  x  x  ┌──────┐
+   │  x  x   x  │ o  o │      x = Class 1, o = Class 0
+   │    x  x    │o  o o│
+   │  x    x    └──────┘
+   │- - - - - - - - - - - - - - - -
+   │        o o              x x
+   │       o   o            x   x
+   │        o o              x x
+   │
+   └───────────────────────────────── Feature 1
+        (boundary curves around pockets of each class)
+                </div>
+
+                <h3>Effect of Moving the Decision Threshold</h3>
+                <div class="ascii-diagram">
+Predicted probability of positive class, sorted low to high:
+
+Threshold = 0.8 (strict)         Threshold = 0.3 (lenient)
+|--------|########|              |####|##############|
+0       0.8       1.0            0   0.3             1.0
+Fewer predicted positive          More predicted positive
+-> Higher precision, lower recall -> Lower precision, higher recall
+                </div>
+
+                <h3>ROC Curve Shape</h3>
+                <div class="ascii-diagram">
+TPR
+1.0 |                    * * * * *  <- excellent classifier (AUC near 1)
+    |              *  *
+0.75|          *
+    |       *          . . . . . .  <- random classifier (AUC = 0.5, diagonal)
+0.5 |    .*
+    | .*
+0.25|.*
+    |*
+0.0 +---------------------------------
+   0.0   0.25   0.5   0.75   1.0   FPR
+                </div>
+
+                <h3>Precision-Recall Trade-off Curve</h3>
+                <div class="ascii-diagram">
+Precision
+1.0 |*
+    | *
+0.8 |   *  *
+    |         *
+0.6 |            *   *
+    |                   *
+0.4 |                       *  *
+    |                              *
+0.2 |                                  * * *
+    +---------------------------------------
+   0.0   0.2   0.4   0.6   0.8   1.0   Recall
+
+As recall rises (lower threshold, catch more positives),
+precision typically falls (more false positives creep in).
+                </div>
+
+                <h3>Confusion Matrix Heat Map (3-Class Example)</h3>
+                <div class="ascii-diagram">
+                 Predicted
+              Cat   Dog   Bird
+Actual  Cat  [ 45 ]  3     2
+        Dog     4  [ 41 ]  5
+        Bird    1    2   [ 47 ]
+
+Diagonal (bracketed) = correct predictions
+Off-diagonal         = confusions between classes
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Email Spam Detection (Binary)</h3>
+                <p>Features: number of links, presence of "urgent" language, sender reputation score. Label: spam (1) or not spam (0). A false positive (blocking a real email) annoys a user; a false negative (letting spam through) is merely a nuisance — so precision is often weighted more heavily than recall for this use case.</p>
+
+                <h3>Example 2: Medical Diagnosis (Binary, Imbalanced)</h3>
+                <p>Features: patient vitals, lab results, imaging measurements. Label: disease present (1) or absent (0), with disease typically rare (&lt;5% prevalence). Here a false negative (missing a real case) is far costlier than a false positive (an unnecessary follow-up test), so recall is prioritized and the decision threshold is deliberately lowered.</p>
+
+                <h3>Example 3: Handwritten Digit Recognition (Multi-class)</h3>
+                <p>Features: pixel intensities of a 28&times;28 image. Label: one of 10 digit classes (0&ndash;9). Softmax regression or a small neural network learns 10 decision boundaries simultaneously; the class with the highest softmax probability wins.</p>
+
+                <h3>Example 4: Customer Churn Prediction (Binary, Business)</h3>
+                <p>Features: usage frequency, support tickets, contract length, payment history. Label: will churn (1) or stay (0) in the next 30 days. The threshold is tuned against the cost of a retention offer versus the cost of losing a customer — a direct business trade-off exposed through the precision/recall lens.</p>
+
+                <h3>Example 5: News Article Topic Tagging (Multi-label)</h3>
+                <p>Features: TF-IDF vector of article text. Labels: any subset of {politics, sports, tech, health, finance}. This is trained as five independent binary classifiers (one per tag), each producing its own P(tag=1|x).</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Logistic Regression as a Weighted Voting Panel</h3>
+                <p>Imagine a panel of judges (features), each casting a weighted vote (the learned coefficient) for or against a verdict. The votes are summed into a raw score, then a "confidence converter" (sigmoid) turns that score into a percentage — "73% likely guilty" — rather than a blunt yes/no.</p>
+
+                <h3>Decision Threshold as a Security Checkpoint</h3>
+                <p>A metal detector at an airport has a sensitivity dial. Turn it up (lower the threshold) and it catches more real threats but also flags more belt buckles (false positives). Turn it down (raise the threshold) and fewer innocent travelers are stopped, but some real threats might slip through (false negatives). There is no dial setting that eliminates both error types simultaneously — that is precisely the precision/recall trade-off.</p>
+
+                <h3>Confusion Matrix as a Report Card</h3>
+                <p>Picture a teacher grading true/false answers on an exam. TP = student correctly answered "true," TN = student correctly answered "false," FP = student said "true" but the answer was "false" (a false alarm), FN = student said "false" but the answer was "true" (a miss). The confusion matrix is simply that report card tallied across every question.</p>
+
+                <h3>ROC-AUC as a Ranking Contest</h3>
+                <p>Imagine mixing a deck of "positive" and "negative" playing cards face down, then having the model sort them by confidence. AUC answers: "if I pick one positive card and one negative card at random, how often does the model rank the positive one higher?" A perfect sorter scores 1.0; a blindfolded shuffle scores 0.5.</p>
+
+                <h3>Multi-class Softmax as Splitting a Pie</h3>
+                <p>Softmax is like dividing a single pie (100% probability) among K claimants based on how strongly each one argued their case (raw score). The strongest argument gets the biggest slice, but every claimant gets a nonzero share, and all the slices always sum to the whole pie.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Binary Logistic Regression from Scratch (NumPy)</h3>
+                <pre><code>import numpy as np
+
+class LogisticRegressionScratch:
+    """A minimal binary logistic regression trained with batch gradient descent."""
+
+    def __init__(self, learning_rate=0.1, n_iterations=2000):
+        self.lr = learning_rate
+        self.n_iterations = n_iterations
+        self.weights = None
+        self.bias = 0.0
+
+    @staticmethod
+    def _sigmoid(z):
+        return 1.0 / (1.0 + np.exp(-z))
+
+    def fit(self, X, y):
+        n_samples, n_features = X.shape
+        self.weights = np.zeros(n_features)
+        self.bias = 0.0
+
+        for _ in range(self.n_iterations):
+            z = X @ self.weights + self.bias
+            y_pred = self._sigmoid(z)
+
+            # Gradients of log loss with respect to weights and bias
+            dw = (1 / n_samples) * X.T @ (y_pred - y)
+            db = (1 / n_samples) * np.sum(y_pred - y)
+
+            self.weights -= self.lr * dw
+            self.bias -= self.lr * db
+
+        return self
+
+    def predict_proba(self, X):
+        return self._sigmoid(X @ self.weights + self.bias)
+
+    def predict(self, X, threshold=0.5):
+        return (self.predict_proba(X) >= threshold).astype(int)
+
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(200, 2))
+    # Linearly separable-ish labels: positive if x1 + x2 > 0
+    y = (X[:, 0] + X[:, 1] > 0).astype(int)
+
+    model = LogisticRegressionScratch(learning_rate=0.5, n_iterations=1000)
+    model.fit(X, y)
+    preds = model.predict(X)
+    accuracy = np.mean(preds == y)
+    print(f"Training accuracy: {accuracy:.3f}")
+</code></pre>
+
+                <h3>2. Logistic Regression with scikit-learn</h3>
+                <pre><code>from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.metrics import accuracy_score
+
+# Load a real binary classification dataset
+data = load_breast_cancer()
+X, y = data.data, data.target
+
+# Stratified split preserves the class ratio in both sets
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+
+# Always scale features before fitting a linear classifier
+pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("clf", LogisticRegression(C=1.0, max_iter=1000)),
+])
+
+pipeline.fit(X_train, y_train)
+
+y_pred = pipeline.predict(X_test)
+y_proba = pipeline.predict_proba(X_test)[:, 1]  # probability of class 1
+
+print(f"Test accuracy: {accuracy_score(y_test, y_pred):.3f}")
+print(f"Learned coefficients shape: {pipeline.named_steps['clf'].coef_.shape}")
+</code></pre>
+
+                <h3>3. Confusion Matrix and Classification Report</h3>
+                <pre><code>from sklearn.metrics import confusion_matrix, classification_report
+
+y_pred = pipeline.predict(X_test)
+
+cm = confusion_matrix(y_test, y_pred)
+print("Confusion matrix:")
+print(cm)
+# [[TN  FP]
+#  [FN  TP]]
+
+print("\nFull classification report:")
+print(classification_report(y_test, y_pred, target_names=data.target_names))
+</code></pre>
+
+                <h3>4. Precision, Recall, F1 Manually and via scikit-learn</h3>
+                <pre><code>from sklearn.metrics import precision_score, recall_score, f1_score
+
+precision = precision_score(y_test, y_pred)
+recall = recall_score(y_test, y_pred)
+f1 = f1_score(y_test, y_pred)
+
+print(f"Precision: {precision:.3f}")
+print(f"Recall:    {recall:.3f}")
+print(f"F1 score:  {f1:.3f}")
+
+# Manual computation from the confusion matrix, for intuition
+tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()
+precision_manual = tp / (tp + fp)
+recall_manual = tp / (tp + fn)
+f1_manual = 2 * precision_manual * recall_manual / (precision_manual + recall_manual)
+
+print(f"Manual precision: {precision_manual:.3f}")
+print(f"Manual recall:    {recall_manual:.3f}")
+print(f"Manual F1:        {f1_manual:.3f}")
+</code></pre>
+
+                <h3>5. ROC Curve and AUC</h3>
+                <pre><code>from sklearn.metrics import roc_curve, roc_auc_score
+import numpy as np
+
+fpr, tpr, thresholds = roc_curve(y_test, y_proba)
+auc = roc_auc_score(y_test, y_proba)
+
+print(f"AUC: {auc:.3f}")
+
+# Find the threshold that maximizes Youden's J statistic (TPR - FPR)
+j_scores = tpr - fpr
+best_idx = np.argmax(j_scores)
+best_threshold = thresholds[best_idx]
+print(f"Best threshold by Youden's J: {best_threshold:.3f}")
+print(f"  TPR at that threshold: {tpr[best_idx]:.3f}")
+print(f"  FPR at that threshold: {fpr[best_idx]:.3f}")
+</code></pre>
+
+                <h3>6. Choosing a Threshold for a Business Cost Trade-off</h3>
+                <pre><code>import numpy as np
+from sklearn.metrics import precision_recall_curve
+
+precisions, recalls, thresholds = precision_recall_curve(y_test, y_proba)
+
+# Suppose a false negative costs 5x more than a false positive
+# (e.g. missed disease vs. unnecessary follow-up test).
+# Search thresholds for the one that best reflects that cost ratio
+# by maximizing a weighted F-beta score (beta > 1 favors recall).
+from sklearn.metrics import fbeta_score
+
+best_score, best_thresh = -1, 0.5
+for t in np.arange(0.05, 0.95, 0.01):
+    preds = (y_proba >= t).astype(int)
+    score = fbeta_score(y_test, preds, beta=2)  # beta=2 weights recall higher
+    if score > best_score:
+        best_score, best_thresh = score, t
+
+print(f"Best threshold for beta=2 F-score: {best_thresh:.2f} (score={best_score:.3f})")
+</code></pre>
+
+                <h3>7. Multi-class Classification with Softmax</h3>
+                <pre><code>from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, classification_report
+
+iris = load_iris()
+X, y = iris.data, iris.target  # 3 classes: setosa, versicolor, virginica
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=0
+)
+
+# multi_class='multinomial' trains a joint softmax model rather than
+# K independent one-vs-rest binary classifiers
+clf = LogisticRegression(multi_class="multinomial", max_iter=1000)
+clf.fit(X_train, y_train)
+
+y_pred = clf.predict(X_test)
+print(confusion_matrix(y_test, y_pred))
+print(classification_report(y_test, y_pred, target_names=iris.target_names))
+
+# predict_proba returns a full distribution over all 3 classes, summing to 1
+sample_proba = clf.predict_proba(X_test[:1])
+print(f"Class probabilities for first test sample: {sample_proba}")
+print(f"Sum of probabilities: {sample_proba.sum():.3f}")
+</code></pre>
+
+                <h3>8. Handling Class Imbalance with Weighting and PR-AUC</h3>
+                <pre><code>from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, f1_score
+
+# Simulate a highly imbalanced dataset: 2% positive class
+X, y = make_classification(
+    n_samples=5000, n_features=10, weights=[0.98, 0.02],
+    random_state=1
+)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=1
+)
+
+# Without class weighting
+clf_plain = LogisticRegression(max_iter=1000).fit(X_train, y_train)
+proba_plain = clf_plain.predict_proba(X_test)[:, 1]
+
+# With class weighting to compensate for imbalance
+clf_weighted = LogisticRegression(max_iter=1000, class_weight="balanced")
+clf_weighted.fit(X_train, y_train)
+proba_weighted = clf_weighted.predict_proba(X_test)[:, 1]
+
+print(f"Plain F1:    {f1_score(y_test, clf_plain.predict(X_test)):.3f}")
+print(f"Weighted F1: {f1_score(y_test, clf_weighted.predict(X_test)):.3f}")
+print(f"Plain PR-AUC:    {average_precision_score(y_test, proba_plain):.3f}")
+print(f"Weighted PR-AUC: {average_precision_score(y_test, proba_weighted):.3f}")
+</code></pre>
+
+                <h3>9. Cross-Validated Evaluation with StratifiedKFold</h3>
+                <pre><code>from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+
+pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("clf", LogisticRegression(max_iter=1000)),
+])
+
+# Stratified folds preserve class ratio in every fold, unlike plain KFold
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+scores = cross_val_score(pipeline, X, y, cv=skf, scoring="roc_auc")
+
+print(f"AUC per fold: {np.round(scores, 3)}")
+print(f"Mean AUC: {scores.mean():.3f} (+/- {scores.std():.3f})")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What range of values can the sigmoid function output?
+                        <ol type="a">
+                            <li>(-1, 1)</li>
+                            <li>(0, 1)</li>
+                            <li>[0, ∞)</li>
+                            <li>(-∞, ∞)</li>
+                        </ol>
+                    </li>
+                    <li>In a confusion matrix, a False Negative means:
+                        <ol type="a">
+                            <li>The model predicted positive but the true label was negative</li>
+                            <li>The model predicted negative but the true label was positive</li>
+                            <li>The model predicted negative and the true label was negative</li>
+                            <li>The model predicted positive and the true label was positive</li>
+                        </ol>
+                    </li>
+                    <li>Which metric answers "of all examples predicted positive, how many actually were"?
+                        <ol type="a">
+                            <li>Recall</li>
+                            <li>Precision</li>
+                            <li>Specificity</li>
+                            <li>AUC</li>
+                        </ol>
+                    </li>
+                    <li>An AUC of 0.5 indicates:
+                        <ol type="a">
+                            <li>A perfect classifier</li>
+                            <li>A classifier that is always wrong</li>
+                            <li>A classifier performing no better than random guessing</li>
+                            <li>A classifier with 50% accuracy</li>
+                        </ol>
+                    </li>
+                    <li>Lowering the decision threshold below 0.5 generally:
+                        <ol type="a">
+                            <li>Increases precision, decreases recall</li>
+                            <li>Increases recall, tends to decrease precision</li>
+                            <li>Has no effect on precision or recall</li>
+                            <li>Always improves both precision and recall</li>
+                        </ol>
+                    </li>
+                    <li>What loss function does standard logistic regression minimize?
+                        <ol type="a">
+                            <li>Mean squared error</li>
+                            <li>Hinge loss</li>
+                            <li>Log loss (binary cross-entropy)</li>
+                            <li>Huber loss</li>
+                        </ol>
+                    </li>
+                    <li>For multi-class classification, which function generalizes the sigmoid?
+                        <ol type="a">
+                            <li>ReLU</li>
+                            <li>Softmax</li>
+                            <li>Tanh</li>
+                            <li>Linear</li>
+                        </ol>
+                    </li>
+                    <li>Why is accuracy often misleading on imbalanced datasets?
+                        <ol type="a">
+                            <li>Accuracy cannot be computed for imbalanced data</li>
+                            <li>A model that always predicts the majority class can score high accuracy while ignoring the minority class entirely</li>
+                            <li>Accuracy requires a confusion matrix and imbalanced data has none</li>
+                            <li>Accuracy only works for regression problems</li>
+                        </ol>
+                    </li>
+                    <li>What does F1 score represent?
+                        <ol type="a">
+                            <li>The arithmetic mean of precision and recall</li>
+                            <li>The harmonic mean of precision and recall</li>
+                            <li>The product of precision and recall</li>
+                            <li>The difference between precision and recall</li>
+                        </ol>
+                    </li>
+                    <li>Which scikit-learn utility ensures class proportions are preserved across cross-validation folds?
+                        <ol type="a">
+                            <li>KFold</li>
+                            <li>ShuffleSplit</li>
+                            <li>StratifiedKFold</li>
+                            <li>LeaveOneOut</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(c), 5(b), 6(c), 7(b), 8(b), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Sigmoid from Scratch:</strong> Implement the sigmoid function using only NumPy and verify it returns 0.5 at z=0, near 1 for large positive z, and near 0 for large negative z.</li>
+                    <li><strong>Manual Confusion Matrix:</strong> Given two NumPy arrays of true and predicted binary labels, compute TP, TN, FP, FN without using scikit-learn, then verify against <code>confusion_matrix</code>.</li>
+                    <li><strong>Precision/Recall Sweep:</strong> For a fitted binary classifier, compute precision and recall at ten different thresholds from 0.1 to 0.9 and plot the trade-off (print as a table if plotting is unavailable).</li>
+                    <li><strong>Custom Log Loss:</strong> Implement binary log loss from scratch and compare its output against <code>sklearn.metrics.log_loss</code> on the same predictions.</li>
+                    <li><strong>Gradient Descent Convergence:</strong> Modify the from-scratch logistic regression in this chapter to track and print the loss every 100 iterations, confirming it decreases monotonically.</li>
+                    <li><strong>ROC Curve by Hand:</strong> Given true labels and predicted probabilities, manually compute TPR and FPR at five threshold values and compare to <code>roc_curve</code>'s output.</li>
+                    <li><strong>Multi-class from Binary:</strong> Implement a One-vs-Rest multi-class classifier by training three separate <code>LogisticRegression</code> binary models on the Iris dataset and combining their probabilities.</li>
+                    <li><strong>Threshold Optimizer:</strong> Write a function that takes true labels, predicted probabilities, and a cost ratio (cost of FN / cost of FP), and returns the threshold that minimizes total expected cost.</li>
+                    <li><strong>Imbalanced Data Simulation:</strong> Use <code>make_classification</code> to generate a dataset with 1% positive class, train a classifier with and without <code>class_weight='balanced'</code>, and compare F1 and PR-AUC.</li>
+                    <li><strong>Calibration Check:</strong> Bucket predicted probabilities into 10 bins (0-0.1, 0.1-0.2, ...), compute the actual positive rate in each bin, and compare it to the bin's average predicted probability to assess calibration.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Spam Classifier:</strong> Build an end-to-end spam detection pipeline using TF-IDF features and logistic regression on a public SMS/email spam dataset. Report precision, recall, F1, and ROC-AUC, and justify a chosen decision threshold.</li>
+                    <li><strong>Credit Default Predictor:</strong> Using a credit-risk dataset, train a classifier to predict loan default. Handle class imbalance explicitly and present a cost-sensitive threshold recommendation to a hypothetical lending team.</li>
+                    <li><strong>Digit Recognizer:</strong> Train a multi-class logistic regression classifier on the MNIST or scikit-learn digits dataset. Visualize the confusion matrix and identify which digit pairs are most frequently confused.</li>
+                    <li><strong>Churn Prediction Dashboard:</strong> Build a churn classifier for a telecom-style dataset, then write a small report (or interactive script) that lets a user slide the decision threshold and see precision/recall/F1 update live.</li>
+                    <li><strong>Medical Screening Tool:</strong> Using a public disease-screening dataset (e.g. breast cancer, diabetes), build a classifier optimized for high recall, explicitly documenting the trade-off in false positives and the chosen threshold rationale.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Why is logistic regression called a classification algorithm despite having "regression" in its name?</li>
+                    <li>Explain the difference between precision and recall, and describe a real scenario where you would prioritize one over the other.</li>
+                    <li>What does an ROC-AUC of 0.5 versus 0.9 tell you about a model, and why is AUC threshold-independent while precision and recall are not?</li>
+                    <li>Why is accuracy a poor metric for imbalanced classification problems? Give a concrete numeric example.</li>
+                    <li>Explain what a decision boundary is and why logistic regression produces a linear one while a decision tree does not.</li>
+                    <li>What is model calibration, and why might a model with high accuracy still be poorly calibrated?</li>
+                    <li>Describe the difference between One-vs-Rest and multinomial (softmax) approaches to multi-class classification.</li>
+                    <li>Why does log loss penalize confident-and-wrong predictions much more severely than uncertain-and-wrong predictions?</li>
+                    <li>How would you choose a decision threshold for a fraud detection system versus a spam filter, and why might those thresholds differ?</li>
+                    <li>What is the relationship between the F1 score and the harmonic mean, and why is the harmonic mean used instead of the arithmetic mean?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement the sigmoid function and its derivative from scratch using NumPy.</li>
+                    <li>Given predicted probabilities and true labels as arrays, write a function that computes precision, recall, and F1 without using scikit-learn.</li>
+                    <li>Write code to compute the ROC-AUC score manually by counting concordant pairs between positive and negative examples.</li>
+                    <li>Implement binary log loss (cross-entropy) from scratch and verify it against <code>sklearn.metrics.log_loss</code>.</li>
+                    <li>Given a fitted scikit-learn classifier, write a function that finds the decision threshold maximizing F1 score on a validation set.</li>
+                    <li>Implement a simple gradient descent training loop for logistic regression, including an L2 regularization term.</li>
+                    <li>Write a function that converts raw class scores into softmax probabilities for a multi-class problem, ensuring numerical stability (avoiding overflow).</li>
+                    <li>Given a confusion matrix as a 2D NumPy array for K classes, write a function that computes per-class precision and recall.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A colleague trains logistic regression on raw, unscaled features (one ranging 0&ndash;1, another ranging 0&ndash;1,000,000) and the model fails to converge. What is likely happening, and how would you fix it?
+                        <pre><code>from sklearn.linear_model import LogisticRegression
+model = LogisticRegression()
+model.fit(X_raw, y)  # ConvergenceWarning raised</code></pre>
+                    </li>
+                    <li>This code reports 98% accuracy on a fraud detection task, but the model is useless in production. What is wrong, and what should be checked instead?
+                        <pre><code>from sklearn.metrics import accuracy_score
+preds = model.predict(X_test)
+print(accuracy_score(y_test, preds))  # 0.98, dataset is 98% "not fraud"</code></pre>
+                    </li>
+                    <li>Why does this cross-validation setup risk producing an overly optimistic AUC score, and how would you fix it?
+                        <pre><code>from sklearn.model_selection import KFold, cross_val_score
+scores = cross_val_score(model, X, y, cv=KFold(n_splits=5, shuffle=False))</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using accuracy as the only metric</td>
+                            <td>On imbalanced data, a model can score high accuracy while completely failing on the minority class</td>
+                            <td>Always report precision, recall, F1, and inspect the confusion matrix, especially for imbalanced classes</td>
+                        </tr>
+                        <tr>
+                            <td>Not scaling features before logistic regression</td>
+                            <td>Gradient-based optimization converges slowly or fails when features have wildly different scales</td>
+                            <td>Standardize features (zero mean, unit variance) before fitting a linear classifier</td>
+                        </tr>
+                        <tr>
+                            <td>Treating 0.5 as a universal threshold</td>
+                            <td>0.5 is a convention, not a rule; it ignores the relative cost of false positives vs. false negatives</td>
+                            <td>Tune the threshold using a precision-recall or cost curve appropriate to the business problem</td>
+                        </tr>
+                        <tr>
+                            <td>Using plain KFold on imbalanced data</td>
+                            <td>Random folds can leave some folds with very few or zero minority-class examples</td>
+                            <td>Use <code>StratifiedKFold</code> to preserve class proportions across all folds</td>
+                        </tr>
+                        <tr>
+                            <td>Comparing AUC across datasets with different class balance</td>
+                            <td>ROC-AUC can look deceptively good on highly imbalanced data because the false positive rate denominator (negatives) is huge</td>
+                            <td>Use PR-AUC (average precision) as a complementary metric on imbalanced datasets</td>
+                        </tr>
+                        <tr>
+                            <td>Interpreting raw model scores as probabilities</td>
+                            <td>Some classifiers (raw SVM margins, some boosted trees) are not calibrated; their "probabilities" don't reflect true likelihoods</td>
+                            <td>Apply Platt scaling or isotonic regression, and validate with a calibration/reliability curve</td>
+                        </tr>
+                        <tr>
+                            <td>Data leakage through preprocessing before splitting</td>
+                            <td>Fitting a scaler or feature selector on the full dataset before train/test split leaks test-set information into training</td>
+                            <td>Fit all preprocessing steps only on the training fold, using a <code>Pipeline</code> so it repeats correctly in cross-validation</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring multicollinearity in logistic regression</td>
+                            <td>Highly correlated features make coefficient estimates unstable and hard to interpret, though predictions may still be fine</td>
+                            <td>Check correlation/VIF, or rely on L2 regularization to stabilize coefficients when collinearity is present</td>
+                        </tr>
+                        <tr>
+                            <td>Reporting only overall F1 in multi-class problems</td>
+                            <td>A single averaged F1 can hide that the model performs very poorly on one specific class</td>
+                            <td>Report per-class precision/recall/F1 (e.g. via <code>classification_report</code>) alongside macro/weighted averages</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing precision and recall in conversation</td>
+                            <td>Swapping the two terms leads to miscommunicating what a model actually does well or poorly</td>
+                            <td>Anchor the definitions: precision = "how trustworthy are positive predictions," recall = "how many real positives were found"</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+CLASSIFICATION CHEAT SHEET
+===========================
+
+CORE MODEL:
+  z = w·x + b
+  P(y=1|x) = sigmoid(z) = 1 / (1 + e^-z)
+  predict 1 if P(y=1|x) >= threshold (default 0.5)
+
+LOSS:
+  Binary:      log loss (binary cross-entropy)
+  Multi-class: categorical cross-entropy (with softmax)
+
+CONFUSION MATRIX:
+              Pred +      Pred -
+  Actual +    TP          FN
+  Actual -    FP          TN
+
+METRICS:
+  Accuracy  = (TP+TN) / total
+  Precision = TP / (TP+FP)   "trustworthiness of positive calls"
+  Recall    = TP / (TP+FN)   "coverage of real positives"
+  F1        = 2PR / (P+R)    harmonic mean of precision & recall
+  AUC       = ranking quality, threshold-independent
+
+IMBALANCED DATA:
+  class_weight='balanced', resampling, PR-AUC over ROC-AUC
+
+MULTI-CLASS:
+  softmax + categorical cross-entropy, or One-vs-Rest
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Sigmoid:</strong> <code>σ(z) = 1/(1+e^-z)</code>, squashes any real number into (0,1)</li>
+                    <li><strong>Log loss (one example):</strong> <code>-[y log(ŷ) + (1-y) log(1-ŷ)]</code></li>
+                    <li><strong>Precision:</strong> <code>TP/(TP+FP)</code> — recall: <code>TP/(TP+FN)</code></li>
+                    <li><strong>F1:</strong> <code>2 &middot; Precision &middot; Recall / (Precision + Recall)</code></li>
+                    <li><strong>ROC:</strong> TPR (y-axis) vs. FPR (x-axis) across all thresholds; AUC = area under that curve</li>
+                    <li><strong>Softmax:</strong> <code>e^zₖ / Σⱼ e^zⱼ</code>, generalizes sigmoid to K &gt; 2 classes</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Precision vs. recall:</strong> "Precision" starts like "Predicted" — it's about trusting what was predicted positive. "Recall" is about recalling/remembering all the real positives.</li>
+                    <li><strong>Confusion matrix rows/columns:</strong> Rows = actual/truth, columns = predicted (or vice versa — always check the library's convention before reading the numbers).</li>
+                    <li><strong>AUC = 0.5 is the "coin flip" baseline</strong> — anything meaningfully above it beats random guessing.</li>
+                    <li><strong>F1 is a harmonic mean</strong> — it drops sharply if either precision or recall is low, unlike a simple average which would hide the weak side.</li>
+                    <li><strong>Sigmoid at z=0 is always 0.5</strong> — a useful sanity check when debugging a from-scratch implementation.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Start with the Confusion Matrix</h4>
+                    <p>Before trusting any single metric, print the raw confusion matrix. It is the ground truth every other number is derived from, and it often reveals problems (like a model that never predicts the minority class) that a single F1 number would hide.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Threshold 0.5 Is Not Sacred</h4>
+                    <p>Scikit-learn's <code>.predict()</code> silently applies a 0.5 threshold. For imbalanced or cost-sensitive problems, work with <code>.predict_proba()</code> directly and choose your own threshold deliberately.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Binary classifier core:</strong> <code>P(y=1|x) = sigmoid(w·x + b)</code></li>
+                        <li><strong>Loss to minimize:</strong> log loss (binary cross-entropy)</li>
+                        <li><strong>Metrics to report together:</strong> confusion matrix, precision, recall, F1, ROC-AUC</li>
+                        <li><strong>Imbalanced data fix:</strong> <code>class_weight='balanced'</code>, stratified splits, PR-AUC</li>
+                        <li><strong>Multi-class:</strong> softmax + categorical cross-entropy, or One-vs-Rest binary decomposition</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Regression</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Decision Trees &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

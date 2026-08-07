@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 2: Supervised Learning - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: Supervised Learning</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: Supervised Learning</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Supervised Learning?</h3>
+                <p><strong>Supervised learning</strong> is the branch of machine learning where a model learns a mapping from inputs to outputs by observing <strong>labeled examples</strong> — pairs of the form <code>(x, y)</code> where <code>x</code> is a feature vector and <code>y</code> is the known correct answer. The word "supervised" refers to the fact that a "teacher" (the label) tells the algorithm what the right answer was for every training example, and the algorithm adjusts itself to reduce its mistakes.</p>
+
+                <p>Formally, given a dataset of <code>n</code> labeled examples <code>D = {(x₁, y₁), (x₂, y₂), ..., (xₙ, yₙ)}</code> drawn from some unknown joint distribution <code>P(X, Y)</code>, the goal is to learn a function <code>f: X → Y</code> that generalizes well to <strong>unseen</strong> inputs — not just the training examples it was shown.</p>
+
+                <h3>Regression vs. Classification</h3>
+                <p>Supervised learning problems split into two families based on the type of the target variable <code>y</code>:</p>
+                <ul>
+                    <li><strong>Regression:</strong> <code>y</code> is a continuous, real-valued number (house price, temperature, stock return). The model predicts a quantity.</li>
+                    <li><strong>Classification:</strong> <code>y</code> is a discrete label from a finite set of classes (spam/not-spam, cat/dog/bird, malignant/benign). The model predicts a category.</li>
+                </ul>
+
+                <p>Some algorithms (linear models, decision trees, neural networks) can be adapted to either task simply by changing the output layer and the loss function — the underlying machinery of "minimize error on labeled data" stays the same.</p>
+
+                <h3>Labeled Data</h3>
+                <p>Labeled data is the fuel of supervised learning. Each training example is a pair <code>(xᵢ, yᵢ)</code>:</p>
+                <ul>
+                    <li><strong>xᵢ</strong> — the feature vector, e.g. <code>[square_footage, num_bedrooms, zip_code]</code></li>
+                    <li><strong>yᵢ</strong> — the ground-truth label, e.g. <code>450000</code> (regression) or <code>"approved"</code> (classification)</li>
+                </ul>
+                <p>Labels are typically expensive to obtain — they come from human annotation, historical outcomes, sensor ground truth, or expert judgment. The quality and quantity of labeled data is usually the single biggest lever on model performance, often more important than algorithm choice.</p>
+
+                <h3>The Learning Objective</h3>
+                <p>Learning is framed as an <strong>optimization problem</strong>: find model parameters <code>θ</code> that minimize a <strong>loss function</strong> <code>L(y, ŷ)</code> measuring how wrong the prediction <code>ŷ = f(x; θ)</code> is compared to the true label <code>y</code>, averaged over the training set:</p>
+
+                <div class="math">
+θ* = argmin_θ  (1/n) Σᵢ L(yᵢ, f(xᵢ; θ))
+                </div>
+
+                <p>This quantity is called the <strong>empirical risk</strong>. Minimizing it perfectly, however, is not the actual goal — the real goal is minimizing risk on <strong>future, unseen</strong> data, which is why train/test splitting, regularization, and the bias-variance tradeoff (covered below) matter so much.</p>
+
+                <div class="info-box">
+                    <h4>Definition</h4>
+                    <p><strong>Supervised learning</strong> = learning a function from labeled input-output pairs, with the explicit goal of generalizing to inputs not seen during training.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Learning by Example, Like a Student with an Answer Key</h3>
+                <p>Imagine a student solving practice math problems with an answer key beside them. For every problem <code>x</code>, they check their answer against the key's answer <code>y</code>. If they're wrong, they adjust their method. After enough problems, they develop an internal rule that lets them solve <em>new</em> problems — ones not in the answer key — correctly. That internal rule is the trained model; the practice problems are the training set; a brand-new exam is the test set.</p>
+
+                <h3>Fitting a Line Through Points</h3>
+                <p>The simplest possible intuition for regression: you have a scatter of points, and you draw the line that comes closest to all of them on average. Classification is the discrete cousin: instead of a line through points, you draw a <strong>boundary</strong> that best separates points of different colors.</p>
+
+                <div class="ascii-diagram">
+REGRESSION: fit a line through points        CLASSIFICATION: fit a boundary between classes
+
+ y                                              x2
+ │      *                                       │      o   o
+ │    *   *      ___                            │    o   o
+ │  *    _____---     *                         │  o    o  |  x   x
+ │ *___--         *                              │---------|  x  x  x
+ │*                                              │          |x    x
+ └───────────────────── x                        └───────────────────── x1
+ line minimizes vertical distance to points      boundary separates the two classes
+                </div>
+
+                <h3>The Feedback Loop</h3>
+                <p>Every supervised algorithm — from a simple linear regression to a deep neural network — repeats the same four-step feedback loop until it converges: <strong>(1)</strong> make a prediction on a training example, <strong>(2)</strong> compare it to the true label, <strong>(3)</strong> measure the error using the loss function, and <strong>(4)</strong> update the parameters to reduce that error. This loop is what "training" means in every supervised algorithm, regardless of whether the model is a three-line linear regression or a billion-parameter network.</p>
+
+                <h3>Why "Generalization" Is the Real Goal</h3>
+                <p>A model that perfectly memorizes the training answer key but fails on the real exam has not learned anything useful. This is the central tension of supervised learning: fit the training data well enough to capture real patterns, but not so well that you memorize noise. Everything downstream — train/test splits, regularization, the bias-variance tradeoff — exists to manage this tension.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1805</td>
+                            <td>Legendre publishes the method of <strong>least squares</strong>, the mathematical basis of linear regression</td>
+                        </tr>
+                        <tr>
+                            <td>1936</td>
+                            <td>Ronald Fisher introduces <strong>Linear Discriminant Analysis</strong>, an early supervised classifier</td>
+                        </tr>
+                        <tr>
+                            <td>1957</td>
+                            <td>Frank Rosenblatt invents the <strong>Perceptron</strong>, the first trainable linear classifier</td>
+                        </tr>
+                        <tr>
+                            <td>1970s</td>
+                            <td>Formal statistical learning theory develops (Vapnik and Chervonenkis) — the roots of the bias-variance and VC-dimension framework</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Backpropagation popularized (Rumelhart, Hinton, Williams) — enables training multi-layer supervised networks</td>
+                        </tr>
+                        <tr>
+                            <td>1995</td>
+                            <td>Cortes and Vapnik formalize the <strong>Support Vector Machine</strong>, dominant for classification through the 2000s</td>
+                        </tr>
+                        <tr>
+                            <td>2001</td>
+                            <td>Leo Breiman publishes <strong>Random Forests</strong>, popularizing ensemble supervised learning</td>
+                        </tr>
+                        <tr>
+                            <td>2009</td>
+                            <td>ImageNet dataset released — massive labeled data becomes the bottleneck-breaker for supervised deep learning</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet wins ImageNet, proving supervised deep convolutional networks scale with labeled data and compute</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td><strong>scikit-learn</strong> matures into the standard Python toolkit for classical supervised learning</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The term "bias-variance tradeoff" as a formal decomposition of prediction error was popularized by Geman, Bienenstock, and Doursat in their 1992 paper <em>"Neural Networks and the Bias/Variance Dilemma,"</em> though the underlying statistical idea goes back to earlier estimation theory.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Standard Supervised Learning Pipeline</h3>
+                <p>In practice, supervised learning is not just "call <code>.fit()</code>" — it is a pipeline with distinct, ordered stages:</p>
+
+                <div class="ascii-diagram">
+1. Collect & label raw data
+        │
+        ▼
+2. Clean & preprocess (missing values, encoding, scaling)
+        │
+        ▼
+3. Split into train / validation / test sets
+        │
+        ▼
+4. Choose model family + loss function
+        │
+        ▼
+5. Train: optimize parameters on the training set
+        │
+        ▼
+6. Validate: tune hyperparameters using the validation set
+        │
+        ▼
+7. Test: report final, unbiased performance on the held-out test set
+        │
+        ▼
+8. Deploy & monitor for data drift
+                </div>
+
+                <h3>Train / Validation / Test Split</h3>
+                <p>To honestly estimate how a model will perform on new data, the labeled dataset is partitioned into disjoint subsets:</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Split</th>
+                            <th>Typical Size</th>
+                            <th>Purpose</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Training set</td>
+                            <td>60&ndash;80%</td>
+                            <td>Fit model parameters (weights, split thresholds, etc.)</td>
+                        </tr>
+                        <tr>
+                            <td>Validation set</td>
+                            <td>10&ndash;20%</td>
+                            <td>Tune hyperparameters, select model architecture, detect overfitting during development</td>
+                        </tr>
+                        <tr>
+                            <td>Test set</td>
+                            <td>10&ndash;20%</td>
+                            <td>Final, one-time evaluation — never used for decisions about the model</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p>A crucial engineering rule: the test set must never influence any modeling decision — not feature selection, not hyperparameters, not early stopping. The moment test-set performance guides a choice, that number stops being an honest estimate of generalization. Production teams often use <strong>k-fold cross-validation</strong> on the train/validation portion to make efficient use of limited labeled data while still keeping a clean held-out test set.</p>
+
+                <div class="ascii-diagram">
+K-FOLD CROSS-VALIDATION (k = 5)
+
+Fold 1: [ TEST ][ train ][ train ][ train ][ train ]
+Fold 2: [ train ][ TEST ][ train ][ train ][ train ]
+Fold 3: [ train ][ train ][ TEST ][ train ][ train ]
+Fold 4: [ train ][ train ][ train ][ TEST ][ train ]
+Fold 5: [ train ][ train ][ train ][ train ][ TEST ]
+
+Final score = average of the 5 fold scores
+                </div>
+
+                <h3>Feature Scaling and Preprocessing</h3>
+                <p>Many supervised algorithms (linear/logistic regression with gradient descent, SVMs, k-NN, neural networks) are sensitive to feature scale — a feature ranging 0&ndash;1,000,000 will dominate one ranging 0&ndash;1 unless features are standardized. Tree-based models (decision trees, random forests, gradient boosting) are scale-invariant and do not require this step.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: Fit Preprocessing on Training Data Only</h4>
+                    <p>Always call <code>.fit()</code> on a scaler/encoder using only the training set, then <code>.transform()</code> the validation and test sets with those same fitted parameters. Fitting the scaler on the full dataset before splitting leaks test-set statistics into training — a subtle form of <strong>data leakage</strong> that inflates reported performance.</p>
+                </div>
+
+                <h3>Production Considerations</h3>
+                <ul>
+                    <li><strong>Reproducibility:</strong> fix random seeds for splits and initialization so experiments are comparable.</li>
+                    <li><strong>Data drift:</strong> the distribution <code>P(X, Y)</code> a model saw in training can shift in production; monitor input statistics and prediction accuracy over time.</li>
+                    <li><strong>Label leakage:</strong> a feature that is only available after the label is known (e.g., "was refunded" when predicting "will return the item") silently inflates offline accuracy and fails in production.</li>
+                    <li><strong>Class imbalance:</strong> when one class vastly outnumbers another (fraud detection, rare disease diagnosis), naive accuracy is misleading — use stratified splits and metrics like precision/recall/F1.</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Loss Functions</h3>
+                <p>The loss function quantifies the penalty for a wrong prediction. The choice of loss function defines what "good" means to the optimizer, and differs by task.</p>
+
+                <h4>Regression Losses</h4>
+                <div class="math">
+Mean Squared Error (MSE):
+MSE = (1/n) Σᵢ (yᵢ - ŷᵢ)²
+
+Mean Absolute Error (MAE):
+MAE = (1/n) Σᵢ |yᵢ - ŷᵢ|
+
+Root Mean Squared Error (RMSE):
+RMSE = √MSE
+                </div>
+                <p>MSE penalizes large errors quadratically, making it sensitive to outliers; MAE penalizes all errors linearly and is more robust to outliers but has a non-smooth gradient at zero.</p>
+
+                <h4>Classification Losses</h4>
+                <div class="math">
+Binary Cross-Entropy (Log Loss):
+L = -(1/n) Σᵢ [ yᵢ log(ŷᵢ) + (1 - yᵢ) log(1 - ŷᵢ) ]
+
+Multiclass Cross-Entropy:
+L = -(1/n) Σᵢ Σₖ yᵢₖ log(ŷᵢₖ)
+    where yᵢₖ = 1 if sample i belongs to class k, else 0
+
+0-1 Loss (used for reporting accuracy, not for optimization):
+L = (1/n) Σᵢ 1[yᵢ ≠ ŷᵢ]
+                </div>
+                <p>Cross-entropy is preferred for optimization because it is smooth and differentiable, unlike 0-1 loss which has zero gradient almost everywhere.</p>
+
+                <h3>The Bias-Variance Decomposition</h3>
+                <p>For a regression model with squared-error loss, the expected test error at a point <code>x</code> decomposes into three additive terms:</p>
+
+                <div class="math">
+E[(y - f̂(x))²] = Bias[f̂(x)]² + Var[f̂(x)] + σ²
+
+where:
+  Bias[f̂(x)]  = E[f̂(x)] - f(x)        (systematic error from wrong assumptions)
+  Var[f̂(x)]   = E[(f̂(x) - E[f̂(x)])²]  (sensitivity to the particular training set)
+  σ²          = irreducible noise in the data itself
+                </div>
+
+                <ul>
+                    <li><strong>High bias</strong> (underfitting): the model is too simple to capture the true pattern — e.g. fitting a line to curved data. Both training and test error are high.</li>
+                    <li><strong>High variance</strong> (overfitting): the model is too flexible and fits noise in the training set — e.g. a deep, unpruned decision tree. Training error is low but test error is high.</li>
+                </ul>
+
+                <div class="ascii-diagram">
+Error
+  │
+  │  \                                   / Variance (test error rises)
+  │   \                                 /
+  │    \                               /
+  │     \                             /
+  │      \___________________________/       ← Test error (U-shaped)
+  │       \                         /
+  │        \_______________________/          ← Training error
+  │  Bias (decreasing)     Variance (increasing)
+  └──────────────────────────────────────────▶ Model complexity
+        underfitting  |  sweet spot  |  overfitting
+                </div>
+
+                <h3>Gradient Descent for Parameter Updates</h3>
+                <p>Most supervised models minimize their loss via gradient descent, iteratively updating parameters in the direction that reduces loss fastest:</p>
+
+                <div class="math">
+θ ← θ - η ∇_θ L(θ)
+
+where:
+  θ  = model parameters (weights, biases)
+  η  = learning rate
+  ∇_θ L(θ) = gradient of the loss with respect to θ
+                </div>
+
+                <p>For ordinary least squares linear regression, the gradient of MSE with respect to weight vector <code>w</code> is:</p>
+
+                <div class="math">
+∇_w MSE = -(2/n) Xᵀ (y - Xw)
+
+Closed-form solution (Normal Equation):
+w* = (XᵀX)⁻¹ Xᵀy
+                </div>
+
+                <h3>Regularization</h3>
+                <p>Regularization combats overfitting (high variance) by penalizing model complexity directly in the loss function:</p>
+
+                <div class="math">
+Ridge (L2):     L = MSE(w) + λ Σⱼ wⱼ²
+Lasso (L1):     L = MSE(w) + λ Σⱼ |wⱼ|
+Elastic Net:    L = MSE(w) + λ₁ Σⱼ |wⱼ| + λ₂ Σⱼ wⱼ²
+                </div>
+                <p>L2 shrinks weights toward zero smoothly; L1 can drive weights exactly to zero, performing implicit feature selection. The hyperparameter <code>λ</code> controls the strength of the penalty — larger <code>λ</code> means a simpler model (more bias, less variance).</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Symptom</th>
+                            <th>Diagnosis</th>
+                            <th>Typical Fix</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Low train accuracy, low test accuracy</td>
+                            <td>Underfitting (high bias)</td>
+                            <td>More features, more complex model, less regularization</td>
+                        </tr>
+                        <tr>
+                            <td>High train accuracy, low test accuracy</td>
+                            <td>Overfitting (high variance)</td>
+                            <td>More data, regularization, simpler model, dropout, early stopping</td>
+                        </tr>
+                        <tr>
+                            <td>High train accuracy, high test accuracy</td>
+                            <td>Good fit</td>
+                            <td>Ship it — monitor for drift</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Underfitting vs. Good Fit vs. Overfitting</h3>
+                <div class="ascii-diagram">
+UNDERFIT (high bias)      GOOD FIT                  OVERFIT (high variance)
+
+ y                         y                          y
+ │  o   x                  │  o   x                   │  o   x
+ │o   x   o                │o    x   o                │o  /\ x   o
+ │ ─────────── (line)      │  ,-'``-,  (smooth curve)  │ / \/  \  o (wiggly curve)
+ │  x   o   x               │_/       \_x               │/  x  o\_x_/\
+ └──────────── x           └──────────── x             └──────────── x
+ Misses the pattern        Captures the trend          Chases every point,
+ entirely                  Ignores noise                including noise
+                </div>
+
+                <h3>Decision Boundaries: Linear vs. Non-Linear Classifiers</h3>
+                <div class="ascii-diagram">
+LINEAR BOUNDARY (e.g. Logistic Regression)   NON-LINEAR BOUNDARY (e.g. Decision Tree / kNN)
+
+  x2                                            x2
+  │  o  o  o    |  x  x  x                      │  o  o  o    x  x  o
+  │ o  o    o   |  x    x                       │ o  o  o   x  x     x
+  │  o    o     |  x  x  x                      │  o    +--------+  x
+  │o    o       |  x    x  x                    │  o    | x  x  |     x
+  │  o  o    o  |  x  x                         │o  o   | x    x|  x  x
+  └───────────────────────── x1                 └───────+--------+──── x1
+  One straight line separates classes           Boundary bends to isolate a pocket
+                </div>
+
+                <h3>Bias-Variance Target Analogy (Dartboard)</h3>
+                <div class="ascii-diagram">
+              LOW VARIANCE          HIGH VARIANCE
+              ┌─────────┐           ┌─────────┐
+LOW BIAS      │    ●●   │           │ ●     ● │
+              │    ●●   │           │   ●     │
+              │  (bull's-eye)       │  ●    ●  │
+              └─────────┘           └─────────┘
+              tight cluster on      scattered around
+              the target = ideal    the target
+
+              ┌─────────┐           ┌─────────┐
+HIGH BIAS     │       ●●│           │ ●       │
+              │       ●●│           │      ●  │
+              │       (cluster, but off-center)│      ●     ●│
+              └─────────┘           └─────────┘
+              consistent, but       scattered AND
+              systematically wrong  off-center = worst case
+                </div>
+
+                <h3>Regression vs. Classification Output</h3>
+                <p>A regression model maps an input directly to a continuous number, e.g. <code>Input → [Model] → 452,300.17</code>, evaluated with MSE/MAE and reported via RMSE or R². A classification model maps an input to a discrete class plus a confidence score, e.g. <code>Input → [Model] → "malignant" (p=0.87)</code>, evaluated with cross-entropy or hinge loss and reported via accuracy, precision, recall, or F1.</p>
+
+                <p>Gradient descent drives both: at each iteration the loss decreases as parameters step in the direction of steepest descent, <code>θ ← θ - η∇L(θ)</code>, until the loss curve flattens out near a minimum.</p>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Regression — Predicting House Prices</h3>
+                <p>Features: square footage, number of bedrooms, location. Label: sale price (a continuous number). A linear regression or gradient boosting regressor learns the mapping from features to price using thousands of historical sales as labeled data.</p>
+
+                <h3>Example 2: Binary Classification — Email Spam Detection</h3>
+                <p>Features: word frequencies, sender reputation, presence of links. Label: <code>spam</code> or <code>not spam</code> (binary). Logistic regression or a naive Bayes classifier learns a decision boundary from millions of labeled emails.</p>
+
+                <h3>Example 3: Multiclass Classification — Handwritten Digit Recognition</h3>
+                <p>Features: pixel intensities of a 28x28 image. Label: one of ten digits, 0&ndash;9. This is the classic MNIST problem, solvable with anything from k-NN to a small convolutional neural network.</p>
+
+                <h3>Example 4: Regression — Medical Dosage Prediction</h3>
+                <p>Features: patient weight, age, kidney function. Label: correct drug dosage (continuous). A regression model trained on historical patient-outcome pairs assists — never replaces — clinical judgment.</p>
+
+                <h3>Example 5: Classification — Credit Default Prediction</h3>
+                <p>Features: income, credit history, debt-to-income ratio. Label: <code>default</code> / <code>no default</code> within 12 months. This is a classic imbalanced classification problem, since defaults are rare relative to non-defaults.</p>
+
+                <h3>Worked Numerical Example: Computing MSE</h3>
+                <div class="math">
+Predictions:  ŷ = [3.0, 5.0, 2.5]
+True values:  y  = [2.5, 5.5, 2.0]
+
+Squared errors: (2.5-3.0)² = 0.25
+                (5.5-5.0)² = 0.25
+                (2.0-2.5)² = 0.25
+
+MSE = (0.25 + 0.25 + 0.25) / 3 = 0.25
+RMSE = √0.25 = 0.5
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Supervised Learning as an Apprentice with a Master Craftsperson</h3>
+                <p>An apprentice watches a master build hundreds of chairs (training examples with known-good outcomes). Over time, the apprentice internalizes the technique and can build a new chair alone (predict on unseen data). If the apprentice only ever memorizes the exact chairs they've seen and can't adapt to a new type of wood, that's overfitting.</p>
+
+                <h3>Loss Function as a Referee's Whistle</h3>
+                <p>The loss function is like a referee blowing a whistle every time the model makes a mistake, and the loudness of the whistle is proportional to how wrong the prediction was. The model's whole job during training is to play in a way that minimizes total whistle-loudness over the season (the training set).</p>
+
+                <h3>Bias-Variance Tradeoff as Archery</h3>
+                <p>Bias is <strong>consistently aiming off-target</strong> — your shots cluster tightly, but in the wrong spot (your sights are misaligned). Variance is <strong>shooting erratically</strong> — some shots hit the bull's-eye, others fly wide, because your form is unstable. A good model, like a good archer, needs both accurate sights (low bias) and a steady hand (low variance).</p>
+
+                <h3>Train/Test Split as Studying for an Exam</h3>
+                <p>The training set is the textbook's practice problems, complete with worked solutions. The test set is the final exam — questions you have never seen, graded once, that determine whether you actually learned the material or just memorized the practice answers.</p>
+
+                <h3>Regularization as a Diet</h3>
+                <p>An unregularized model is like someone who eats everything on the table without restraint — it will happily "consume" every quirk and outlier in the training data. Regularization is a calorie limit: it forces the model to be more disciplined about which patterns it commits to, favoring the plainer, more generalizable explanation.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Basic Train/Test Split Workflow</h3>
+                <pre><code>import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, r2_score
+
+# Synthetic labeled dataset: X = features, y = continuous target
+rng = np.random.RandomState(42)
+X = rng.rand(200, 1) * 10                     # square footage (thousands)
+y = 3.5 * X.squeeze() + 7 + rng.randn(200) * 2  # price with noise
+
+# Split into 80% train, 20% test — never touch the test set until final eval
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+model = LinearRegression()
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+print(f"MSE:  {mean_squared_error(y_test, y_pred):.3f}")
+print(f"R^2:  {r2_score(y_test, y_pred):.3f}")
+print(f"Learned weight: {model.coef_[0]:.3f}, bias: {model.intercept_:.3f}")
+</code></pre>
+
+                <h3>2. Regression vs. Classification with the Same Dataset Shape</h3>
+                <pre><code>import numpy as np
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.RandomState(0)
+X = rng.randn(300, 2)
+
+# Regression target: continuous
+y_reg = 2.0 * X[:, 0] - 1.5 * X[:, 1] + rng.randn(300) * 0.5
+
+# Classification target: discrete (threshold the same signal)
+y_clf = (2.0 * X[:, 0] - 1.5 * X[:, 1] > 0).astype(int)
+
+X_train, X_test, yr_train, yr_test = train_test_split(X, y_reg, test_size=0.25, random_state=0)
+_, _, yc_train, yc_test = train_test_split(X, y_clf, test_size=0.25, random_state=0)
+
+reg = LinearRegression().fit(X_train, yr_train)
+clf = LogisticRegression().fit(X_train, yc_train)
+
+print("Regression prediction (continuous):", reg.predict(X_test[:3]))
+print("Classification prediction (discrete):", clf.predict(X_test[:3]))
+print("Classification probabilities:", clf.predict_proba(X_test[:3]))
+</code></pre>
+
+                <h3>3. Implementing Mean Squared Error and Cross-Entropy from Scratch</h3>
+                <pre><code>import numpy as np
+
+def mse_loss(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Mean Squared Error for regression."""
+    return np.mean((y_true - y_pred) ** 2)
+
+def mae_loss(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Mean Absolute Error for regression."""
+    return np.mean(np.abs(y_true - y_pred))
+
+def binary_cross_entropy(y_true: np.ndarray, y_pred_proba: np.ndarray, eps: float = 1e-15) -> float:
+    """Binary cross-entropy (log loss) for classification."""
+    y_pred_proba = np.clip(y_pred_proba, eps, 1 - eps)  # avoid log(0)
+    return -np.mean(
+        y_true * np.log(y_pred_proba) + (1 - y_true) * np.log(1 - y_pred_proba)
+    )
+
+y_true_reg = np.array([3.0, -0.5, 2.0, 7.0])
+y_pred_reg = np.array([2.5, 0.0, 2.0, 8.0])
+print("MSE:", mse_loss(y_true_reg, y_pred_reg))
+print("MAE:", mae_loss(y_true_reg, y_pred_reg))
+
+y_true_clf = np.array([1, 0, 1, 1])
+y_pred_clf = np.array([0.9, 0.1, 0.8, 0.6])
+print("Binary Cross-Entropy:", binary_cross_entropy(y_true_clf, y_pred_clf))
+</code></pre>
+
+                <h3>4. Gradient Descent for Linear Regression, Implemented from Scratch</h3>
+                <pre><code>import numpy as np
+
+def gradient_descent_linear_regression(X, y, lr=0.05, n_iters=1000):
+    """Fit y = Xw + b using batch gradient descent on MSE loss."""
+    n_samples, n_features = X.shape
+    w = np.zeros(n_features)
+    b = 0.0
+    history = []
+
+    for i in range(n_iters):
+        y_pred = X @ w + b
+        error = y_pred - y
+
+        # Gradients of MSE w.r.t. w and b
+        grad_w = (2 / n_samples) * (X.T @ error)
+        grad_b = (2 / n_samples) * np.sum(error)
+
+        # Parameter update: theta <- theta - lr * gradient
+        w -= lr * grad_w
+        b -= lr * grad_b
+
+        if i % 100 == 0:
+            loss = np.mean(error ** 2)
+            history.append(loss)
+            print(f"iter {i:4d}  loss={loss:.4f}")
+
+    return w, b, history
+
+rng = np.random.RandomState(1)
+X = rng.rand(100, 1) * 10
+true_w, true_b = 4.0, -2.0
+y = true_w * X.squeeze() + true_b + rng.randn(100) * 1.5
+
+w, b, history = gradient_descent_linear_regression(X, y, lr=0.02, n_iters=500)
+print(f"\nTrue w={true_w}, b={true_b}")
+print(f"Learned w={w[0]:.3f}, b={b:.3f}")
+</code></pre>
+
+                <h3>5. Diagnosing Overfitting with a Validation Curve</h3>
+                <pre><code>import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.metrics import mean_squared_error
+
+rng = np.random.RandomState(7)
+X = np.sort(rng.rand(120, 1) * 10, axis=0)
+y = np.sin(X).squeeze() + rng.randn(120) * 0.15
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=7)
+
+print(f"{'max_depth':>10} {'train_mse':>12} {'test_mse':>12}")
+for depth in [1, 2, 3, 5, 8, 12, None]:
+    model = DecisionTreeRegressor(max_depth=depth, random_state=7)
+    model.fit(X_train, y_train)
+
+    train_mse = mean_squared_error(y_train, model.predict(X_train))
+    test_mse = mean_squared_error(y_test, model.predict(X_test))
+    label = depth if depth is not None else "None (full)"
+    print(f"{str(label):>10} {train_mse:12.4f} {test_mse:12.4f}")
+
+# As depth grows: train_mse keeps falling (memorization),
+# test_mse falls then rises again -- the overfitting inflection point.
+</code></pre>
+
+                <h3>6. Regularized Regression: Ridge vs. Lasso</h3>
+                <pre><code>import numpy as np
+from sklearn.linear_model import Ridge, Lasso, LinearRegression
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error
+
+rng = np.random.RandomState(3)
+n_samples, n_features = 100, 20
+X = rng.randn(n_samples, n_features)
+# Only the first 3 features actually matter; the rest are noise
+true_w = np.zeros(n_features)
+true_w[:3] = [5.0, -3.0, 2.0]
+y = X @ true_w + rng.randn(n_samples) * 1.0
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=3)
+
+# Feature scaling is fit on training data only, then applied to both splits
+scaler = StandardScaler().fit(X_train)
+X_train_s = scaler.transform(X_train)
+X_test_s = scaler.transform(X_test)
+
+for name, model in [
+    ("Linear (no reg)", LinearRegression()),
+    ("Ridge (L2)", Ridge(alpha=1.0)),
+    ("Lasso (L1)", Lasso(alpha=0.1)),
+]:
+    model.fit(X_train_s, y_train)
+    test_mse = mean_squared_error(y_test, model.predict(X_test_s))
+    n_nonzero = np.sum(np.abs(model.coef_) > 1e-3)
+    print(f"{name:18s} test_mse={test_mse:.3f}  nonzero_coefs={n_nonzero}/{n_features}")
+</code></pre>
+
+                <h3>7. K-Fold Cross-Validation</h3>
+                <pre><code>import numpy as np
+from sklearn.model_selection import cross_val_score, KFold
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.datasets import make_classification
+
+X, y = make_classification(n_samples=500, n_features=10, n_informative=6, random_state=0)
+
+model = RandomForestClassifier(n_estimators=100, max_depth=5, random_state=0)
+kfold = KFold(n_splits=5, shuffle=True, random_state=0)
+
+scores = cross_val_score(model, X, y, cv=kfold, scoring="accuracy")
+print("Fold accuracies:", np.round(scores, 3))
+print(f"Mean CV accuracy: {scores.mean():.3f} +/- {scores.std():.3f}")
+</code></pre>
+
+                <h3>8. Full Classification Pipeline with Preprocessing</h3>
+                <pre><code>import numpy as np
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.datasets import make_classification
+
+X, y = make_classification(
+    n_samples=1000, n_features=8, n_informative=5,
+    weights=[0.85, 0.15], random_state=42  # imbalanced classes
+)
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42  # stratify preserves class ratio
+)
+
+# A Pipeline chains preprocessing and the model so .fit() on train
+# never leaks test-set statistics into the scaler
+pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("clf", LogisticRegression(class_weight="balanced", max_iter=1000)),
+])
+
+pipeline.fit(X_train, y_train)
+y_pred = pipeline.predict(X_test)
+
+print(confusion_matrix(y_test, y_pred))
+print(classification_report(y_test, y_pred, digits=3))
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>In supervised learning, what does the label <code>y</code> represent?
+                        <ol type="a">
+                            <li>A cluster assignment discovered by the algorithm</li>
+                            <li>The known, correct answer for a given input</li>
+                            <li>A hyperparameter chosen by the engineer</li>
+                            <li>The learning rate used during training</li>
+                        </ol>
+                    </li>
+                    <li>Which task involves predicting a continuous numeric value?
+                        <ol type="a">
+                            <li>Classification</li>
+                            <li>Clustering</li>
+                            <li>Regression</li>
+                            <li>Dimensionality reduction</li>
+                        </ol>
+                    </li>
+                    <li>Why must the test set never influence model selection or hyperparameter tuning?
+                        <ol type="a">
+                            <li>It slows down training</li>
+                            <li>It would make the test score an optimistic, biased estimate of generalization</li>
+                            <li>Scikit-learn forbids it programmatically</li>
+                            <li>The test set is always too small to be useful</li>
+                        </ol>
+                    </li>
+                    <li>A model has low training error but high test error. This is a symptom of:
+                        <ol type="a">
+                            <li>Underfitting / high bias</li>
+                            <li>Overfitting / high variance</li>
+                            <li>Perfect generalization</li>
+                            <li>Insufficient loss function complexity</li>
+                        </ol>
+                    </li>
+                    <li>Which loss function is standard for binary classification?
+                        <ol type="a">
+                            <li>Mean Squared Error</li>
+                            <li>Binary Cross-Entropy (Log Loss)</li>
+                            <li>Mean Absolute Error</li>
+                            <li>Huber Loss</li>
+                        </ol>
+                    </li>
+                    <li>What does the bias term in the bias-variance decomposition measure?
+                        <ol type="a">
+                            <li>How much predictions vary across different training sets</li>
+                            <li>The systematic error from the model's assumptions being too simple</li>
+                            <li>The irreducible noise in the data</li>
+                            <li>The learning rate schedule</li>
+                        </ol>
+                    </li>
+                    <li>L1 regularization (Lasso) is notable because it:</li>
+                    <ol type="a">
+                        <li>Always increases variance</li>
+                        <li>Can shrink coefficients exactly to zero, performing feature selection</li>
+                        <li>Only works for classification problems</li>
+                        <li>Requires no hyperparameter tuning</li>
+                    </ol>
+                    <li>What is the purpose of a validation set, distinct from the test set?
+                        <ol type="a">
+                            <li>To train the final production model</li>
+                            <li>To tune hyperparameters and make modeling decisions during development</li>
+                            <li>To replace the need for labeled data</li>
+                            <li>To compute the irreducible error</li>
+                        </ol>
+                    </li>
+                    <li>Why must a <code>StandardScaler</code> be fit only on the training data?
+                        <ol type="a">
+                            <li>Fitting on all data is computationally more expensive</li>
+                            <li>Fitting on test data would leak test-set statistics into training, inflating reported performance</li>
+                            <li>Scikit-learn does not allow fitting a scaler on test data</li>
+                            <li>It has no effect either way</li>
+                        </ol>
+                    </li>
+                    <li>In k-fold cross-validation with k=5, how many times is the model trained?
+                        <ol type="a">
+                            <li>1</li>
+                            <li>5</li>
+                            <li>10</li>
+                            <li>25</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual MSE/MAE:</strong> Implement <code>mse(y_true, y_pred)</code> and <code>mae(y_true, y_pred)</code> using only NumPy, without <code>sklearn.metrics</code>, and verify they match <code>mean_squared_error</code>/<code>mean_absolute_error</code>.</li>
+                    <li><strong>Train/Test Split from Scratch:</strong> Write your own <code>train_test_split(X, y, test_size, seed)</code> function using <code>numpy.random.permutation</code>, without calling scikit-learn.</li>
+                    <li><strong>Overfitting Demonstration:</strong> Fit polynomial regression models of degree 1, 3, 9, and 15 on a small noisy dataset. Plot (or print) train and test MSE for each degree and identify where overfitting begins.</li>
+                    <li><strong>Ridge from Scratch:</strong> Implement ridge regression's closed-form solution <code>w = (XᵀX + λI)⁻¹Xᵀy</code> using NumPy and compare its coefficients to <code>sklearn.linear_model.Ridge</code>.</li>
+                    <li><strong>Cross-Entropy Gradient:</strong> Derive and implement the gradient of binary cross-entropy loss with respect to the logistic regression weights, then use it in a manual gradient descent loop.</li>
+                    <li><strong>Stratified Split Check:</strong> Given an imbalanced binary label array, write a function that verifies a train/test split preserved the original class ratio within a small tolerance.</li>
+                    <li><strong>Bias-Variance Simulation:</strong> Generate 100 different training sets from the same underlying function plus noise, fit a fixed-degree polynomial to each, and empirically estimate bias² and variance at a test point.</li>
+                    <li><strong>Learning Curve:</strong> Train a model on increasing subsets of the training data (10%, 20%, ..., 100%) and plot train/validation error vs. training set size to diagnose whether more data would help.</li>
+                    <li><strong>Custom Loss Function:</strong> Implement Huber loss (a hybrid of MSE and MAE) in NumPy and explain when you would prefer it over plain MSE.</li>
+                    <li><strong>Pipeline Builder:</strong> Build a scikit-learn <code>Pipeline</code> that imputes missing values, scales features, and trains a classifier, then use <code>GridSearchCV</code> to tune its hyperparameters with 5-fold cross-validation.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>House Price Predictor:</strong> Using a real housing dataset (e.g. California Housing from scikit-learn), build and compare linear regression, ridge, and a random forest regressor, reporting RMSE and R² on a held-out test set.</li>
+                    <li><strong>Spam Classifier:</strong> Build a binary text classifier using bag-of-words or TF-IDF features and logistic regression, with a full train/validation/test workflow and a confusion matrix.</li>
+                    <li><strong>Bias-Variance Explorer:</strong> Build an interactive script that trains models of increasing complexity on the same synthetic dataset and reports train/test error, visually demonstrating the bias-variance tradeoff curve.</li>
+                    <li><strong>Credit Risk Model:</strong> Using an imbalanced tabular dataset, build a classifier with proper stratified splitting, class weighting, and evaluation via precision/recall/F1 instead of raw accuracy.</li>
+                    <li><strong>Model Comparison Dashboard:</strong> Train five different supervised algorithms (linear/logistic regression, decision tree, random forest, SVM, k-NN) on the same dataset and produce a summary table comparing cross-validated performance and training time.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>What is the core difference between supervised, unsupervised, and reinforcement learning?</li>
+                    <li>Explain the bias-variance tradeoff. How would you recognize each condition from a train/test error gap?</li>
+                    <li>Why do we need a separate validation set in addition to a test set?</li>
+                    <li>What is data leakage, and give two real-world examples of how it can occur silently.</li>
+                    <li>Explain the difference between MSE and MAE as loss functions, and when you'd prefer one over the other.</li>
+                    <li>Why is cross-entropy loss preferred over MSE for classification problems?</li>
+                    <li>How does L1 regularization differ from L2 regularization in its effect on model weights?</li>
+                    <li>What is the purpose of k-fold cross-validation, and what tradeoff does the choice of k involve?</li>
+                    <li>Why do tree-based models not require feature scaling, while linear models and k-NN do?</li>
+                    <li>Explain why accuracy is a misleading metric on an imbalanced classification dataset, and what to use instead.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement gradient descent for linear regression from scratch, given only NumPy.</li>
+                    <li>Write a function that computes precision, recall, and F1-score from a confusion matrix, without using scikit-learn.</li>
+                    <li>Implement k-fold cross-validation manually (the splitting logic, not just calling <code>cross_val_score</code>).</li>
+                    <li>Given predicted probabilities and true labels, implement binary cross-entropy loss and its gradient with respect to the logits.</li>
+                    <li>Write a function that detects whether a model is overfitting given arrays of training and validation loss over epochs.</li>
+                    <li>Implement a simple <code>StandardScaler</code> class from scratch with <code>fit</code>, <code>transform</code>, and <code>fit_transform</code> methods, ensuring it only uses statistics from the data passed to <code>fit</code>.</li>
+                    <li>Given a dataset with a categorical target, write code to perform a stratified train/test split without using scikit-learn's <code>stratify</code> argument.</li>
+                    <li>Implement ridge regression's closed-form solution and compare it against gradient-descent-based ridge regression for correctness.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A colleague reports 99.7% test accuracy on a fraud detection dataset where only 0.3% of transactions are fraudulent. What's suspicious, and how would you investigate?
+                        <pre><code>model.fit(X_train, y_train)
+print(accuracy_score(y_test, model.predict(X_test)))
+# 0.997</code></pre>
+                    </li>
+                    <li>What is wrong with this preprocessing code, and what bug will it cause downstream?
+                        <pre><code>scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)  # fit on the FULL dataset
+X_train, X_test, y_train, y_test = train_test_split(X_scaled, y, test_size=0.2)</code></pre>
+                    </li>
+                    <li>Training loss decreases steadily to near zero, but validation loss decreases then starts rising after epoch 20. What is happening, and name two concrete fixes.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Fitting the scaler before splitting</td>
+                            <td>Calling <code>fit_transform</code> on the whole dataset before <code>train_test_split</code> leaks test-set statistics into training</td>
+                            <td>Split first, then <code>fit</code> the scaler on training data only, and <code>transform</code> both sets</td>
+                        </tr>
+                        <tr>
+                            <td>Using accuracy on imbalanced data</td>
+                            <td>A model that always predicts the majority class can still score 99% accuracy while being useless</td>
+                            <td>Use precision, recall, F1, or ROC-AUC, and consider class weighting or resampling</td>
+                        </tr>
+                        <tr>
+                            <td>Tuning hyperparameters on the test set</td>
+                            <td>Repeatedly checking test performance while adjusting the model turns the test set into a second validation set</td>
+                            <td>Use a separate validation set or cross-validation for tuning; touch the test set exactly once</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring the train/test error gap</td>
+                            <td>A large gap between low training error and high test error is a clear overfitting signal that gets missed</td>
+                            <td>Always report and compare both training and validation/test metrics, not just one</td>
+                        </tr>
+                        <tr>
+                            <td>Including label-derived features</td>
+                            <td>A feature computed using information only available after the label is known causes label leakage and inflated offline scores</td>
+                            <td>Audit every feature's availability timestamp relative to the prediction moment</td>
+                        </tr>
+                        <tr>
+                            <td>Treating regression and classification metrics interchangeably</td>
+                            <td>Reporting MSE for a classification model or accuracy for a regression model is meaningless</td>
+                            <td>Match the metric to the task: MSE/MAE/R² for regression, accuracy/precision/recall/F1 for classification</td>
+                        </tr>
+                        <tr>
+                            <td>Not shuffling before splitting time-ordered data</td>
+                            <td>Or conversely, shuffling data that has a temporal dependency, which lets the model "see the future"</td>
+                            <td>Use random splits for i.i.d. data; use a strict time-based split for time series</td>
+                        </tr>
+                        <tr>
+                            <td>Choosing model complexity by training error alone</td>
+                            <td>A more complex model (deeper tree, higher polynomial degree) almost always lowers training error, encouraging overfitting</td>
+                            <td>Select complexity using validation error or cross-validation, not training error</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming more features always helps</td>
+                            <td>Irrelevant or noisy features increase variance and can degrade test performance, especially with limited data</td>
+                            <td>Use feature selection, regularization (L1), or domain knowledge to prune irrelevant features</td>
+                        </tr>
+                        <tr>
+                            <td>Comparing models trained on different splits</td>
+                            <td>Evaluating one model on a random 80/20 split and another on a different split (or different random seed) produces incomparable numbers</td>
+                            <td>Fix the random seed and use the same cross-validation folds for every model being compared</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+SUPERVISED LEARNING CHEAT SHEET
+================================
+
+CORE IDEA:
+Learn f(x) -> y from labeled pairs (x, y), generalize to new x
+
+TASK TYPES:
+• Regression      -> continuous y     -> loss: MSE, MAE
+• Classification  -> discrete y       -> loss: Cross-Entropy, Hinge
+
+DATA SPLITS:
+train (fit params) -> validation (tune hyperparams) -> test (final score, once)
+
+BIAS-VARIANCE:
+  high bias      = underfitting = simple model  = high train & test error
+  high variance  = overfitting  = complex model = low train, high test error
+  Error = Bias^2 + Variance + Irreducible noise
+
+REGULARIZATION:
+  L2 (Ridge)  -> shrinks weights smoothly
+  L1 (Lasso)  -> can zero out weights (feature selection)
+
+KEY SKLEARN CALLS:
+train_test_split(X, y, test_size, random_state, stratify)
+StandardScaler().fit(X_train).transform(X_test)
+cross_val_score(model, X, y, cv=5)
+Pipeline([("scaler", ...), ("clf", ...)])
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Empirical risk minimization:</strong> <code>θ* = argmin_θ (1/n) Σ L(yᵢ, f(xᵢ; θ))</code></li>
+                    <li><strong>MSE:</strong> <code>(1/n) Σ (yᵢ - ŷᵢ)²</code> — regression loss, penalizes large errors heavily</li>
+                    <li><strong>Binary cross-entropy:</strong> <code>-(1/n) Σ [yᵢ log(ŷᵢ) + (1-yᵢ) log(1-ŷᵢ)]</code> — classification loss</li>
+                    <li><strong>Bias-variance decomposition:</strong> <code>Error = Bias² + Variance + σ²</code></li>
+                    <li><strong>Gradient descent update:</strong> <code>θ ← θ - η∇_θ L(θ)</code></li>
+                    <li><strong>Ridge penalty:</strong> <code>L2 term = λ Σ wⱼ²</code>; <strong>Lasso penalty:</strong> <code>L1 term = λ Σ |wⱼ|</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Bias is being wrong on average; variance is being inconsistent."</strong> High bias = consistently missing the target the same way. High variance = wildly different answers depending on training data.</li>
+                    <li><strong>"Fit on train, transform on all."</strong> Preprocessing objects (scalers, encoders) call <code>.fit()</code> only on training data to avoid leakage.</li>
+                    <li><strong>"The test set is a one-shot exam, not a study guide."</strong> Never let test performance influence any modeling decision.</li>
+                    <li><strong>Regression = number, Classification = category.</strong> If the target has infinitely many possible values, it's regression; if it's from a fixed set of labels, it's classification.</li>
+                    <li><strong>More regularization = simpler model = higher bias, lower variance.</strong> Less regularization = the reverse.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Start Simple</h4>
+                    <p>Always establish a simple baseline (linear/logistic regression, or even a "predict the mean/majority class" model) before reaching for complex algorithms. If a random forest barely beats the baseline, the extra complexity may not be worth it.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Cross-Validation Is Not a Silver Bullet</h4>
+                    <p>Cross-validation gives a more reliable estimate of generalization than a single train/test split, but it still assumes your data is independent and identically distributed (i.i.d.). For time series or grouped data (e.g. multiple rows per patient), use <code>TimeSeriesSplit</code> or <code>GroupKFold</code> instead of standard k-fold.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Loss vs. metric:</strong> loss is optimized during training (must be differentiable); metric is reported for humans (accuracy, F1, R² need not be differentiable)</li>
+                        <li><strong>Underfitting fix:</strong> add features, increase model complexity, reduce regularization, train longer</li>
+                        <li><strong>Overfitting fix:</strong> more data, regularization, simpler model, early stopping, dropout, cross-validation for model selection</li>
+                        <li><strong>Always stratify</strong> splits on the target for classification problems with class imbalance</li>
+                        <li><strong>Report both</strong> training and validation/test metrics — a single number without its counterpart hides overfitting</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - History</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - Unsupervised Learning &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

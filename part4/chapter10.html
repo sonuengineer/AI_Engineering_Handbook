@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 10: XGBoost - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 10: XGBoost</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html" class="active">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 10: XGBoost</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is XGBoost?</h3>
+                <p><strong>XGBoost</strong> (Extreme Gradient Boosting) is an optimized, scalable implementation of the <strong>gradient boosting</strong> family of ensemble algorithms. It builds a strong predictive model by combining many weak learners &mdash; almost always shallow decision trees &mdash; added one at a time, where each new tree is trained specifically to correct the errors of the ensemble built so far.</p>
+
+                <p>Unlike a single decision tree, which tends to either underfit (too shallow) or overfit (too deep), XGBoost builds a <strong>sequence of shallow trees</strong> and sums their outputs. Each tree only needs to model the part of the signal that previous trees got wrong. This makes XGBoost one of the most consistently high-performing algorithms on structured/tabular data, and it has dominated machine learning competitions (Kaggle, KDD Cup) since roughly 2014.</p>
+
+                <h3>Ensemble Learning: Bagging vs. Boosting</h3>
+                <p>XGBoost belongs to the <strong>boosting</strong> family, which is a fundamentally different strategy from the <strong>bagging</strong> family (Random Forest, see Chapter 8):</p>
+                <ul>
+                    <li><strong>Bagging (Bootstrap Aggregating):</strong> Train many independent models in parallel on bootstrapped samples of the data, then average their predictions. Reduces <strong>variance</strong>. Trees are typically deep and uncorrelated.</li>
+                    <li><strong>Boosting:</strong> Train models <strong>sequentially</strong>, where each new model focuses on the residual errors of the combined ensemble so far. Reduces <strong>bias</strong> (and, with regularization, controls variance too). Trees are typically shallow ("weak learners") and highly correlated by design &mdash; each depends on the last.</li>
+                </ul>
+
+                <h3>Gradient Boosting: The Core Idea</h3>
+                <p>Gradient boosting frames model building as <strong>gradient descent in function space</strong>. Instead of adjusting numeric parameters to reduce a loss function, gradient boosting adjusts the <em>model itself</em> by adding a new function (a tree) that points in the direction of steepest descent of the loss.</p>
+
+                <p>At each boosting round <code>t</code>, the ensemble prediction is updated additively:</p>
+                <div class="math">
+ŷᵢ⁽ᵗ⁾ = ŷᵢ⁽ᵗ⁻¹⁾ + η · fₜ(xᵢ)
+                </div>
+                <p>where <code>f_t</code> is the new tree fitted at round <code>t</code>, and <code>η</code> (eta) is the <strong>learning rate</strong> (shrinkage) that scales each tree's contribution down, so no single tree dominates the final prediction.</p>
+
+                <h3>What Makes XGBoost "Extreme"</h3>
+                <p>Plain gradient boosting (as described by Friedman) already existed for over a decade before XGBoost. XGBoost's contribution was a highly engineered, regularized, and parallelized implementation that added:</p>
+                <ul>
+                    <li><strong>Regularized objective:</strong> An explicit penalty on tree complexity (number of leaves and leaf weight magnitudes) built directly into the loss function, not bolted on afterward.</li>
+                    <li><strong>Second-order optimization:</strong> Uses both the gradient <em>and</em> the Hessian (second derivative) of the loss for more accurate, Newton-like updates.</li>
+                    <li><strong>Sparsity awareness:</strong> Automatically learns the best direction to send missing values at each split.</li>
+                    <li><strong>Parallelized split finding:</strong> Feature values are pre-sorted and stored in compressed column blocks so the best split can be found in parallel across features.</li>
+                    <li><strong>Built-in cross-validation, early stopping, and out-of-core computation</strong> for datasets that don't fit in memory.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Definition</h4>
+                    <p>XGBoost is an <strong>additive ensemble of regularized regression trees</strong>, trained by second-order gradient descent on a differentiable loss function, where trees are added sequentially to minimize a regularized objective composed of a loss term and a complexity penalty.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Learning From Mistakes, One Round at a Time</h3>
+                <p>Imagine trying to guess a stranger's age. Your first guess is crude: "30." Someone tells you the true age is 42, so your error (residual) is +12. Instead of throwing away your first guess, you build a second, small model whose entire job is to predict that <strong>+12 correction</strong> using whatever clues are available (job title, gray hair, etc.). Maybe it predicts +8. Your combined guess is now 30 + 8 = 38, error down to +4. A third small model tries to predict that remaining +4. And so on.</p>
+
+                <p>Each model in the sequence is weak on its own &mdash; it only needs to explain the leftover error, not the whole problem. Summed together, dozens or hundreds of these weak correctors produce a strong, accurate prediction.</p>
+
+                <h3>Why Shallow Trees?</h3>
+                <p>Each individual tree in XGBoost is intentionally shallow (often depth 3&ndash;8). A shallow tree is a weak learner: it captures a simple pattern (a few feature interactions) and nothing more. This is deliberate &mdash; if any one tree were allowed to fit the data perfectly, there would be no error left for subsequent trees to correct, and the ensemble would just be an overfit single tree. Weakness of the individual learner is what makes the additive combination powerful and generalizable.</p>
+
+                <h3>The Role of the Learning Rate</h3>
+                <p>The learning rate <code>η</code> is a dial between speed and generalization. A high learning rate (e.g., 0.3) lets each tree contribute a lot, converging in fewer rounds but risking overshoot and overfitting. A low learning rate (e.g., 0.01) forces many small, cautious steps, usually generalizing better but requiring far more trees (and more compute) to converge.</p>
+
+                <div class="ascii-diagram">
+Round 1: ŷ = 30              True age = 42   Residual = +12
+Round 2: ŷ = 30 + 0.3(27)    ≈ 38.1          Residual = +3.9
+Round 3: ŷ = 38.1 + 0.3(13)  ≈ 42.0          Residual ≈ 0
+
+Each tree predicts a FRACTION of the remaining error.
+The learning rate (0.3 here) shrinks every tree's contribution.
+                </div>
+
+                <h3>Regularization as a Brake</h3>
+                <p>Because boosting keeps adding trees that chase residual error, left unchecked it will eventually memorize the training set. XGBoost bakes a brake directly into the math: every additional leaf costs <code>γ</code> (gamma), and every large leaf weight costs <code>λ</code> (L2) or <code>α</code> (L1) penalty. The optimizer must justify each split by proving the gain in fit outweighs the complexity cost.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>Year</th><th>Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1988&ndash;1990</td><td>Kearns and Valiant pose the "weak learnability" question; Schapire proves weak learners can be boosted into strong ones</td></tr>
+                        <tr><td>1995</td><td>Freund &amp; Schapire introduce <strong>AdaBoost</strong>, the first practical, widely used boosting algorithm</td></tr>
+                        <tr><td>1999&ndash;2001</td><td>Jerome Friedman formalizes <strong>Gradient Boosting Machines (GBM)</strong>, casting boosting as gradient descent in function space; introduces stochastic gradient boosting (row subsampling)</td></tr>
+                        <tr><td>2014</td><td>Tianqi Chen begins development of <strong>XGBoost</strong> as a research project at the University of Washington</td></tr>
+                        <tr><td>2015</td><td>XGBoost wins/places in a large share of Kaggle competitions; becomes the de facto standard for tabular ML</td></tr>
+                        <tr><td>2016</td><td>Chen &amp; Guestrin publish "XGBoost: A Scalable Tree Boosting System" at KDD, formalizing the regularized objective and system design</td></tr>
+                        <tr><td>2017</td><td>Microsoft releases <strong>LightGBM</strong> (histogram-based, leaf-wise growth) as a faster competitor</td></tr>
+                        <tr><td>2017</td><td>Yandex releases <strong>CatBoost</strong>, specializing in native categorical feature handling</td></tr>
+                        <tr><td>2018&ndash;present</td><td>XGBoost adds GPU training, distributed training (Dask, Spark, Kubernetes), and continues as a top-tier library for structured data alongside deep learning</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Between 2015 and 2017, XGBoost was reportedly used in the majority of winning solutions on Kaggle for structured/tabular data competitions &mdash; a dominance rarely seen before or since in applied machine learning.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>System Architecture</h3>
+                <p>XGBoost's paper is as much a systems paper as a machine learning paper. Its speed comes from engineering choices layered on top of the gradient boosting math:</p>
+
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                    XGBoost Training Loop                 │
+├─────────────────────────────────────────────────────────┤
+│  1. Compute gradients gᵢ and Hessians hᵢ for every row   │
+│     (using current ensemble prediction ŷᵢ⁽ᵗ⁻¹⁾)          │
+│                       │                                   │
+│                       ▼                                   │
+│  2. Build one new regression tree fₜ that best fits       │
+│     (gᵢ, hᵢ) using the regularized gain formula           │
+│                       │                                   │
+│                       ▼                                   │
+│  3. Prune the tree (post-pruning: remove splits with      │
+│     negative gain, working bottom-up)                     │
+│                       │                                   │
+│                       ▼                                   │
+│  4. Shrink tree output by learning rate η                 │
+│                       │                                   │
+│                       ▼                                   │
+│  5. ŷ⁽ᵗ⁾ = ŷ⁽ᵗ⁻¹⁾ + η·fₜ(x);  repeat for t = 1..T          │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Column Block (Compressed Column / CSC) Storage</h3>
+                <p>Finding the best split requires sorting feature values. XGBoost sorts each feature <strong>once</strong> before training and stores the result in compressed, cache-aligned "block" structures. Because these blocks are reused across all trees and all boosting rounds, sorting cost is paid once instead of once per split &mdash; this is the single biggest reason XGBoost outperforms naive gradient boosting implementations.</p>
+
+                <h3>Sparsity-Aware Split Finding</h3>
+                <p>Real-world tabular data has missing values, one-hot encoded zeros, and sparse features. Instead of imputing values, XGBoost learns a <strong>default direction</strong> for each split: at training time it tries sending all missing values left, then all missing values right, and keeps whichever direction produces higher gain. At inference time, any row with a missing value for that feature automatically follows the learned default branch.</p>
+
+                <h3>Weighted Quantile Sketch</h3>
+                <p>For very large datasets, evaluating every possible split point is expensive. XGBoost's approximate algorithm proposes a small set of candidate split points (quantiles) weighted by the second-order gradient (Hessian), which is mathematically the correct weighting for the loss being minimized. This lets XGBoost scale to distributed and out-of-core settings while barely sacrificing accuracy versus the exact greedy algorithm.</p>
+
+                <h3>Tree Growth Strategy</h3>
+                <p>XGBoost historically grows trees <strong>level-wise (depth-wise)</strong>: it expands every node at a given depth before moving to the next depth. (Its <code>hist</code> and <code>gpu_hist</code> tree methods, added later, converge toward the leaf-wise strategy popularized by LightGBM under certain settings, but depth-wise is the classic default.) Level-wise growth is more regularized and produces more balanced trees than leaf-wise growth, at some cost in speed.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>Engineering Feature</th><th>Problem it Solves</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Column block (CSC) storage</td><td>Avoids re-sorting features on every split/tree</td></tr>
+                        <tr><td>Cache-aware access patterns</td><td>Reduces cache misses during gradient statistics lookup</td></tr>
+                        <tr><td>Out-of-core computation</td><td>Trains on data larger than RAM via disk block compression</td></tr>
+                        <tr><td>Sparsity-aware split finding</td><td>Handles missing values and sparse (one-hot) features natively</td></tr>
+                        <tr><td>Weighted quantile sketch</td><td>Approximates split candidates for very large / distributed data</td></tr>
+                        <tr><td>Parallel &amp; distributed training</td><td>Splits column-wise work across threads, machines, or GPUs</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Parallelism is Within a Tree, Not Across Trees</h4>
+                    <p>A common misconception is that XGBoost trains multiple trees in parallel like Random Forest. It does not &mdash; trees are still built sequentially because each one depends on the residuals of the last. The parallelism XGBoost exploits is <em>within</em> the construction of a single tree: evaluating candidate splits across features and data blocks simultaneously.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Regularized Objective</h3>
+                <p>XGBoost minimizes an objective composed of a differentiable training loss and a regularization term summed over all <code>K</code> trees:</p>
+                <div class="math">
+Obj(θ) = Σᵢ l(yᵢ, ŷᵢ) + Σₖ Ω(fₖ)
+
+Ω(f) = γT + ½λ‖w‖²
+
+where:
+  l    = differentiable convex loss (e.g., squared error, logistic loss)
+  T    = number of leaves in the tree
+  w    = vector of leaf weights (leaf output values)
+  γ    = per-leaf complexity penalty (min gain required to split)
+  λ    = L2 regularization on leaf weights
+                </div>
+
+                <h3>Additive Training</h3>
+                <p>Trees are added one at a time. At round <code>t</code>, we already have <code>ŷᵢ⁽ᵗ⁻¹⁾</code> and we choose the new tree <code>f_t</code> to minimize:</p>
+                <div class="math">
+Obj⁽ᵗ⁾ = Σᵢ l(yᵢ, ŷᵢ⁽ᵗ⁻¹⁾ + fₜ(xᵢ)) + Ω(fₜ) + constant
+                </div>
+
+                <h3>Second-Order Taylor Expansion</h3>
+                <p>This is XGBoost's key mathematical departure from earlier gradient boosting. Instead of only using the first derivative (as classical GBM does), XGBoost expands the loss to second order around the current prediction, giving a Newton-style update:</p>
+                <div class="math">
+l(yᵢ, ŷᵢ⁽ᵗ⁻¹⁾ + fₜ(xᵢ)) ≈ l(yᵢ, ŷᵢ⁽ᵗ⁻¹⁾) + gᵢ fₜ(xᵢ) + ½ hᵢ fₜ(xᵢ)²
+
+gᵢ = ∂ŷ⁽ᵗ⁻¹⁾ l(yᵢ, ŷᵢ⁽ᵗ⁻¹⁾)     (first-order gradient)
+hᵢ = ∂²ŷ⁽ᵗ⁻¹⁾ l(yᵢ, ŷᵢ⁽ᵗ⁻¹⁾)    (second-order Hessian)
+                </div>
+
+                <p>Dropping the constant term, the simplified objective at round <code>t</code> becomes:</p>
+                <div class="math">
+Obj̃⁽ᵗ⁾ = Σᵢ [gᵢ fₜ(xᵢ) + ½ hᵢ fₜ(xᵢ)²] + γT + ½λ Σⱼ wⱼ²
+                </div>
+
+                <h3>Grouping by Leaf</h3>
+                <p>A tree assigns every sample <code>i</code> to exactly one leaf <code>j = q(xᵢ)</code>. Define <code>Iⱼ = {i : q(xᵢ) = j}</code> as the set of samples in leaf <code>j</code>, and:</p>
+                <div class="math">
+Gⱼ = Σ_{i∈Iⱼ} gᵢ        Hⱼ = Σ_{i∈Iⱼ} hᵢ
+
+Obj̃⁽ᵗ⁾ = Σⱼ₌₁ᵀ [ Gⱼ wⱼ + ½(Hⱼ + λ) wⱼ² ] + γT
+                </div>
+
+                <h3>Optimal Leaf Weight</h3>
+                <p>For a fixed tree structure, this is a simple quadratic in each <code>w_j</code>. Setting the derivative to zero gives the closed-form optimal leaf weight and the corresponding optimal objective value:</p>
+                <div class="math">
+∂Obj̃⁽ᵗ⁾ / ∂wⱼ = Gⱼ + (Hⱼ + λ) wⱼ = 0
+
+wⱼ* = − Gⱼ / (Hⱼ + λ)
+
+Obj̃⁽ᵗ⁾* = − ½ Σⱼ₌₁ᵀ  Gⱼ² / (Hⱼ + λ)  +  γT
+                </div>
+                <p>This quantity, <code>Obj̃*</code>, acts as a <strong>structure score</strong> (like a Gini impurity or entropy score in a plain decision tree) &mdash; the lower it is, the better the tree structure fits the gradient statistics. Smaller is better.</p>
+
+                <h3>The Split Gain Formula</h3>
+                <p>To decide whether &mdash; and where &mdash; to split a leaf into a left and right child, XGBoost computes the reduction in structure score the split would produce:</p>
+                <div class="math">
+Gain = ½ [  GL² / (HL + λ)  +  GR² / (HR + λ)  −  (GL + GR)² / (HL + HR + λ)  ]  −  γ
+
+  GL, HL = sum of gradients / Hessians in the proposed LEFT child
+  GR, HR = sum of gradients / Hessians in the proposed RIGHT child
+  γ      = minimum gain threshold (also the per-leaf complexity cost)
+</div>
+                <p>The three fractional terms represent, respectively: the score of the left leaf alone, the score of the right leaf alone, and the score of the unsplit parent leaf. If splitting doesn't reduce the score by more than <code>γ</code>, the split is rejected &mdash; this is exactly how <code>gamma</code> performs automatic pruning as part of the optimization, not as an afterthought.</p>
+
+                <h3>Squared Error Special Case</h3>
+                <p>For ordinary least squares regression, <code>l(y, ŷ) = ½(y − ŷ)²</code>, and the gradient/Hessian simplify to familiar quantities:</p>
+                <div class="math">
+gᵢ = ŷᵢ⁽ᵗ⁻¹⁾ − yᵢ    (the residual)
+hᵢ = 1
+
+⇒ wⱼ* = − Σ(ŷᵢ⁽ᵗ⁻¹⁾ − yᵢ) / (nⱼ + λ)   which, for λ=0, is just the negative mean residual
+                </div>
+                <p>This confirms the intuition from earlier: with squared error, each new tree is literally fitting the residuals of the ensemble so far.</p>
+
+                <h3>Bias&ndash;Variance View: Bagging vs. Boosting</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>Property</th><th>Bagging (Random Forest)</th><th>Boosting (XGBoost)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Base learners</td><td>Deep, low-bias, high-variance trees</td><td>Shallow, high-bias, low-variance trees</td></tr>
+                        <tr><td>Training</td><td>Parallel, independent</td><td>Sequential, dependent on prior errors</td></tr>
+                        <tr><td>Primary effect</td><td>Reduces variance via averaging</td><td>Reduces bias via additive error correction</td></tr>
+                        <tr><td>Overfitting risk</td><td>Lower, degrades gracefully with more trees</td><td>Higher, needs regularization / early stopping</td></tr>
+                        <tr><td>Sensitivity to noise/outliers</td><td>Lower</td><td>Higher (residuals amplify outlier influence)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Bagging vs. Boosting: Structural Difference</h3>
+                <div class="ascii-diagram">
+BAGGING (Random Forest)              BOOSTING (XGBoost)
+
+  Data                                  Data
+   │                                     │
+   ├──► Bootstrap sample 1 ──► Tree 1    ├──► Tree 1 (fit y)
+   ├──► Bootstrap sample 2 ──► Tree 2    │      │ residual r1
+   ├──► Bootstrap sample 3 ──► Tree 3    │      ▼
+   └──► Bootstrap sample N ──► Tree N    ├──► Tree 2 (fit r1)
+                                          │      │ residual r2
+   Trees trained IN PARALLEL,            │      ▼
+   independent of each other             ├──► Tree 3 (fit r2)
+                                          │      │ residual r3
+   Final = average(Tree1..TreeN)         │      ▼
+                                          └──► Tree N (fit r_{N-1})
+
+                                     Trees trained SEQUENTIALLY,
+                                     each depends on the previous
+
+                                     Final = Σ η·Treeₖ(x)
+                </div>
+
+                <h3>Additive Model Growth Across Boosting Rounds</h3>
+                <div class="ascii-diagram">
+Round 1:  ŷ = f1(x)                          → underfits, high bias
+Round 2:  ŷ = f1(x) + η·f2(x)                → error shrinks
+Round 3:  ŷ = f1(x) + η·f2(x) + η·f3(x)      → error shrinks further
+   ...
+Round T:  ŷ = Σ_{k=1}^{T} η·fk(x)            → converged / early-stopped
+
+Training error
+  │╲
+  │ ╲___
+  │     ╲______
+  │            ╲___________  ← flattens as trees stop finding useful splits
+  └─────────────────────────── boosting round (T)
+                </div>
+
+                <h3>Anatomy of a Single Regression Tree Split</h3>
+                <div class="ascii-diagram">
+                    [ Parent leaf: G, H ]
+                     feature_5 < 3.2 ?
+                    /                  \
+                  yes                   no
+                  /                      \
+        [ Left: GL, HL ]          [ Right: GR, HR ]
+        wL* = -GL/(HL+λ)          wR* = -GR/(HR+λ)
+
+Gain = ½[ GL²/(HL+λ) + GR²/(HR+λ) − (GL+GR)²/(HL+HR+λ) ] − γ
+Split kept only if Gain > 0
+                </div>
+
+                <h3>Decision Boundary: Single Tree vs. Random Forest vs. XGBoost</h3>
+                <div class="ascii-diagram">
+Single Tree (blocky, overfit)     Random Forest (smoother, averaged)
+┌─────────┬───────────┐           ┌─────────────────────┐
+│ A A A A │ B B B B B │           │ A A A a·B B B B B B  │
+│ A A A A │ B B B B B │           │ A A a·A B B b·B B B  │
+├─────────┼───────────┤           │ A A A A·b B B B B B  │
+│ A A B B │ B B B B B │           │ A A A A A·B B B B B  │
+└─────────┴───────────┘           └─────────────────────┘
+Axis-aligned, sharp corners       Softer boundary, fewer artifacts
+
+XGBoost (many shallow trees combined additively)
+┌─────────────────────┐
+│ A A A A A·B B B B B  │   Boundary shaped by the SUM of many
+│ A A A A a·b B B B B  │   simple axis-aligned splits — can
+│ A A A A A·B B B B B  │   approximate curved boundaries while
+│ A A A A A·b B B B B  │   remaining piecewise-constant locally
+└─────────────────────┘
+                </div>
+
+                <h3>Effect of Learning Rate on Convergence</h3>
+                <div class="ascii-diagram">
+Loss
+ │╲
+ │ ╲                     η = 0.3  (fast, risk of overshoot)
+ │  ╲___
+ │      ╲___________________
+ │╲
+ │ ╲..                       η = 0.05 (slow, smoother, needs more trees)
+ │   ╲....
+ │       ╲..........................
+ └──────────────────────────────── boosting rounds
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Manual Gradient Boosting Round (Regression)</h3>
+                <p>Suppose we predict house prices. The current ensemble prediction (before round 2) and true prices are:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>House</th><th>True Price (y)</th><th>ŷ⁽¹⁾</th><th>Residual gᵢ = ŷ⁽¹⁾ − y</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>H1</td><td>300</td><td>280</td><td>−20</td></tr>
+                        <tr><td>H2</td><td>450</td><td>420</td><td>−30</td></tr>
+                        <tr><td>H3</td><td>200</td><td>230</td><td>+30</td></tr>
+                        <tr><td>H4</td><td>500</td><td>460</td><td>−40</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>With squared-error loss, <code>hᵢ = 1</code> for every row. Suppose splitting on "square footage &lt; 1800" sends H1, H3 left and H2, H4 right:</p>
+                <div class="math">
+GL = −20 + 30 = 10     HL = 2
+GR = −30 − 40 = −70    HR = 2
+λ = 1, γ = 0
+
+Gain = ½[ 10²/(2+1) + (−70)²/(2+1) − (10−70)²/(2+2+1) ] − 0
+     = ½[ 33.3 + 1633.3 − 720.0 ]
+     = ½[ 946.7 ] = 473.3   → large positive gain, split accepted
+
+wL* = −10/(2+1)  = −3.33
+wR* = −(−70)/(2+1) = 23.33
+                </div>
+                <p>Tree 2 predicts −3.33 for the left group and +23.33 for the right group. These, scaled by the learning rate, are added to <code>ŷ⁽¹⁾</code> to form <code>ŷ⁽²⁾</code>, closing the gap toward the true prices.</p>
+
+                <h3>Example 2: Binary Classification with Log Loss</h3>
+                <p>For logistic loss with true label <code>y ∈ {0,1}</code> and predicted probability <code>p = σ(ŷ)</code>, the gradient and Hessian are:</p>
+                <div class="math">
+gᵢ = pᵢ − yᵢ
+hᵢ = pᵢ(1 − pᵢ)
+                </div>
+                <p>Notice <code>hᵢ</code> is largest when <code>pᵢ ≈ 0.5</code> (maximum uncertainty) and shrinks toward 0 as the model becomes confident — this naturally down-weights the influence of already-confident, correctly classified points on later splits.</p>
+
+                <h3>Example 3: Comparing XGBoost and Random Forest on the Same Dataset</h3>
+                <p>On a churn-prediction dataset with 50 features and heavy class imbalance, a Random Forest with 300 trees might achieve 0.83 ROC-AUC out of the box with almost no tuning. An XGBoost model with 300 rounds, <code>max_depth=4</code>, <code>eta=0.05</code>, and <code>scale_pos_weight</code> tuned for the imbalance often reaches 0.87&ndash;0.89 ROC-AUC &mdash; but only after tuning; an untuned XGBoost model can easily underperform an untuned Random Forest.</p>
+
+                <div class="info-box tip">
+                    <h4>Rule of Thumb</h4>
+                    <p>Random Forest is a strong, low-effort baseline. XGBoost usually beats it, but requires more careful hyperparameter tuning (learning rate, tree depth, regularization, number of rounds with early stopping) to realize that advantage.</p>
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>A Committee of Specialists, Not Generalists</h3>
+                <p>Imagine diagnosing a rare disease. The first doctor gives a rough diagnosis. A second specialist doesn't repeat the whole exam &mdash; they focus <strong>only</strong> on the symptoms the first doctor's diagnosis failed to explain. A third specialist focuses only on what's still unexplained after doctors one and two. Each specialist is "weak" individually (they only look at leftover symptoms), but the committee's combined opinion is very accurate. That's boosting.</p>
+                <p>Random Forest, by contrast, is like asking 300 generalist doctors to each examine the <em>full</em> patient independently (on a random subset of tests) and then taking a majority vote &mdash; no doctor knows what any other doctor concluded.</p>
+
+                <h3>Golf Swing Correction</h3>
+                <p>A golf coach doesn't teach you a perfect swing in one lesson. Lesson 1 fixes your grip (largest error). Lesson 2 fixes your stance, given your now-corrected grip (next largest remaining error). Lesson 3 fixes your follow-through. Each lesson is a small, targeted correction (a "weak learner") applied on top of everything already learned &mdash; and the learning rate is like the coach saying "just adjust it a <em>little</em> each time," so you don't overcorrect and develop a new bad habit.</p>
+
+                <h3>Rounding Errors in Accounting</h3>
+                <p>Think of <code>γ</code> (gamma) as an accountant's rule: "Don't bother recording a transaction unless it changes the total by more than $5." Similarly, XGBoost won't bother making a split unless the resulting gain exceeds <code>γ</code> &mdash; small, noise-driven improvements get pruned away automatically.</p>
+
+                <h3>Compound Interest and the Learning Rate</h3>
+                <p>Each tree's contribution is like a small deposit into an account, shrunk by the learning rate (interest scaled down). Many small deposits, compounded over hundreds of rounds, add up to a large, stable total &mdash; more stable than one giant deposit (a single deep tree) that could be wiped out by one bad decision.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Basic Classification with the scikit-learn API</h3>
+                <pre><code>import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, roc_auc_score
+from xgboost import XGBClassifier
+
+# Load data
+data = load_breast_cancer()
+X, y = data.data, data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# Instantiate and train
+clf = XGBClassifier(
+    n_estimators=200,
+    max_depth=4,
+    learning_rate=0.1,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    eval_metric="logloss",
+    random_state=42,
+)
+clf.fit(X_train, y_train)
+
+# Evaluate
+preds = clf.predict(X_test)
+probs = clf.predict_proba(X_test)[:, 1]
+print(f"Accuracy: {accuracy_score(y_test, preds):.4f}")
+print(f"ROC-AUC:  {roc_auc_score(y_test, probs):.4f}")
+</code></pre>
+
+                <h3>2. Regression with the scikit-learn API</h3>
+                <pre><code>from sklearn.datasets import fetch_california_housing
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error, r2_score
+from xgboost import XGBRegressor
+
+housing = fetch_california_housing()
+X, y = housing.data, housing.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+reg = XGBRegressor(
+    n_estimators=500,
+    max_depth=5,
+    learning_rate=0.05,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    reg_lambda=1.0,     # L2 regularization on leaf weights
+    reg_alpha=0.0,      # L1 regularization on leaf weights
+    random_state=42,
+)
+reg.fit(X_train, y_train)
+
+preds = reg.predict(X_test)
+print(f"RMSE: {mean_squared_error(y_test, preds, squared=False):.4f}")
+print(f"R^2:  {r2_score(y_test, preds):.4f}")
+</code></pre>
+
+                <h3>3. Early Stopping with a Validation Set</h3>
+                <pre><code>from sklearn.model_selection import train_test_split
+from xgboost import XGBClassifier
+
+X_train, X_val, y_train, y_val = train_test_split(
+    X_train, y_train, test_size=0.2, random_state=42
+)
+
+clf = XGBClassifier(
+    n_estimators=2000,       # set high; early stopping finds the real number
+    max_depth=4,
+    learning_rate=0.05,
+    eval_metric="logloss",
+    early_stopping_rounds=50,
+    random_state=42,
+)
+
+clf.fit(
+    X_train, y_train,
+    eval_set=[(X_val, y_val)],
+    verbose=False,
+)
+
+print(f"Best iteration: {clf.best_iteration}")
+print(f"Best score:     {clf.best_score:.4f}")
+</code></pre>
+
+                <h3>4. Hyperparameter Tuning with GridSearchCV</h3>
+                <pre><code>from sklearn.model_selection import GridSearchCV, StratifiedKFold
+from xgboost import XGBClassifier
+
+param_grid = {
+    "max_depth": [3, 4, 6],
+    "learning_rate": [0.01, 0.05, 0.1],
+    "n_estimators": [100, 300],
+    "subsample": [0.7, 1.0],
+    "colsample_bytree": [0.7, 1.0],
+}
+
+base_model = XGBClassifier(eval_metric="logloss", random_state=42)
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+grid = GridSearchCV(
+    estimator=base_model,
+    param_grid=param_grid,
+    scoring="roc_auc",
+    cv=cv,
+    n_jobs=-1,
+    verbose=1,
+)
+grid.fit(X_train, y_train)
+
+print("Best params:", grid.best_params_)
+print("Best CV AUC:", grid.best_score_)
+
+best_model = grid.best_estimator_
+</code></pre>
+
+                <h3>5. Feature Importance</h3>
+                <pre><code>import matplotlib.pyplot as plt
+from xgboost import plot_importance
+
+# "gain": average gain of splits that use the feature (usually most informative)
+# "weight": number of times a feature is used to split
+# "cover": average number of samples affected by splits on the feature
+importances = clf.get_booster().get_score(importance_type="gain")
+sorted_importances = sorted(importances.items(), key=lambda kv: kv[1], reverse=True)
+
+for feature, score in sorted_importances[:10]:
+    print(f"{feature:>10s}: {score:.2f}")
+
+fig, ax = plt.subplots(figsize=(8, 6))
+plot_importance(clf, importance_type="gain", max_num_features=10, ax=ax)
+plt.tight_layout()
+plt.savefig("feature_importance.png")
+</code></pre>
+
+                <h3>6. Native API with DMatrix (Lower-Level, Faster for Large Data)</h3>
+                <pre><code>import xgboost as xgb
+
+dtrain = xgb.DMatrix(X_train, label=y_train)
+dval = xgb.DMatrix(X_val, label=y_val)
+dtest = xgb.DMatrix(X_test)
+
+params = {
+    "objective": "binary:logistic",
+    "eval_metric": "auc",
+    "max_depth": 4,
+    "eta": 0.05,           # learning rate
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "lambda": 1.0,          # L2 reg
+    "alpha": 0.0,           # L1 reg
+    "gamma": 0.1,           # min split gain
+    "seed": 42,
+}
+
+evals = [(dtrain, "train"), (dval, "val")]
+booster = xgb.train(
+    params,
+    dtrain,
+    num_boost_round=1000,
+    evals=evals,
+    early_stopping_rounds=50,
+    verbose_eval=50,
+)
+
+test_preds = booster.predict(dtest, iteration_range=(0, booster.best_iteration + 1))
+</code></pre>
+
+                <h3>7. Cross-Validation with xgb.cv</h3>
+                <pre><code>import xgboost as xgb
+
+dtrain_full = xgb.DMatrix(X, label=y)
+
+params = {
+    "objective": "binary:logistic",
+    "eval_metric": "auc",
+    "max_depth": 4,
+    "eta": 0.05,
+}
+
+cv_results = xgb.cv(
+    params,
+    dtrain_full,
+    num_boost_round=1000,
+    nfold=5,
+    stratified=True,
+    early_stopping_rounds=50,
+    metrics="auc",
+    seed=42,
+)
+
+print(cv_results.tail())
+print(f"Optimal rounds: {len(cv_results)}")
+</code></pre>
+
+                <h3>8. Multi-Class Classification</h3>
+                <pre><code>from sklearn.datasets import load_iris
+from xgboost import XGBClassifier
+
+iris = load_iris()
+X, y = iris.data, iris.target   # 3 classes
+
+clf = XGBClassifier(
+    objective="multi:softprob",
+    num_class=3,
+    max_depth=3,
+    n_estimators=100,
+    learning_rate=0.1,
+    eval_metric="mlogloss",
+    random_state=42,
+)
+clf.fit(X, y)
+
+probs = clf.predict_proba(X[:5])
+print(probs)   # shape (5, 3) — probability per class
+</code></pre>
+
+                <h3>9. XGBoost vs. Random Forest Head-to-Head</h3>
+                <pre><code>from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+from sklearn.model_selection import cross_val_score
+
+rf = RandomForestClassifier(n_estimators=300, max_depth=None, random_state=42)
+xgb_clf = XGBClassifier(
+    n_estimators=300, max_depth=4, learning_rate=0.05,
+    subsample=0.8, colsample_bytree=0.8,
+    eval_metric="logloss", random_state=42,
+)
+
+rf_scores = cross_val_score(rf, X, y, cv=5, scoring="roc_auc")
+xgb_scores = cross_val_score(xgb_clf, X, y, cv=5, scoring="roc_auc")
+
+print(f"Random Forest AUC: {rf_scores.mean():.4f} (+/- {rf_scores.std():.4f})")
+print(f"XGBoost AUC:       {xgb_scores.mean():.4f} (+/- {xgb_scores.std():.4f})")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the primary difference between bagging and boosting?
+                        <ol type="a">
+                            <li>Bagging uses trees, boosting uses linear models</li>
+                            <li>Bagging trains models in parallel to reduce variance; boosting trains models sequentially to reduce bias</li>
+                            <li>Bagging always outperforms boosting on tabular data</li>
+                            <li>Boosting requires GPU training, bagging does not</li>
+                        </ol>
+                    </li>
+                    <li>In the XGBoost objective function, what does the term <code>γT</code> penalize?
+                        <ol type="a">
+                            <li>The magnitude of leaf weights</li>
+                            <li>The number of leaves (tree complexity)</li>
+                            <li>The learning rate</li>
+                            <li>The number of training rows</li>
+                        </ol>
+                    </li>
+                    <li>What does the Hessian <code>hᵢ</code> represent in XGBoost's objective?
+                        <ol type="a">
+                            <li>The first derivative of the loss with respect to the prediction</li>
+                            <li>The second derivative of the loss with respect to the prediction</li>
+                            <li>The learning rate for row i</li>
+                            <li>The number of trees</li>
+                        </ol>
+                    </li>
+                    <li>What is the optimal leaf weight formula in XGBoost?
+                        <ol type="a">
+                            <li>wⱼ* = Gⱼ / Hⱼ</li>
+                            <li>wⱼ* = −Gⱼ / (Hⱼ + λ)</li>
+                            <li>wⱼ* = Hⱼ / (Gⱼ + λ)</li>
+                            <li>wⱼ* = −Hⱼ / Gⱼ</li>
+                        </ol>
+                    </li>
+                    <li>What happens if a candidate split's Gain is less than <code>γ</code>?
+                        <ol type="a">
+                            <li>The split is forced anyway</li>
+                            <li>The split is rejected (pruned)</li>
+                            <li>The learning rate is reduced</li>
+                            <li>Training stops entirely</li>
+                        </ol>
+                    </li>
+                    <li>Which parameter directly controls how much each tree's prediction is shrunk before being added to the ensemble?
+                        <ol type="a">
+                            <li>max_depth</li>
+                            <li>subsample</li>
+                            <li>learning_rate (eta)</li>
+                            <li>n_estimators</li>
+                        </ol>
+                    </li>
+                    <li>Why does XGBoost typically use shallow trees (weak learners) rather than deep trees?
+                        <ol type="a">
+                            <li>Shallow trees train faster on GPUs only</li>
+                            <li>Deep trees cannot be regularized</li>
+                            <li>If each tree fit the data too well there would be no error left for later trees to correct, causing overfitting</li>
+                            <li>scikit-learn does not support deep trees</li>
+                        </ol>
+                    </li>
+                    <li>How does XGBoost natively handle missing values?
+                        <ol type="a">
+                            <li>It always imputes the mean</li>
+                            <li>It drops rows with missing values</li>
+                            <li>It learns a default split direction for missing values during training</li>
+                            <li>It requires missing values to be pre-encoded as -999</li>
+                        </ol>
+                    </li>
+                    <li>What is the main purpose of early stopping in XGBoost training?
+                        <ol type="a">
+                            <li>To reduce memory usage during data loading</li>
+                            <li>To halt boosting once validation performance stops improving, preventing overfitting</li>
+                            <li>To speed up feature importance calculation</li>
+                            <li>To choose the objective function automatically</li>
+                        </ol>
+                    </li>
+                    <li>Compared to Random Forest, XGBoost generally requires:
+                        <ol type="a">
+                            <li>Less hyperparameter tuning to reach good performance</li>
+                            <li>No regularization at all</li>
+                            <li>More careful hyperparameter tuning, but often achieves higher accuracy when tuned</li>
+                            <li>Exactly the same training procedure</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(c), 7(c), 8(c), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Baseline Comparison:</strong> Train a Random Forest and an XGBoost classifier with default parameters on the same dataset and compare accuracy, ROC-AUC, and training time.</li>
+                    <li><strong>Learning Rate Sweep:</strong> Train XGBoost models with <code>learning_rate</code> in [0.01, 0.05, 0.1, 0.3], holding <code>n_estimators</code> fixed. Plot validation loss vs. learning rate.</li>
+                    <li><strong>Early Stopping Curve:</strong> Train with <code>n_estimators=2000</code> and <code>early_stopping_rounds=50</code>. Plot training and validation loss per round and mark the best iteration.</li>
+                    <li><strong>Manual Gain Calculation:</strong> Given a small toy dataset, manually compute <code>Gⱼ</code>, <code>Hⱼ</code>, and the split gain for two candidate splits, then verify against <code>model.get_booster().trees_to_dataframe()</code>.</li>
+                    <li><strong>Feature Importance Comparison:</strong> Compute and plot feature importance using all three types (<code>"gain"</code>, <code>"weight"</code>, <code>"cover"</code>) and explain any disagreements between them.</li>
+                    <li><strong>Regularization Effects:</strong> Train three models with <code>reg_lambda</code> in [0, 1, 10]. Compare training vs. validation error to observe under/overfitting.</li>
+                    <li><strong>Handling Missing Data:</strong> Introduce artificial missing values (<code>np.nan</code>) into a numeric feature, train XGBoost without imputing, and compare performance to a version with mean-imputed values.</li>
+                    <li><strong>Custom Cross-Validation:</strong> Implement k-fold cross-validation manually (without <code>xgb.cv</code>) to select the best <code>max_depth</code> from [3, 5, 7, 9].</li>
+                    <li><strong>Class Imbalance:</strong> On an imbalanced binary dataset, tune <code>scale_pos_weight</code> and compare precision/recall/F1 against the untuned default.</li>
+                    <li><strong>Bias-Variance Visualization:</strong> Train XGBoost models with increasing <code>n_estimators</code> (10, 50, 100, 500, 1000) at a fixed low learning rate and plot train/test error to visualize the bias-variance tradeoff as boosting rounds increase.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>End-to-End Churn Predictor:</strong> Build a full pipeline (preprocessing, feature engineering, XGBoost model, hyperparameter search, evaluation report) to predict customer churn on a real or synthetic dataset.</li>
+                    <li><strong>House Price Regression:</strong> Build an XGBoost regression pipeline for a housing dataset, including feature importance analysis and a residual-error diagnostic plot.</li>
+                    <li><strong>Model Comparison Report:</strong> Benchmark Logistic Regression, Random Forest, and XGBoost on the same dataset with identical cross-validation folds; write a report comparing accuracy, training time, and interpretability.</li>
+                    <li><strong>SHAP Explainability Dashboard:</strong> Train an XGBoost model and use the SHAP library to explain individual predictions and global feature importance; build a small dashboard or notebook presenting both.</li>
+                    <li><strong>Kaggle-Style Competition Submission:</strong> Pick a tabular Kaggle dataset, build a tuned XGBoost pipeline with cross-validated hyperparameter search and early stopping, and document your final leaderboard-style score with a writeup of what tuning changes helped most.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the fundamental difference between bagging and boosting, and why Random Forest and XGBoost are affected differently by increasing the number of trees.</li>
+                    <li>What does it mean for XGBoost to use "second-order" gradient information, and why is that an improvement over classical gradient boosting?</li>
+                    <li>Derive (or explain in words) how the optimal leaf weight <code>wⱼ* = −Gⱼ/(Hⱼ+λ)</code> is obtained from the regularized objective.</li>
+                    <li>What role does the learning rate (<code>eta</code>) play, and what is the tradeoff between a high and low learning rate?</li>
+                    <li>How does XGBoost decide whether to accept or reject a candidate split? What role does <code>gamma</code> play in this decision?</li>
+                    <li>Why can XGBoost overfit more easily than Random Forest, and what mechanisms does it provide to control this?</li>
+                    <li>Explain how XGBoost handles missing values without imputation.</li>
+                    <li>What is the difference between the <code>"gain"</code>, <code>"weight"</code>, and <code>"cover"</code> feature importance metrics, and when might they disagree?</li>
+                    <li>Why does XGBoost typically use shallow trees as base learners instead of deep trees?</li>
+                    <li>How does column subsampling (<code>colsample_bytree</code>) help XGBoost generalize better?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Write code to train an XGBoost classifier with early stopping using a held-out validation set, and report the best iteration.</li>
+                    <li>Given gradient and Hessian arrays for a set of samples, write a function that computes the split gain for a proposed left/right partition.</li>
+                    <li>Write a grid search (manual or with <code>GridSearchCV</code>) over <code>max_depth</code>, <code>learning_rate</code>, and <code>n_estimators</code>, selecting the combination with the best cross-validated ROC-AUC.</li>
+                    <li>Write code to extract and plot the top 10 most important features from a trained XGBoost model using gain-based importance.</li>
+                    <li>Implement a small experiment that trains XGBoost with <code>reg_lambda</code> set to 0, 1, and 100, and shows the effect on validation loss.</li>
+                    <li>Write code to convert a pandas DataFrame with a mix of numeric and missing values into an XGBoost <code>DMatrix</code> and train a model directly on it (no imputation).</li>
+                    <li>Write a function that manually implements one boosting round for squared-error regression: compute residuals as gradients, fit a shallow decision tree to them, and update predictions using a learning rate.</li>
+                    <li>Given predictions from a Random Forest and an XGBoost model, write code to compute and compare their ROC curves on the same axes.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A model trains with near-zero training error but performs poorly on validation data. Given the following configuration, what is likely wrong, and how would you fix it?
+                        <pre><code>XGBClassifier(
+    n_estimators=3000,
+    max_depth=12,
+    learning_rate=0.3,
+)</code></pre>
+                    </li>
+                    <li>Why might this code silently give misleading results, and how would you fix it?
+                        <pre><code>model = XGBClassifier(n_estimators=100)
+model.fit(X, y)
+preds = model.predict(X)
+print(accuracy_score(y, preds))  # evaluating on training data</code></pre>
+                    </li>
+                    <li>A colleague reports that Random Forest outperforms their XGBoost model on every metric despite XGBoost normally being the stronger algorithm. Their XGBoost was trained with all default parameters and no early stopping. What would you check first?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using default hyperparameters and expecting best performance</td>
+                            <td>Unlike Random Forest, XGBoost's defaults are conservative and rarely optimal for a specific dataset</td>
+                            <td>Tune <code>max_depth</code>, <code>learning_rate</code>, <code>n_estimators</code>, and regularization via cross-validation</td>
+                        </tr>
+                        <tr>
+                            <td>Setting a high learning rate with a high <code>n_estimators</code></td>
+                            <td>Combining fast, large steps with many rounds causes rapid overfitting</td>
+                            <td>Lower the learning rate as you increase the number of trees; use early stopping to find the right count</td>
+                        </tr>
+                        <tr>
+                            <td>Not using early stopping</td>
+                            <td>Training a fixed, large number of rounds without a validation check almost always overfits</td>
+                            <td>Always pass an <code>eval_set</code> with <code>early_stopping_rounds</code> during development</td>
+                        </tr>
+                        <tr>
+                            <td>Evaluating on training data</td>
+                            <td>Training accuracy is near-perfect for boosted trees and tells you nothing about generalization</td>
+                            <td>Always evaluate on a held-out validation/test set or via cross-validation</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring class imbalance</td>
+                            <td>Default objective treats all misclassifications equally, biasing the model toward the majority class</td>
+                            <td>Set <code>scale_pos_weight</code> (binary) or use class weights/resampling for imbalanced data</td>
+                        </tr>
+                        <tr>
+                            <td>Allowing trees to grow too deep</td>
+                            <td>Deep trees (e.g., <code>max_depth &gt; 10</code>) turn weak learners into strong, overfit learners, defeating the purpose of boosting</td>
+                            <td>Keep <code>max_depth</code> shallow (typically 3&ndash;8) and compensate with more, smaller-step trees</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing feature importance with causal effect</td>
+                            <td>High gain-based importance shows predictive usefulness within the model, not a causal relationship with the target</td>
+                            <td>Use importance to guide investigation, and use tools like SHAP or controlled experiments to establish causality</td>
+                        </tr>
+                        <tr>
+                            <td>Tuning hyperparameters on the test set</td>
+                            <td>Repeated evaluation on the test set during tuning leaks information and inflates reported performance</td>
+                            <td>Use a separate validation set or cross-validation for tuning; touch the test set only once, at the end</td>
+                        </tr>
+                        <tr>
+                            <td>Not scaling <code>subsample</code>/<code>colsample_bytree</code> for small datasets</td>
+                            <td>Aggressive row/column subsampling on already-small datasets starves each tree of signal</td>
+                            <td>Use subsampling closer to 1.0 on small datasets; reserve aggressive subsampling for large datasets</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming XGBoost trees are built in parallel like Random Forest</td>
+                            <td>Boosting is inherently sequential; each tree depends on the residuals of all previous trees</td>
+                            <td>Understand that XGBoost's parallelism is within a tree's split-finding, not across trees, and budget training time accordingly</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+XGBOOST CHEAT SHEET
+====================
+
+CORE IDEA:
+  Sequential ensemble of shallow trees, each fitting the
+  gradient (and Hessian) of the loss w.r.t. current prediction.
+
+  ŷ⁽ᵗ⁾ = ŷ⁽ᵗ⁻¹⁾ + η · fₜ(x)
+
+OBJECTIVE:
+  Obj = Σ l(yᵢ, ŷᵢ) + Σ [ γT + ½λ‖w‖² ]
+                        └── regularization ──┘
+
+KEY FORMULAS:
+  gᵢ = ∂ l / ∂ŷᵢ         (gradient)
+  hᵢ = ∂² l / ∂ŷᵢ²       (Hessian)
+  wⱼ* = −Gⱼ / (Hⱼ + λ)   (optimal leaf weight)
+  Gain = ½[GL²/(HL+λ) + GR²/(HR+λ) − (GL+GR)²/(HL+HR+λ)] − γ
+
+KEY HYPERPARAMETERS:
+  n_estimators      – number of boosting rounds (trees)
+  learning_rate(η)  – shrinkage applied to each tree
+  max_depth         – tree depth (keep shallow: 3–8)
+  subsample         – row sampling fraction per tree
+  colsample_bytree  – column sampling fraction per tree
+  reg_lambda (λ)    – L2 penalty on leaf weights
+  reg_alpha  (α)    – L1 penalty on leaf weights
+  gamma      (γ)    – min gain required to split (pruning)
+  early_stopping_rounds – stop if val metric stalls
+
+BAGGING vs BOOSTING:
+  Bagging  → parallel, reduces variance, deep trees
+  Boosting → sequential, reduces bias, shallow trees
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Additive prediction:</strong> <code>ŷ⁽ᵗ⁾ = ŷ⁽ᵗ⁻¹⁾ + η·fₜ(x)</code></li>
+                    <li><strong>Regularized objective:</strong> <code>Obj = Σ l(yᵢ,ŷᵢ) + γT + ½λ‖w‖²</code></li>
+                    <li><strong>Optimal leaf weight:</strong> <code>wⱼ* = −Gⱼ/(Hⱼ+λ)</code></li>
+                    <li><strong>Split gain:</strong> <code>Gain = ½[GL²/(HL+λ) + GR²/(HR+λ) − (GL+GR)²/(HL+HR+λ)] − γ</code></li>
+                    <li><strong>Squared error case:</strong> gradient = residual (<code>ŷ − y</code>), Hessian = 1</li>
+                    <li><strong>Logistic loss case:</strong> gradient = <code>p − y</code>, Hessian = <code>p(1−p)</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Boosting corrects, bagging averages":</strong> boosting chases residual error sequentially; bagging averages independent parallel guesses.</li>
+                    <li><strong>Gamma = "grumpy accountant":</strong> a split must earn its keep by improving the objective by more than gamma, or it's rejected.</li>
+                    <li><strong>Lambda shrinks weights, not leaves:</strong> L2 regularization pulls leaf output values toward zero; gamma controls whether a leaf exists at all.</li>
+                    <li><strong>Low learning rate = more trees needed:</strong> always tune <code>n_estimators</code> and <code>learning_rate</code> together, never in isolation.</li>
+                    <li><strong>Shallow trees are a feature, not a limitation:</strong> weak learners are what make the additive ensemble generalize.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Tune Learning Rate and Trees Together</h4>
+                    <p>Start with a moderate learning rate (0.1) and a small number of trees to iterate quickly. Once your feature set and other hyperparameters stabilize, drop the learning rate (e.g., to 0.01&ndash;0.03) and let early stopping find the corresponding larger number of trees for a final, more accurate model.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Don't Skip a Validation Set</h4>
+                    <p>Because boosting keeps reducing training error every round, training loss alone will never tell you when to stop. Always monitor a held-out validation metric and use <code>early_stopping_rounds</code> &mdash; otherwise you risk training an ensemble that has badly overfit the training data.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>scikit-learn API:</strong> <code>XGBClassifier</code> / <code>XGBRegressor</code>, same <code>.fit()</code>/<code>.predict()</code> interface as any sklearn estimator</li>
+                        <li><strong>Native API:</strong> <code>xgb.DMatrix</code> + <code>xgb.train()</code> / <code>xgb.cv()</code>, more control and speed for large datasets</li>
+                        <li><strong>Objectives:</strong> <code>reg:squarederror</code>, <code>binary:logistic</code>, <code>multi:softprob</code></li>
+                        <li><strong>Feature importance types:</strong> <code>gain</code> (best default), <code>weight</code>, <code>cover</code></li>
+                        <li><strong>Model interpretability:</strong> pair with SHAP for per-prediction explanations</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter9.html" class="prev">&laquo; Previous: Chapter 9 - SVM</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

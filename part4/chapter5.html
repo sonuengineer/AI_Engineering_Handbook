@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 5: Regression - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Regression</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Regression</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is Regression?</h3>
+                <p>Regression is a family of <strong>supervised learning</strong> techniques that model the relationship between one or more input variables (features, predictors) and a <strong>continuous</strong> output variable (the target, or response). Where classification predicts a discrete label ("spam" / "not spam"), regression predicts a number — a house price, a temperature, a demand forecast, a patient's blood pressure.</p>
+
+                <p>Formally, given a training set of <code>n</code> examples <code>{(x&#8321;, y&#8321;), (x&#8322;, y&#8322;), ..., (x&#8345;, y&#8345;)}</code> where each <code>x&#8305;</code> is a feature vector and each <code>y&#8305;</code> is a real number, regression learns a function <code>f</code> such that <code>&#375;&#8305; = f(x&#8305;)</code> approximates <code>y&#8305;</code> as closely as possible across the whole dataset — not just on examples it has already seen, but on new, unseen inputs.</p>
+
+                <h3>Families of Regression Covered in This Chapter</h3>
+                <ul>
+                    <li><strong>Simple linear regression:</strong> one feature, a straight line: <code>y = &#946;&#8320; + &#946;&#8321;x</code></li>
+                    <li><strong>Multiple linear regression:</strong> many features, a hyperplane: <code>y = &#946;&#8320; + &#946;&#8321;x&#8321; + &#946;&#8322;x&#8322; + ... + &#946;&#8345;x&#8345;</code></li>
+                    <li><strong>Polynomial regression:</strong> linear regression on engineered polynomial features (<code>x, x&sup2;, x&sup3;, ...</code>) to capture curvature</li>
+                    <li><strong>Ridge regression:</strong> linear regression with an L2 penalty that shrinks coefficients toward zero</li>
+                    <li><strong>Lasso regression:</strong> linear regression with an L1 penalty that can shrink coefficients to exactly zero (automatic feature selection)</li>
+                </ul>
+
+                <h3>Core Assumptions of Ordinary Least Squares (OLS)</h3>
+                <p>Classic linear regression theory rests on a handful of assumptions. Violating them does not make the model useless, but it does undermine the statistical guarantees (unbiasedness, minimum variance, valid p-values) that come with it.</p>
+                <ul>
+                    <li><strong>Linearity:</strong> the relationship between features and target is linear in the parameters</li>
+                    <li><strong>Independence:</strong> residuals (errors) are independent of one another</li>
+                    <li><strong>Homoscedasticity:</strong> residuals have constant variance across all levels of the predictors</li>
+                    <li><strong>Normality of residuals:</strong> errors are approximately normally distributed (matters mainly for confidence intervals and hypothesis tests, not for point predictions)</li>
+                    <li><strong>No severe multicollinearity:</strong> features are not near-perfect linear combinations of one another</li>
+                </ul>
+
+                <h3>Why "Regression"?</h3>
+                <p>The term predates machine learning by more than a century. It was coined by Francis Galton to describe how the heights of children "regressed" toward the population average relative to their parents' heights — an extreme trait tends to be followed by a less extreme one. The name stuck even though modern regression covers far more than that original observation.</p>
+
+                <div class="info-box">
+                    <h4>Regression vs. Classification</h4>
+                    <p>The dividing line is the type of target variable. Predicting <em>house price in dollars</em> is regression. Predicting <em>whether a house sells above or below the median</em> is classification. The same features, the same dataset, two different problem types — and two different loss functions.</p>
+                </div>
+
+                <h3>Regression Variants at a Glance</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Variant</th>
+                            <th>Equation Form</th>
+                            <th>Typical Use Case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Simple linear</td>
+                            <td>y = &#946;&#8320; + &#946;&#8321;x</td>
+                            <td>One clearly relevant predictor, roughly linear relationship</td>
+                        </tr>
+                        <tr>
+                            <td>Multiple linear</td>
+                            <td>y = &#946;&#8320; + &#946;&#8321;x&#8321; + ... + &#946;&#8345;x&#8345;</td>
+                            <td>Several predictors, additive linear effects</td>
+                        </tr>
+                        <tr>
+                            <td>Polynomial</td>
+                            <td>y = &#946;&#8320; + &#946;&#8321;x + &#946;&#8322;x&sup2; + ...</td>
+                            <td>Visible curvature in a scatter plot</td>
+                        </tr>
+                        <tr>
+                            <td>Ridge (L2)</td>
+                            <td>OLS cost + &#955;&#8721;&#946;&sup2;</td>
+                            <td>Many/correlated features, keep all but shrink</td>
+                        </tr>
+                        <tr>
+                            <td>Lasso (L1)</td>
+                            <td>OLS cost + &#955;&#8721;|&#946;|</td>
+                            <td>Many features, want automatic feature selection</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Fitting the "Best" Line Through Points</h3>
+                <p>Imagine a scatter plot of house sizes (x-axis) against house prices (y-axis). No single straight line will pass through every point exactly — real data is noisy. Regression asks: <strong>which line minimizes the total prediction error across all points?</strong> "Best" is defined mathematically, not by eye — specifically, as the line that minimizes the sum of squared vertical distances between the line and each point.</p>
+
+                <h3>Residuals Are the Vertical Gaps</h3>
+                <p>For each data point, the <strong>residual</strong> is the difference between what actually happened (<code>y</code>) and what the model predicted (<code>&#375;</code>): <code>e = y - &#375;</code>. Squaring the residuals before summing them does two things: it makes every error positive (so overshoots and undershoots don't cancel out), and it penalizes large errors disproportionately more than small ones, which pushes the fitted line to avoid big misses.</p>
+
+                <h3>Gradient Descent as Walking Downhill in Fog</h3>
+                <p>The cost function — total squared error as a function of the model's parameters — forms a bowl-shaped surface. Gradient descent starts at a random point on that surface and repeatedly takes a small step in the direction that decreases height fastest, exactly like a hiker in thick fog who can only feel the local slope underfoot. Enough small steps in the steepest-descent direction converge to the bottom of the bowl — the parameters that minimize error.</p>
+
+                <h3>Regularization as a Budget</h3>
+                <p>Left unconstrained, a model with many features can drive its coefficients to extreme values that fit training noise perfectly but generalize badly. Ridge and Lasso regression add a penalty for large coefficients, effectively giving the model a "budget" it must spend wisely. Ridge shrinks all coefficients smoothly toward zero; Lasso can zero some out entirely, acting as a built-in feature selector.</p>
+
+                <div class="ascii-diagram">
+price
+  ^
+  |        *
+  |ped    *  *
+  |      *  /
+  |    * */    &lt;- fitted line: minimizes
+  |   */  *       sum of squared residuals
+  |  */    *
+  | */  *
+  |/*
+  +------------------------&gt; size
+       each * is a house; the line is
+       the regression model's prediction
+                </div>
+
+                <h3>R&sup2; as a Report Card</h3>
+                <p>R-squared answers a single question: "compared to just predicting the average every time, how much of the variance in the target did my model explain?" An R&sup2; of 0 means the model is no better than always guessing the mean; an R&sup2; of 1 means it explains every bit of variation in the data (rare, and often a sign of overfitting or data leakage on real-world problems).</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1805</td>
+                            <td>Adrien-Marie Legendre publishes the method of least squares for fitting orbits of comets</td>
+                        </tr>
+                        <tr>
+                            <td>1809</td>
+                            <td>Carl Friedrich Gauss claims prior use of least squares and provides a probabilistic justification via the normal distribution</td>
+                        </tr>
+                        <tr>
+                            <td>1886</td>
+                            <td>Francis Galton coins "regression" while studying how children's heights regress toward the mean of their parents' heights</td>
+                        </tr>
+                        <tr>
+                            <td>1896</td>
+                            <td>Karl Pearson formalizes the correlation coefficient, cementing the statistical toolkit around regression</td>
+                        </tr>
+                        <tr>
+                            <td>1922</td>
+                            <td>R.A. Fisher develops maximum likelihood estimation, later unifying OLS with a probabilistic framework</td>
+                        </tr>
+                        <tr>
+                            <td>1970</td>
+                            <td>Arthur Hoerl and Robert Kennard introduce Ridge regression to handle multicollinearity</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Widrow-Hoff style gradient-based learning rules popularize iterative optimization over closed-form solutions for large data</td>
+                        </tr>
+                        <tr>
+                            <td>1996</td>
+                            <td>Robert Tibshirani introduces Lasso (Least Absolute Shrinkage and Selection Operator), combining regularization with feature selection</td>
+                        </tr>
+                        <tr>
+                            <td>2005</td>
+                            <td>Hui Zou and Trevor Hastie propose Elastic Net, blending L1 and L2 penalties</td>
+                        </tr>
+                        <tr>
+                            <td>2007</td>
+                            <td>scikit-learn project begins, later making regularized regression a few lines of Python for millions of practitioners</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>Regression heads become standard output layers in deep neural networks for tasks like bounding-box prediction and demand forecasting</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Galton's original insight — that unusually tall parents tend to have somewhat shorter children, and unusually short parents somewhat taller ones, both moving toward the population mean — is now known as <strong>"regression to the mean"</strong> and shows up everywhere from sports "sophomore slumps" to A/B test interpretation, entirely independent of the modeling technique named after it.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Standard Regression Pipeline</h3>
+                <div class="ascii-diagram">
+1. Collect &amp; clean data
+   |
+   v
+2. Split: train / validation / test
+   |
+   v
+3. Explore &amp; engineer features
+   (scaling, polynomial terms, encoding)
+   |
+   v
+4. Fit candidate models
+   (Linear, Ridge, Lasso, Polynomial)
+   |
+   v
+5. Tune hyperparameters via cross-validation
+   (alpha for Ridge/Lasso, degree for Polynomial)
+   |
+   v
+6. Evaluate on held-out test set
+   (MSE, RMSE, MAE, R-squared)
+   |
+   v
+7. Inspect residuals for assumption violations
+   |
+   v
+8. Deploy + monitor for data/target drift
+                </div>
+
+                <h3>Closed-Form Solution vs. Gradient Descent</h3>
+                <p>Linear regression's cost function is convex, so there are two ways to find its minimum: solve for it directly with the <strong>normal equation</strong>, or approach it iteratively with <strong>gradient descent</strong>. Engineering trade-off: the normal equation requires inverting an <code>(n+1) &times; (n+1)</code> matrix, which costs roughly <code>O(n&sup3;)</code> where <code>n</code> is the number of features — fine for dozens or hundreds of features, prohibitive for hundreds of thousands. Gradient descent scales far better with feature count and is the only practical option once data no longer fits in memory (mini-batch / stochastic variants).</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aspect</th>
+                            <th>Normal Equation</th>
+                            <th>Gradient Descent</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Need to choose learning rate</td>
+                            <td>No</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>Iterative</td>
+                            <td>No — closed form</td>
+                            <td>Yes — many steps</td>
+                        </tr>
+                        <tr>
+                            <td>Scales to many features (n &gt; 10,000)</td>
+                            <td>Slow — O(n&sup3;) matrix inversion</td>
+                            <td>Good — each step is O(n)</td>
+                        </tr>
+                        <tr>
+                            <td>Scales to many examples (m in millions)</td>
+                            <td>Fine (cost depends on n, not m)</td>
+                            <td>Good, especially mini-batch/SGD</td>
+                        </tr>
+                        <tr>
+                            <td>Feature scaling required</td>
+                            <td>No</td>
+                            <td>Strongly recommended</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Feature Scaling Matters</h3>
+                <p>Gradient descent converges much faster, and regularization penalizes coefficients fairly, only when features are on comparable scales. A feature measured in square feet (values in the thousands) will dominate a feature measured as a 0–1 ratio unless both are standardized. <code>StandardScaler</code> (zero mean, unit variance) is the default choice for regression pipelines.</p>
+
+                <h3>Production Concerns</h3>
+                <ul>
+                    <li><strong>Serialize the whole pipeline</strong> (scaler + polynomial transformer + model), not just the model — a mismatch between training-time and inference-time preprocessing is one of the most common production bugs</li>
+                    <li><strong>Monitor for data drift:</strong> if the distribution of incoming features shifts away from training data, predictions silently degrade</li>
+                    <li><strong>Monitor for target drift:</strong> the real-world relationship between features and target can change over time (concept drift), requiring periodic retraining</li>
+                    <li><strong>Log prediction intervals, not just point estimates</strong> where possible, so downstream systems know how much to trust a given prediction</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Warning: Data Leakage Through Scaling</h4>
+                    <p>Always fit your scaler (and any other preprocessing step) on the <strong>training split only</strong>, then transform the validation and test splits with those already-fitted parameters. Fitting the scaler on the full dataset before splitting leaks test-set statistics into training and inflates your reported performance.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Hypothesis Function</h3>
+                <p>For multiple linear regression with <code>n</code> features, the model predicts:</p>
+                <div class="math">
+&#375; = h(x) = &#946;&#8320; + &#946;&#8321;x&#8321; + &#946;&#8322;x&#8322; + ... + &#946;&#8345;x&#8345;
+   = &#946;&#8320; + &#8721;(i=1 to n) &#946;&#8305;x&#8305;
+
+In vector form, with x&#8320; = 1 (the intercept trick):
+&#375; = &#946;&#7488;x  (dot product of parameter vector and feature vector)
+                </div>
+
+                <h3>The Cost Function: Mean Squared Error</h3>
+                <p>Training means choosing parameters <code>&#946;</code> that minimize the average squared gap between predictions and true values across all <code>m</code> training examples:</p>
+                <div class="math">
+J(&#946;) = (1 / 2m) &#8721;(i=1 to m) (&#375;&#8305; - y&#8305;)&sup2;
+       = (1 / 2m) &#8721;(i=1 to m) (&#946;&#7488;x&#8305; - y&#8305;)&sup2;
+
+The factor 1/2 is a convenience: it cancels the 2 that
+appears when we differentiate the square, simplifying the
+gradient below.
+                </div>
+
+                <h3>Gradient Descent Update Rule</h3>
+                <p>Gradient descent repeatedly nudges each parameter opposite to the direction of steepest cost increase:</p>
+                <div class="math">
+Repeat until convergence:
+    &#946;&#8320; := &#946;&#8320; - &#945; &middot; (1/m) &#8721;(i=1 to m) (&#375;&#8305; - y&#8305;)
+    &#946;&#8305; := &#946;&#8305; - &#945; &middot; (1/m) &#8721;(i=1 to m) (&#375;&#8305; - y&#8305;) x&#8305;&#8320;    for i = 1..n
+
+where &#945; (alpha) is the learning rate.
+All parameters are updated simultaneously each iteration.
+                </div>
+
+                <h3>Deriving the Gradient</h3>
+                <p>The partial derivative of the cost with respect to a single parameter <code>&#946;&#8320;</code> follows from the chain rule:</p>
+                <div class="math">
+&#8706;J/&#8706;&#946;&#8320; = &#8706;/&#8706;&#946;&#8320; [ (1/2m) &#8721; (&#946;&#7488;x&#8305; - y&#8305;)&sup2; ]
+        = (1/2m) &#8721; 2(&#946;&#7488;x&#8305; - y&#8305;) &middot; x&#8305;&#8320;
+        = (1/m)  &#8721; (&#375;&#8305; - y&#8305;) x&#8305;&#8320;
+                </div>
+
+                <h3>The Normal Equation (Closed-Form Solution)</h3>
+                <p>Setting the gradient of <code>J(&#946;)</code> to zero and solving directly (using the design matrix <code>X</code>, with each row an example, and target vector <code>y</code>) gives:</p>
+                <div class="math">
+&#946; = (X&#7488;X)&#8315;&sup1; X&#7488;y
+                </div>
+
+                <h3>R-Squared and Adjusted R-Squared</h3>
+                <div class="math">
+Total sum of squares:      SS_tot = &#8721;(y&#8305; - &#375;&#772;)&sup2;    (variance around the mean)
+Residual sum of squares:   SS_res = &#8721;(y&#8305; - &#375;&#8305;)&sup2;   (variance the model failed to explain)
+
+R&sup2; = 1 - (SS_res / SS_tot)
+
+Adjusted R&sup2; = 1 - [ (1 - R&sup2;)(m - 1) / (m - n - 1) ]
+   (penalizes adding features that don't genuinely help;
+    m = number of examples, n = number of features)
+                </div>
+
+                <h3>Ridge Regression (L2 Regularization)</h3>
+                <div class="math">
+J_ridge(&#946;) = (1/2m) &#8721;(&#375;&#8305; - y&#8305;)&sup2;  +  &#955; &#8721;(j=1 to n) &#946;&#8320;&sup2;
+
+&#955; (lambda) controls penalty strength.
+&#955; = 0 reduces to ordinary least squares.
+Large &#955; shrinks all coefficients toward (but rarely to) zero.
+Note: the intercept &#946;&#8320; is conventionally excluded from the penalty.
+                </div>
+
+                <h3>Lasso Regression (L1 Regularization)</h3>
+                <div class="math">
+J_lasso(&#946;) = (1/2m) &#8721;(&#375;&#8305; - y&#8305;)&sup2;  +  &#955; &#8721;(j=1 to n) |&#946;&#8320;|
+
+The L1 penalty's diamond-shaped constraint region has corners
+on the coordinate axes, which is why Lasso can drive individual
+coefficients to exactly zero -- performing feature selection.
+                </div>
+
+                <div class="info-box">
+                    <h4>Elastic Net</h4>
+                    <p>Elastic Net combines both penalties: <code>&#955;&#8321;&#8721;|&#946;&#8320;| + &#955;&#8322;&#8721;&#946;&#8320;&sup2;</code>. It keeps Lasso's sparsity while adding Ridge's stability when features are highly correlated — Lasso alone tends to arbitrarily pick one feature from a correlated group and zero out the rest.</p>
+                </div>
+
+                <h3>Evaluation Metrics Compared</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th>Formula</th>
+                            <th>Sensitive to Outliers</th>
+                            <th>Same Units as Target</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>MSE</td>
+                            <td>mean((y-&#375;)&sup2;)</td>
+                            <td>Yes — squares amplify large errors</td>
+                            <td>No (squared units)</td>
+                        </tr>
+                        <tr>
+                            <td>RMSE</td>
+                            <td>sqrt(MSE)</td>
+                            <td>Yes</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>MAE</td>
+                            <td>mean(|y-&#375;|)</td>
+                            <td>No — more robust</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>R&sup2;</td>
+                            <td>1 - SS_res/SS_tot</td>
+                            <td>Indirectly, via SS_res</td>
+                            <td>No (unitless ratio)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Gradient Descent Converging to the Minimum</h3>
+                <div class="ascii-diagram">
+Cost J(&#946;)
+  ^
+  |\                                /|
+  | \                              / |
+  |  \          o start           /  |
+  |   \          \                /  |
+  |    \          o               /  |
+  |     \          \             /   |
+  |      \          o           /    |
+  |       \          \         /     |
+  |        \          o       /      |
+  |         \__________o_____/       |
+  |                  minimum          |
+  +-----------------------------------&gt; &#946;
+    Each step moves opposite the gradient,
+    shrinking as the surface flattens near the bottom.
+                </div>
+
+                <h3>Underfitting vs. Good Fit vs. Overfitting</h3>
+                <div class="ascii-diagram">
+UNDERFIT (degree 1)     GOOD FIT (degree 3)     OVERFIT (degree 15)
+  y                       y                       y
+  |  *   *                |  *   *                |  *   *
+  | *---------*  line     | *  _/\_  *  curve      | *\/\/\/\* wiggly
+  |*   straight through   |*  fits shape  *        |* fits every point *
+  |   noisy points        |    of data             |   including noise
+  +---------&gt; x           +---------&gt; x            +---------&gt; x
+  High bias                Balanced                High variance
+  Low variance              bias/variance            Low bias
+                </div>
+
+                <h3>Bias-Variance Tradeoff vs. Model Complexity</h3>
+                <div class="ascii-diagram">
+Error
+  ^
+  |\                                    Total error
+  | \                                  _/
+  |  \  Bias&sup2;                       _/
+  |   \___                          _/
+  |       \___                    _/
+  |           \_____         ___/       Variance
+  |                 \_______/       ___/
+  |                          \_____/
+  +--------------------------------------&gt; Model complexity
+       simple                       complex
+     underfit  <-- sweet spot -->  overfit
+                </div>
+
+                <h3>Ridge vs. Lasso Constraint Regions</h3>
+                <div class="ascii-diagram">
+Ridge (L2): circular constraint      Lasso (L1): diamond constraint
+
+        &#946;&#8322;                              &#946;&#8322;
+        |                                   /\
+     .--+--.        OLS solution           /  \       OLS solution
+    /   |   \      contour touches        /    \     contour often
+   |    o----+---&gt; &#946;&#8321;     circle       o------+---&gt; &#946;&#8321;   touches a
+    \   |   /       smoothly              \    /       corner --
+     '--+--'                               \  /        &#946;&#8321;=0 exactly
+        |                                   \/
+   Coefficients shrink               Coefficients can become
+   smoothly, rarely hit zero         EXACTLY zero (sparse model)
+                </div>
+
+                <h3>Residual Plot Diagnostics</h3>
+                <div class="ascii-diagram">
+GOOD: residuals scattered randomly    BAD: residuals show a pattern
+around zero, no structure             (model is missing structure)
+
+residual                              residual
+   ^                                     ^
+ 2 |  *    *      *                    2 |        *
+ 1 |    *     * *    *                 1 |    *  *
+ 0 |--*----*-----*-----&gt; fitted &#375;      0 |--*-------&gt; fitted &#375;
+-1 |  *   *    *                      -1 |*      *
+-2 |     *   *      *                 -2 |          *   curved pattern
+   No systematic trend =                 = non-linearity the model
+   linear assumption OK                    failed to capture
+                </div>
+
+                <h3>Effect of the Learning Rate</h3>
+                <div class="ascii-diagram">
+Too small &#945;:            Good &#945;:              Too large &#945;:
+slow, steady steps       converges quickly      overshoots, diverges
+
+J                        J                        J
+| o                      | o                      | o
+|  o                     |   o                     |     o
+|   o                    |      o                  |          o
+|    o                   |         o                |               o
+|     o..(many steps)    |            o (min)       |  (bounces away)
++---------&gt; iterations   +---------&gt; iterations     +---------&gt; iterations
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Simple Linear Regression by Hand</h3>
+                <p>Given five (size in 100 sq ft, price in $1000s) pairs: (1,3), (2,5), (3,6), (4,8), (5,11).</p>
+                <div class="math">
+mean(x) = (1+2+3+4+5)/5 = 3
+mean(y) = (3+5+6+8+11)/5 = 6.6
+
+&#946;&#8321; = &#8721;(x&#8305; - x&#772;)(y&#8305; - y&#772;) / &#8721;(x&#8305; - x&#772;)&sup2;
+   = [(-2)(-3.6) + (-1)(-1.6) + (0)(-0.6) + (1)(1.4) + (2)(4.4)] /
+     [4 + 1 + 0 + 1 + 4]
+   = [7.2 + 1.6 + 0 + 1.4 + 8.8] / 10
+   = 19.0 / 10 = 1.9
+
+&#946;&#8320; = y&#772; - &#946;&#8321;x&#772; = 6.6 - 1.9(3) = 0.9
+
+Fitted line:  &#375; = 0.9 + 1.9x
+Prediction for x=6 (600 sq ft):  &#375; = 0.9 + 1.9(6) = 12.3  ($12,300)
+                </div>
+
+                <h3>Example 2: Computing R&sup2; for the Fit Above</h3>
+                <div class="math">
+Predictions: 2.8, 4.7, 6.6, 8.5, 10.4
+Residuals:   3-2.8=0.2, 5-4.7=0.3, 6-6.6=-0.6, 8-8.5=-0.5, 11-10.4=0.6
+
+SS_res = 0.2&sup2;+0.3&sup2;+(-0.6)&sup2;+(-0.5)&sup2;+0.6&sup2; = 0.04+0.09+0.36+0.25+0.36 = 1.10
+SS_tot = &#8721;(y&#8305;-6.6)&sup2; = (-3.6)&sup2;+(-1.6)&sup2;+(-0.6)&sup2;+(1.4)&sup2;+(4.4)&sup2;
+       = 12.96+2.56+0.36+1.96+19.36 = 37.2
+
+R&sup2; = 1 - (1.10/37.2) = 1 - 0.0296 = 0.9704
+
+The line explains about 97% of the variance in price.
+                </div>
+
+                <h3>Example 3: Multiple Regression</h3>
+                <p>Predicting house price from <em>size</em> and <em>number of bedrooms</em>:</p>
+                <div class="math">
+&#375; = &#946;&#8320; + &#946;&#8321;(size) + &#946;&#8322;(bedrooms)
+
+Suppose fitting gives &#946;&#8320;=15,000, &#946;&#8321;=120, &#946;&#8322;=8,000.
+For a 1,500 sq ft, 3-bedroom house:
+&#375; = 15,000 + 120(1500) + 8,000(3)
+  = 15,000 + 180,000 + 24,000 = $219,000
+                </div>
+
+                <h3>Example 4: Polynomial Regression Reveals Curvature</h3>
+                <p>A degree-1 (straight-line) fit to data generated from <code>y = 2 + 3x - 0.5x&sup2; + noise</code> systematically underpredicts at the extremes and overpredicts in the middle (or vice versa) — a telltale bowed pattern in the residual plot. Adding an <code>x&sup2;</code> feature and re-fitting a linear model on <code>[x, x&sup2;]</code> lets the same linear-regression machinery capture the curve, since the model is still linear <em>in its parameters</em> even though it is non-linear in <code>x</code>.</p>
+
+                <h3>Example 5: Ridge Shrinkage in Action</h3>
+                <p>Fitting OLS on a dataset with two highly correlated features (say, "house size in sq ft" and "house size in sq m", which differ only by a constant factor) can produce wildly unstable, large-magnitude coefficients that swing between runs. Adding a Ridge penalty (<code>&#955; = 1.0</code>) shrinks both coefficients toward smaller, more stable values that split the credit between the two redundant features — improving generalization even though training-set R&sup2; drops slightly.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>The Regression Line as a Rubber Band</h3>
+                <p>Picture pinning a stretchy rubber band so it passes as close as possible to a scatter of nails on a board. The band settles into the position where the total "pull" of squared distances from every nail is minimized — that resting position <em>is</em> the least-squares line.</p>
+
+                <h3>Gradient Descent as Hiking Downhill in Fog</h3>
+                <p>You're on a foggy mountainside and want to reach the valley floor (minimum cost). You can't see the whole landscape, only the slope under your feet. So you take a step in the steepest downhill direction, check the slope again, and repeat. The learning rate is your stride length — too short and the hike takes forever; too long and you might stride right past the valley and up the opposite slope.</p>
+
+                <h3>Regularization as Packing a Suitcase</h3>
+                <p>Every coefficient you let grow large is like an item you want to pack. Ridge regression gives you a suitcase with a soft limit — you <em>can</em> overpack, but it costs you (a squared penalty) so you tend to pack modest amounts of everything. Lasso gives you a suitcase with a hard number of slots — some items don't make the cut at all and get left at zero, home.</p>
+
+                <h3>Bias-Variance as a Dartboard</h3>
+                <p>High bias, low variance is throwing every dart to the same wrong spot, consistently missing the bullseye in the same way (underfitting). Low bias, high variance is scattering darts wildly around the bullseye on average but never landing close on any single throw (overfitting). The goal is tight, centered grouping — a model complex enough to capture the true pattern but not so complex it chases noise.</p>
+
+                <h3>R&sup2; as a Report Card Relative to the Class Average</h3>
+                <p>Always predicting the mean is the "do-nothing" baseline — the equivalent of a student who guesses the class average score on every test. R&sup2; measures how much better your model does than that baseline, as a percentage of the baseline's total error. A negative R&sup2; on a test set means your model is doing <em>worse</em> than just guessing the average — a red flag.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Simple Linear Regression with scikit-learn</h3>
+                <pre><code>import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error, r2_score
+
+# Feature: house size (100 sq ft units), Target: price ($1000s)
+X = np.array([1, 2, 3, 4, 5]).reshape(-1, 1)
+y = np.array([3, 5, 6, 8, 11])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+model = LinearRegression()
+model.fit(X_train, y_train)
+
+print(f"Intercept (beta_0): {model.intercept_:.3f}")
+print(f"Coefficient (beta_1): {model.coef_[0]:.3f}")
+
+y_pred = model.predict(X_test)
+print(f"MSE: {mean_squared_error(y_test, y_pred):.3f}")
+print(f"R-squared: {r2_score(y_test, y_pred):.3f}")
+</code></pre>
+
+                <h3>Gradient Descent Implemented from Scratch with NumPy</h3>
+                <pre><code>import numpy as np
+
+def gradient_descent(X, y, alpha=0.01, n_iterations=1000):
+    """
+    Batch gradient descent for linear regression.
+    X: (m, n) feature matrix WITHOUT intercept column
+    y: (m,) target vector
+    """
+    m, n = X.shape
+    X_b = np.hstack([np.ones((m, 1)), X])   # add intercept column
+    beta = np.zeros(n + 1)
+    history = []
+
+    for it in range(n_iterations):
+        y_pred = X_b @ beta
+        error = y_pred - y
+        gradient = (1 / m) * (X_b.T @ error)
+        beta -= alpha * gradient
+
+        cost = (1 / (2 * m)) * np.sum(error ** 2)
+        history.append(cost)
+
+    return beta, history
+
+# Example usage
+X = np.array([[1], [2], [3], [4], [5]], dtype=float)
+y = np.array([3, 5, 6, 8, 11], dtype=float)
+
+# Feature scaling helps gradient descent converge
+X_scaled = (X - X.mean()) / X.std()
+
+beta, cost_history = gradient_descent(X_scaled, y, alpha=0.1, n_iterations=500)
+print(f"Learned parameters: {beta}")
+print(f"Final cost: {cost_history[-1]:.4f}")
+</code></pre>
+
+                <h3>Multiple Regression with Feature Scaling</h3>
+                <pre><code>import numpy as np
+import pandas as pd
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+
+# Synthetic housing dataset
+data = pd.DataFrame({
+    "size_sqft": [1400, 1600, 1700, 1875, 1100, 1550, 2350, 2450, 1425, 1700],
+    "bedrooms":  [3, 3, 3, 4, 2, 3, 4, 4, 3, 3],
+    "age_years": [10, 15, 18, 5, 22, 12, 3, 2, 20, 14],
+    "price":     [245000, 312000, 279000, 308000, 199000,
+                  219000, 405000, 424000, 319000, 255000],
+})
+
+X = data[["size_sqft", "bedrooms", "age_years"]]
+y = data["price"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# Pipeline bundles scaling + model so the same steps apply at inference time
+pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("regressor", LinearRegression()),
+])
+pipeline.fit(X_train, y_train)
+
+coeffs = pipeline.named_steps["regressor"].coef_
+for name, coef in zip(X.columns, coeffs):
+    print(f"{name}: {coef:.2f}")
+
+print(f"Test R-squared: {pipeline.score(X_test, y_test):.3f}")
+</code></pre>
+
+                <h3>Polynomial Regression Pipeline</h3>
+                <pre><code>import numpy as np
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error
+
+rng = np.random.RandomState(0)
+X = np.linspace(-3, 3, 100).reshape(-1, 1)
+y = 2 + 3 * X.ravel() - 0.5 * X.ravel() ** 2 + rng.normal(0, 1, 100)
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=0
+)
+
+for degree in [1, 2, 3, 10]:
+    poly_model = make_pipeline(
+        PolynomialFeatures(degree=degree),
+        StandardScaler(),
+        LinearRegression(),
+    )
+    poly_model.fit(X_train, y_train)
+    y_pred = poly_model.predict(X_test)
+    mse = mean_squared_error(y_test, y_pred)
+    print(f"Degree {degree:2d} -> Test MSE: {mse:.3f}")
+</code></pre>
+
+                <h3>Ridge and Lasso with Cross-Validated Hyperparameter Search</h3>
+                <pre><code>import numpy as np
+from sklearn.linear_model import Ridge, Lasso
+from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.datasets import make_regression
+
+X, y = make_regression(
+    n_samples=200, n_features=20, n_informative=6,
+    noise=15.0, random_state=42
+)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+for Model, name in [(Ridge, "Ridge"), (Lasso, "Lasso")]:
+    pipe = Pipeline([
+        ("scaler", StandardScaler()),
+        ("model", Model(max_iter=10000)),
+    ])
+    param_grid = {"model__alpha": [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]}
+    grid = GridSearchCV(pipe, param_grid, cv=5, scoring="r2")
+    grid.fit(X_train, y_train)
+
+    best_alpha = grid.best_params_["model__alpha"]
+    test_score = grid.score(X_test, y_test)
+    n_nonzero = np.sum(grid.best_estimator_.named_steps["model"].coef_ != 0)
+    print(f"{name}: best alpha={best_alpha}, test R2={test_score:.3f}, "
+          f"nonzero coefs={n_nonzero}/20")
+</code></pre>
+
+                <h3>Full Diagnostic Report: Metrics + Residual Analysis</h3>
+                <pre><code>import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import (
+    mean_squared_error, mean_absolute_error, r2_score
+)
+from sklearn.datasets import make_regression
+
+X, y = make_regression(n_samples=300, n_features=5, noise=10.0, random_state=1)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, random_state=1
+)
+
+model = LinearRegression().fit(X_train, y_train)
+y_pred = model.predict(X_test)
+
+mse = mean_squared_error(y_test, y_pred)
+rmse = np.sqrt(mse)
+mae = mean_absolute_error(y_test, y_pred)
+r2 = r2_score(y_test, y_pred)
+
+n, k = X_test.shape
+adj_r2 = 1 - (1 - r2) * (n - 1) / (n - k - 1)
+
+print(f"MSE:  {mse:.2f}")
+print(f"RMSE: {rmse:.2f}")
+print(f"MAE:  {mae:.2f}")
+print(f"R2:   {r2:.4f}")
+print(f"Adjusted R2: {adj_r2:.4f}")
+
+residuals = y_test - y_pred
+print(f"Residual mean (should be ~0): {residuals.mean():.3f}")
+print(f"Residual std: {residuals.std():.3f}")
+</code></pre>
+
+                <h3>Cross-Validation to Choose Between Model Families</h3>
+                <pre><code>import numpy as np
+from sklearn.linear_model import LinearRegression, Ridge, Lasso
+from sklearn.model_selection import cross_val_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.datasets import make_regression
+
+X, y = make_regression(n_samples=250, n_features=10, noise=20.0, random_state=7)
+
+candidates = {
+    "Linear": LinearRegression(),
+    "Ridge (alpha=1.0)": Ridge(alpha=1.0),
+    "Lasso (alpha=0.1)": Lasso(alpha=0.1, max_iter=10000),
+}
+
+for name, model in candidates.items():
+    pipe = Pipeline([("scaler", StandardScaler()), ("model", model)])
+    scores = cross_val_score(pipe, X, y, cv=5, scoring="r2")
+    print(f"{name}: mean R2 = {scores.mean():.3f} (+/- {scores.std():.3f})")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>In simple linear regression <code>y = &#946;&#8320; + &#946;&#8321;x</code>, what does &#946;&#8321; represent?
+                        <ol type="a">
+                            <li>The predicted value when x = 0</li>
+                            <li>The change in y for a one-unit change in x</li>
+                            <li>The correlation coefficient</li>
+                            <li>The total variance explained</li>
+                        </ol>
+                    </li>
+                    <li>Why is the squared error used instead of the absolute error in the standard OLS cost function?
+                        <ol type="a">
+                            <li>It is always smaller in magnitude</li>
+                            <li>It is differentiable everywhere, enabling gradient-based optimization</li>
+                            <li>It ignores outliers</li>
+                            <li>It guarantees R&sup2; = 1</li>
+                        </ol>
+                    </li>
+                    <li>What happens to Ridge regression as &#955; (alpha) approaches infinity?
+                        <ol type="a">
+                            <li>Coefficients approach the OLS solution</li>
+                            <li>Coefficients approach zero</li>
+                            <li>The model overfits severely</li>
+                            <li>The intercept becomes undefined</li>
+                        </ol>
+                    </li>
+                    <li>Which regularization technique can produce exactly zero coefficients?
+                        <ol type="a">
+                            <li>Ridge (L2)</li>
+                            <li>Lasso (L1)</li>
+                            <li>Both equally</li>
+                            <li>Neither</li>
+                        </ol>
+                    </li>
+                    <li>An R&sup2; of 0 on the training set means:
+                        <ol type="a">
+                            <li>The model perfectly predicts the target</li>
+                            <li>The model performs no better than predicting the mean every time</li>
+                            <li>The model is guaranteed to generalize well</li>
+                            <li>The features are perfectly correlated with the target</li>
+                        </ol>
+                    </li>
+                    <li>Polynomial regression is still considered "linear regression" because:
+                        <ol type="a">
+                            <li>The relationship between x and y is a straight line</li>
+                            <li>It is linear in its parameters, even though it is non-linear in x</li>
+                            <li>It uses the same alpha value as Ridge</li>
+                            <li>It cannot capture curvature</li>
+                        </ol>
+                    </li>
+                    <li>Why must feature scaling be fit only on the training set?
+                        <ol type="a">
+                            <li>It makes training faster</li>
+                            <li>Fitting on the full dataset leaks test-set information into training</li>
+                            <li>scikit-learn requires it</li>
+                            <li>It has no real effect either way</li>
+                        </ol>
+                    </li>
+                    <li>If the learning rate in gradient descent is set too high, what typically happens?
+                        <ol type="a">
+                            <li>Convergence is slow but stable</li>
+                            <li>The cost may oscillate or diverge instead of decreasing</li>
+                            <li>The normal equation is used instead</li>
+                            <li>R&sup2; automatically becomes negative</li>
+                        </ol>
+                    </li>
+                    <li>A residual plot shows a clear curved (U-shaped) pattern. What does this suggest?
+                        <ol type="a">
+                            <li>The model has captured all the structure in the data</li>
+                            <li>The linearity assumption is likely violated; consider polynomial or non-linear terms</li>
+                            <li>The learning rate is too small</li>
+                            <li>Multicollinearity is present</li>
+                        </ol>
+                    </li>
+                    <li>What is the primary purpose of the normal equation <code>&#946; = (X&#7488;X)&#8315;&sup1;X&#7488;y</code>?
+                        <ol type="a">
+                            <li>To iteratively approximate the minimum of the cost function</li>
+                            <li>To directly compute the parameters that minimize squared error, in one step</li>
+                            <li>To standardize the features</li>
+                            <li>To compute R&sup2;</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual OLS:</strong> Implement simple linear regression using only the closed-form slope/intercept formulas (no scikit-learn), and verify your result matches <code>LinearRegression</code> on the same data.</li>
+                    <li><strong>Gradient Descent from Scratch:</strong> Extend the NumPy gradient descent function in this chapter to support mini-batch updates, and plot the cost history to confirm convergence.</li>
+                    <li><strong>Learning Rate Sweep:</strong> Train the same gradient descent model with learning rates <code>[0.001, 0.01, 0.1, 1.0, 10.0]</code> and plot cost-vs-iteration for each to identify which diverge.</li>
+                    <li><strong>Polynomial Degree Search:</strong> Fit polynomial regression of degrees 1 through 15 on a noisy sine-wave dataset and plot training vs. test MSE to visually locate the overfitting point.</li>
+                    <li><strong>Ridge Path:</strong> For a fixed dataset, fit Ridge regression across 20 values of alpha (log-spaced from 0.001 to 1000) and plot each coefficient's value against alpha (a "regularization path" plot).</li>
+                    <li><strong>Lasso Feature Selection:</strong> Generate a regression dataset with 50 features where only 5 are truly informative (<code>make_regression(n_informative=5)</code>), fit Lasso, and report how many coefficients it zeroed out.</li>
+                    <li><strong>Custom R&sup2;:</strong> Implement your own R&sup2; function from the SS_res/SS_tot formulas and verify it matches <code>r2_score</code> from scikit-learn.</li>
+                    <li><strong>Residual Diagnostics:</strong> Fit a linear model to a dataset with a genuinely non-linear relationship, plot the residuals against fitted values, and describe the pattern you observe.</li>
+                    <li><strong>Multicollinearity Demo:</strong> Create two nearly-identical features (one plus small noise), fit OLS and Ridge on both, and compare how stable the coefficients are across five different random train/test splits.</li>
+                    <li><strong>Cross-Validated Model Selection:</strong> Using <code>cross_val_score</code>, compare Linear, Ridge, and Lasso on the California housing dataset (or any built-in regression dataset) and report which generalizes best.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>House Price Predictor:</strong> Build an end-to-end pipeline (cleaning, scaling, polynomial features, Ridge/Lasso tuning via GridSearchCV) on a real housing dataset, and produce a final report with test-set RMSE, MAE, and R&sup2;.</li>
+                    <li><strong>Sales Forecasting Tool:</strong> Using historical sales data with a date feature engineered into day-of-week and month indicators, build a multiple regression model to forecast next week's sales.</li>
+                    <li><strong>Regularization Path Visualizer:</strong> Build a small tool (matplotlib or a simple web app) that plots how each coefficient shrinks as alpha increases, for both Ridge and Lasso, on a dataset the user uploads.</li>
+                    <li><strong>Bias-Variance Explorer:</strong> Build a script that trains polynomial models of increasing degree on bootstrap-resampled data, then plots average bias&sup2;, average variance, and total error against degree to visualize the tradeoff empirically.</li>
+                    <li><strong>Model Monitoring Dashboard:</strong> Simulate incoming production data that gradually drifts from the training distribution, and build a script that flags when a deployed regression model's residual statistics change significantly, signaling a need to retrain.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Walk through the derivation of the gradient of the mean squared error cost function with respect to a single parameter.</li>
+                    <li>What are the key assumptions of ordinary least squares regression, and what happens to your inferences (not predictions) if homoscedasticity is violated?</li>
+                    <li>Explain the difference between Ridge and Lasso regression geometrically, in terms of their constraint regions.</li>
+                    <li>Why can R&sup2; be misleading when comparing models with different numbers of features? How does adjusted R&sup2; address this?</li>
+                    <li>Explain the bias-variance tradeoff and how model complexity (e.g., polynomial degree) relates to it.</li>
+                    <li>When would you prefer the normal equation over gradient descent, and vice versa?</li>
+                    <li>Why is feature scaling important for gradient descent and regularized regression, but not for the normal equation or unregularized OLS?</li>
+                    <li>How does multicollinearity affect linear regression coefficients, and how does Ridge regression mitigate it?</li>
+                    <li>What is the difference between MSE, RMSE, and MAE as evaluation metrics, and when might you prefer one over another?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement batch gradient descent for linear regression from scratch using only NumPy.</li>
+                    <li>Given a fitted scikit-learn <code>LinearRegression</code> model, write code to manually compute predictions using only <code>model.coef_</code> and <code>model.intercept_</code>, and verify they match <code>model.predict()</code>.</li>
+                    <li>Write a function that computes R&sup2; from scratch given arrays of true and predicted values, without using scikit-learn.</li>
+                    <li>Implement a function that standardizes features (zero mean, unit variance) using only training-set statistics, then applies the same transform to a test set.</li>
+                    <li>Given a dataset, write code to fit polynomial regression for degrees 1–10 and select the best degree using k-fold cross-validation.</li>
+                    <li>Implement coordinate descent for Lasso regression on a single feature (conceptually simpler than the full multivariate case) to demonstrate how soft-thresholding zeroes out coefficients.</li>
+                    <li>Write code to detect multicollinearity in a feature matrix by computing the Variance Inflation Factor (VIF) for each feature.</li>
+                    <li>Given a trained regression model and a test set, write code to generate a residual plot and a Q-Q plot to check the normality assumption.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A colleague reports training R&sup2; = 0.98 but test R&sup2; = 0.31. What is likely happening, and what would you check first?
+                        <pre><code>model = LinearRegression()
+model.fit(X_train_poly_degree15, y_train)
+print(model.score(X_train_poly_degree15, y_train))  # 0.98
+print(model.score(X_test_poly_degree15, y_test))    # 0.31</code></pre>
+                    </li>
+                    <li>Why does this Ridge regression produce identical coefficients to plain <code>LinearRegression</code> regardless of the alpha value tried?
+                        <pre><code>from sklearn.linear_model import Ridge
+model = Ridge(alpha=1000)
+model.fit(X_train, y_train)   # X_train has 1 feature, 3 samples</code></pre>
+                    </li>
+                    <li>What's wrong with this scaling setup, and what production bug will it eventually cause?
+                        <pre><code>scaler = StandardScaler()
+X_all_scaled = scaler.fit_transform(X)   # fit on ALL data
+X_train, X_test, y_train, y_test = train_test_split(X_all_scaled, y)</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Fitting the scaler on the whole dataset before splitting</td>
+                            <td>Leaks test-set mean/variance into training, inflating reported performance</td>
+                            <td>Split first, fit the scaler on <code>X_train</code> only, then <code>transform</code> (not <code>fit_transform</code>) on <code>X_test</code></td>
+                        </tr>
+                        <tr>
+                            <td>Chasing a high training R&sup2; alone</td>
+                            <td>A model can memorize training data (e.g., high-degree polynomial) while generalizing terribly</td>
+                            <td>Always evaluate on a held-out test set or via cross-validation</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to scale features before Ridge/Lasso</td>
+                            <td>Unscaled features cause the penalty to punish large-magnitude features unfairly, distorting which coefficients shrink</td>
+                            <td>Standardize features first, typically inside a <code>Pipeline</code></td>
+                        </tr>
+                        <tr>
+                            <td>Treating polynomial regression as automatically "non-linear regression"</td>
+                            <td>It is still linear in the parameters &#946;; only the feature transformation is non-linear</td>
+                            <td>Understand that OLS math applies unchanged once polynomial features are engineered</td>
+                        </tr>
+                        <tr>
+                            <td>Choosing a learning rate by trial and error without plotting cost history</td>
+                            <td>A diverging or oscillating cost curve is easy to miss if you only check the final loss value</td>
+                            <td>Plot cost vs. iteration for every learning rate you try</td>
+                        </tr>
+                        <tr>
+                            <td>Interpreting R&sup2; as "percent correct" or a universal quality score</td>
+                            <td>R&sup2; only measures explained variance relative to the mean baseline; it says nothing about whether predictions are accurate in absolute (dollar, unit) terms</td>
+                            <td>Report RMSE or MAE alongside R&sup2; for a concrete sense of error magnitude</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring multicollinearity</td>
+                            <td>Highly correlated features make individual coefficient estimates unstable and hard to interpret, even if overall predictions are fine</td>
+                            <td>Check correlation matrices / VIF; use Ridge or drop redundant features when interpretability matters</td>
+                        </tr>
+                        <tr>
+                            <td>Using accuracy-style thinking on a regression problem</td>
+                            <td>There is no "correct" or "incorrect" prediction in regression, only degrees of error</td>
+                            <td>Use continuous error metrics (MSE, MAE, R&sup2;) rather than classification metrics</td>
+                        </tr>
+                        <tr>
+                            <td>Not checking the residual plot at all</td>
+                            <td>A model with decent R&sup2; can still be systematically wrong in a way the metric hides (e.g., curved residual pattern)</td>
+                            <td>Always plot residuals vs. fitted values as a standard diagnostic step</td>
+                        </tr>
+                        <tr>
+                            <td>Applying Lasso and expecting stable feature selection across resamples</td>
+                            <td>When features are correlated, Lasso can arbitrarily pick different ones to zero out on slightly different data samples</td>
+                            <td>Use Elastic Net, or bootstrap the feature selection to check stability, when features are correlated</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+REGRESSION CHEAT SHEET
+=======================
+
+MODELS:
+Simple linear:     y = b0 + b1*x
+Multiple linear:   y = b0 + b1*x1 + b2*x2 + ... + bn*xn
+Polynomial:        y = b0 + b1*x + b2*x^2 + ... (linear in params)
+Ridge (L2):        cost + lambda * sum(b_j^2)
+Lasso (L1):        cost + lambda * sum(|b_j|)
+
+COST FUNCTION (MSE):
+J(b) = (1/2m) * sum((y_hat_i - y_i)^2)
+
+GRADIENT DESCENT UPDATE:
+b_j := b_j - alpha * (1/m) * sum((y_hat_i - y_i) * x_i_j)
+
+NORMAL EQUATION (closed form):
+b = (X^T X)^-1 X^T y
+
+METRICS:
+MSE   = mean((y - y_hat)^2)              -- penalizes large errors heavily
+RMSE  = sqrt(MSE)                        -- same units as target
+MAE   = mean(|y - y_hat|)                -- robust to outliers
+R^2   = 1 - SS_res / SS_tot              -- variance explained (0 to 1, can go negative)
+
+WHEN TO USE WHICH:
+Plain OLS  -> few features, little/no multicollinearity
+Ridge      -> many/correlated features, keep them all, just shrink
+Lasso      -> many features, want automatic feature selection
+Elastic Net -> many correlated features, want both shrinkage + sparsity
+Polynomial -> single feature with visible curvature, watch for overfitting
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Simple linear regression slope:</strong> <code>&#946;&#8321; = &#8721;(x&#8305;-x&#772;)(y&#8305;-y&#772;) / &#8721;(x&#8305;-x&#772;)&sup2;</code></li>
+                    <li><strong>Cost function:</strong> <code>J(&#946;) = (1/2m)&#8721;(&#375;&#8305;-y&#8305;)&sup2;</code>, convex — guarantees gradient descent finds the global minimum for OLS</li>
+                    <li><strong>Gradient descent convergence:</strong> requires an appropriately chosen learning rate &#945; and, ideally, scaled features</li>
+                    <li><strong>R&sup2; range:</strong> theoretically (-&infin;, 1]; negative on test data means "worse than predicting the mean"</li>
+                    <li><strong>Ridge never zeros coefficients; Lasso can</strong> — remember this as the single biggest practical difference between them</li>
+                    <li><strong>Bias-variance tradeoff:</strong> total error = bias&sup2; + variance + irreducible noise; model complexity trades one against the other</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Ridge rounds, Lasso zeros":</strong> Ridge's circular constraint region rounds coefficients toward zero smoothly; Lasso's diamond has corners on the axes where coefficients land exactly at zero.</li>
+                    <li><strong>Remember the 1/2 in the cost function</strong> exists purely to cancel the 2 from differentiating a square — it does not change which &#946; minimizes the cost.</li>
+                    <li><strong>"Scale before you regularize, always"</strong> — a penalty on raw-unit coefficients is meaningless once features have different units.</li>
+                    <li><strong>Adjusted R&sup2; can decrease</strong> when you add a useless feature even though plain R&sup2; never decreases when you add any feature — that gap is the whole point of "adjusted."</li>
+                    <li><strong>Polynomial regression is linear regression in disguise</strong> — the non-linearity is in the feature engineering step, not the fitting algorithm.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Start Simple</h4>
+                    <p>Always fit plain linear regression first as a baseline before reaching for Ridge, Lasso, or polynomial terms. If plain OLS already achieves strong test performance, added complexity may only add risk of overfitting and harder-to-explain models in production.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: R&sup2; Is Not Everything</h4>
+                    <p>A high R&sup2; does not mean your model is unbiased, causally correct, or free of leakage. Always pair it with residual diagnostics and a real held-out or cross-validated test, especially before trusting a model in production.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Fit:</strong> <code>model = LinearRegression().fit(X_train, y_train)</code></li>
+                        <li><strong>Predict:</strong> <code>y_pred = model.predict(X_test)</code></li>
+                        <li><strong>Score:</strong> <code>model.score(X_test, y_test)</code> returns R&sup2;</li>
+                        <li><strong>Regularized:</strong> <code>Ridge(alpha=1.0)</code>, <code>Lasso(alpha=0.1)</code> — tune alpha via <code>GridSearchCV</code></li>
+                        <li><strong>Polynomial:</strong> <code>PolynomialFeatures(degree=k)</code> before <code>LinearRegression</code>, wrapped in a <code>Pipeline</code></li>
+                        <li><strong>Always:</strong> scale features, split before scaling, check residual plots, cross-validate</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - Reinforcement Learning</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Classification &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

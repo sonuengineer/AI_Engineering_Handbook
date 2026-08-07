@@ -47,22 +47,508 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 5: Storage</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>HDD vs SSD</li>
-                    <li>Storage hierarchy</li>
-                    <li>File systems and data organization</li>
-                    <li>RAID configurations</li>
-                    <li>Cloud storage and distributed systems</li>
-                    <li>Storage for AI/ML workloads</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Storage?</h3>
+                <p><strong>Storage</strong> is where data lives <em>permanently</em> — files, programs, operating system, datasets, models. Unlike RAM (Chapter 4), storage is <strong>non-volatile</strong>: it keeps data even when power is off. Storage is also called <strong>secondary memory</strong> or <strong>persistent storage</strong>.</p>
+
+                <h3>Main Types</h3>
+                <ul>
+                    <li><strong>HDD (Hard Disk Drive)</strong>: spinning magnetic platters with a moving read/write head</li>
+                    <li><strong>SSD (Solid State Drive)</strong>: flash memory chips, no moving parts</li>
+                    <li><strong>NVMe SSD</strong>: SSDs connected over the fast PCIe bus (vs older SATA)</li>
+                    <li><strong>Optical</strong> (CD/DVD/Blu-ray): lasers read pits on discs</li>
+                    <li><strong>Tape</strong>: cheap, slow, huge capacity — used for backups</li>
+                </ul>
+
+                <h3>Key Properties</h3>
+                <ul>
+                    <li><strong>Capacity</strong>: how much data (GB/TB)</li>
+                    <li><strong>Latency</strong>: time to reach data (access time)</li>
+                    <li><strong>Throughput</strong>: bytes per second once streaming</li>
+                    <li><strong>IOPS</strong>: random small operations per second</li>
+                    <li><strong>Endurance</strong>: how long it lasts (esp. SSDs with limited write cycles)</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A library vs a shelf vs a desk</h3>
+                <p>RAM is the desk — what you're working on now. Storage is the library — everything you own, waiting for you. You don't keep the whole library on the desk; you fetch books when needed. Storage is the "permanent home" of data; RAM is the "temporary workspace".</p>
+
+                <h3>HDD vs SSD feel</h3>
+                <ul>
+                    <li><strong>HDD</strong>: a librarian who walks to the shelf for every book — fast once standing in the right aisle, slow when they must walk far.</li>
+                    <li><strong>SSD</strong>: a librarian who can instantly pull any book from anywhere — no walking, but a limited number of "pulls" over a lifetime.</li>
+                </ul>
+
+                <div class="ascii-diagram">
+HDD:   [platter spins] [arm moves] → mechanical delay ~10ms
+SSD:   [flash chips] [controller]  → electronic, ~0.1ms
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1956</td>
+                            <td>IBM RAMAC — first hard disk (5 MB, size of two refrigerators)</td>
+                        </tr>
+                        <tr>
+                            <td>1970s-80s</td>
+                            <td>Floppy disks popular; HDDs shrink to desktop size</td>
+                        </tr>
+                        <tr>
+                            <td>1988</td>
+                            <td>Flash memory invented (Fujio Masuoka at Toshiba)</td>
+                        </tr>
+                        <tr>
+                            <td>1991</td>
+                            <td>First SSDs appear (military/enterprise)</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>USB flash drives and consumer SSDs</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>NVMe SSDs over PCIe — storage rivals RAM speed</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>Multi-TB NVMe SSDs standard; HDDs survive only for cheap bulk/archive</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>In 1956, 5 MB of IBM storage needed a room-sized machine. Today a <strong>microSD card</strong> the size of a fingernail holds 1 TB — 200,000&times; more in a millionth of the size.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How an HDD Works</h3>
+                <ol>
+                    <li>Platters spin constantly (5400-7200 RPM)</li>
+                    <li>An actuator arm positions a read/write head over the right track</li>
+                    <li>Data is stored as magnetic patterns in sectors</li>
+                </ol>
+
+                <h3>How an SSD Works</h3>
+                <ol>
+                    <li>Data lives in NAND flash cells (floating-gate transistors)</li>
+                    <li>Reads are fast; writes erase whole <strong>pages/blocks</strong> at a time</li>
+                    <li>A controller spreads writes across cells (wear leveling)</li>
+                </ol>
+
+                <h3>File Systems</h3>
+                <p>Storage is organized by a <strong>file system</strong> (NTFS, APFS, ext4) that tracks files, folders, and free space. The OS converts file paths to physical addresses on the device.</p>
+
+                <h3>RAID</h3>
+                <ul>
+                    <li><strong>RAID 0</strong>: split data across disks — faster, no redundancy</li>
+                    <li><strong>RAID 1</strong>: mirror data on 2 disks — safe, half capacity</li>
+                    <li><strong>RAID 5/6</strong>: striping + parity — balance of speed and safety</li>
+                </ul>
+
+                <h3>Why AI Cares About Storage</h3>
+                <ul>
+                    <li>Datasets live on disk; training reads them repeatedly</li>
+                    <li>An SSD can feed the GPU; an HDD may starve it (I/O bottleneck)</li>
+                    <li>Model checkpoints are saved to disk regularly</li>
+                    <li>Distributed training reads shared data over the network/storage cluster</li>
+                </ul>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>HDD: Average Access Time</h3>
+                <div class="math">
+access_time = seek_time + rotational_latency + transfer_time
+
+Example: seek 8ms + rotation avg 4.2ms + transfer 0.1ms
+≈ 12.3 ms per random read
+                </div>
+
+                <h3>SSD: No Seek, But Limited Writes</h3>
+                <div class="math">
+endurance = drive_capacity &times; write_cycles
+
+Example: 1 TB SSD rated for 300 write cycles (TLC)
+= 1&times;10¹² &times; 300 = 300 TB written before wear-out (typical: 5+ years)
+                </div>
+
+                <h3>Time to Read a Dataset</h3>
+                <div class="math">
+time = data_size / read_speed
+
+Example: 100 GB dataset
+HDD  at 150 MB/s  = 100&times;10³ / 0.15 GB/s ≈ 667 s ≈ 11 min
+SSD  at 3 GB/s    = 100 / 3 ≈ 33 s
+NVMe at 7 GB/s    = 100 / 7 ≈ 14 s
+                </div>
+
+                <h3>IOPS Math</h3>
+                <div class="math">
+time_per_op = 1 / IOPS
+
+Example: HDD 100 IOPS → 10 ms/op
+         SSD 50,000 IOPS → 0.02 ms/op  (500x better for random reads)
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. HDD Anatomy</h3>
+                <div class="ascii-diagram">
+        ┌──────────────────────────┐
+        │  actuator arm ──┐        │
+        │               ┌─┴──┐     │
+        │  platter 1    │head│     │
+        │  ┌─────────┐  └─┬──┘     │
+        │  │ sectors │    │ moves  │
+        │  └─────────┘    ▼        │
+        │  platter 2   (seeks)     │
+        │  (spins 7200 RPM)        │
+        └──────────────────────────┘
+                </div>
+
+                <h3>2. SSD Anatomy</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────┐
+│  Controller (wear leveling)   │
+│  ┌────┐ ┌────┐ ┌────┐ ┌────┐ │
+│  │NAND│ │NAND│ │NAND│ │NAND│ │
+│  │chip│ │chip│ │chip│ │chip│ │
+│  └────┘ └────┘ └────┘ └────┘ │
+│   (no moving parts at all)    │
+└───────────────────────────────┘
+        ▼ connected over PCIe/NVMe
+                </div>
+
+                <h3>3. Storage vs RAM Speed Ladder</h3>
+                <div class="ascii-diagram">
+Speed (latency):
+Register ~1ns   ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+Cache ~10ns     ■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+RAM ~100ns      ■■■■■■■■■■■■■■■■■■■■
+NVMe SSD ~0.1ms ■■■■
+SATA SSD ~0.5ms ■■■
+HDD ~10ms       ■
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Is your AI training I/O-bound?</h3>
+                <p>Dataset 50 GB, epoch needs to read it fully once. GPU computes an epoch in 20 s.</p>
+                <div class="math">
+HDD read time:  50 GB / 150 MB/s ≈ 333 s — GPU starves 16x
+SSD read time:  50 GB / 3 GB/s   ≈ 17 s  — fits under 20 s
+→ On an HDD, the bottleneck is storage, not compute!
+                </div>
+
+                <h3>Example 2: SSD endurance check</h3>
+                <div class="math">
+Drive: 2 TB TLC SSD, 300 write cycles
+Endurance ≈ 2×10¹² × 300 = 600 TBW
+Daily writes of 100 GB → 600 TB / 0.1 TB/day = 6000 days ≈ 16 years
+                </div>
+
+                <h3>Example 3: Random reads</h3>
+                <div class="math">
+Load 10,000 small files of 4 KB each (random access):
+HDD: 10,000 ops × 10 ms ≈ 100 s
+SSD: 10,000 ops × 0.02 ms ≈ 0.2 s
+→ 500x difference for many small files (datasets of many files!)
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Library Analogy</h3>
+                <p>Storage is the whole library; RAM is the reading desk. A librarian (OS) fetches books on request. A hard drive librarian walks slowly; an SSD librarian has a teleporter. Many small books (small files) punish the walking librarian — this is the random-access penalty.</p>
+
+                <h3>2. The Photo Album vs Scrapbook</h3>
+                <p>HDD is like a photo album you flip through — you must turn pages in order-ish to find a photo. SSD is like a scrapbook with an index — jump straight to any photo. But the scrapbook has a limited number of pages you can re-stick (write cycles).</p>
+
+                <h3>3. The Warehouse</h3>
+                <p>RAM = shelves in the shop (fast access, small). Storage = the warehouse (big, cheap, slow to reach). A good business keeps fast-moving items in the shop — that's caching, and it's why storage speed matters less when cache/OS buffering works well.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Benchmark Random vs Sequential Read</h3>
+                <pre><code>import os, time, tempfile
+
+# Create a test file
+path = os.path.join(tempfile.gettempdir(), 'storage_bench.bin')
+with open(path, 'wb') as f:
+    f.write(b'\x00' * (100 * 1024 * 1024))  # 100 MB
+
+CHUNK = 1024 * 1024  # 1 MB
+
+# SEQUENTIAL read: streaming
+start = time.perf_counter()
+with open(path, 'rb') as f:
+    while f.read(CHUNK):
+        pass
+seq = time.perf_counter() - start
+
+# RANDOM reads: 200 scattered 1 MB reads
+start = time.perf_counter()
+with open(path, 'rb') as f:
+    for _ in range(200):
+        f.seek((int.from_bytes(os.urandom(4), 'big') % 100) * CHUNK)
+        f.read(CHUNK)
+rnd = time.perf_counter() - start
+
+print(f"sequential 100 MB: {seq*1000:.1f} ms  ({100/seq/1024*1000:.0f} MB/s)")
+print(f"200 random reads : {rnd*1000:.1f} ms")
+print("Random is usually far slower than sequential on HDDs,")
+print("and much closer on SSDs — try both and compare.")
+os.remove(path)
+</code></pre>
+
+                <h3>Python: Estimate Dataset Read Time</h3>
+                <pre><code>def read_time_seconds(size_gb, speed_mb_per_s):
+    return size_gb * 1024 / speed_mb_per_s
+
+for speed, name in [(150, "HDD"), (3000, "SSD"), (7000, "NVMe")]:
+    t = read_time_seconds(100, speed)
+    print(f"{name:<5} reads 100 GB in {t:.0f}s ({t/60:.1f} min)")
+# HDD    reads 100 GB in 683s (11.4 min)
+# SSD    reads 100 GB in 34s   (0.6 min)
+# NVMe   reads 100 GB in 15s   (0.2 min)
+</code></pre>
+
+                <h3>Python: Watch Your Free Disk Space</h3>
+                <pre><code>import shutil
+
+usage = shutil.disk_usage(".")
+total_gb = usage.total / 2**30
+free_gb = usage.free / 2**30
+print(f"Disk total: {total_gb:.0f} GB, free: {free_gb:.0f} GB")
+
+# Rule: AI checkpoints + datasets can fill disks fast.
+print("Tip: set aside 2-3x your model size for checkpoints.")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>Which storage is non-volatile?
+                        <ol type="a"><li>RAM</li><li>Cache</li><li>Registers</li><li>SSD</li></ol></li><li>Which is fastest for random small reads?
+                        <ol type="a"><li>SSD</li><li>HDD</li><li>Optical disc</li><li>Tape</li></ol></li><li>HDD access time includes:
+                        <ol type="a"><li>Only transfer time</li><li>Only seek time</li><li>Seek + rotational latency + transfer</li><li>Cache hit time</li></ol></li><li>What does IOPS measure?
+                        <ol type="a"><li>Bytes per second</li><li>Random operations per second</li><li>Write cycles</li><li>Disk RPM</li></ol></li><li>Which is the main reason SSDs are faster than HDDs?
+                        <ol type="a"><li>Higher capacity</li><li>Lower cost per GB</li><li>They are always smaller</li><li>No moving parts / flash memory</li></ol></li><li>What is wear leveling?
+                        <ol type="a"><li>Spreading writes evenly across SSD cells</li><li>Reducing disk RPM</li><li>Defragmenting an HDD</li><li>Increasing file size</li></ol></li><li>Which RAID mirrors data?
+                        <ol type="a"><li>RAID 0</li><li>RAID 5</li><li>RAID 1</li><li>RAID 10</li></ol></li><li>A 1 TB SSD at 3 GB/s reads 100 GB in about:
+                        <ol type="a"><li>33 s</li><li>3 s</li><li>333 s</li><li>33 min</li></ol></li><li>Why might an HDD starve a GPU during training?
+                        <ol type="a"><li>HDD is too fast</li><li>HDD has no capacity</li><li>HDD read speed &lt; GPU consumption speed</li><li>HDD is volatile</li></ol></li><li>Which is NOT a real file system?
+                        <ol type="a"><li>NTFS</li><li>HDDFS</li><li>ext4</li><li>APFS</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(d), 2(a), 3(c), 4(b), 5(d), 6(a), 7(c), 8(a), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Read time calculator</strong>: given size in GB and speed in MB/s, return time and minutes.</li>
+                    <li><strong>Endurance estimator</strong>: given capacity and write cycles, print total bytes writable (TBW) and years at a daily write rate.</li>
+                    <li><strong>Benchmark tool</strong>: write sequential + random read benchmarks for files of 10 MB, 100 MB, 1 GB and print a table.</li>
+                    <li><strong>Dataset loader timer</strong>: time how long it takes to stream-read a file in chunks with progress output.</li>
+                    <li><strong>Free-space watcher</strong>: print disk usage for all drives and warn below a threshold.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>I/O-bound detector</strong>: a script that measures dataset read time vs your training epoch time and reports which is the bottleneck.</li>
+                    <li><strong>Simple key-value store</strong>: build a file-based KV store with get/put that handles millions of small records efficiently (batch them!).</li>
+                    <li><strong>Checkpoint manager</strong>: a tool that saves model checkpoints, keeps the last N, and frees old ones.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is the difference between RAM and storage?</li>
+                    <li>Explain how an SSD works at a high level.</li>
+                    <li>Why is random access so much slower on HDDs than SSDs?</li>
+                    <li>What are IOPS and why do they matter for databases?</li>
+                    <li>What is SSD endurance and why do writes wear it out?</li>
+                    <li>Explain the difference between SATA and NVMe.</li>
+                    <li>What is a file system and what does it do?</li>
+                    <li>Compare RAID 0, RAID 1, and RAID 5.</li>
+                    <li>What is swap and why does it make systems slow?</li>
+                    <li>How would you store 10 TB of image files efficiently?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Training is slow and GPU util is 20%. Storage is an HDD. What do you do? (Move to SSD / prefetch / cache dataset in RAM)</li>
+                    <li>Estimate time to copy 500 GB at 150 MB/s vs 3 GB/s.</li>
+                    <li>You have 2 TB SSD with 600 TBW and write 200 GB/day. How many days until wear-out?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do ML pipelines use "data loaders" with workers instead of reading files on the main thread?</li>
+                    <li>How do checkpoint saves affect training throughput?</li>
+                    <li>What storage setup would you recommend for a small training cluster?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing storage with RAM</td>
+                            <td>RAM is fast/temporary; storage is slow/persistent</td>
+                            <td>RAM for working data, storage for files</td>
+                        </tr>
+                        <tr>
+                            <td>Reading big files one byte at a time</td>
+                            <td>Kills throughput with I/O syscalls</td>
+                            <td>Read in large chunks (e.g. 1 MB)</td>
+                        </tr>
+                        <tr>
+                            <td>Loading giant CSVs fully into RAM</td>
+                            <td>Memory crashes on big datasets</td>
+                            <td>Stream, chunk, or memory-map the file</td>
+                        </tr>
+                        <tr>
+                            <td>Judging storage by capacity only</td>
+                            <td>Speed (IOPS/latency) matters just as much</td>
+                            <td>Match storage tier to workload</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming SSD writes are free</td>
+                            <td>Flash cells wear out; endurance is finite</td>
+                            <td>Avoid excess checkpoint churn; monitor TBW</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring random-access patterns</td>
+                            <td>Many small files are brutal for HDDs</td>
+                            <td>Consolidate small files or use SSDs</td>
+                        </tr>
+                        <tr>
+                            <td>Not checking free disk space</td>
+                            <td>Training runs fail with "disk full"</td>
+                            <td>Monitor and clean checkpoints/logs</td>
+                        </tr>
+                        <tr>
+                            <td>Deleting data during a crash (no fsync)</td>
+                            <td>Buffered writes may be lost</td>
+                            <td>Flush/fsync critical data at the right moments</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting that HDDs fragment</td>
+                            <td>Fragmentation increases seek time</td>
+                            <td>Defragment (HDD) or just use SSD</td>
+                        </tr>
+                        <tr>
+                            <td>Relying on one copy of a dataset</td>
+                            <td>Hardware failure loses training data</td>
+                            <td>Backup or use RAID/replication</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│                STORAGE — ONE-PAGER                        │
+├──────────────────────────────────────────────────────────┤
+│  Storage = persistent (non-volatile) data                │
+│  HDD: spinning platters, ~10ms access, cheap per GB       │
+│  SSD: flash memory, ~0.1ms, no moving parts               │
+│  NVMe: SSD over PCIe — the fastest common storage         │
+│  Metrics: capacity, latency, throughput, IOPS, TBW        │
+│  HDD access = seek + rotation + transfer                  │
+│  SSD endurance = capacity × write cycles                  │
+│  File systems organize files/folders (NTFS, ext4, APFS)   │
+│  RAID: 0=strip (fast), 1=mirror (safe), 5=parity (both)  │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>HDD access time</strong> = seek + rotational latency + transfer</li>
+                    <li><strong>Read time</strong> = data_size / read_speed</li>
+                    <li><strong>Time per op</strong> = 1 / IOPS</li>
+                    <li><strong>Endurance (TBW)</strong> = capacity &times; write cycles</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Desk vs library</strong>: RAM = desk (temporary), storage = library (permanent).</li>
+                    <li><strong>"SSD = no walking"</strong>: random access is where SSDs crush HDDs.</li>
+                    <li><strong>RAID 0-1-5</strong>: 0 nothing, 1 mirror, 5 parity — "01=two disks, 5=smart math".</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - Memory</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>

@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: Vectors - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Vectors</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Vectors</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Vector?</h3>
+                <p>A <strong>vector</strong> is an ordered list of numbers that has both <strong>direction</strong> and <strong>magnitude</strong> (length). In 2D we write it as a pair, in 3D as a triple, and in AI we use vectors with hundreds or thousands of numbers.</p>
+
+                <div class="ascii-diagram">
+2D vector:        v = [3, 4]
+3D vector:        w = [1, 0, -2]
+Embedding:        king = [0.12, -0.55, 0.98, ...]   (512 numbers)
+                </div>
+
+                <h3>Two Equivalent Views</h3>
+                <ul>
+                    <li><strong>Geometric view</strong>: an arrow from the origin to a point — has direction and length</li>
+                    <li><strong>Algebraic view</strong>: a list of numbers — each number is a coordinate along one axis</li>
+                </ul>
+
+                <h3>Row vs Column Vectors</h3>
+                <div class="math">
+Row vector:   v = [ 3  4 ]        shape (1, 2)
+Column vector: v = [ 3 ]          shape (2, 1)
+                   [ 4 ]
+                </div>
+                <p>In machine learning, a single data sample is usually a vector. An image of 28&times;28 pixels becomes a vector of 784 numbers when flattened.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Think of a vector as a shopping list</h3>
+                <p>A vector <code>[2, 3, 1]</code> could mean "2 apples, 3 bananas, 1 mango." The <em>position</em> in the list tells you which fruit, and the <em>number</em> tells you the quantity:</p>
+                <div class="ascii-diagram">
+Position:   apples   bananas   mangoes
+List:       [   2        3        1   ]
+                </div>
+
+                <h3>Or as an arrow</h3>
+                <p>Draw an arrow from the origin to the point <code>(3, 4)</code>. The arrow has a length (5, by Pythagoras) and a direction (up-and-right). That arrow <em>is</em> the vector:</p>
+                <div class="ascii-diagram">
+y
+|      * (3,4)
+|     /|
+|    / | 4 units
+|   /  |
+|  /   |
+| /    |
+|/_____|______ x
+   3 units
+                </div>
+
+                <h3>Vectors are the atoms of AI</h3>
+                <p>Every image, word, sentence, and audio clip in a model becomes a vector. Similar things have <strong>similar vectors</strong> — that single idea powers search, recommendation, and generation.</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>A vector is <strong>a single thing described by many numbers</strong>. The more numbers, the more detail it can capture — but also the more memory it costs.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>~300 BC</td>
+                            <td>Euclid's geometry deals with magnitudes (lengths) and directions implicitly</td>
+                        </tr>
+                        <tr>
+                            <td>1637</td>
+                            <td>Descartes' coordinates give every point a pair of numbers</td>
+                        </tr>
+                        <tr>
+                            <td>1843</td>
+                            <td>Hamilton invents quaternions while walking by a Dublin bridge — carves the formula in stone</td>
+                        </tr>
+                        <tr>
+                            <td>1881</td>
+                            <td>Gibbs formalizes vector analysis for physics (dot product, cross product)</td>
+                        </tr>
+                        <tr>
+                            <td>1888</td>
+                            <td>Peano gives the modern definition of a vector space</td>
+                        </tr>
+                        <tr>
+                            <td>1900s</td>
+                            <td>Vectors become standard in physics and engineering</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>word2vec shows word meanings live as vectors — "vector" enters everyday AI</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The modern arrow notation for vectors was popularized by the physicist <strong>Josiah Willard Gibbs</strong>, who also invented the vector dot and cross products in the 1880s.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Where Vectors Power Real Systems</h3>
+
+                <h4>1. Embeddings</h4>
+                <p>Words, users, and products become vectors. Similar meanings &rarr; nearby vectors. This is the basis of search, recommendations, and chatbots:</p>
+                <div class="ascii-diagram">
+king    [0.55, 0.22, -0.13, ...]
+queen   [0.52, 0.20,  0.11, ...]   (close to king)
+banana  [-0.9, 0.7, 0.3, ...]      (far from king)
+                </div>
+
+                <h4>2. Vector Databases</h4>
+                <p>RAG systems store documents as vectors. At query time they find the <strong>nearest vectors</strong> — documents whose embeddings are closest to the question's embedding. That is vector math doing search.</p>
+
+                <h4>3. Feature Vectors in ML</h4>
+                <p>A data point is a vector of features: <code>[age, income, clicks, ...]</code>. The whole dataset is a list of vectors, usually stacked into a matrix.</p>
+
+                <h4>4. Loss and Gradients</h4>
+                <p>The gradient of a loss function is a vector — one number per parameter, telling you how to move in parameter space (Chapters 11&ndash;13).</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>Whenever you see <code>shape=(batch, features)</code> in PyTorch, the "features" axis is a vector per sample. Thinking in vectors makes shape errors obvious.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Vector Addition and Subtraction</h3>
+                <div class="math">
+v = [1, 2],  w = [3, 4]
+
+v + w = [1+3, 2+4] = [4, 6]
+v - w = [1-3, 2-4] = [-2, -2]
+                </div>
+
+                <h3>2. Scalar Multiplication</h3>
+                <div class="math">
+c &times; v = [c&times;v&#8321;, c&times;v&#8322;, ...]
+
+3 &times; [1, 2] = [3, 6]
+0.5 &times; [4, 2] = [2, 1]
+                </div>
+
+                <h3>3. Norm (Length / Magnitude)</h3>
+                <p>The norm measures how long a vector is. For <code>v = [v&#8321;, v&#8322;]</code>:</p>
+                <div class="math">
+||v|| = &radic;(v&#8321;&sup2; + v&#8322;&sup2;)
+
+||[3, 4]|| = &radic;(9 + 16) = &radic;25 = 5
+                </div>
+                <p>This is just Pythagoras' theorem. A vector with <code>||v|| = 1</code> is called a <strong>unit vector</strong>.</p>
+
+                <h3>4. The Dot Product</h3>
+                <p>The dot product multiplies matching entries and adds them:</p>
+                <div class="math">
+v &middot; w = v&#8321;w&#8321; + v&#8322;w&#8322; + ...
+
+[1, 2] &middot; [3, 4] = 1&times;3 + 2&times;4 = 3 + 8 = 11
+                </div>
+                <p>Geometrically: <code>v &middot; w = ||v|| &times; ||w|| &times; cos(&theta;)</code>, where &theta; is the angle between them. The dot product is the workhorse of machine learning — attention, similarity, and matrix multiplication all use it.</p>
+
+                <h3>5. Cosine Similarity</h3>
+                <p>Similarity between two vectors, ignoring their lengths:</p>
+                <div class="math">
+cos(&theta;) = (v &middot; w) / (||v|| &times; ||w||)
+
+Range: -1 (opposite) to +1 (same direction)
+0 means perpendicular (unrelated)
+                </div>
+                <p>This is THE standard similarity measure for embeddings.</p>
+
+                <h3>6. Vector Projection</h3>
+                <p>Projection answers: <em>"how much of v points along w?"</em> It is the shadow v casts onto w — and it appears everywhere in ML (PCA, attention, residual connections):</p>
+                <div class="math">
+proj_w(v) = ( (v &middot; w) / (w &middot; w) ) &times; w
+
+Example: v = [3, 4], w = [1, 0]  (the x-axis)
+v &middot; w = 3,   w &middot; w = 1
+
+proj = (3/1) &times; [1, 0] = [3, 0]
+
+Shadow of [3,4] on the x-axis is [3,0];
+the leftover perpendicular part is [0,4].
+                </div>
+                <p>The scalar <code>(v &middot; w)/(w &middot; w)</code> is the projection coefficient. The difference <code>v - proj_w(v)</code> is the perpendicular (residual) part — the exact decomposition used in orthogonal projections and regression residuals.</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Adding Two Vectors (Tip-to-Tail)</h3>
+                <div class="ascii-diagram">
+y
+|          .
+|        /   &lt;-- w = [2,1]
+|      /
+|    . &lt;-- v = [1,2] starts here
+|  /      v+w = [3,3]
+|/
++__________&gt; x
+
+Start at origin, draw v, then draw w from v's tip.
+The result v+w goes from origin to the final tip.
+                </div>
+
+                <h3>2. The Norm (Pythagoras in Disguise)</h3>
+                <div class="ascii-diagram">
+y
+|       *
+|      /|
+|     / | 4
+|    /  |
+|   /   |
+|  /    |
+| /_____|____ x
+    3
+Length = &radic;(3&sup2; + 4&sup2;) = 5
+                </div>
+
+                <h3>3. The Dot Product and the Angle</h3>
+                <div class="ascii-diagram">
+w
+|\
+| \        v &middot; w = ||v|| ||w|| cos(&theta;)
+|  \       --&gt; if &theta; = 90&deg;, dot = 0
+|   \      --&gt; if &theta; = 0&deg;,  dot = ||v|| ||w||
+|    \
+|     \
++------&gt; v
+ (angle &theta; between them)
+                </div>
+
+                <h3>4. Similar Vectors vs Dissimilar Vectors</h3>
+                <div class="ascii-diagram">
+Close (similar):            Far (dissimilar):
+king .                      banana .
+     .                      .
+      .                     .
+       . queen              .
+                            . cat
+Small angle &theta;            Large angle &theta;
+cos(&theta;) near 1            cos(&theta;) near 0
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Compute the Dot Product</h3>
+                <div class="math">
+v = [2, -1, 3]     w = [1, 4, -2]
+
+v &middot; w = 2&times;1 + (-1)&times;4 + 3&times;(-2)
+        = 2 - 4 - 6
+        = -8
+                </div>
+
+                <h3>Example 2: Are [1, 2] and [2, -1] perpendicular?</h3>
+                <div class="math">
+v &middot; w = 1&times;2 + 2&times;(-1) = 2 - 2 = 0
+
+Dot product = 0  --&gt; YES, they are perpendicular.
+                </div>
+
+                <h3>Example 3: Cosine Similarity of Two Embeddings</h3>
+                <div class="math">
+a = [1, 2],  b = [2, 4]      (b is exactly 2 &times; a)
+
+a &middot; b = 1&times;2 + 2&times;4 = 10
+||a|| = &radic;5,  ||b|| = &radic;20
+
+cos(&theta;) = 10 / (&radic;5 &times; &radic;20) = 10 / &radic;100 = 1.0
+
+cos = 1.0  --&gt; perfectly similar direction. A scaled-up
+vector means "the same thing, more intense."
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Walk Directions Analogy</h3>
+                <p>A vector is like walk directions: "go 3 blocks east, 4 blocks north." Adding vectors is walking both sets of directions. The norm is how far you end up from home as the crow flies.</p>
+
+                <h3>2. The Personality Test Analogy</h3>
+                <p>Think of a person described by answers to 5 questions: <code>[7, 3, 9, 2, 5]</code>. That vector describes a personality. Two people with similar answers are "similar vectors." An embedding is the same idea for words or products.</p>
+
+                <h3>3. The Team Project Analogy</h3>
+                <p>Dot product is like grading collaboration: for each task, multiply each person's effort, then sum. If both work hard on the same tasks, the score is high. The angle between their effort vectors measures how aligned they are.</p>
+
+                <h3>4. The Ruler vs Compass Analogy</h3>
+                <p>The norm is a ruler (how long), direction is a compass (which way). Two vectors can have different lengths but the same direction — cosine similarity ignores the ruler and compares only the compass.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Vector Operations From Scratch</h3>
+                <pre><code>import math
+
+v = [1, 2]
+w = [3, 4]
+
+def add(u, v):
+    return [a + b for a, b in zip(u, v)]
+
+def scale(c, v):
+    return [c * x for x in v]
+
+def dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+def norm(v):
+    return math.sqrt(dot(v, v))
+
+def cosine_similarity(u, v):
+    return dot(u, v) / (norm(u) * norm(v))
+
+print(add(v, w))                       # [4, 6]
+print(scale(3, v))                     # [3, 6]
+print(dot(v, w))                       # 11
+print(norm([3, 4]))                    # 5.0
+print(cosine_similarity([1, 2], [2, 4]))  # 1.0 (same direction)
+</code></pre>
+
+                <h3>Python: NumPy Way</h3>
+                <pre><code>import numpy as np
+
+v = np.array([1, 2])
+w = np.array([3, 4])
+
+print(v + w)                 # [4 6]
+print(3 * v)                 # [3 6]
+print(np.dot(v, w))          # 11
+print(np.linalg.norm(v))     # 2.236...
+print(np.linalg.norm([3,4])) # 5.0
+
+# Cosine similarity with a batch of vectors
+embeddings = np.array([[1, 2], [2, 4], [1, 0]])
+query = np.array([1, 2])
+
+# Normalize and dot: cosine similarity for all at once
+norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
+normalized = embeddings / norms
+print(normalized @ normalized[0])  # similarity of each vs row 0
+</code></pre>
+
+                <h3>Python: Projection (Shadow) of One Vector on Another</h3>
+                <pre><code>def projection(v, w):
+    """Project v onto w: the shadow of v along w."""
+    coef = dot(v, w) / dot(w, w)
+    return [coef * x for x in w]
+
+def dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+v = [3, 4]
+w = [1, 0]
+
+proj = projection(v, w)       # [3.0, 0.0]
+residual = [a - b for a, b in zip(v, proj)]  # [0.0, 4.0]
+
+print(proj)                   # the shadow on the x-axis
+print(residual)               # the perpendicular leftover
+</code></pre>
+
+                <h3>Python: Find Nearest Embedding (Mini Vector Search)</h3>
+                <pre><code>import numpy as np
+
+# Our "vector database"
+docs = {
+    "cat":   np.array([0.9, 0.1, 0.2]),
+    "dog":   np.array([0.8, 0.2, 0.1]),
+    "car":   np.array([0.1, 0.9, 0.8]),
+    "bus":   np.array([0.2, 0.8, 0.9]),
+}
+query = np.array([0.85, 0.15, 0.1])   # "kitten"
+
+def cosine_similarity(a, b):
+    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
+
+results = sorted(
+    ((cosine_similarity(query, vec), name) for name, vec in docs.items()),
+    reverse=True,
+)
+for score, name in results:
+    print(f"{name}: {score:.3f}")
+
+# Output: cat wins -- the query is most similar to "cat"
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>The norm of <code>[3, 4]</code> is:
+                        <ol type="a">
+                            <li>7</li>
+                            <li>5</li>
+                            <li>12</li>
+                            <li>1</li>
+                        </ol>
+                    </li>
+                    <li><code>[1, 2] &middot; [3, 4]</code> equals:
+                        <ol type="a">
+                            <li>10</li>
+                            <li>11</li>
+                            <li>12</li>
+                            <li>24</li>
+                        </ol>
+                    </li>
+                    <li>Two vectors are perpendicular when their dot product is:
+                        <ol type="a">
+                            <li>1</li>
+                            <li>-1</li>
+                            <li>0</li>
+                            <li>Maximum</li>
+                        </ol>
+                    </li>
+                    <li>Cosine similarity ranges from:
+                        <ol type="a">
+                            <li>0 to 1</li>
+                            <li>-1 to 1</li>
+                            <li>-1 to 0</li>
+                            <li>0 to 100</li>
+                        </ol>
+                    </li>
+                    <li>A unit vector has norm equal to:
+                        <ol type="a">
+                            <li>0</li>
+                            <li>1</li>
+                            <li>2</li>
+                            <li>Its dimension</li>
+                        </ol>
+                    </li>
+                    <li><code>[2, 3] + [1, -1]</code> equals:
+                        <ol type="a">
+                            <li>[3, 2]</li>
+                            <li>[2, 1]</li>
+                            <li>[3, 4]</li>
+                            <li>[2, -3]</li>
+                        </ol>
+                    </li>
+                    <li>A 28&times;28 image flattened becomes a vector of length:
+                        <ol type="a">
+                            <li>28</li>
+                            <li>56</li>
+                            <li>784</li>
+                            <li>2828</li>
+                        </ol>
+                    </li>
+                    <li>If <code>cos(&theta;) = 0</code> between two vectors, they are:
+                        <ol type="a">
+                            <li>Identical</li>
+                            <li>Opposite</li>
+                            <li>Perpendicular</li>
+                            <li>Parallel</li>
+                        </ol>
+                    </li>
+                    <li>The dot product of <code>[1, 0]</code> and <code>[0, 1]</code> is:
+                        <ol type="a">
+                            <li>1</li>
+                            <li>0</li>
+                            <li>-1</li>
+                            <li>2</li>
+                        </ol>
+                    </li>
+                    <li>Which similarity measure ignores vector length?
+                        <ol type="a">
+                            <li>Dot product</li>
+                            <li>Norm</li>
+                            <li>Cosine similarity</li>
+                            <li>Addition</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(c), 4(b), 5(b), 6(a), 7(c), 8(c), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement norm and cosine similarity WITHOUT NumPy, using only <code>math</code>.</li>
+                    <li>Write a function that checks whether two vectors are perpendicular.</li>
+                    <li>Normalize a list of vectors so each has norm 1.</li>
+                    <li>Build a mini vector database of 5 items and a search function that returns the top-2 most similar items to a query.</li>
+                    <li>Generate two random vectors and verify that <code>v &middot; w = ||v|| ||w|| cos(&theta;)</code> numerically.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Similarity Explorer</strong>: build a CLI that finds the most similar movie/book from a small dataset of hand-made embeddings.</li>
+                    <li><strong>Vector Arithmetic Demo</strong>: show that king - man + woman &asymp; queen using toy 3D vectors and print all pair similarities.</li>
+                    <li><strong>Document Retriever</strong>: write 5 short documents, convert them to word-count vectors, and implement cosine search. A baby RAG system!</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is a vector? Give both the geometric and algebraic views.</li>
+                    <li>What is the dot product? What does it measure geometrically?</li>
+                    <li>What is the difference between dot product and cosine similarity?</li>
+                    <li>When would cosine similarity be better than Euclidean distance?</li>
+                    <li>What is a unit vector and how do you compute it?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Find the angle between <code>[1, 0]</code> and <code>[1, 1]</code>.</li>
+                    <li>Given three vectors, which pair is most similar using cosine similarity?</li>
+                    <li>Prove that <code>v &middot; w = 0</code> implies perpendicular vectors in 2D.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do we normalize embeddings before computing similarity?</li>
+                    <li>How does a vector database find similar items quickly?</li>
+                    <li>Explain how word2vec embeddings capture meaning using vector arithmetic.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing dot product with element-wise multiplication</td>
+                            <td>Computing <code>[1,2] &middot; [3,4]</code> as <code>[3,8]</code></td>
+                            <td>Dot product SUMS the element products: <code>3 + 8 = 11</code></td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the square root in the norm</td>
+                            <td>Writing <code>||[3,4]|| = 9 + 16 = 25</code></td>
+                            <td>Norm = <code>&radic;(sum of squares) = 5</code>, not 25</td>
+                        </tr>
+                        <tr>
+                            <td>Dividing by zero in cosine similarity</td>
+                            <td>Computing similarity with a zero vector</td>
+                            <td>Check <code>||v|| &gt; 0</code> before dividing; zero vector has undefined direction</td>
+                        </tr>
+                        <tr>
+                            <td>Using Euclidean distance when scale matters</td>
+                            <td>Comparing embeddings of different magnitudes with distance</td>
+                            <td>Use cosine similarity when only direction matters</td>
+                        </tr>
+                        <tr>
+                            <td>Adding vectors of different lengths</td>
+                            <td><code>[1,2] + [1,2,3]</code> silently failing or erroring</td>
+                            <td>Vectors must have matching dimensions for element-wise ops</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring vector dimensions in ML shapes</td>
+                            <td>Confusing a vector <code>(784,)</code> with a matrix <code>(784,1)</code></td>
+                            <td>In NumPy/PyTorch shapes <code>(n,)</code> and <code>(n,1)</code> are different — check shape first</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking cosine similarity is a distance</td>
+                            <td>Subtracting cosine from 1 and calling it "distance" without care</td>
+                            <td>Cosine similarity is a similarity (higher = closer); cosine distance = <code>1 - sim</code> is not a true metric</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                      VECTORS CHEAT SHEET                    │
+├───────────────────────────────────────────────────────────┤
+│  • Vector = ordered list of numbers (arrow or list view)   │
+│  • Add: element-wise; Scale: multiply each element         │
+│  • Norm:  ||v|| = &radic;&Sigma;v&#8321;&sup2;   (length)          │
+│  • Dot:   v&middot;w = &Sigma;v&#8321;w&#8321;   (scalar!)            │
+│  • Angle: v&middot;w = ||v||||w||cos(&theta;)                    │
+│  • Perpendicular &hArr; dot = 0                            │
+│  • Cosine sim: (v&middot;w)/(||v||||w||)  in [-1, 1]          │
+│  • Projection: proj_w(v) = ((v&middot;w)/(w&middot;w))w             │
+│  • Embeddings = vectors; similar meaning &rarr; near vectors │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Norm</strong>: <code>||v|| = &radic;(v&#8321;&sup2; + v&#8322;&sup2; + ...)</code></li>
+                    <li><strong>Dot product</strong>: <code>v &middot; w = &Sigma; v&#8321;w&#8321;</code></li>
+                    <li><strong>Geometric dot product</strong>: <code>v &middot; w = ||v|| &middot; ||w|| &middot; cos(&theta;)</code></li>
+                    <li><strong>Cosine similarity</strong>: <code>(v &middot; w) / (||v|| &middot; ||w||)</code></li>
+                    <li><strong>Unit vector</strong>: <code>&ucirc; = v / ||v||</code></li>
+                    <li><strong>Projection</strong>: <code>proj_w(v) = ((v &middot; w)/(w &middot; w)) &times; w</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Dot product = "multiply and sum"</strong> — it squashes two vectors into one number</li>
+                    <li><strong>Norm = crow-fly distance</strong> from the origin</li>
+                    <li><strong>Cosine = angle, not length</strong> — compare directions only</li>
+                    <li><strong>ML hook</strong>: embeddings are vectors; "similar things &rarr; similar vectors" is the #1 mental model</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Linear Algebra</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - Matrices &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

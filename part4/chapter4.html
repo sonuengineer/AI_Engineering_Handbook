@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 4: Reinforcement Learning - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: Reinforcement Learning</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: Reinforcement Learning</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is Reinforcement Learning?</h3>
+                <p><strong>Reinforcement learning (RL)</strong> is a branch of machine learning in which an <strong>agent</strong> learns to make sequential decisions by interacting with an <strong>environment</strong>, receiving <strong>rewards</strong> or penalties as feedback, and adjusting its behavior to maximize cumulative reward over time. Unlike supervised learning, RL has no labeled dataset of "correct answers" — the agent must discover good behavior through trial and error.</p>
+
+                <p>Formally, RL problems are modeled as a <strong>Markov Decision Process (MDP)</strong>, defined by the tuple:</p>
+
+                <div class="math">
+MDP = (S, A, P, R, &gamma;)
+
+S      – set of states
+A      – set of actions
+P(s'|s,a) – transition probability: P(next state | current state, action)
+R(s,a) – reward function
+&gamma;      – discount factor, 0 &le; &gamma; &le; 1
+                </div>
+
+                <p>At each discrete time step <code>t</code>, the agent observes a state <code>s_t</code>, selects an action <code>a_t</code> according to a <strong>policy</strong> &pi;, receives a reward <code>r_t</code>, and transitions to a new state <code>s_{t+1}</code>. This loop repeats until a terminal state is reached (episodic tasks) or indefinitely (continuing tasks).</p>
+
+                <h3>Core Components</h3>
+                <ul>
+                    <li><strong>Agent:</strong> The learner/decision-maker (e.g., a robot, a game-playing program, a trading bot).</li>
+                    <li><strong>Environment:</strong> Everything the agent interacts with; it responds to actions with new states and rewards.</li>
+                    <li><strong>State (s):</strong> A representation of the environment's current situation.</li>
+                    <li><strong>Action (a):</strong> A choice available to the agent at a given state.</li>
+                    <li><strong>Reward (r):</strong> A scalar feedback signal indicating how good an action was.</li>
+                    <li><strong>Policy (&pi;):</strong> A mapping from states to actions — the agent's strategy. Can be deterministic (&pi;(s) = a) or stochastic (&pi;(a|s) = probability of a given s).</li>
+                    <li><strong>Value function (V, Q):</strong> An estimate of expected long-term return from a state or state-action pair.</li>
+                    <li><strong>Return (G_t):</strong> The discounted sum of future rewards from time t onward.</li>
+                </ul>
+
+                <p>The <strong>goal</strong> of RL is to find an optimal policy &pi;* that maximizes the expected cumulative discounted reward:</p>
+
+                <div class="math">
+G_t = r_t + &gamma;r_{t+1} + &gamma;&sup2;r_{t+2} + &gamma;&sup3;r_{t+3} + ...
+    = &sum;_{k=0}^{&infin;} &gamma;^k r_{t+k}
+
+&pi;* = argmax_&pi; E[G_t | &pi;]
+                </div>
+
+                <h3>Model-Based vs. Model-Free RL</h3>
+                <p>RL algorithms split into two broad families:</p>
+                <ul>
+                    <li><strong>Model-based:</strong> The agent learns (or is given) the transition function P and reward function R, then plans using that model (e.g., value iteration, Monte Carlo Tree Search).</li>
+                    <li><strong>Model-free:</strong> The agent learns directly from experience without ever building an explicit model of the environment (e.g., Q-learning, SARSA, policy gradients). Most practical RL — including this chapter's focus — is model-free.</li>
+                </ul>
+
+                <p>Model-free methods further split into <strong>value-based</strong> (learn a value function, derive policy from it — e.g., Q-learning) and <strong>policy-based</strong> (learn the policy directly — e.g., REINFORCE, actor-critic).</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Learning by Trial and Error</h3>
+                <p>Imagine teaching a dog a new trick. You don't hand it a labeled dataset of "correct paw positions." Instead, the dog tries something, and if it happens to sit on command, you give it a treat. Over many repetitions, the dog learns which actions in which situations lead to treats. That is reinforcement learning in a nutshell: <strong>behavior is shaped by consequences</strong>, not by explicit instruction.</p>
+
+                <h3>The Credit Assignment Problem</h3>
+                <p>A tricky part of RL is that rewards can be <strong>delayed</strong>. In chess, you might make a brilliant move on turn 10 but only find out you won (or lost) on turn 40. The agent has to figure out which of its many past actions actually deserve credit for the eventual outcome — this is called the <strong>credit assignment problem</strong>, and it's why RL uses discounted, cumulative returns rather than immediate rewards alone.</p>
+
+                <h3>Exploration vs. Exploitation</h3>
+                <p>At every decision point the agent faces a dilemma:</p>
+                <ul>
+                    <li><strong>Exploit:</strong> Choose the action currently believed to be best, to maximize reward now.</li>
+                    <li><strong>Explore:</strong> Try a different, possibly suboptimal action, to gather more information that might reveal an even better strategy.</li>
+                </ul>
+                <p>Pure exploitation risks getting stuck in a locally good but globally poor strategy. Pure exploration never capitalizes on what's been learned. Nearly every RL algorithm bakes in some explicit mechanism (&epsilon;-greedy, softmax/Boltzmann exploration, upper-confidence bounds, entropy bonuses) to balance the two.</p>
+
+                <div class="ascii-diagram">
+                 Exploration <----------------------> Exploitation
+             (try new things)                    (use best known action)
+
+    &epsilon; = 1.0 --------------------------------------------- &epsilon; = 0.0
+    "always random"                                    "always greedy"
+
+    Typical schedule: start high &epsilon;, decay over episodes
+    &epsilon;_t = max(&epsilon;_min, &epsilon;_0 &middot; decay_rate^t)
+                </div>
+
+                <h3>Value Functions as "How Good Is This?"</h3>
+                <p>A <strong>value function</strong> answers: "If I'm in this state (or take this action in this state), and then follow my policy forever after, how much total reward should I expect?" It compresses an uncertain, branching future into a single number the agent can compare across choices — much like a chess player evaluating a board position without calculating every possible game to the end.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1950s</td>
+                            <td>Richard Bellman develops dynamic programming and the Bellman equation, the mathematical backbone of RL</td>
+                        </tr>
+                        <tr>
+                            <td>1957</td>
+                            <td>Bellman introduces Markov Decision Processes as a formal framework for sequential decision-making</td>
+                        </tr>
+                        <tr>
+                            <td>1980s</td>
+                            <td>Richard Sutton and Andrew Barto formalize temporal-difference (TD) learning, unifying Monte Carlo and dynamic programming ideas</td>
+                        </tr>
+                        <tr>
+                            <td>1989</td>
+                            <td>Chris Watkins introduces <strong>Q-learning</strong> in his PhD thesis, proving convergence to the optimal action-value function</td>
+                        </tr>
+                        <tr>
+                            <td>1992</td>
+                            <td>Gerald Tesauro's TD-Gammon uses TD learning to reach near-expert backgammon play, an early landmark for RL</td>
+                        </tr>
+                        <tr>
+                            <td>1998</td>
+                            <td>Sutton and Barto publish <em>Reinforcement Learning: An Introduction</em>, the field's defining textbook</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>DeepMind's Deep Q-Network (DQN) learns to play Atari games directly from pixels, launching deep RL</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>AlphaGo defeats world champion Lee Sedol at Go, combining deep RL with Monte Carlo Tree Search</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Proximal Policy Optimization (PPO) is published, becoming a robust, widely used policy-gradient default</td>
+                        </tr>
+                        <tr>
+                            <td>2019</td>
+                            <td>AlphaStar (StarCraft II) and OpenAI Five (Dota 2) demonstrate RL at scale in complex, real-time multi-agent games</td>
+                        </tr>
+                        <tr>
+                            <td>2022&ndash;2023</td>
+                            <td>RLHF (Reinforcement Learning from Human Feedback) becomes central to aligning large language models, e.g., InstructGPT and ChatGPT</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Q-learning's "Q" doesn't stand for anything fancy — Watkins simply chose it as the next available letter after value functions were already denoted V. It has since become one of the most recognized letters in machine learning.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Agent-Environment Loop</h3>
+                <p>In production RL systems, the agent and environment run as a tight interaction loop, typically implemented with a standardized interface (the Gymnasium/OpenAI Gym API is the de facto standard):</p>
+
+                <div class="ascii-diagram">
+        +-------------+        action a_t         +-----------------+
+        |             | -------------------------> |                  |
+        |    Agent    |                             |   Environment    |
+        |  (policy)   | <------------------------- |                  |
+        |             |   state s_{t+1}, reward r_t +-----------------+
+        +-------------+
+
+        Loop:
+        1. env.reset()          -> s_0
+        2. a_t = agent.act(s_t)
+        3. s_{t+1}, r_t, done   = env.step(a_t)
+        4. agent.learn(s_t, a_t, r_t, s_{t+1})
+        5. s_t = s_{t+1}; repeat until done
+                </div>
+
+                <h3>Tabular vs. Function Approximation</h3>
+                <p>When the state space is small and discrete (e.g., a 4x4 grid world), Q-values can be stored explicitly in a table — one entry per (state, action) pair. This is <strong>tabular RL</strong>. When state spaces are large or continuous (images, sensor readings), a table is infeasible; instead a function approximator (linear model, decision tree, or neural network) estimates Q(s,a) or &pi;(a|s). This chapter focuses on the tabular case, which is the clearest lens for understanding the underlying mathematics before moving to deep RL.</p>
+
+                <h3>On-Policy vs. Off-Policy Learning</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Property</th>
+                            <th>On-Policy (SARSA)</th>
+                            <th>Off-Policy (Q-learning)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Update target uses</td>
+                            <td>The action the agent actually takes next</td>
+                            <td>The best possible next action (greedy), regardless of what's actually taken</td>
+                        </tr>
+                        <tr>
+                            <td>Learns about</td>
+                            <td>The policy currently being followed (including exploration)</td>
+                            <td>The optimal policy, even while exploring</td>
+                        </tr>
+                        <tr>
+                            <td>Sample reuse</td>
+                            <td>Data must come from current policy</td>
+                            <td>Can reuse old experience (replay buffers)</td>
+                        </tr>
+                        <tr>
+                            <td>Typical risk profile</td>
+                            <td>More conservative near hazards it explores into</td>
+                            <td>Can be more aggressive/optimistic</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Engineering Concerns in Practice</h3>
+                <ul>
+                    <li><strong>Reward shaping:</strong> Poorly designed rewards lead to unintended behavior ("reward hacking"). Sparse rewards (only at episode end) slow learning; shaped rewards must be designed carefully to not change the optimal policy.</li>
+                    <li><strong>Sample efficiency:</strong> Real-world interaction (robotics, trading) is expensive. Techniques like experience replay and off-policy learning reuse data to reduce the number of live interactions needed.</li>
+                    <li><strong>Stability:</strong> Because the agent's own policy generates the data it learns from, RL training can be unstable — a bad update changes future data collection, which can compound errors.</li>
+                    <li><strong>Simulation-to-real gap:</strong> Policies trained in simulation often fail when deployed on real hardware due to unmodeled dynamics; domain randomization helps bridge this gap.</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Markov Property</h3>
+                <p>An MDP assumes the <strong>Markov property</strong>: the future depends only on the current state, not the full history.</p>
+                <div class="math">
+P(s_{t+1} | s_t, a_t, s_{t-1}, a_{t-1}, ..., s_0, a_0) = P(s_{t+1} | s_t, a_t)
+                </div>
+
+                <h3>State-Value and Action-Value Functions</h3>
+                <p>The <strong>state-value function</strong> V<sup>&pi;</sup>(s) is the expected return starting in state s and following policy &pi; thereafter:</p>
+                <div class="math">
+V<sup>&pi;</sup>(s) = E<sub>&pi;</sub>[G_t | s_t = s]
+         = E<sub>&pi;</sub>[&sum;_{k=0}^{&infin;} &gamma;^k r_{t+k} | s_t = s]
+                </div>
+
+                <p>The <strong>action-value function</strong> Q<sup>&pi;</sup>(s,a) is the expected return starting in state s, taking action a, then following &pi;:</p>
+                <div class="math">
+Q<sup>&pi;</sup>(s,a) = E<sub>&pi;</sub>[G_t | s_t = s, a_t = a]
+                </div>
+
+                <h3>The Bellman Equation</h3>
+                <p>Value functions satisfy a recursive relationship — the <strong>Bellman equation</strong> — that expresses the value of a state in terms of the values of successor states:</p>
+                <div class="math">
+V<sup>&pi;</sup>(s) = &sum;_a &pi;(a|s) &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma;V<sup>&pi;</sup>(s') ]
+
+Q<sup>&pi;</sup>(s,a) = &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma; &sum;_{a'} &pi;(a'|s') Q<sup>&pi;</sup>(s',a') ]
+                </div>
+
+                <p>The <strong>Bellman optimality equation</strong> defines the value function of the optimal policy &pi;*:</p>
+                <div class="math">
+V*(s) = max_a &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma;V*(s') ]
+
+Q*(s,a) = &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma; max_{a'} Q*(s',a') ]
+
+&pi;*(s) = argmax_a Q*(s,a)
+                </div>
+
+                <h3>Q-Learning Update Rule</h3>
+                <p>Q-learning is a model-free, off-policy algorithm that directly estimates Q* using sampled transitions, without ever knowing P or R explicitly. After observing (s, a, r, s'), it updates:</p>
+                <div class="math">
+Q(s,a) &larr; Q(s,a) + &alpha; [ r + &gamma; max_{a'} Q(s',a') &minus; Q(s,a) ]
+                        \_____________________________/
+                                 TD target
+                        \___________________________________/
+                                    TD error (&delta;)
+
+&alpha;  – learning rate (step size), 0 &lt; &alpha; &le; 1
+&gamma;  – discount factor
+                </div>
+
+                <p>This is a form of <strong>temporal-difference (TD) learning</strong>: instead of waiting for the full episode return (as in Monte Carlo methods), the agent bootstraps — it updates its estimate using another estimate (max<sub>a'</sub> Q(s',a')) one step ahead.</p>
+
+                <h3>SARSA Update Rule (On-Policy Contrast)</h3>
+                <div class="math">
+Q(s,a) &larr; Q(s,a) + &alpha; [ r + &gamma;Q(s',a') &minus; Q(s,a) ]
+
+(SARSA uses the action a' actually chosen by the current policy;
+ Q-learning uses the greedy max over a', regardless of what's chosen next)
+                </div>
+
+                <h3>&epsilon;-Greedy Policy</h3>
+                <div class="math">
+&pi;(a|s) = { 1 &minus; &epsilon; + &epsilon;/|A|   if a = argmax_a Q(s,a)
+           { &epsilon;/|A|                    otherwise
+                </div>
+
+                <h3>Convergence Guarantee</h3>
+                <p>Tabular Q-learning is proven to converge to Q* with probability 1, provided:</p>
+                <ol>
+                    <li>Every state-action pair is visited infinitely often (sufficient exploration).</li>
+                    <li>The learning rate &alpha; decays appropriately: &sum;&alpha;_t = &infin; and &sum;&alpha;_t&sup2; &lt; &infin; (e.g., &alpha;_t = 1/t).</li>
+                </ol>
+
+                <h3>Discount Factor Effects</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>&gamma; value</th>
+                            <th>Agent behavior</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>&gamma; = 0</td>
+                            <td>Fully myopic — only cares about immediate reward</td>
+                        </tr>
+                        <tr>
+                            <td>&gamma; close to 0 (e.g., 0.5)</td>
+                            <td>Heavily discounts future rewards, prefers short-term gains</td>
+                        </tr>
+                        <tr>
+                            <td>&gamma; close to 1 (e.g., 0.99)</td>
+                            <td>Far-sighted — values long-term reward almost as much as immediate</td>
+                        </tr>
+                        <tr>
+                            <td>&gamma; = 1</td>
+                            <td>No discounting; only valid for episodic tasks with guaranteed termination</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>The Reinforcement Learning Loop</h3>
+                <div class="ascii-diagram">
+                     +-----------+
+             action  |           |
+      +-------------→|   Agent   |
+      |               |           |
+      |               +-----------+
+      |                     ↑
+   reward, state             | policy π(a|s)
+      |                     |
+      |               +-----------+
+      |               |           |
+      +---------------|Environment|
+      state s_t, r_t   |           |
+                        +-----------+
+
+  t=0: observe s_0
+  t=0: choose a_0 ~ π(a|s_0)
+  t=0: environment returns r_0, s_1
+  t=1: choose a_1 ~ π(a|s_1)
+  ... repeat until terminal state or max steps
+                </div>
+
+                <h3>Grid World Example</h3>
+                <div class="ascii-diagram">
+  +---+---+---+---+
+  | S |   |   |   |     S = start
+  +---+---+---+---+     G = goal (reward +10)
+  |   | # |   |   |     # = wall (blocked)
+  +---+---+---+---+     H = hazard (reward -10, terminal)
+  |   |   | H |   |
+  +---+---+---+---+
+  |   |   |   | G |
+  +---+---+---+---+
+
+  Actions: {up, down, left, right}
+  Reward per step: -1 (encourages shortest path)
+  Episode ends at G or H
+                </div>
+
+                <h3>Q-Table After Training (Illustrative)</h3>
+                <div class="ascii-diagram">
+  State   |  up   | down  | left  | right |  best action
+  --------+-------+-------+-------+-------+--------------
+  (0,0)   |  2.1  |  4.3  |  1.0  |  3.8  |  down
+  (0,1)   |  2.5  |  5.1  |  3.9  |  4.0  |  down
+  (1,0)   |  3.0  |  6.2  |  2.0  |  5.5  |  down
+  (2,3)   |  7.5  |  1.2  |  6.0  |  9.1  |  right
+  (3,2)   |  8.0  |  0.5  |  7.0  |  9.9  |  right
+
+  Reading a Q-table: pick argmax over the row = greedy policy
+                </div>
+
+                <h3>Exploration Rate Decay Over Episodes</h3>
+                <div class="ascii-diagram">
+  ε
+  1.0 |*
+      | *
+      |  *
+  0.5 |   **
+      |     ***
+      |        *****
+  0.1 |             **************
+      +------------------------------→ episode
+      0    200   400   600   800  1000
+
+  ε_t = max(0.01, 1.0 * 0.995^t)   -- exponential decay to a floor
+                </div>
+
+                <h3>Value Function Convergence</h3>
+                <div class="ascii-diagram">
+  V(s)
+  10 |                    ______________  ← converged value
+     |               ____/
+   5 |          ____/
+     |      ___/
+   0 |_____/
+     +--------------------------------→ training iterations
+     Bellman updates propagate reward information
+     backward from terminal states toward the start
+                </div>
+
+                <h3>Policy Iteration vs. Value Iteration</h3>
+                <div class="ascii-diagram">
+  POLICY ITERATION                     VALUE ITERATION
+  ------------------                   ------------------
+  1. Init arbitrary π                  1. Init V(s) = 0 for all s
+  2. Policy Evaluation:                2. Repeat:
+     compute V^π fully                    V(s) ← max_a Σ P(s'|s,a)
+     (iterate to convergence)                      [R + γV(s')]
+  3. Policy Improvement:                  until V converges
+     π(s) ← argmax_a Q^π(s,a)          3. Derive π*(s) = argmax_a Q(s,a)
+  4. Repeat 2-3 until π stable
+                </div>
+
+                <h3>Bellman Backup (Single Update)</h3>
+                <div class="ascii-diagram">
+                  s (current state)
+                 /|\
+                / | \
+        a=up  /  |a=down\  a=right
+              /   |   \
+            s'1   s'2   s'3
+          (r=-1) (r=-1) (r=+10)
+
+  Q(s, right) ← r + γ * max_a' Q(s'3, a')
+              (backup value flows from s'3 back to s)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Defining a Simple MDP by Hand</h3>
+                <p>A 1D "line world" with 5 states (0 to 4). The agent starts at state 2, and reaching state 4 gives reward +1 (episode ends); reaching state 0 gives reward -1 (episode ends). Every other move costs -0.01 (encourages efficiency).</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>State</th>
+                            <th>Action: left</th>
+                            <th>Action: right</th>
+                            <th>Terminal?</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>0</td><td>-</td><td>-</td><td>Yes (reward -1)</td></tr>
+                        <tr><td>1</td><td>→ 0 (-0.01)</td><td>→ 2 (-0.01)</td><td>No</td></tr>
+                        <tr><td>2 (start)</td><td>→ 1 (-0.01)</td><td>→ 3 (-0.01)</td><td>No</td></tr>
+                        <tr><td>3</td><td>→ 2 (-0.01)</td><td>→ 4 (-0.01)</td><td>No</td></tr>
+                        <tr><td>4</td><td>-</td><td>-</td><td>Yes (reward +1)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 2: Computing a Return by Hand</h3>
+                <p>Suppose &gamma; = 0.9 and an episode yields rewards -0.01, -0.01, -0.01, +1 at steps t, t+1, t+2, t+3:</p>
+                <div class="math">
+G_t = -0.01 + 0.9(-0.01) + 0.9&sup2;(-0.01) + 0.9&sup3;(1)
+    = -0.01 - 0.009 - 0.0081 + 0.729
+    = 0.7019
+                </div>
+
+                <h3>Example 3: One Q-Learning Update by Hand</h3>
+                <p>Given Q(s2, right) = 0.3, agent takes "right" from s2, lands on s3, gets reward -0.01, and max_a Q(s3, a) = 0.5. With &alpha; = 0.1, &gamma; = 0.9:</p>
+                <div class="math">
+TD target = r + &gamma; max_a Q(s3,a) = -0.01 + 0.9(0.5) = 0.44
+TD error  = 0.44 - 0.3 = 0.14
+Q(s2,right) &larr; 0.3 + 0.1(0.14) = 0.314
+                </div>
+
+                <h3>Example 4: Multi-Armed Bandit (Simplified RL)</h3>
+                <p>A slot-machine problem with 3 arms — a single-state MDP that isolates the exploration/exploitation tradeoff without the sequential-state complexity of full RL. It's a common first step before tackling full MDPs.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Arm</th>
+                            <th>True mean reward</th>
+                            <th>Estimated mean (after 100 pulls)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Arm A</td><td>0.30</td><td>0.28</td></tr>
+                        <tr><td>Arm B</td><td>0.50</td><td>0.52</td></tr>
+                        <tr><td>Arm C</td><td>0.45</td><td>0.41</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 5: CartPole — A Standard Benchmark</h3>
+                <p>CartPole (from Gymnasium) is a classic control task: balance a pole on a moving cart. State = (cart position, cart velocity, pole angle, pole angular velocity), continuous. Actions = {push left, push right}, discrete. Reward = +1 per timestep the pole stays upright. This chapter's tabular Q-learning code targets discretized versions of such continuous environments (or purely discrete grid worlds), while function-approximation methods (deep RL) handle the continuous case directly.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>The Agent as a Video Game Player</h3>
+                <p>Think of RL as a person learning to play a new video game with <strong>no manual</strong>:</p>
+                <ul>
+                    <li>The screen state is the <strong>state</strong></li>
+                    <li>The buttons they can press are the <strong>actions</strong></li>
+                    <li>The score counter is the <strong>reward</strong></li>
+                    <li>Their evolving strategy for which buttons to press is the <strong>policy</strong></li>
+                    <li>Their gut sense of "this level position feels promising" is the <strong>value function</strong></li>
+                </ul>
+
+                <h3>Q-Values as a Restaurant Menu with Ratings</h3>
+                <p>Imagine every table (state) in a restaurant has a menu (available actions), and each dish on the menu has a personal rating you've built up from past visits (Q-value). Q-learning is like updating that rating each time you order a dish: if it was better than expected, you bump the rating up; if worse, you bump it down. Over many visits, your ratings converge to reflect true dish quality — and you learn to always order the best-rated dish (exploit) while occasionally trying something new to check if your rating is outdated (explore).</p>
+
+                <h3>Discount Factor as Impatience</h3>
+                <p>&gamma; is like a measure of how patient you are. A low &gamma; is a person who wants a small reward today over a much larger reward next month — short-term thinking. A high &gamma; is someone willing to sacrifice today's comfort for a much bigger payoff far in the future — think of retirement savings versus spending on payday.</p>
+
+                <h3>Temporal-Difference Learning as Revising a Weather Forecast</h3>
+                <p>A meteorologist doesn't wait until the end of the week to see if their Monday forecast was right (that would be like Monte Carlo learning, waiting for the full episode). Instead, each day they revise Monday's forecast slightly based on Tuesday's actual weather — an incremental correction using the very next observation. That is exactly the TD-learning idea: bootstrap off the very next step's estimate rather than the final, distant outcome.</p>
+
+                <h3>Exploration as Trying New Restaurants in a New City</h3>
+                <p>When you move to a new city, at first you try many different restaurants (explore) because you don't know which are good. Over time, you settle into visiting your favorites more often (exploit), but you still occasionally try a new place in case something even better exists. &epsilon;-greedy formalizes exactly this everyday behavior with a single tunable knob.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Building a Grid-World Environment (Gymnasium-Style API)</h3>
+                <pre><code>import numpy as np
+
+class GridWorldEnv:
+    """A simple 4x4 grid world with a goal and a hazard cell.
+
+    States are encoded as integers 0..15 (row-major order).
+    Actions: 0=up, 1=down, 2=left, 3=right
+    """
+
+    def __init__(self, size=4, goal=(3, 3), hazard=(2, 2)):
+        self.size = size
+        self.goal = goal
+        self.hazard = hazard
+        self.n_states = size * size
+        self.n_actions = 4
+        self.start = (0, 0)
+        self.state = self.start
+
+    def reset(self):
+        self.state = self.start
+        return self._to_index(self.state)
+
+    def _to_index(self, pos):
+        row, col = pos
+        return row * self.size + col
+
+    def step(self, action):
+        row, col = self.state
+        if action == 0:   # up
+            row = max(0, row - 1)
+        elif action == 1:  # down
+            row = min(self.size - 1, row + 1)
+        elif action == 2:  # left
+            col = max(0, col - 1)
+        elif action == 3:  # right
+            col = min(self.size - 1, col + 1)
+
+        self.state = (row, col)
+
+        if self.state == self.goal:
+            return self._to_index(self.state), 10.0, True
+        if self.state == self.hazard:
+            return self._to_index(self.state), -10.0, True
+        return self._to_index(self.state), -1.0, False
+</code></pre>
+
+                <h3>2. Tabular Q-Learning from Scratch</h3>
+                <pre><code>import numpy as np
+
+def train_q_learning(env, n_episodes=2000, alpha=0.1, gamma=0.95,
+                      epsilon_start=1.0, epsilon_min=0.01, epsilon_decay=0.995):
+    """Train a tabular Q-learning agent on a discrete environment."""
+    Q = np.zeros((env.n_states, env.n_actions))
+    epsilon = epsilon_start
+    episode_returns = []
+
+    for episode in range(n_episodes):
+        state = env.reset()
+        done = False
+        total_reward = 0.0
+
+        while not done:
+            # epsilon-greedy action selection
+            if np.random.rand() < epsilon:
+                action = np.random.randint(env.n_actions)
+            else:
+                action = int(np.argmax(Q[state]))
+
+            next_state, reward, done = env.step(action)
+
+            # Q-learning update (off-policy TD)
+            best_next = np.max(Q[next_state])
+            td_target = reward + gamma * best_next * (not done)
+            td_error = td_target - Q[state, action]
+            Q[state, action] += alpha * td_error
+
+            state = next_state
+            total_reward += reward
+
+        epsilon = max(epsilon_min, epsilon * epsilon_decay)
+        episode_returns.append(total_reward)
+
+    return Q, episode_returns
+
+
+if __name__ == "__main__":
+    from grid_world_env import GridWorldEnv  # module from snippet 1
+    env = GridWorldEnv()
+    Q, returns = train_q_learning(env)
+
+    print("Learned Q-table (rows=states, cols=[up,down,left,right]):")
+    print(np.round(Q, 2))
+    print(f"Average return, last 100 episodes: {np.mean(returns[-100:]):.2f}")
+</code></pre>
+
+                <h3>3. Extracting and Visualizing the Greedy Policy</h3>
+                <pre><code>import numpy as np
+
+def extract_policy(Q, size=4):
+    """Convert a learned Q-table into a printable greedy policy grid."""
+    arrows = {0: "^", 1: "v", 2: "<", 3: ">"}
+    policy_grid = []
+    for row in range(size):
+        row_symbols = []
+        for col in range(size):
+            state = row * size + col
+            best_action = int(np.argmax(Q[state]))
+            row_symbols.append(arrows[best_action])
+        policy_grid.append(" ".join(row_symbols))
+    return "\n".join(policy_grid)
+
+# Usage:
+# print(extract_policy(Q))
+</code></pre>
+
+                <h3>4. SARSA (On-Policy) for Comparison</h3>
+                <pre><code>import numpy as np
+
+def train_sarsa(env, n_episodes=2000, alpha=0.1, gamma=0.95,
+                 epsilon_start=1.0, epsilon_min=0.01, epsilon_decay=0.995):
+    """Train a tabular SARSA agent (on-policy TD control)."""
+    Q = np.zeros((env.n_states, env.n_actions))
+    epsilon = epsilon_start
+
+    def epsilon_greedy(state, eps):
+        if np.random.rand() < eps:
+            return np.random.randint(env.n_actions)
+        return int(np.argmax(Q[state]))
+
+    for episode in range(n_episodes):
+        state = env.reset()
+        action = epsilon_greedy(state, epsilon)
+        done = False
+
+        while not done:
+            next_state, reward, done = env.step(action)
+            next_action = epsilon_greedy(next_state, epsilon)
+
+            # SARSA update uses the ACTUAL next action, not the max
+            td_target = reward + gamma * Q[next_state, next_action] * (not done)
+            td_error = td_target - Q[state, action]
+            Q[state, action] += alpha * td_error
+
+            state, action = next_state, next_action
+
+        epsilon = max(epsilon_min, epsilon * epsilon_decay)
+
+    return Q
+</code></pre>
+
+                <h3>5. Multi-Armed Bandit with &epsilon;-Greedy (scikit-learn style utilities)</h3>
+                <pre><code>import numpy as np
+from sklearn.utils import check_random_state
+
+class EpsilonGreedyBandit:
+    """A minimal epsilon-greedy multi-armed bandit agent."""
+
+    def __init__(self, n_arms, epsilon=0.1, random_state=None):
+        self.n_arms = n_arms
+        self.epsilon = epsilon
+        self.counts = np.zeros(n_arms)
+        self.values = np.zeros(n_arms)
+        self.rng = check_random_state(random_state)
+
+    def select_arm(self):
+        if self.rng.rand() < self.epsilon:
+            return self.rng.randint(self.n_arms)
+        return int(np.argmax(self.values))
+
+    def update(self, arm, reward):
+        self.counts[arm] += 1
+        n = self.counts[arm]
+        # incremental mean update: new_est = old_est + (reward - old_est) / n
+        self.values[arm] += (reward - self.values[arm]) / n
+
+
+def simulate_bandit(true_means, n_pulls=1000, epsilon=0.1, seed=42):
+    n_arms = len(true_means)
+    rng = np.random.RandomState(seed)
+    agent = EpsilonGreedyBandit(n_arms, epsilon=epsilon, random_state=seed)
+    total_reward = 0.0
+
+    for _ in range(n_pulls):
+        arm = agent.select_arm()
+        reward = rng.normal(loc=true_means[arm], scale=1.0)
+        agent.update(arm, reward)
+        total_reward += reward
+
+    return agent, total_reward
+
+
+if __name__ == "__main__":
+    true_means = [0.3, 0.5, 0.45]
+    agent, total_reward = simulate_bandit(true_means)
+    print("Estimated arm values:", np.round(agent.values, 3))
+    print("Pull counts:", agent.counts)
+    print(f"Total reward: {total_reward:.2f}")
+</code></pre>
+
+                <h3>6. Policy Evaluation via Dynamic Programming (Model-Based)</h3>
+                <pre><code>import numpy as np
+
+def policy_evaluation(P, R, policy, gamma=0.9, theta=1e-6):
+    """Iteratively evaluate V^pi given a known transition model P and reward R.
+
+    P[s][a] = list of (probability, next_state) tuples
+    R[s][a] = expected immediate reward for taking action a in state s
+    policy[s] = action chosen by the policy in state s (deterministic)
+    """
+    n_states = len(P)
+    V = np.zeros(n_states)
+
+    while True:
+        delta = 0.0
+        for s in range(n_states):
+            a = policy[s]
+            v_new = R[s][a] + gamma * sum(
+                prob * V[s_next] for prob, s_next in P[s][a]
+            )
+            delta = max(delta, abs(v_new - V[s]))
+            V[s] = v_new
+        if delta < theta:
+            break
+
+    return V
+</code></pre>
+
+                <h3>7. Value Iteration (Model-Based, Computes V* Directly)</h3>
+                <pre><code>import numpy as np
+
+def value_iteration(P, R, n_actions, gamma=0.9, theta=1e-6):
+    """Compute the optimal value function V* via the Bellman optimality backup."""
+    n_states = len(P)
+    V = np.zeros(n_states)
+
+    while True:
+        delta = 0.0
+        for s in range(n_states):
+            action_values = np.zeros(n_actions)
+            for a in range(n_actions):
+                action_values[a] = R[s][a] + gamma * sum(
+                    prob * V[s_next] for prob, s_next in P[s][a]
+                )
+            v_new = np.max(action_values)
+            delta = max(delta, abs(v_new - V[s]))
+            V[s] = v_new
+        if delta < theta:
+            break
+
+    # Derive greedy optimal policy from V*
+    policy = np.zeros(n_states, dtype=int)
+    for s in range(n_states):
+        action_values = np.zeros(n_actions)
+        for a in range(n_actions):
+            action_values[a] = R[s][a] + gamma * sum(
+                prob * V[s_next] for prob, s_next in P[s][a]
+            )
+        policy[s] = int(np.argmax(action_values))
+
+    return V, policy
+</code></pre>
+
+                <h3>8. Discretizing a Continuous State Space for Tabular Methods</h3>
+                <pre><code>import numpy as np
+
+def make_discretizer(low, high, n_bins):
+    """Build a function that maps continuous observations to discrete bin indices.
+
+    Useful for applying tabular Q-learning to environments like CartPole,
+    whose native state space is continuous (position, velocity, angle, ...).
+    """
+    bins = [np.linspace(low[i], high[i], n_bins[i] - 1) for i in range(len(low))]
+
+    def discretize(observation):
+        indices = tuple(
+            int(np.digitize(observation[i], bins[i])) for i in range(len(observation))
+        )
+        return indices
+
+    return discretize
+
+
+# Example: discretizing CartPole's 4D continuous state
+low = [-2.4, -3.0, -0.21, -3.0]
+high = [2.4, 3.0, 0.21, 3.0]
+n_bins = [6, 6, 12, 12]
+discretize = make_discretizer(low, high, n_bins)
+
+observation = [0.1, -0.5, 0.05, 0.2]
+print(discretize(observation))  # e.g., (3, 2, 6, 6)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>In the RL agent-environment loop, what does the environment return after receiving an action?
+                        <ol type="a">
+                            <li>Only a reward</li>
+                            <li>A next state and a reward</li>
+                            <li>A policy update</li>
+                            <li>A gradient</li>
+                        </ol>
+                    </li>
+                    <li>What does the discount factor &gamma; = 0.99 imply about the agent's preference?
+                        <ol type="a">
+                            <li>It ignores all future rewards</li>
+                            <li>It strongly values long-term reward, nearly as much as immediate reward</li>
+                            <li>It only cares about the very next reward</li>
+                            <li>It has no effect on behavior</li>
+                        </ol>
+                    </li>
+                    <li>Which best describes Q-learning's update target?
+                        <ol type="a">
+                            <li>r + &gamma;Q(s',a') where a' is the action actually taken next</li>
+                            <li>r + &gamma;max_a' Q(s',a'), the greedy value regardless of what's taken next</li>
+                            <li>The full Monte Carlo return of the episode</li>
+                            <li>The average of all Q-values in the table</li>
+                        </ol>
+                    </li>
+                    <li>Q-learning is classified as:
+                        <ol type="a">
+                            <li>On-policy, model-based</li>
+                            <li>Off-policy, model-free</li>
+                            <li>On-policy, model-free</li>
+                            <li>Off-policy, model-based</li>
+                        </ol>
+                    </li>
+                    <li>What problem does &epsilon;-greedy action selection address?
+                        <ol type="a">
+                            <li>The credit assignment problem</li>
+                            <li>The exploration vs. exploitation tradeoff</li>
+                            <li>Function approximation error</li>
+                            <li>Reward sparsity</li>
+                        </ol>
+                    </li>
+                    <li>The Bellman equation expresses the value of a state as:
+                        <ol type="a">
+                            <li>A random guess updated by gradient descent</li>
+                            <li>The immediate reward plus the discounted value of the successor state</li>
+                            <li>The sum of all past rewards</li>
+                            <li>The number of times a state was visited</li>
+                        </ol>
+                    </li>
+                    <li>What is the key difference between SARSA and Q-learning?
+                        <ol type="a">
+                            <li>SARSA uses the next actual action; Q-learning uses the greedy max next action</li>
+                            <li>SARSA is model-based; Q-learning is model-free</li>
+                            <li>SARSA cannot handle stochastic environments</li>
+                            <li>There is no meaningful difference</li>
+                        </ol>
+                    </li>
+                    <li>In a Markov Decision Process, the Markov property means:
+                        <ol type="a">
+                            <li>Rewards must always be positive</li>
+                            <li>The next state depends only on the current state and action, not on history</li>
+                            <li>The policy must be deterministic</li>
+                            <li>The environment must be fully observable by definition</li>
+                        </ol>
+                    </li>
+                    <li>Temporal-difference learning updates estimates using:
+                        <ol type="a">
+                            <li>Only the final outcome of the full episode</li>
+                            <li>A bootstrapped estimate from the very next step</li>
+                            <li>A supervised label provided by a human</li>
+                            <li>Randomly generated targets</li>
+                        </ol>
+                    </li>
+                    <li>Which condition is required for tabular Q-learning to provably converge to Q*?
+                        <ol type="a">
+                            <li>The reward must always be positive</li>
+                            <li>Every state-action pair must be visited infinitely often, with a properly decaying learning rate</li>
+                            <li>The policy must be greedy from the very first episode</li>
+                            <li>The environment must be deterministic</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(a), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Grid World Variants:</strong> Modify the GridWorldEnv to support a stochastic transition model where the chosen action succeeds 80% of the time and moves in a random perpendicular direction 20% of the time. Retrain Q-learning and compare the resulting policy to the deterministic case.</li>
+                    <li><strong>Learning Curve Plot:</strong> Using the returned episode_returns list from train_q_learning, compute and print a moving average (window=50) to show whether the agent's performance is improving over training.</li>
+                    <li><strong>Hyperparameter Sweep:</strong> Write a script that trains Q-learning agents with &alpha; &isin; {0.01, 0.1, 0.5} and reports the average return over the last 100 episodes for each.</li>
+                    <li><strong>SARSA vs. Q-Learning Comparison:</strong> Train both algorithms on the same GridWorldEnv (with a hazard cell) and compare the learned policies near the hazard. Explain any differences you observe.</li>
+                    <li><strong>Implement Value Iteration:</strong> Given a small hand-built MDP (5 states, 2 actions), implement value_iteration and verify the resulting policy matches your intuition.</li>
+                    <li><strong>Multi-Armed Bandit Comparison:</strong> Extend EpsilonGreedyBandit to also implement a UCB1 (Upper Confidence Bound) arm-selection strategy, and compare cumulative regret against &epsilon;-greedy over 1000 pulls.</li>
+                    <li><strong>Reward Shaping Experiment:</strong> Change the per-step reward in GridWorldEnv from -1 to 0, and observe how this changes (or fails to change) the learned policy's efficiency. Explain why.</li>
+                    <li><strong>Discretization Bin Count:</strong> Using make_discretizer, train tabular Q-learning on a discretized CartPole-like state space with 4 bins vs. 12 bins per dimension. Report which converges faster and why.</li>
+                    <li><strong>Q-Table Heatmap:</strong> Write a function that prints the max Q-value per state as a text heatmap grid (using characters like '.', '-', '+', '#' for increasing value ranges).</li>
+                    <li><strong>Epsilon Decay Schedules:</strong> Implement and compare linear decay vs. exponential decay of &epsilon; over training, plotting (as text output) episode return under each schedule.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Frozen Lake Solver:</strong> Implement tabular Q-learning and SARSA agents for the classic "Frozen Lake" environment (slippery grid world with holes), following the OpenAI Gym/Gymnasium API, and report success rate over 10,000 episodes.</li>
+                    <li><strong>Tic-Tac-Toe Agent:</strong> Build a self-play Q-learning agent that learns to play tic-tac-toe optimally against a random opponent, then evaluate it against a minimax opponent.</li>
+                    <li><strong>Taxi Problem:</strong> Implement Q-learning for the classic "Taxi-v3" pick-up/drop-off environment, tracking and plotting cumulative reward across training.</li>
+                    <li><strong>Traffic Light Controller Simulation:</strong> Model a simplified 4-way intersection as an MDP (state = queue lengths per direction, action = which light is green) and train Q-learning to minimize average wait time.</li>
+                    <li><strong>Portfolio Rebalancing Bandit:</strong> Model choosing among 5 simulated investment strategies as a multi-armed bandit problem with non-stationary (drifting) true means, and compare a fixed-&epsilon; agent against one using a decaying &epsilon; schedule.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the difference between the state-value function V(s) and the action-value function Q(s,a). When would you use one over the other?</li>
+                    <li>What is the exploration-exploitation tradeoff, and name two distinct strategies for managing it besides &epsilon;-greedy.</li>
+                    <li>Why is Q-learning called "off-policy" while SARSA is called "on-policy"? What practical difference does this make?</li>
+                    <li>What is the Bellman equation, and why is it central to nearly all RL algorithms?</li>
+                    <li>Explain temporal-difference (TD) learning and contrast it with Monte Carlo methods for estimating value functions.</li>
+                    <li>What is reward shaping, and what risks does it introduce if done carelessly?</li>
+                    <li>Why does tabular Q-learning become impractical for environments with continuous or very large state spaces? What is the standard solution?</li>
+                    <li>What does it mean for an MDP to satisfy the Markov property, and what happens to an RL algorithm's guarantees if the property is violated (i.e., the environment is only partially observable)?</li>
+                    <li>Describe how RLHF (Reinforcement Learning from Human Feedback) applies RL concepts to training large language models.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement the &epsilon;-greedy action selection function from scratch given a Q-value array for a state.</li>
+                    <li>Write the core Q-learning update rule as a standalone function taking (Q, s, a, r, s_next, alpha, gamma, done).</li>
+                    <li>Given a small deterministic grid-world transition table, implement value iteration and return both V* and the optimal policy.</li>
+                    <li>Implement a moving-average function to smooth an episode-returns list for plotting a learning curve.</li>
+                    <li>Write a function that converts a learned Q-table into a human-readable greedy policy (e.g., arrows on a grid).</li>
+                    <li>Implement an incremental sample-mean update (used in bandit value estimation) without storing the full reward history.</li>
+                    <li>Given P(s'|s,a) as a dictionary of dictionaries, write a function to compute the Bellman expectation backup for a fixed policy.</li>
+                    <li>Implement epsilon decay (exponential) as a function of episode number, with a configurable floor value.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A Q-learning agent's Q-values are exploding to very large numbers during training. What are the most likely causes, and how would you fix them?
+                        <pre><code>Q[state, action] += alpha * (reward + gamma * np.max(Q[next_state]) - Q[state, action])
+# alpha = 1.5, gamma = 1.0</code></pre>
+                    </li>
+                    <li>This agent never improves past random performance even after 10,000 episodes. What's wrong?
+                        <pre><code>epsilon = 1.0  # never decayed anywhere in the training loop
+for episode in range(10000):
+    action = np.random.randint(n_actions) if np.random.rand() < epsilon else np.argmax(Q[state])</code></pre>
+                    </li>
+                    <li>The learned policy always goes straight toward the hazard cell instead of avoiding it. What single line is most likely misconfigured?
+                        <pre><code>if state == hazard:
+    return next_state, +10.0, True  # hazard cell
+if state == goal:
+    return next_state, -1.0, True   # goal cell</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Forgetting to decay &epsilon;</td>
+                            <td>Keeping exploration constant and high means the agent never settles into exploiting what it has learned</td>
+                            <td>Decay &epsilon; over episodes (exponential or linear) toward a small floor value</td>
+                        </tr>
+                        <tr>
+                            <td>Setting &alpha; too high</td>
+                            <td>A large learning rate causes Q-values to oscillate wildly or diverge instead of converging</td>
+                            <td>Use a modest &alpha; (e.g., 0.1) or a decaying schedule satisfying convergence conditions</td>
+                        </tr>
+                        <tr>
+                            <td>Using &gamma; = 1 in a continuing (non-terminating) task</td>
+                            <td>Without discounting, the cumulative return can diverge to infinity for an infinite-horizon task</td>
+                            <td>Use &gamma; &lt; 1 for continuing tasks; &gamma; = 1 is only safe for episodic tasks that always terminate</td>
+                        </tr>
+                        <tr>
+                            <td>Not masking the value of terminal states</td>
+                            <td>Bootstrapping off a terminal state's Q-value as if the episode continued corrupts the update</td>
+                            <td>Multiply the bootstrap term by <code>(not done)</code> so terminal transitions use only the immediate reward</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing reward with return</td>
+                            <td>Reward is the immediate scalar feedback; return is the discounted sum over the whole future — optimizing greedily for reward alone misses long-term consequences</td>
+                            <td>Always reason in terms of expected return G_t, not single-step reward, when evaluating actions</td>
+                        </tr>
+                        <tr>
+                            <td>Careless reward shaping</td>
+                            <td>Adding shaped rewards that unintentionally reward a shortcut behavior ("reward hacking") produces a policy that games the reward instead of solving the task</td>
+                            <td>Verify shaped rewards preserve the optimal policy (potential-based shaping is a principled way to do this safely)</td>
+                        </tr>
+                        <tr>
+                            <td>Applying tabular methods to huge/continuous state spaces</td>
+                            <td>A Q-table with millions of state-action pairs never gets visited enough to converge and consumes excessive memory</td>
+                            <td>Discretize coarsely for small problems, or move to function approximation (linear models, neural networks) for large/continuous spaces</td>
+                        </tr>
+                        <tr>
+                            <td>Evaluating a trained agent with exploration still on</td>
+                            <td>Testing with &epsilon; &gt; 0 makes the agent act randomly some fraction of the time, understating its true learned performance</td>
+                            <td>Set &epsilon; = 0 (fully greedy) when evaluating/deploying a trained policy</td>
+                        </tr>
+                        <tr>
+                            <td>Mixing up Q-learning and SARSA update targets</td>
+                            <td>Accidentally using max_a' Q(s',a') in a SARSA implementation (or vice versa) silently turns one algorithm into the other</td>
+                            <td>Double-check whether the target uses the greedy max (Q-learning) or the actually-sampled next action (SARSA)</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming convergence without sufficient exploration</td>
+                            <td>If some state-action pairs are rarely or never visited, their Q-values never update from their initial (often zero) value, and the policy may be wrong there</td>
+                            <td>Ensure the exploration strategy and training duration are enough to visit all relevant state-action pairs many times</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+REINFORCEMENT LEARNING CHEAT SHEET
+===================================
+
+CORE LOOP:
+  agent observes s_t -> chooses a_t -> environment returns (r_t, s_{t+1})
+
+KEY OBJECTS:
+  S       states
+  A       actions
+  P(s'|s,a)  transition model
+  R(s,a)  reward function
+  gamma   discount factor (0 to 1)
+  pi(a|s) policy
+  V(s)    state-value function
+  Q(s,a)  action-value function
+
+BELLMAN OPTIMALITY:
+  Q*(s,a) = E[ r + gamma * max_a' Q*(s',a') ]
+
+Q-LEARNING UPDATE (off-policy):
+  Q(s,a) <- Q(s,a) + alpha[ r + gamma*max_a' Q(s',a') - Q(s,a) ]
+
+SARSA UPDATE (on-policy):
+  Q(s,a) <- Q(s,a) + alpha[ r + gamma*Q(s',a') - Q(s,a) ]
+
+EPSILON-GREEDY:
+  with prob epsilon:  random action   (explore)
+  with prob 1-epsilon: argmax_a Q(s,a) (exploit)
+
+RETURN:
+  G_t = r_t + gamma*r_{t+1} + gamma^2*r_{t+2} + ...
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Return:</strong> G_t = &sum;_{k=0}^{&infin;} &gamma;^k r_{t+k}</li>
+                    <li><strong>Bellman expectation equation:</strong> V<sup>&pi;</sup>(s) = &sum;_a &pi;(a|s) &sum;_{s'} P(s'|s,a)[R + &gamma;V<sup>&pi;</sup>(s')]</li>
+                    <li><strong>Bellman optimality equation:</strong> Q*(s,a) = &sum;_{s'} P(s'|s,a)[R + &gamma; max_{a'} Q*(s',a')]</li>
+                    <li><strong>Q-learning is off-policy:</strong> it learns Q* regardless of the exploratory policy used to collect data</li>
+                    <li><strong>SARSA is on-policy:</strong> it learns the value of the policy currently being followed, including its exploration</li>
+                    <li><strong>Convergence requires:</strong> infinite visits to every (s,a) pair + a properly decaying learning rate</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>SARSA spells its own update:</strong> S-A-R-S-A = State, Action, Reward, next State, next Action — exactly the five values its update rule uses.</li>
+                    <li><strong>Q-learning is "optimistic":</strong> it always bootstraps off the best possible next action (max), even if the agent doesn't actually take it — that's what makes it off-policy.</li>
+                    <li><strong>Gamma close to 1 = patient; close to 0 = impatient.</strong> Picture a "far-sighted" (&gamma;→1) versus "near-sighted" (&gamma;→0) agent.</li>
+                    <li><strong>Value = "how good is being here"; Q-value = "how good is doing this here."</strong> V takes only a state; Q takes a state AND an action.</li>
+                    <li><strong>TD error is a prediction-correction signal:</strong> target minus current estimate — the same shape as a residual in regression.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Always Mask Terminal Bootstrapping</h4>
+                    <p>Multiply the bootstrapped term by <code>(not done)</code> in your update rule. Forgetting this is the single most common silent bug in from-scratch Q-learning implementations — it causes the agent to keep "borrowing" value from a state that no longer has any future.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Sparse Rewards Slow Learning Dramatically</h4>
+                    <p>If reward is only given at the very end of a long episode, the agent receives almost no useful gradient signal for most of training. Consider shaped or intermediate rewards, or algorithms designed for sparse-reward settings (e.g., hindsight experience replay), when facing this problem.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>MDP tuple:</strong> (S, A, P, R, &gamma;)</li>
+                        <li><strong>Policy types:</strong> deterministic &pi;(s) = a vs. stochastic &pi;(a|s)</li>
+                        <li><strong>Value-based methods:</strong> Q-learning, SARSA — learn Q, derive policy via argmax</li>
+                        <li><strong>Policy-based methods:</strong> REINFORCE, PPO — learn &pi; directly (not covered in depth here)</li>
+                        <li><strong>Model-based vs. model-free:</strong> know P, R explicitly vs. learn purely from sampled experience</li>
+                        <li><strong>Exploration strategies:</strong> &epsilon;-greedy, softmax/Boltzmann, UCB, optimistic initialization</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Unsupervised Learning</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Regression &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

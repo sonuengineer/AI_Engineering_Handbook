@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 4: Matrices - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: Matrices</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 4: Matrices</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Matrix?</h3>
+                <p>A <strong>matrix</strong> is a rectangular arrangement of numbers in <strong>rows</strong> and <strong>columns</strong>. We say it has size <code>m &times; n</code> (m rows, n columns).</p>
+
+                <div class="ascii-diagram">
+A 2 &times; 3 matrix:
+
+    [ a&#8321;&#8321;  a&#8321;&#8322;  a&#8321;&#8323; ]      rows: 2
+    [ a&#8322;&#8321;  a&#8322;&#8322;  a&#8322;&#8323; ]      columns: 3
+                </div>
+
+                <h3>Notation</h3>
+                <ul>
+                    <li><code>A</code> — a matrix (capital letter)</li>
+                    <li><code>a&#8346;&#8349;</code> — the entry in row i, column j</li>
+                    <li><code>A&#8346;</code> — row i</li>
+                    <li><code>A&#8315;&#8336;</code> — column j</li>
+                </ul>
+
+                <h3>Special Matrices</h3>
+                <ul>
+                    <li><strong>Square matrix</strong>: same number of rows and columns (<code>n &times; n</code>)</li>
+                    <li><strong>Identity matrix</strong> <code>I</code>: 1s on the diagonal, 0s elsewhere. The "1" of matrices.</li>
+                    <li><strong>Diagonal matrix</strong>: non-zero only on the main diagonal</li>
+                    <li><strong>Zero matrix</strong>: all entries 0. The "0" of matrices.</li>
+                    <li><strong>Symmetric matrix</strong>: <code>A = A&#8319;</code> (equal to its transpose)</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Why Matrices Matter</h4>
+                    <p>In deep learning, <strong>all the learned knowledge of a model lives in matrices</strong> (the weights). A 7B-parameter model is literally billions of numbers arranged in matrices.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Think of a matrix as a spreadsheet</h3>
+                <p>A matrix is like an Excel table. Each cell has a value; each row is a record; each column is a feature:</p>
+                <div class="ascii-diagram">
+            age   income   clicks        (features &rarr; columns)
+        [   25      50000     120    ]   &lt;-- user 1
+        [   34      80000      45    ]   &lt;-- user 2
+        [   19      15000     300    ]   &lt;-- user 3
+        ^                          ^
+        rows = data samples
+                </div>
+
+                <h3>Or as a transformation machine</h3>
+                <p>A square matrix is also a <strong>machine that moves vectors</strong> — rotate, stretch, squash, flip. Feed in a vector, get out a transformed vector. The columns of the matrix say where the "axes" go.</p>
+
+                <div class="ascii-diagram">
+[ 2  0 ]      stretches everything 2&times; in x
+[ 0  1 ]      leaves y alone
+
+[ 0 -1 ]      rotates 90&deg; clockwise
+[ 1  0 ]
+                </div>
+
+                <h3>Matrices are packages of information</h3>
+                <p>One matrix can hold: a dataset (rows = samples), an image (pixels), the weights of a layer, or a full transformation. Learning to "see" a matrix as its use case is a key skill.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>~200 BC</td>
+                            <td>Chinese "Nine Chapters" solve linear systems with table-like arrays</td>
+                        </tr>
+                        <tr>
+                            <td>1683</td>
+                            <td>Leibniz develops determinants as a tool for systems of equations</td>
+                        </tr>
+                        <tr>
+                            <td>1850</td>
+                            <td>Sylvester coins the word "matrix" (Latin: womb / source)</td>
+                        </tr>
+                        <tr>
+                            <td>1858</td>
+                            <td>Cayley defines matrix multiplication and algebra — the true birth of the subject</td>
+                        </tr>
+                        <tr>
+                            <td>1925</td>
+                            <td>Heisenberg writes quantum mechanics using matrices (matrix mechanics)</td>
+                        </tr>
+                        <tr>
+                            <td>1960s</td>
+                            <td>Matrices become central to computing, graphics, and statistics</td>
+                        </tr>
+                        <tr>
+                            <td>2012&ndash;</td>
+                            <td>GPU matrix operations power the deep learning revolution</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Arthur Cayley invented matrix multiplication as a <strong>bookkeeping device</strong> for composing transformations — he had no idea it would one day run every large language model.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Matrices in Real AI Systems</h3>
+
+                <h4>1. Weight matrices in neural networks</h4>
+                <p>Every layer's learnable parameters are a matrix. A layer mapping 784 inputs to 128 outputs holds a <code>784 &times; 128</code> weight matrix:</p>
+                <div class="ascii-diagram">
+Input (784)     W (784&times;128)      Output (128)
+   x    &times;     [ ....... ]     =      z
+                     (weights)
+   + b (128)  --&gt;  neuron activations
+                </div>
+
+                <h4>2. Images as matrices</h4>
+                <p>A grayscale image is a matrix of pixel intensities. A 28&times;28 image is a 28&times;28 matrix; color images stack 3 such matrices (RGB).</p>
+
+                <h4>3. Attention scores in transformers</h4>
+                <p>In self-attention, matrices <code>Q</code>, <code>K</code>, <code>V</code> are derived by multiplying the input by weight matrices — then <code>QK&#8319;</code> gives attention scores (Chapter 5 material, used here in practice).</p>
+
+                <h4>4. Covariance matrices in statistics</h4>
+                <p>The covariance matrix summarizes how every pair of features varies together — used in PCA and Gaussian models.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>Memory rule: a <code>784 &times; 128</code> float32 matrix takes <code>784 &times; 128 &times; 4 bytes = 401 KB</code>. Estimating weight-memory from shapes is a daily skill.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Matrix Addition and Scalar Multiplication</h3>
+                <div class="math">
+[ 1  2 ]   [ 5  6 ]     [ 1+5  2+6 ]     [ 6   8 ]
+[ 3  4 ] + [ 7  8 ]  =  [ 3+7  4+8 ]  =  [ 10  12 ]
+
+2 &times; [ 1  2 ]   =   [ 2  4 ]
+       [ 3  4 ]       [ 6  8 ]
+                </div>
+
+                <h3>2. Transpose</h3>
+                <p>Flip rows and columns:</p>
+                <div class="math">
+A = [ 1  2  3 ]        A&#8319; = [ 1  4 ]
+    [ 4  5  6 ]               [ 2  5 ]
+                              [ 3  6 ]
+                </div>
+
+                <h3>3. Determinant (for 2&times;2)</h3>
+                <div class="math">
+A = [ a  b ]      det(A) = ad - bc
+    [ c  d ]
+
+[ 1  2 ]   det = 1&times;4 - 2&times;3 = 4 - 6 = -2
+[ 3  4 ]
+
+det = 0  &hArr;  the matrix squashes space into a line
+        &hArr;  no inverse exists
+                </div>
+
+                <h3>4. Inverse (for 2&times;2)</h3>
+                <div class="math">
+A&#8315;&#185; = (1/det) &times; [ d  -b ]
+                  [ -c  a ]
+
+If A = [ 1  2 ]:   det = -2
+       [ 3  4 ]
+A&#8315;&#185; = (-1/2) &times; [ 4  -2 ] = [ -2    1 ]
+                  [ -3  1 ]   [ 1.5 -0.5 ]
+
+Check: A &times; A&#8315;&#185; = I  &check;
+                </div>
+
+                <h3>5. Solving A x = b using the inverse</h3>
+                <div class="math">
+Ax = b
+A&#8315;&#185;Ax = A&#8315;&#185;b
+Ix = A&#8315;&#185;b
+x = A&#8315;&#185;b
+                </div>
+                <p>In practice, <code>np.linalg.solve</code> is more stable than computing the inverse explicitly — an engineering detail worth remembering.</p>
+
+                <h3>6. Determinant of a 3&times;3 Matrix</h3>
+                <p>For a 3&times;3 matrix, expand along the first row (cofactor expansion). Each entry multiplies the determinant of the 2&times;2 matrix left after deleting its row and column:</p>
+                <div class="math">
+A = [ a  b  c ]
+    [ d  e  f ]
+    [ g  h  i ]
+
+det(A) = a(ei - fh) - b(di - fg) + c(dh - eg)
+
+Example:
+[ 1  2  3 ]     det = 1(5&times;9 - 6&times;8) - 2(4&times;9 - 6&times;7) + 3(4&times;8 - 5&times;7)
+[ 4  5  6 ]         = 1(45-48) - 2(36-42) + 3(32-35)
+[ 7  8  9 ]         = -3 + 12 - 9 = 0
+                </div>
+                <p>det = 0 here — this matrix squashes 3D space flat, so it has no inverse. In NumPy, <code>np.linalg.det(A)</code> handles any size.</p>
+
+                <h3>7. Rank of a Matrix</h3>
+                <p>The <strong>rank</strong> is the number of independent rows (or columns) — the dimension of the space the matrix's columns actually span:</p>
+                <div class="math">
+rank = number of linearly independent rows
+     = number of linearly independent columns
+
+[ 1  2 ]   rank 2: rows are independent, spans the plane
+[ 3  4 ]
+
+[ 1  2 ]   rank 1: row 2 is 2 &times; row 1, spans only a line
+[ 2  4 ]
+
+Full rank (n for an n&times;n matrix) &hArr; det &ne; 0
+&hArr; inverse exists
+                </div>
+                <p>Low-rank matrices can be compressed: a rank-1 matrix stores just two vectors. This is the idea behind matrix compression and efficient transformers (Chapter 6 uses it for low-rank approximations).</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Matrix Shape</h3>
+                <div class="ascii-diagram">
+      columns
+    &lt;--------&gt;
+   [ . . . . ]  ^
+   [ . . . . ]  |  rows
+   [ . . . . ]  v
+                </div>
+
+                <h3>2. Transpose Flips the Matrix</h3>
+                <div class="ascii-diagram">
+ A (2&times;3)                  A&#8319; (3&times;2)
+ [ 1  2  3 ]      --&gt;      [ 1  4 ]
+ [ 4  5  6 ]               [ 2  5 ]
+                           [ 3  6 ]
+   (rotate mentally: rows become columns)
+                </div>
+
+                <h3>3. Identity Matrix — the "do nothing" machine</h3>
+                <div class="ascii-diagram">
+I = [ 1  0  0 ]
+    [ 0  1  0 ]
+    [ 0  0  1 ]
+
+Any vector in &rarr; same vector out:
+I &times; [2, 5, 9] = [2, 5, 9]
+                </div>
+
+                <h3>4. What the Determinant Means</h3>
+                <div class="ascii-diagram">
+det = +4                det = 0
++----+----+             +--+--+--+--+
+|    |    |             |  |  |  |  |
++----+----+   area 4    +--+--+--+--+--+
+|    |    |             |  |  |  |  |  |  &lt;-- squashed
++----+----+             +--+--+--+--+--+
+unit square &rarr; area 4  unit square &rarr; area 0 (collapsed)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Transpose of a 3&times;2 matrix</h3>
+                <div class="math">
+B = [ 1  2 ]        B&#8319; = [ 1  3  5 ]
+    [ 3  4 ]                [ 2  4  6 ]
+    [ 5  6 ]
+                </div>
+
+                <h3>Example 2: Determinant and Inverse of a 2&times;2</h3>
+                <div class="math">
+A = [ 2  3 ]
+    [ 1  4 ]
+
+det(A) = 2&times;4 - 3&times;1 = 8 - 3 = 5   (&ne; 0, so inverse exists)
+
+A&#8315;&#185; = (1/5) [ 4  -3 ]  =  [ 0.8  -0.6 ]
+                [ -1  2 ]     [ -0.2  0.4 ]
+
+Verify: A &times; A&#8315;&#185; = [ 2  3 ] [ 0.8 -0.6 ] = [ 1  0 ]  &check;
+                         [ 1  4 ] [ -0.2 0.4 ]   [ 0  1 ]
+                </div>
+
+                <h3>Example 3: Solve a system with matrices</h3>
+                <div class="math">
+2x + 3y = 8
+x  + 4y = 9
+
+A = [ 2  3 ]   b = [ 8 ]
+    [ 1  4 ]       [ 9 ]
+
+x = A&#8315;&#185;b = [ 0.8 -0.6 ] [ 8 ] = [ 0.8&times;8 - 0.6&times;9 ] = [ 1 ]
+              [ -0.2 0.4 ] [ 9 ]   [ -0.2&times;8 + 0.4&times;9 ]   [ 2 ]
+
+Solution: x = 1, y = 2   (check: 2+6=8 &check;, 1+8=9 &check;)
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Spreadsheet Analogy</h3>
+                <p>A matrix is an Excel sheet. Rows are records (customers, images, words), columns are attributes. Whole-table operations (add a column of prices to a column of quantities) mirror matrix operations.</p>
+
+                <h3>2. The Team Roster Analogy</h3>
+                <p>Your team has 3 departments (rows) and 4 skills (columns). Each cell says how many people in that department have that skill. One small table captures the whole organization — that's matrix power.</p>
+
+                <h3>3. The Transformation Machine Analogy</h3>
+                <p>A square matrix is a machine with dials: each dial stretches or rotates space in one direction. The determinant is "how much does this machine scale up areas?" A determinant of zero means the machine crushes everything onto a line.</p>
+
+                <h3>4. The Phone Book Analogy</h3>
+                <p>An inverse is like finding the reverse lookup: given a phone number, find the person. <code>A&#8315;&#185;</code> undoes whatever <code>A</code> does — if <code>A</code> crushed space, there's no reliable way back, so the inverse doesn't exist (det = 0).</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Matrix Operations in Pure Python</h3>
+                <pre><code># Represent a matrix as a list of rows
+A = [[1, 2],
+     [3, 4]]
+B = [[5, 6],
+     [7, 8]]
+
+def add_matrices(A, B):
+    return [[a + b for a, b in zip(row_a, row_b)]
+            for row_a, row_b in zip(A, B)]
+
+def scalar_multiply(c, A):
+    return [[c * x for x in row] for row in A]
+
+def transpose(A):
+    return [[A[i][j] for i in range(len(A))]
+            for j in range(len(A[0]))]
+
+def det2x2(A):
+    return A[0][0] * A[1][1] - A[0][1] * A[1][0]
+
+print(add_matrices(A, B))            # [[6, 8], [10, 12]]
+print(scalar_multiply(2, A))         # [[2, 4], [6, 8]]
+print(transpose(A))                  # [[1, 3], [2, 4]]
+print(det2x2(A))                     # -2
+</code></pre>
+
+                <h3>Python: NumPy Matrices (the real way)</h3>
+                <pre><code>import numpy as np
+
+A = np.array([[2, 3],
+              [1, 4]])
+b = np.array([8, 9])
+
+print(A + A)            # addition
+print(2 * A)            # scalar multiply
+print(A.T)              # transpose
+print(np.linalg.det(A)) # 5.0
+
+# Inverse
+A_inv = np.linalg.inv(A)
+print(A_inv)
+print(A @ A_inv)        # ~ identity
+
+# Solve A x = b  (preferred over inv!)
+x = np.linalg.solve(A, b)
+print(x)                # [1. 2.]
+</code></pre>
+
+                <h3>Python: Determinant, Rank, and Inverse</h3>
+                <pre><code>import numpy as np
+
+A = np.array([[1, 2, 3],
+              [4, 5, 6],
+              [7, 8, 9]])
+
+print(np.linalg.det(A))    # ~0.0  (rows are dependent!)
+print(np.linalg.matrix_rank(A))   # 2, not 3 -- 3D flattened to 2D
+
+B = np.array([[1, 2],
+              [3, 4]])
+print(np.linalg.matrix_rank(B))   # 2 (full rank)
+
+# Low-rank compression demo: a rank-1 matrix
+rank1 = np.outer([1, 2, 3], [4, 5, 6])
+print(np.linalg.matrix_rank(rank1))   # 1
+# 3x3 = 9 numbers stored as just 3 + 3 = 6 numbers (two vectors)
+</code></pre>
+
+                <h3>Python: Image as a Matrix</h3>
+                <pre><code>import numpy as np
+
+# A tiny 4x4 grayscale "image" (0 = black, 255 = white)
+image = np.array([
+    [  0,   0, 255, 255],
+    [  0,   0, 255, 255],
+    [255, 255,   0,   0],
+    [255, 255,   0,   0],
+])
+
+print(image.shape)                 # (4, 4)
+print(image.flatten())             # one long vector of 16 values
+
+# Brightness: scalar multiply the whole image
+print((image * 0.5).astype(int))   # darker image
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>A matrix with 3 rows and 4 columns has shape:
+                        <ol type="a">
+                            <li>4 &times; 3</li>
+                            <li>3 &times; 4</li>
+                            <li>12 &times; 12</li>
+                            <li>3 &times; 3</li>
+                        </ol>
+                    </li>
+                    <li>The transpose of a 2&times;3 matrix has shape:
+                        <ol type="a">
+                            <li>2 &times; 3</li>
+                            <li>3 &times; 2</li>
+                            <li>2 &times; 2</li>
+                            <li>3 &times; 3</li>
+                        </ol>
+                    </li>
+                    <li><code>det([1 2; 3 4])</code> equals:
+                        <ol type="a">
+                            <li>10</li>
+                            <li>-2</li>
+                            <li>2</li>
+                            <li>-10</li>
+                        </ol>
+                    </li>
+                    <li>A matrix with no inverse has determinant:
+                        <ol type="a">
+                            <li>1</li>
+                            <li>-1</li>
+                            <li>0</li>
+                            <li>Any positive number</li>
+                        </ol>
+                    </li>
+                    <li>The identity matrix <code>I</code> multiplied by any vector gives:
+                        <ol type="a">
+                            <li>The zero vector</li>
+                            <li>The same vector</li>
+                            <li>Double the vector</li>
+                            <li>An error</li>
+                        </ol>
+                    </li>
+                    <li>In a symmetric matrix, <code>A = </code>:
+                        <ol type="a">
+                            <li>A&#8315;&#185;</li>
+                            <li>A&#8319;</li>
+                            <li>-A</li>
+                            <li>I</li>
+                        </ol>
+                    </li>
+                    <li>The entries of a matrix are indexed as:
+                        <ol type="a">
+                            <li>a&#8346;&#8349; (row i, column j)</li>
+                            <li>a&#8349;&#8346; (column j, row i)</li>
+                            <li>x&#8346;</li>
+                            <li>w&#8349;</li>
+                        </ol>
+                    </li>
+                    <li>Multiplying every entry of a matrix by -1 is called:
+                        <ol type="a">
+                            <li>Transpose</li>
+                            <li>Scalar multiplication by -1</li>
+                            <li>Inverse</li>
+                            <li>Determinant</li>
+                        </ol>
+                    </li>
+                    <li>Which matrix is diagonal?
+                        <ol type="a">
+                            <li>[1 0; 0 5]</li>
+                            <li>[1 2; 3 4]</li>
+                            <li>[0 0; 0 0] &rarr; yes, trivially</li>
+                            <li>Both a and c</li>
+                        </ol>
+                    </li>
+                    <li>To solve <code>Ax = b</code> numerically, best practice is:
+                        <ol type="a">
+                            <li>Always compute A&#8315;&#185; first</li>
+                            <li>Use a solver like <code>np.linalg.solve</code></li>
+                            <li>Guess the answer</li>
+                            <li>Skip it — never solvable</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(c), 5(b), 6(b), 7(a), 8(b), 9(d), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement transpose, addition, and scalar multiplication without NumPy.</li>
+                    <li>Write <code>det2x2</code> and <code>inverse2x2</code> (return <code>None</code> if det is 0).</li>
+                    <li>Verify numerically that <code>A &times; A&#8315;&#185; = I</code> for 100 random 2&times;2 matrices.</li>
+                    <li>Create a 5&times;5 matrix and check symmetry by comparing it with its transpose.</li>
+                    <li>Build a function that returns the memory footprint (bytes) of any weight-matrix shape for float32.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Matrix Playground</strong>: CLI that loads a matrix from text, prints it, and offers transpose/add/scale/det/inverse.</li>
+                    <li><strong>Image Flip Tool</strong>: load a small image as a NumPy matrix and flip it horizontally by transposing or reversing columns.</li>
+                    <li><strong>Linear System Solver UI</strong>: accept a system of equations, build the matrix, and solve with <code>np.linalg.solve</code>.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is a matrix? How do you denote its size?</li>
+                    <li>What is the determinant? What does it tell you geometrically?</li>
+                    <li>When does a matrix have an inverse?</li>
+                    <li>What is the transpose and where is it used in ML?</li>
+                    <li>What is a symmetric matrix? Give an example from ML (covariance matrix).</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Compute the inverse of a 2&times;2 matrix by hand and verify.</li>
+                    <li>Show that <code>(AB)&#8319; = B&#8319;A&#8319;</code> for two small matrices (transpose of product).</li>
+                    <li>Explain why <code>A&#8315;&#185;</code> fails when det = 0, using a geometric argument.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Where do weight matrices live in a transformer? How big are they?</li>
+                    <li>How much memory does a 4096&times;4096 float32 matrix use?</li>
+                    <li>Why is solving <code>Ax = b</code> better done with a solver than with the inverse?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Adding matrices of different shapes</td>
+                            <td><code>[1 2; 3 4] + [1 2 3]</code> has no meaning</td>
+                            <td>Addition requires identical shapes</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to flip the b and c positions in the inverse</td>
+                            <td>Writing <code>[a b; c d]&#8315;&#185;</code> without swapping</td>
+                            <td>Swap a&harr;d, negate b and c, divide by det</td>
+                        </tr>
+                        <tr>
+                            <td>Calling the determinant of a non-square matrix</td>
+                            <td>Asking for <code>det(2&times;3)</code> matrix</td>
+                            <td>Determinants exist only for square matrices</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming every square matrix has an inverse</td>
+                            <td>Dividing by zero hidden as <code>1/det</code> when det = 0</td>
+                            <td>Check <code>det &ne; 0</code> first, or catch the error</td>
+                        </tr>
+                        <tr>
+                            <td>Indexing matrices as [column][row]</td>
+                            <td>Reading <code>A[0][1]</code> as "row 1 column 0"</td>
+                            <td>In Python/Numpy it's <code>A[row][col]</code>, row index first</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing transpose with inverse</td>
+                            <td>Using <code>A.T</code> where <code>np.linalg.inv(A)</code> is needed</td>
+                            <td>Transpose flips entries; inverse undoes the transformation — only equal for orthogonal matrices</td>
+                        </tr>
+                        <tr>
+                            <td>Using <code>A * B</code> for matrix product in NumPy</td>
+                            <td>Expecting matrix multiplication from <code>*</code></td>
+                            <td>Use <code>@</code> or <code>np.matmul</code> for matrix product; <code>*</code> is element-wise</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                     MATRICES CHEAT SHEET                    │
+├───────────────────────────────────────────────────────────┤
+│  • Matrix = rows &times; columns of numbers                 │
+│  • Add/scale: element-wise (same shape!)                   │
+│  • Transpose A&#8319;: rows &harr; columns                     │
+│  • det [a b; c d] = ad - bc                                │
+│  • det 3&times;3 = a(ei-fh) - b(di-fg) + c(dh-eg)           │
+│  • det = 0 &hArr; no inverse, space collapsed                │
+│  • A&#8315;&#185; = (1/det)[d -b; -c a]                        │
+│  • Rank = # independent rows; full rank &hArr; det &ne; 0  │
+│  • Solve Ax = b: x = A&#8315;&#185;b (use np.linalg.solve)      │
+│  • I = identity, the "1" of matrices                        │
+│  • Weights of a model ARE matrices                          │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Addition</strong>: <code>(A + B)&#8346;&#8349; = a&#8346;&#8349; + b&#8346;&#8349;</code></li>
+                    <li><strong>Scalar</strong>: <code>(cA)&#8346;&#8349; = c&times;a&#8346;&#8349;</code></li>
+                    <li><strong>Transpose</strong>: <code>(A&#8319;)&#8346;&#8349; = a&#8349;&#8346;</code></li>
+                    <li><strong>Determinant 2&times;2</strong>: <code>ad - bc</code></li>
+                    <li><strong>Determinant 3&times;3</strong>: <code>a(ei-fh) - b(di-fg) + c(dh-eg)</code></li>
+                    <li><strong>Rank</strong>: number of independent rows/columns</li>
+                    <li><strong>Inverse 2&times;2</strong>: <code>(1/(ad-bc)) [d -b; -c a]</code></li>
+                    <li><strong>Solution</strong>: <code>x = A&#8315;&#185;b</code> when det &ne; 0</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>det = "area scaling"</strong>; zero means "crushed flat"</li>
+                    <li><strong>Inverse order</strong>: swap a&harr;d, flip signs of b, c, divide by det</li>
+                    <li><strong>I = the "do nothing" machine</strong></li>
+                    <li><strong>ML hook</strong>: <code>nn.Linear(in, out).weight</code> is a matrix; images are matrices; everything is shapes</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Vectors</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Matrix Multiplication &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

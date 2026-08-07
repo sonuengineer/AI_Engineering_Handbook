@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 6: Eigenvalues - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Eigenvalues</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Eigenvalues</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What are Eigenvalues and Eigenvectors?</h3>
+                <p>For a square matrix <code>A</code>, an <strong>eigenvector</strong> <code>v</code> is a non-zero vector that, when transformed by <code>A</code>, only gets <strong>stretched or compressed</strong> — its direction does not change. The stretch factor is the <strong>eigenvalue</strong> &lambda;:</p>
+
+                <div class="math">
+A v = &lambda; v
+
+A v: the matrix acts on the vector
+&lambda; v: same vector, just scaled by &lambda;
+                </div>
+
+                <h3>The Full Story</h3>
+                <ul>
+                    <li><strong>Eigenvector</strong> <code>v</code>: the special direction that stays fixed</li>
+                    <li><strong>Eigenvalue</strong> &lambda;: how much it stretches (<code>|&lambda;| &gt; 1</code> grows, <code>&lt; 1</code> shrinks, negative flips)</li>
+                    <li><strong>Eigenpair</strong>: (v, &lambda;) together</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>The German Word</h4>
+                    <p>"Eigen" means <strong>"own" or "characteristic"</strong> in German. An eigenvector is the matrix's own characteristic direction — like a person's fingerprint.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Think of a transformation machine that stretches a rubber sheet</h3>
+                <p>Pin a rubber sheet at the origin and stretch it. Most arrows drawn on the sheet change direction. But <strong>a few special arrows</strong> — along the stretching direction — keep pointing the same way; they only get longer or shorter. Those are the eigenvectors; the amount of stretch is the eigenvalue.</p>
+
+                <div class="ascii-diagram">
+Stretch 2&times; horizontally:
+
+Before                    After
+y                         y
+|   .(1,1)                |     .(2,1)   &lt;-- moved right
+|  /                      |    /
+| /                       |   /
+|/___ x                   |/__ x
+
+(0,1) &rarr; (0,1)  : eigenvector [0,1], eigenvalue 1
+(1,0) &rarr; (2,0)  : eigenvector [1,0], eigenvalue 2
+(1,1) &rarr; (2,1)  : NOT an eigenvector (direction changed)
+                </div>
+
+                <h3>Eigenvalues summarize a matrix</h3>
+                <p>A 1000&times;1000 matrix contains a million numbers. Its eigenvalues might be just a handful of meaningful numbers that describe the "essential behavior" — stretching, shrinking, flipping. That compression is why they matter in ML.</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>Eigenvectors = the <strong>directions the matrix cares about</strong>. Eigenvalues = <strong>how strongly it cares</strong> (how much it scales each direction).</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1743</td>
+                            <td>Euler studies principal axes of rotation — early eigenvalue ideas in mechanics</td>
+                        </tr>
+                        <tr>
+                            <td>1829</td>
+                            <td>Cauchy proves eigenvalues of symmetric matrices are real</td>
+                        </tr>
+                        <tr>
+                            <td>1846</td>
+                            <td>Jacobi develops an iterative method to compute eigenvalues</td>
+                        </tr>
+                        <tr>
+                            <td>1904</td>
+                            <td>Hilbert popularizes the terms "eigenvalue" and "eigenvector"</td>
+                        </tr>
+                        <tr>
+                            <td>1930s</td>
+                            <td>Quantum mechanics: observable quantities ARE eigenvalues</td>
+                        </tr>
+                        <tr>
+                            <td>1933</td>
+                            <td>Hotelling introduces Principal Component Analysis, powered by eigenvectors</td>
+                        </tr>
+                        <tr>
+                            <td>2000s&ndash;</td>
+                            <td>Eigenvalues power PageRank, spectral methods, and ML compression</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Google's original <strong>PageRank</strong> algorithm is an eigenvector computation — the ranking of every webpage is essentially an eigenvector of a huge matrix describing the link structure of the web.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Eigenvalues in Real AI Systems</h3>
+
+                <h4>1. PCA (Principal Component Analysis)</h4>
+                <p>Reduce 1000 features to 50. Compute the covariance matrix, find its eigenvectors, keep the ones with the <strong>largest eigenvalues</strong> (most variance). This is how data compression and visualization work.</p>
+
+                <div class="ascii-diagram">
+Data spread            First eigenvector (most variance)
+    |  . .             \\
+    |. . . . .            \\  &lt;-- largest eigenvalue
+    | . . . .              \\
+    |. . . .                \\
+    +-------                   \\
+eigenvectors find the
+directions of maximum spread
+                </div>
+
+                <h4>2. Stability of dynamical systems</h4>
+                <p>Recurrent networks (RNNs) can explode or vanish. The eigenvalues of the weight matrix tell you which: eigenvalue magnitude &gt; 1 &rarr; exploding gradients, &lt; 1 &rarr; vanishing gradients.</p>
+
+                <h4>3. Matrix compression and low-rank approximations</h4>
+                <p>Keeping only the largest eigenvalues approximates a matrix with far fewer numbers — the idea behind model compression and SVD.</p>
+
+                <h4>4. Graph and network analysis</h4>
+                <p>Eigenvalues of graph matrices reveal communities and importance — used in graph neural networks.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>When your RNN or deep net stops learning, check the <strong>spectral radius</strong> (largest eigenvalue magnitude) of the weight matrix. It is a fast diagnostic for gradient problems.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Eigenvalue Equation</h3>
+                <div class="math">
+A v = &lambda; v
+
+Rearrange:
+A v - &lambda; v = 0
+(A - &lambda;I) v = 0
+
+For a non-zero v to exist, the matrix (A - &lambda;I)
+must be singular -- its determinant must be 0:
+                </div>
+
+                <h3>2. The Characteristic Equation</h3>
+                <div class="math">
+det(A - &lambda;I) = 0
+                </div>
+                <p>This polynomial in &lambda; has degree n (for an n&times;n matrix). Its roots are the eigenvalues.</p>
+
+                <h3>3. Finding Eigenvalues of a 2&times;2 Matrix</h3>
+                <div class="math">
+A = [ 2  1 ]
+    [ 1  2 ]
+
+A - &lambda;I = [ 2-&lambda;   1   ]
+              [   1    2-&lambda; ]
+
+det = (2-&lambda;)(2-&lambda;) - 1&times;1
+    = &lambda;&sup2; - 4&lambda; + 4 - 1
+    = &lambda;&sup2; - 4&lambda; + 3
+    = (&lambda; - 1)(&lambda; - 3)
+
+Eigenvalues: &lambda; = 1  and  &lambda; = 3
+                </div>
+
+                <h3>4. Finding Eigenvectors</h3>
+                <div class="math">
+For &lambda; = 3:  (A - 3I)v = 0
+
+[ -1   1 ][ x ] = [ 0 ]
+[  1  -1 ][ y ]   [ 0 ]
+
+-x + y = 0  &rarr;  y = x. Pick v = [1, 1].
+
+Check: A [1,1] = [2&times;1+1, 1+2&times;1] = [3,3] = 3&times;[1,1]  &check;
+                </div>
+
+                <h3>5. Useful Facts</h3>
+                <div class="math">
+sum of eigenvalues = trace(A)  (sum of diagonal)
+product of eigenvalues = det(A)
+
+For symmetric matrices: all eigenvalues are real,
+and eigenvectors of different eigenvalues are perpendicular.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Eigenvectors of a Diagonal Matrix</h3>
+                <div class="ascii-diagram">
+A = [ 2  0 ]
+    [ 0  3 ]
+
+v = [1,0]: A v = [2,0] = 2[1,0]   eigenvalue 2
+v = [0,1]: A v = [0,3] = 3[0,1]   eigenvalue 3
+
+y
+|  (0,1) &rarr; (0,3)  [stretched 3x]
+|
+|  (1,0) &rarr; (2,0)  [stretched 2x]
++--------------- x
+   Eigenvectors are the axes themselves.
+                </div>
+
+                <h3>2. Eigenvalue Magnitude and Behavior</h3>
+                <div class="ascii-diagram">
+|&lambda;| &gt; 1:   vector grows     ---&gt;---&gt;---&gt;  (amplify)
+|&lambda;| = 1:   vector unchanged  ---&gt;---  (neutral)
+|&lambda;| &lt; 1:   vector shrinks    -&gt;-&gt;-&gt;  (decay)
+&lambda; &lt; 0:   vector flips      ---&gt;  &lt;--- (reflect)
+                </div>
+
+                <h3>3. The Characteristic Polynomial of a 2&times;2</h3>
+                <div class="ascii-diagram">
+det(A - &lambda;I) = 0
+
+[ a-&lambda;  b  ]     (a-&lambda;)(d-&lambda;) - bc = 0
+[ c   d-&lambda; ]     &lambda;&sup2; - (a+d)&lambda; + (ad-bc) = 0
+                       ^        ^            ^
+                    &lambda;&sup2;     -trace      +det
+                </div>
+
+                <h3>4. PCA Picture</h3>
+                <div class="ascii-diagram">
+Before (raw data):        After (project onto 1st eigenvector):
+
+    .  .  .                .   .   .
+   . . . . .               .   .   .   &lt;-- one axis now
+  . . . . . .              .   .   .
+                          (2D &rarr; 1D, variance kept)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Eigenvalues of a Diagonal Matrix</h3>
+                <div class="math">
+D = [ 4  0 ]
+    [ 0  7 ]
+
+det(D - &lambda;I) = (4-&lambda;)(7-&lambda;) = 0
+Eigenvalues: &lambda; = 4, &lambda; = 7
+(diagonal entries ARE the eigenvalues)
+                </div>
+
+                <h3>Example 2: Eigenvalues of [0 1; 1 0]</h3>
+                <div class="math">
+A = [ 0  1 ]     (a reflection across y = x)
+    [ 1  0 ]
+
+det(A - &lambda;I) = (-&lambda;)(-&lambda;) - 1 = &lambda;&sup2; - 1 = 0
+&lambda; = 1 and &lambda; = -1
+
+v for &lambda;=1:  [1,1]  -- A[1,1] = [1,1]  (fixed)
+v for &lambda;=-1: [1,-1] -- A[1,-1] = [-1,1] (flipped)
+                </div>
+
+                <h3>Example 3: RNN Stability Diagnostic</h3>
+                <div class="math">
+A recurrent network's weight matrix:
+W = [ 0.9  0 ]
+    [ 0    0.8 ]
+
+Eigenvalues: 0.9 and 0.8. Both |&lambda;| &lt; 1.
+The signal decays over time -- expect vanishing gradients
+and poor long-term memory. A classic RNN failure mode.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Guitar String Analogy</h3>
+                <p>When you pluck a guitar string, it vibrates in special patterns — its harmonics. Each harmonic keeps its shape; only the amplitude changes. Eigenvectors are those special shapes; eigenvalues are how strongly they vibrate. The matrix is the string.</p>
+
+                <h3>2. The Stretching Machine Analogy</h3>
+                <p>Imagine a machine that stretches a rubber sheet. Almost every arrow on the sheet turns as it stretches — but arrows lying exactly along the stretch direction stay straight. Eigenvectors are those lucky arrows; the eigenvalue says by how much they stretch.</p>
+
+                <h3>3. The Radio Station Analogy</h3>
+                <p>Different eigenvectors are like different radio frequencies. The matrix acts as a filter that passes some frequencies (large eigenvalues) and suppresses others (small ones). PCA literally filters data this way.</p>
+
+                <h3>4. The Company Analogy</h3>
+                <p>A matrix is a company. Eigenvectors are the "core directions" the company moves in (products, marketing, ops); eigenvalues are how much resources flow into each. The largest eigenvalue — the dominant direction — often explains most of the company's behavior, just like the largest eigenvector explains most data variance.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Finding Eigenvalues/Eigenvectors with NumPy</h3>
+                <pre><code>import numpy as np
+
+A = np.array([[2, 1],
+              [1, 2]])
+
+eigenvalues, eigenvectors = np.linalg.eig(A)
+print("Eigenvalues:", eigenvalues)      # [3. 1.]
+print("Eigenvectors:\n", eigenvectors)
+
+# Each column of 'eigenvectors' is an eigenvector.
+# Verify: A v = lambda v for the first pair
+v = eigenvectors[:, 0]
+lam = eigenvalues[0]
+print(A @ v)            # should be lam * v
+print(lam * v)
+</code></pre>
+
+                <h3>Python: Characteristic Equation by Hand (2&times;2)</h3>
+                <pre><code>import numpy as np
+
+def eigenvalues_2x2(A):
+    """Solve lambda^2 - trace*lambda + det = 0."""
+    a, b, c, d = A[0, 0], A[0, 1], A[1, 0], A[1, 1]
+    trace = a + d
+    det = a * d - b * c
+    # quadratic formula
+    disc = trace**2 - 4 * det
+    if disc &lt; 0:
+        return None  # complex eigenvalues
+    s = np.sqrt(disc)
+    return (trace + s) / 2, (trace - s) / 2
+
+A = np.array([[2, 1], [1, 2]])
+print(eigenvalues_2x2(A))   # (3.0, 1.0)  -- matches!
+</code></pre>
+
+                <h3>Python: Tiny PCA (Eigenvalue-Powered Compression)</h3>
+                <pre><code>import numpy as np
+
+# Fake data: 200 samples, 3 features, mostly spread in one direction
+rng = np.random.default_rng(42)
+data = rng.normal(size=(200, 3)) @ np.array([[3, 0, 0],
+                                              [0, 1, 0],
+                                              [0, 0, 0.3]])
+
+# Center the data
+data_centered = data - data.mean(axis=0)
+
+# Covariance matrix -- symmetric, so eigenvalues are real
+cov = np.cov(data_centered.T)
+eigenvalues, eigenvectors = np.linalg.eigh(cov)  # eigh = symmetric
+
+# Sort descending
+order = np.argsort(eigenvalues)[::-1]
+eigenvalues = eigenvalues[order]
+eigenvectors = eigenvectors[:, order]
+
+print("Eigenvalues (variance per direction):", eigenvalues)
+# Largest eigenvalue ~ 9 (the 3x direction), smallest ~ 0.09
+
+# Project onto the top-1 eigenvector: 3D -&gt; 1D
+projected = data_centered @ eigenvectors[:, :1]
+print("Projected shape:", projected.shape)   # (200, 1)
+print("Variance kept:", eigenvalues[0] / eigenvalues.sum())
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>The defining equation of eigenvalues is:
+                        <ol type="a">
+                            <li>Av = &lambda;v</li>
+                            <li>Av = b</li>
+                            <li>A&lambda; = v</li>
+                            <li>v&lambda; = A</li>
+                        </ol>
+                    </li>
+                    <li>Eigenvalues of a diagonal matrix are:
+                        <ol type="a">
+                            <li>All 1</li>
+                            <li>Its diagonal entries</li>
+                            <li>Zero</li>
+                            <li>Its trace</li>
+                        </ol>
+                    </li>
+                    <li>Eigenvalues are found by solving:
+                        <ol type="a">
+                            <li>det(A) = 0</li>
+                            <li>det(A + &lambda;I) = 1</li>
+                            <li>det(A - &lambda;I) = 0</li>
+                            <li>trace(A) = 0</li>
+                        </ol>
+                    </li>
+                    <li>For a symmetric matrix, eigenvalues are:
+                        <ol type="a">
+                            <li>Always complex</li>
+                            <li>Always real</li>
+                            <li>Always zero</li>
+                            <li>Always 1</li>
+                        </ol>
+                    </li>
+                    <li>If |&lambda;| &gt; 1, the eigenvector gets:
+                        <ol type="a">
+                            <li>Shorter</li>
+                            <li>Unchanged</li>
+                            <li>Longer</li>
+                            <li>Flipped only</li>
+                        </ol>
+                    </li>
+                    <li>The sum of eigenvalues equals:
+                        <ol type="a">
+                            <li>det(A)</li>
+                            <li>trace(A)</li>
+                            <li>Number of rows</li>
+                            <li>1</li>
+                        </ol>
+                    </li>
+                    <li>The product of eigenvalues equals:
+                        <ol type="a">
+                            <li>det(A)</li>
+                            <li>trace(A)</li>
+                            <li>0</li>
+                            <li>n&sup2;</li>
+                        </ol>
+                    </li>
+                    <li>"Eigen" in German means:
+                        <ol type="a">
+                            <li>Fast</li>
+                            <li>Own / characteristic</li>
+                            <li>Large</li>
+                            <li>Square</li>
+                        </ol>
+                    </li>
+                    <li>PCA keeps eigenvectors with:
+                        <ol type="a">
+                            <li>Smallest eigenvalues</li>
+                            <li>Largest eigenvalues</li>
+                            <li>Negative eigenvalues</li>
+                            <li>Zero eigenvalues</li>
+                        </ol>
+                    </li>
+                    <li>An RNN weight matrix with eigenvalues all |&lambda;| &lt; 1 tends to cause:
+                        <ol type="a">
+                            <li>Exploding gradients</li>
+                            <li>No effect</li>
+                            <li>Vanishing gradients</li>
+                            <li>Infinite memory</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(c), 4(b), 5(c), 6(b), 7(a), 8(b), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Write <code>eigenvalues_2x2</code> using the quadratic formula and verify against <code>np.linalg.eigvals</code>.</li>
+                    <li>For 100 random symmetric 3&times;3 matrices, verify that eigenvalues are real (imaginary part ~ 0).</li>
+                    <li>Verify the trace and determinant facts for 50 random matrices.</li>
+                    <li>Implement power iteration: repeatedly multiply a random vector by A and normalize. The result should converge to the eigenvector of the largest eigenvalue.</li>
+                    <li>Build a small PCA that reduces a 4-feature dataset to 2 dimensions and reports variance kept.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>PCA Visualizer</strong>: load a small dataset, run PCA, and print the top-2 projections with their eigenvalues.</li>
+                    <li><strong>Gradient Stability Checker</strong>: given an RNN-like weight matrix, print its spectral radius and a recommendation (clip / normalize / redesign).</li>
+                    <li><strong>Image Compression Demo</strong>: apply eigenvalue-based low-rank approximation to a small grayscale image matrix and compare memory before/after.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Define eigenvalue and eigenvector. What is the defining equation?</li>
+                    <li>How do you find eigenvalues of a matrix? What is the characteristic equation?</li>
+                    <li>What does an eigenvalue of zero mean geometrically?</li>
+                    <li>Why are symmetric matrices special for eigenvalues?</li>
+                    <li>What is the spectral radius and why does it matter?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Find eigenvalues and eigenvectors of <code>[3 0; 0 5]</code>.</li>
+                    <li>Show that the trace equals the sum of eigenvalues for a 2&times;2 matrix.</li>
+                    <li>Explain why power iteration converges to the largest-eigenvalue eigenvector.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Explain PCA using eigenvalues. Why keep the largest ones?</li>
+                    <li>How do eigenvalues relate to vanishing/exploding gradients in RNNs?</li>
+                    <li>Where do eigenvalues appear in transformer or LLM systems?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing eigenvectors with eigenvalues</td>
+                            <td>Swapping the vector and the stretch factor</td>
+                            <td>Eigenvector = direction (vector); eigenvalue = factor (number)</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the identity matrix in <code>A - &lambda;I</code></td>
+                            <td>Writing <code>det(A - &lambda;) = 0</code></td>
+                            <td>Subtract &lambda; only from the diagonal: <code>A - &lambda;I</code></td>
+                        </tr>
+                        <tr>
+                            <td>Assuming all eigenvalues are real</td>
+                            <td>Applying PCA logic to any matrix</td>
+                            <td>Real eigenvalues guaranteed only for symmetric matrices</td>
+                        </tr>
+                        <tr>
+                            <td>Mixing up trace and determinant facts</td>
+                            <td>Sum = det, product = trace</td>
+                            <td>Sum of eigenvalues = trace; product = det</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring |&lambda;| vs &lambda;</td>
+                            <td>Calling &lambda; = -3 "shrinking"</td>
+                            <td>Magnitude decides growth; sign decides flip</td>
+                        </tr>
+                        <tr>
+                            <td>Expecting every matrix to be diagonalizable</td>
+                            <td>Assuming eigenvectors span the space</td>
+                            <td>Defective matrices exist; use Jordan form theory when needed</td>
+                        </tr>
+                        <tr>
+                            <td>Using <code>eig</code> where <code>eigh</code> is correct</td>
+                            <td>Ignoring symmetry in numerical code</td>
+                            <td>For symmetric/covariance matrices use <code>np.linalg.eigh</code> (faster, stable)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                  EIGENVALUES CHEAT SHEET                    │
+├───────────────────────────────────────────────────────────┤
+│  • Av = &lambda;v : direction kept, scaled by &lambda;          │
+│  • Characteristic eq: det(A - &lambda;I) = 0                 │
+│  • Eigenvalues of diagonal matrix = diagonal entries      │
+│  • Sum of eigenvalues = trace(A)                          │
+│  • Product of eigenvalues = det(A)                        │
+│  • Symmetric matrix &rarr; real eigenvalues                │
+│  • |&lambda;|&gt;1 grow, &lt;1 shrink, &lt;0 flip                     │
+│  • PCA: keep largest eigenvalues                          │
+│  • RNNs: spectral radius &gt;1 explode, &lt;1 vanish            │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Definition</strong>: <code>A v = &lambda; v</code></li>
+                    <li><strong>Characteristic equation</strong>: <code>det(A - &lambda;I) = 0</code></li>
+                    <li><strong>Trace fact</strong>: <code>&Sigma;&lambda;&#8346; = trace(A)</code></li>
+                    <li><strong>Determinant fact</strong>: <code>&Pi;&lambda;&#8346; = det(A)</code></li>
+                    <li><strong>Spectral radius</strong>: <code>&rho;(A) = max |&lambda;&#8346;|</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Eigen = own"</strong> — the matrix's own special directions</li>
+                    <li><strong>Diagonal matrices are easy</strong> — eigenvalues are on the diagonal</li>
+                    <li><strong>Sum = trace, product = det</strong> — pair them up</li>
+                    <li><strong>ML hook</strong>: PCA keeps big eigenvalues; RNNs fear big ones</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Matrix Multiplication</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Probability &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

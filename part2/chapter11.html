@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 11: Gradients - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 11: Gradients</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html" class="active">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 11: Gradients</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Gradient?</h3>
+                <p>A <strong>gradient</strong> is the generalization of the derivative to functions of <strong>many variables</strong>. For a function <code>f(x&#8321;, x&#8322;, ..., x&#8344;)</code>, the gradient is a vector of all partial derivatives:</p>
+
+                <div class="math">
+&nabla;f = [ &part;f/&part;x&#8321;,  &part;f/&part;x&#8322;,  ...,  &part;f/&part;x&#8344; ]
+
+(nabla f -- "del f" -- is the gradient of f)
+                </div>
+
+                <h3>The Two Key Facts</h3>
+                <ul>
+                    <li>The gradient points in the direction of <strong>steepest increase</strong></li>
+                    <li>Its magnitude tells you <strong>how steep</strong> that direction is</li>
+                </ul>
+                <p>Therefore, to <em>decrease</em> a function fastest, move in the direction of <strong>minus</strong> the gradient.</p>
+
+                <h3>Why ML Lives on Gradients</h3>
+                <p>A neural network's loss <code>L(w&#8321;, ..., w&#8344;)</code> is a function of millions of weights. Its gradient &nabla;L is a vector of millions of numbers — one per weight — and training is repeatedly stepping along <code>-&nabla;L</code>.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The foggy mountain descent</h3>
+                <p>You're blindfolded on a mountain at night (fog = you can't see the valley). You can only feel the slope under your feet. The gradient tells you which way the ground rises most steeply; to get down, you go <strong>opposite</strong> to it. That's gradient descent — literally how models "find their way down" the loss landscape.</p>
+
+                <div class="ascii-diagram">
+        ^ (uphill)
+       / \
+      /   \   &lt;-- you are here
+     /     \
+    /       \
+   /    ___  \____ valley
+                </div>
+
+                <h3>Gradient = "the direction of most change"</h3>
+                <p>On a flat hill, a ball could roll any way. On a real slope, it rolls the steepest way down. The gradient is the compass that says: "this way changes the elevation the fastest."</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>Gradient = <strong>a vector compass for minimizing</strong>. It points uphill; training goes the other way. Every epoch, every step, is one more stride against the gradient.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1670s</td>
+                            <td>Leibniz's calculus lays groundwork for partial derivatives</td>
+                        </tr>
+                        <tr>
+                            <td>1750s</td>
+                            <td>Euler studies multivariable optimization problems</td>
+                        </tr>
+                        <tr>
+                            <td>1847</td>
+                            <td>Cauchy proposes "descent method" — early gradient descent</td>
+                        </tr>
+                        <tr>
+                            <td>1884</td>
+                            <td>Gibbs gives the vector calculus "nabla" notation</td>
+                        </tr>
+                        <tr>
+                            <td>1951</td>
+                            <td>Robbins &amp; Monro publish stochastic approximation — SGD's ancestor</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Rumelhart et al. popularize backpropagation (gradient computation at scale)</td>
+                        </tr>
+                        <tr>
+                            <td>2010s&ndash;</td>
+                            <td>Gradient-based training runs every modern deep learning model</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The &nabla; symbol (nabla) is named after a Hebrew harp of the same shape. It was adopted into vector calculus by <strong>Josiah Willard Gibbs</strong> in the 1880s.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Gradients in Real AI Systems</h3>
+
+                <h4>1. Gradient descent training loop</h4>
+                <div class="math">
+for each batch:
+    loss = forward pass
+    grad = &nabla;L   (one number per weight)
+    w &larr; w - &eta; &times; grad   (for every weight w)
+                </div>
+
+                <h4>2. Backpropagation computes the gradient</h4>
+                <p>The backward pass uses the chain rule to propagate the loss gradient through every layer, producing &nabla;L for all weights at once. In PyTorch: <code>loss.backward()</code>, then <code>w.grad</code> holds each gradient.</p>
+
+                <h4>3. Gradient clipping</h4>
+                <p>When gradients explode (huge values), training diverges. Clipping caps them:</p>
+                <div class="math">
+grad = grad &times; min(1, threshold / ||grad||)
+                </div>
+
+                <h4>4. The Jacobian matrix</h4>
+                <p>For vector-to-vector functions (a layer maps vector in &rarr; vector out), the collection of all partial derivatives forms the <strong>Jacobian</strong> — the gradient generalized to matrices. Autograd computes these under the hood.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>Debugging training? Inspect <code>w.grad</code>: all zeros &rarr; vanishing gradients; astronomically large &rarr; exploding gradients. The gradient is your first diagnostic.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Computing a Gradient (2 variables)</h3>
+                <div class="math">
+f(x, y) = x&sup2; + y&sup2;
+
+&part;f/&part;x = 2x
+&part;f/&part;y = 2y
+
+&nabla;f = [2x, 2y]
+
+At (3, 4): &nabla;f = [6, 8]
+                </div>
+
+                <h3>2. Directional Derivative</h3>
+                <p>The rate of change in an arbitrary direction u:</p>
+                <div class="math">
+D&#8347;f = &nabla;f &middot; u     (dot product with unit vector u)
+
+The gradient direction maximizes this -- it IS
+the direction of steepest ascent.
+                </div>
+
+                <h3>3. Gradient Descent Update (vector form)</h3>
+                <div class="math">
+w &larr; w - &eta; &nabla;L(w)
+
+w:  vector of all weights
+&nabla;L(w): the gradient at the current position
+&eta;:   learning rate (step size)
+                </div>
+
+                <h3>4. The Jacobian Matrix</h3>
+                <div class="math">
+If f maps R&sup3; &rarr; R&sup2;:   f(x,y,z) = [f&#8321;, f&#8322;]
+
+J = [ &part;f&#8321;/&part;x   &part;f&#8321;/&part;y   &part;f&#8321;/&part;z ]
+    [ &part;f&#8322;/&part;x   &part;f&#8322;/&part;y   &part;f&#8322;/&part;z ]
+
+Rows = outputs, columns = inputs.
+                </div>
+
+                <h3>5. Gradient of a Simple Loss (MSE)</h3>
+                <div class="math">
+L(w) = (1/N) &Sigma; (w x&#8346; - y&#8346;)&sup2;
+
+dL/dw = (2/N) &Sigma; x&#8346; (w x&#8346; - y&#8346;)
+
+A single number (w is one weight). For many weights,
+collect all of these into the gradient vector.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Gradient as an Arrow on the Landscape</h3>
+                <div class="ascii-diagram">
+  Contour map of f(x,y) = x&sup2;+y&sup2; (circles = equal height):
+
+        . . . . .
+      .           .
+     .     .   .     .      &lt;-- arrows point inward
+     .       o       .         (toward the minimum)
+      .           .
+        . . . . .
+           &nabla;f points OUTWARD (uphill)
+           -&nabla;f points INWARD (downhill)
+                </div>
+
+                <h3>2. Gradient Perpendicular to Contours</h3>
+                <div class="ascii-diagram">
+   contour lines:
+    --------          &nabla;f
+   /       /         ^
+  /       /          |  (always perpendicular
+ /       /              to the contour lines)
+/_______/
+                </div>
+
+                <h3>3. Gradient Descent Path (zig-zag to the bottom)</h3>
+                <div class="ascii-diagram">
+      o  &lt;-- start
+       \
+        o
+         \    (each dot = one step against &nabla;L)
+          o
+           o
+            o
+             o
+              o  &lt;-- minimum reached
+                </div>
+
+                <h3>4. Steepest Ascent vs Steepest Descent</h3>
+                <div class="ascii-diagram">
+        &nabla;f (up)
+       /
+      /
+     o ------&gt;  steepest direction
+      \
+       \
+        -&nabla;f (down, what training uses)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Gradient of f(x,y) = 3x&sup2;y at (1, 2)</h3>
+                <div class="math">
+f(x,y) = 3x&sup2;y
+
+&part;f/&part;x = 6xy  = 6(1)(2) = 12
+&part;f/&part;y = 3x&sup2; = 3(1)&sup2; = 3
+
+&nabla;f(1,2) = [12, 3]
+
+At (1,2), increasing x raises f fastest (12 per unit),
+increasing y raises it slowly (3 per unit).
+                </div>
+
+                <h3>Example 2: One gradient descent step</h3>
+                <div class="math">
+f(w&#8321;, w&#8322;) = w&#8321;&sup2; + 2w&#8322;&sup2;
+
+Gradient: &nabla;f = [2w&#8321;, 4w&#8322;]
+
+Start at (3, 2), learning rate &eta; = 0.1:
+&nabla;f = [6, 8]
+
+Step:   w &larr; w - 0.1 &times; [6, 8]
+       w = [3, 2] - [0.6, 0.8] = [2.4, 1.2]
+
+New loss is lower. Repeat -- the point walks to (0,0).
+                </div>
+
+                <h3>Example 3: Gradient of a tiny network's loss</h3>
+                <div class="math">
+One neuron:  &ycirc; = sigmoid(w&#8321;x&#8321; + w&#8322;x&#8322; + b)
+Loss:        L = (y - &ycirc;)&sup2;
+
+The gradient &nabla;L = [&part;L/&part;w&#8321;, &part;L/&part;w&#8322;, &part;L/&part;b]
+tells us exactly how to nudge each parameter to reduce error.
+Backpropagation (Chapter 12) computes these efficiently.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Blindfolded Hiker Analogy</h3>
+                <p>Blindfolded on a mountain in fog, you feel the slope with your feet. The steepest upward direction is the gradient. To get to the valley you walk opposite it, rechecking the slope after every step — exactly gradient descent.</p>
+
+                <h3>2. The Radio Tuner Analogy</h3>
+                <p>Finding the clearest radio signal is one-dimensional: you turn the knob and listen. If it gets worse, turn the other way. The "derivative" is whether the signal is improving or worsening as you turn; the gradient is that feeling, for all knobs at once.</p>
+
+                <h3>3. The Business Profit Analogy</h3>
+                <p>A company changes price, ad spend, and staff (three knobs) to maximize profit. The gradient says which knob changes profit fastest. Gradient descent (on loss) is the reverse: which knobs reduce loss fastest.</p>
+
+                <h3>4. The Ball Rolling Downhill Analogy</h3>
+                <p>A ball on a hill doesn't compute anything — physics rolls it down the steepest path. Gradient descent mimics physics: each step rolls the parameters downhill. Momentum (Chapter 13) even gives the ball inertia.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Gradient of a Simple Function by Hand</h3>
+                <pre><code># f(x, y) = x**2 + y**2, gradient = [2x, 2y]
+def gradient_f(x, y):
+    return [2 * x, 2 * y]
+
+print(gradient_f(3, 4))   # [6, 8]
+
+# One gradient descent step at (3, 4), lr = 0.1
+x, y = 3.0, 4.0
+lr = 0.1
+gx, gy = gradient_f(x, y)
+x -= lr * gx
+y -= lr * gy
+print(x, y)   # 2.4, 3.2 -- closer to the minimum (0,0)
+</code></pre>
+
+                <h3>Python: Numerical Gradient (finite differences)</h3>
+                <pre><code>def numerical_gradient(f, point, h=1e-6):
+    """Estimate the gradient of f at a point (tuple of numbers)."""
+    grad = []
+    for i in range(len(point)):
+        plus = list(point)
+        minus = list(point)
+        plus[i] += h
+        minus[i] -= h
+        grad.append((f(tuple(plus)) - f(tuple(minus))) / (2 * h))
+    return grad
+
+def f(v):
+    x, y = v
+    return x ** 2 + y ** 2
+
+print(numerical_gradient(f, (3.0, 4.0)))  # ~[6.0, 8.0]
+</code></pre>
+
+                <h3>Python: Gradient Descent on a Quadratic (the whole loop)</h3>
+                <pre><code>def gradient_descent(start, grad_fn, lr=0.1, steps=50):
+    point = list(start)
+    for step in range(steps):
+        g = grad_fn(point)
+        for i in range(len(point)):
+            point[i] -= lr * g[i]
+        if step % 10 == 0:
+            loss = point[0] ** 2 + point[1] ** 2
+            print(f"step {step:2d}: point={point}, loss={loss:.5f}")
+    return point
+
+def grad_f(p):
+    x, y = p
+    return [2 * x, 2 * y]
+
+gradient_descent([3.0, 4.0], grad_f)
+
+# The point walks toward (0,0) and loss shrinks to 0.
+</code></pre>
+
+                <h3>Python: PyTorch autograd (real ML gradient)</h3>
+                <pre><code>import torch
+
+# Two trainable weights
+w = torch.tensor([3.0, 2.0], requires_grad=True)
+
+# A simple loss: L = sum(w**2)
+loss = (w ** 2).sum()
+
+loss.backward()          # computes the gradient automatically
+print(w.grad)            # tensor([6., 4.])  -- exactly 2w
+
+# Update step (no optimizer yet)
+with torch.no_grad():
+    w -= 0.1 * w.grad
+    w.grad.zero_()       # clear for next iteration
+print(w)                 # tensor([2.4, 1.6])
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>The gradient of f(x,y) = x&sup2; + y&sup2; is:
+                        <ol type="a">
+                            <li>[2x, 2y]</li>
+                            <li>[x, y]</li>
+                            <li>[2, 2]</li>
+                            <li>[x&sup2;, y&sup2;]</li>
+                        </ol>
+                    </li>
+                    <li>The gradient points in the direction of:
+                        <ol type="a">
+                            <li>Steepest decrease</li>
+                            <li>Steepest increase</li>
+                            <li>No change</li>
+                            <li>Random change</li>
+                        </ol>
+                    </li>
+                    <li>To minimize f, move in the direction of:
+                        <ol type="a">
+                            <li>+&nabla;f</li>
+                            <li>0</li>
+                            <li>-&nabla;f</li>
+                            <li>&nabla;f &times; &nabla;f</li>
+                        </ol>
+                    </li>
+                    <li>The gradient of a function of n variables has:
+                        <ol type="a">
+                            <li>1 component</li>
+                            <li>n components</li>
+                            <li>n&sup2; components</li>
+                            <li>0 components</li>
+                        </ol>
+                    </li>
+                    <li>The gradient is perpendicular to:
+                        <ol type="a">
+                            <li>The x-axis</li>
+                            <li>The origin</li>
+                            <li>Contour lines</li>
+                            <li>Nothing</li>
+                        </ol>
+                    </li>
+                    <li>In <code>w &larr; w - &eta;&nabla;L</code>, &nabla;L is:
+                        <ol type="a">
+                            <li>The learning rate</li>
+                            <li>The gradient vector</li>
+                            <li>The loss value</li>
+                            <li>The batch size</li>
+                        </ol>
+                    </li>
+                    <li>The Jacobian of a function R&sup3;&rarr;R&sup2; has shape:
+                        <ol type="a">
+                            <li>2 &times; 3</li>
+                            <li>3 &times; 2</li>
+                            <li>2 &times; 2</li>
+                            <li>3 &times; 3</li>
+                        </ol>
+                    </li>
+                    <li>Gradient clipping is used to handle:
+                        <ol type="a">
+                            <li>Vanishing gradients</li>
+                            <li>Exploding gradients</li>
+                            <li>Small datasets</li>
+                            <li>Slow hardware</li>
+                        </ol>
+                    </li>
+                    <li>&nabla;f(3,4) for f = x&sup2;+y&sup2; is:
+                        <ol type="a">
+                            <li>[6, 8]</li>
+                            <li>[3, 4]</li>
+                            <li>[25, 25]</li>
+                            <li>[2, 2]</li>
+                        </ol>
+                    </li>
+                    <li>In PyTorch, <code>loss.backward()</code>:
+                        <ol type="a">
+                            <li>Runs the forward pass</li>
+                            <li>Computes gradients automatically</li>
+                            <li>Updates the weights</li>
+                            <li>Deletes the model</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(c), 4(b), 5(c), 6(b), 7(a), 8(b), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Compute the gradient of f(x,y) = 3x&sup2;y + y&sup3; by hand and verify with numerical gradient.</li>
+                    <li>Write a generic numerical gradient function and test it on 3-variable functions.</li>
+                    <li>Run gradient descent on f = (x-2)&sup2; + (y+1)&sup2; and confirm it converges to (2, -1).</li>
+                    <li>In PyTorch, build a 2-parameter loss and manually do 10 update steps, printing w.grad each time.</li>
+                    <li>Implement gradient clipping on a synthetic exploding gradient and show the effect.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Loss Landscape Explorer</strong>: ASCII-plot contour lines of a 2D loss and overlay the gradient descent path.</li>
+                    <li><strong>Manual Trainer</strong>: train y = wx + b on a small dataset using hand-derived gradients and print loss per epoch.</li>
+                    <li><strong>Autograd Demo</strong>: build a tiny 2-layer net in PyTorch, inspect <code>w.grad</code> shapes, and explain each gradient.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is the gradient of a multivariable function?</li>
+                    <li>Why does the gradient point toward the steepest increase?</li>
+                    <li>What is the directional derivative, and how is it related to the gradient?</li>
+                    <li>What is the Jacobian matrix?</li>
+                    <li>How does gradient descent use the gradient to update parameters?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Compute the gradient of the MSE loss w.r.t. a single weight.</li>
+                    <li>Show that moving opposite the gradient reduces f locally (first-order Taylor).</li>
+                    <li>Given &nabla;f = [3, -4] at a point, which unit direction increases f most?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>What do we do when gradients vanish or explode?</li>
+                    <li>How does backpropagation produce the gradient for millions of weights?</li>
+                    <li>What does <code>w.grad</code> mean in PyTorch, and why must you zero it each step?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Moving in the direction of +&nabla;f to reduce loss</td>
+                            <td>Gradient points uphill</td>
+                            <td>Always step against the gradient: w &larr; w - &eta;&nabla;L</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to zero gradients in PyTorch</td>
+                            <td>Gradients accumulate across steps</td>
+                            <td>Call <code>optimizer.zero_grad()</code> before each backward</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing gradient with loss value</td>
+                            <td>Using loss to update weights</td>
+                            <td>Loss is a number; the gradient is the direction/size of change</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring the learning rate</td>
+                            <td>Huge steps overshoot; tiny steps crawl</td>
+                            <td>Tune &eta;; use schedules (Chapter 13)</td>
+                        </tr>
+                        <tr>
+                            <td>Partial derivative with wrong variable held constant</td>
+                            <td>Differentiating y as if it were x in &part;/&part;x</td>
+                            <td>For &part;/&part;x, treat every other variable as constant</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking gradient of a scalar function is a scalar</td>
+                            <td>Calling &nabla;f a number for f(x,y)</td>
+                            <td>&nabla;f is a VECTOR with one component per variable</td>
+                        </tr>
+                        <tr>
+                            <td>Not clipping exploding gradients</td>
+                            <td>Training diverges to NaN</td>
+                            <td>Clip or normalize gradients when norms grow huge</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                     GRADIENTS CHEAT SHEET                   │
+├───────────────────────────────────────────────────────────┤
+│  • &nabla;f = [&part;f/&part;x&#8321;, ..., &part;f/&part;x&#8344;]             │
+│  • Points uphill (steepest increase)                      │
+│  • -&nabla;f is the direction of steepest descent           │
+│  • Update: w &larr; w - &eta;&nabla;L(w)                    │
+│  • Perpendicular to contour lines                         │
+│  • Directional derivative: &nabla;f &middot; u                   │
+│  • Jacobian = gradient for vector functions               │
+│  • Vanishing/exploding gradients break training           │
+│  • PyTorch: loss.backward() fills w.grad                  │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Definition</strong>: <code>&nabla;f = [&part;f/&part;x&#8321;, ..., &part;f/&part;x&#8344;]</code></li>
+                    <li><strong>Directional derivative</strong>: <code>D&#8347;f = &nabla;f &middot; u</code></li>
+                    <li><strong>Descent step</strong>: <code>w &larr; w - &eta;&nabla;L(w)</code></li>
+                    <li><strong>Jacobian</strong>: <code>J&#8346;&#8349; = &part;f&#8346;/&part;x&#8349;</code></li>
+                    <li><strong>MSE gradient</strong>: <code>dL/dw = (2/N)&Sigma;x(wx - y)</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Gradient = uphill compass"</strong>; training walks downhill</li>
+                    <li><strong>"One component per variable"</strong> for gradient vectors</li>
+                    <li><strong>"Perpendicular to contours"</strong> — like a compass needle</li>
+                    <li><strong>ML hook</strong>: all training is <code>w -= lr * w.grad</code></li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter10.html" class="prev">&laquo; Previous: Chapter 10 - Derivatives</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter12.html" class="next">Next: Chapter 12 - Chain Rule &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

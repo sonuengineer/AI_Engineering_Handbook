@@ -47,27 +47,555 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 9: APIs</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>API fundamentals and types</li>
-                    <li>REST vs GraphQL vs SOAP</li>
-                    <li>API design principles</li>
-                    <li>Authentication and authorization (API keys, OAuth, JWT)</li>
-                    <li>Rate limiting and throttling</li>
-                    <li>API documentation (OpenAPI/Swagger)</li>
-                    <li>API testing and tools (Postman, cURL)</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is an API?</h3>
+                <p>An <strong>API</strong> (Application Programming Interface) is a contract that lets one program use another program's features — without knowing how they're built inside. A web API (usually REST) exposes <strong>endpoints</strong> (URLs) that your code calls over HTTP (Chapter 8) and exchanges data, almost always in <strong>JSON</strong>.</p>
+
+                <h3>Why APIs Matter for AI</h3>
+                <ul>
+                    <li>Call an LLM (OpenAI, Anthropic, local) with a few lines of code</li>
+                    <li>Use image/audio/translation services without training anything</li>
+                    <li>Build apps that chain models, databases, and services</li>
+                    <li>Every modern AI product is "API calls glued together"</li>
+                </ul>
+
+                <h3>REST</h3>
+                <p><strong>REST</strong> (Representational State Transfer) is a style for web APIs based on resources and HTTP verbs:</p>
+                <ul>
+                    <li>Everything is a <strong>resource</strong>: <code>/users</code>, <code>/models</code>, <code>/messages</code></li>
+                    <li>Verbs map to actions: GET = read, POST = create, PUT/PATCH = update, DELETE = remove</li>
+                    <li>Stateless: each request carries everything needed</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The restaurant menu</h3>
+                <p>An API is a restaurant menu. You (the app) order by a fixed name ("GET /menu" or "POST /order/42"), and the kitchen (backend) returns exactly what the menu promises — never the recipe. The menu is the contract; the kitchen can change its cooks (internals) as long as the menu stays the same.</p>
+
+                <h3>API = remote control</h3>
+                <p>An API is a remote control for a service. You press buttons (endpoints) with specific signals (parameters) and the TV (service) does things. You don't need to know how the TV works inside — just which button does what.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1960s-70s</td>
+                            <td>Early APIs — function libraries and RPCs</td>
+                        </tr>
+                        <tr>
+                            <td>2000</td>
+                            <td>Roy Fielding defines REST in his doctoral dissertation</td>
+                        </tr>
+                        <tr>
+                            <td>2006</td>
+                            <td>AWS launches — "the API economy" begins</td>
+                        </tr>
+                        <tr>
+                            <td>2008</td>
+                            <td>Facebook/Twitter public APIs popularize REST + JSON</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>GraphQL (2015), gRPC, OpenAPI/Swagger documentation standards</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>AI APIs (LLMs, embeddings, vision) become the hottest APIs in the world</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>In 2023, ChatGPT's API became one of the fastest-growing developer products ever — reaching millions of developers within months.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Anatomy of an API Call</h3>
+                <ol>
+                    <li><strong>Endpoint</strong>: e.g. <code>POST https://api.example.com/v1/predict</code></li>
+                    <li><strong>Authentication</strong>: API key or bearer token in a header</li>
+                    <li><strong>Request body</strong>: JSON with parameters</li>
+                    <li><strong>Response</strong>: JSON with results + status code</li>
+                </ol>
+
+                <h3>Authentication Methods</h3>
+                <ul>
+                    <li><strong>API keys</strong>: a secret string sent in a header (simple)</li>
+                    <li><strong>Bearer tokens / OAuth</strong>: temporary tokens from a login flow</li>
+                    <li><strong>JWT</strong>: signed tokens carrying user info</li>
+                </ul>
+
+                <h3>REST vs GraphQL vs gRPC</h3>
+                <ul>
+                    <li><strong>REST</strong>: simple, resources + verbs, widely used</li>
+                    <li><strong>GraphQL</strong>: one endpoint, client asks for exactly the fields it wants</li>
+                    <li><strong>gRPC</strong>: fast binary protocol, typed schemas, good for internal services</li>
+                </ul>
+
+                <h3>API Design Basics</h3>
+                <ul>
+                    <li>Use nouns for resources (<code>/models</code>), verbs via HTTP methods</li>
+                    <li>Version your API (<code>/v1/</code>, <code>/v2/</code>)</li>
+                    <li>Return consistent JSON shapes and meaningful status codes</li>
+                    <li>Document endpoints (OpenAPI/Swagger)</li>
+                    <li>Rate-limit and validate inputs</li>
+                </ul>
+
+                <h3>AI API Specifics</h3>
+                <ul>
+                    <li><strong>Tokens</strong>: LLMs bill by tokens — input and output</li>
+                    <li><strong>Streaming</strong>: long responses arrive token-by-token (SSE)</li>
+                    <li><strong>Context window</strong>: limits how much you can send</li>
+                    <li><strong>Latency</strong>: first-token time and total time matter</li>
+                </ul>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>API Cost Calculation</h3>
+                <div class="math">
+cost = (input_tokens &times; input_price) + (output_tokens &times; output_price)
+
+Example: 1,000 input + 500 output tokens
+input  @ $3/M:  1000 &times; 3&times;10⁻⁶ = $0.003
+output @ $15/M: 500  &times; 15&times;10⁻⁶ = $0.0075
+total ≈ $0.0105 per call
+                </div>
+
+                <h3>Token Estimation (rough rule)</h3>
+                <div class="math">
+tokens &asymp; characters / 4   (English text)
+
+Example: 8,000 characters ≈ 2,000 tokens
+Use this to size your context window and budget
+                </div>
+
+                <h3>Rate Limit Budgeting</h3>
+                <div class="math">
+time_between_calls = 1 / (requests_per_second)
+
+Example: 10 RPM (requests per minute)
+= 60 s / 10 = one call every 6 seconds
+                </div>
+
+                <h3>Availability of an API Chain</h3>
+                <div class="math">
+If a pipeline calls 3 APIs with 99% availability each:
+success = 0.99³ ≈ 0.9703 → ~3% of end-to-end calls fail
+
+add retries: with 2 attempts per API,
+failure ≈ (1-0.99)² per call → overall &asymp; 0.9999² ... much better
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. API as the Glue Between Apps</h3>
+                <div class="ascii-diagram">
+┌──────────┐   HTTP/JSON   ┌──────────────┐   internal  ┌──────────┐
+│  Your    │ ────────────► │   API        │ ──────────► │  Model / │
+│  App     │               │   Server     │             │  DB      │
+│  (client)│ ◄──────────── │ (documented  │ ◄────────── │          │
+└──────────┘   response    │  contract)   │             └──────────┘
+                           └──────────────┘
+You never touch the internals — only the contract.
+                </div>
+
+                <h3>2. A Complete API Request/Response</h3>
+                <div class="ascii-diagram">
+REQUEST:
+POST /v1/chat/completions HTTP/1.1
+Host: api.example.com
+Authorization: Bearer sk-123
+Content-Type: application/json
+
+{"model": "tiny", "messages": [{"role": "user",
+  "content": "What is 2+2?"}]}
+
+RESPONSE:
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"choices": [{"message": {"content": "4"}}],
+ "usage": {"prompt_tokens": 9, "completion_tokens": 1}}
+                </div>
+
+                <h3>3. REST Resources and Verbs</h3>
+                <div class="ascii-diagram">
+Resource: /users
+  GET    /users        → list users
+  POST   /users        → create a user
+  GET    /users/7      → read user 7
+  PUT    /users/7      → replace user 7
+  PATCH  /users/7      → partial update
+  DELETE /users/7      → remove user 7
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Call an LLM API (pseudocode shape)</h3>
+                <div class="ascii-diagram">
+POST /v1/chat/completions
+  body: {model, messages, max_tokens}
+
+200 OK
+  body: {choices[0].message.content, usage}
+                </div>
+
+                <h3>Example 2: A REST CRUD flow for "notes"</h3>
+                <div class="ascii-diagram">
+POST   /notes            → create note, get id 42
+GET    /notes/42         → read note 42
+PATCH  /notes/42         → update its title
+DELETE /notes/42         → delete it
+GET    /notes            → list all (200, empty array)
+                </div>
+
+                <h3>Example 3: Cost of a month of usage</h3>
+                <div class="math">
+1,000 calls/day &times; 30 days = 30,000 calls
+avg 1,500 tokens/call (1000 in + 500 out) @ $0.0105/call
+≈ 30,000 &times; $0.0105 = $315/month
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Restaurant Menu</h3>
+                <p>APIs are menus: the contract lists what you can order (endpoints), what it costs (pricing), and what you'll get (response schema). You never see the kitchen (internal code). As long as the menu stays stable, the kitchen can improve freely.</p>
+
+                <h3>2. The ATM</h3>
+                <p>An ATM is an API for your bank. You press buttons (methods) with your card (auth), and it gives you cash (response). You don't need to know the bank's internal database. The ATM has limits (rate limits) — too many withdrawals and it says "try again later".</p>
+
+                <h3>3. The Power Socket</h3>
+                <p>An API is like a standardized power socket. Any appliance (client) that matches the standard (contract) can plug in and work, no matter who built it. Standardized interfaces are what make ecosystems scale — for electricity, for the Web, and for AI.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Call a Public REST API</h3>
+                <pre><code># Requires: pip install requests
+import requests
+
+# A free, no-key API that echoes JSON (great for testing)
+resp = requests.get(
+    "https://httpbin.org/json",
+    timeout=10,
+)
+print("Status:", resp.status_code)
+
+data = resp.json()
+print("Keys  :", list(data.keys()))
+print("Title :", data["slideshow"]["title"])
+</code></pre>
+
+                <h3>Python: A Generic AI API Call Shape</h3>
+                <pre><code>import os
+import requests
+
+# Replace with any provider's real endpoint + key
+API_URL = "https://api.example.com/v1/chat/completions"
+API_KEY = os.environ.get("MY_API_KEY", "demo-key")
+
+def chat(prompt, model="tiny-model", max_tokens=64):
+    headers = {
+        "Authorization": f"Bearer {API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+    }
+    resp = requests.post(API_URL, headers=headers, json=payload,
+                         timeout=60)
+    resp.raise_for_status()          # raise on 4xx/5xx
+    data = resp.json()
+    return data["choices"][0]["message"]["content"], data.get("usage")
+
+# text, usage = chat("Explain APIs in one sentence.")
+# print(text)
+# print(usage)
+</code></pre>
+
+                <h3>Python: Respect Rate Limits with a Token Bucket</h3>
+                <pre><code>import time
+import threading
+
+class RateLimiter:
+    """Simple token bucket: allows `rate` calls per second."""
+    def __init__(self, rate):
+        self.rate = rate
+        self.tokens = rate
+        self.last = time.monotonic()
+        self.lock = threading.Lock()
+
+    def wait(self):
+        with self.lock:
+            now = time.monotonic()
+            self.tokens = min(
+                self.rate,
+                self.tokens + (now - self.last) * self.rate,
+            )
+            self.last = now
+            if self.tokens < 1:
+                sleep_needed = (1 - self.tokens) / self.rate
+                time.sleep(sleep_needed)
+                self.tokens = 0
+            else:
+                self.tokens -= 1
+
+limiter = RateLimiter(rate=2)      # max 2 calls/second
+for i in range(5):
+    limiter.wait()
+    print(f"call {i+1} at {time.time():.3f}")
+</code></pre>
+
+                <h3>Python: Build a Tiny REST API (Flask)</h3>
+                <pre><code># Requires: pip install flask
+# Run this file, then call http://127.0.0.1:5000/predict?x=3
+from flask import Flask, request, jsonify
+
+app = Flask(__name__)
+
+@app.route("/predict", methods=["GET"])
+def predict():
+    x = float(request.args.get("x", 0))
+    # A fake "model": y = 2x + 1
+    return jsonify({"x": x, "prediction": 2 * x + 1})
+
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"})
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000)
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>What does API stand for?
+                        <ol type="a"><li>Automated Program Integration</li><li>Application Protocol Interface</li><li>Advanced Programming Interface</li><li>Application Programming Interface</li></ol></li><li>Which format do most modern web APIs use for data?
+                        <ol type="a"><li>JSON</li><li>XML only</li><li>CSV</li><li>YAML only</li></ol></li><li>In REST, what does POST typically do?
+                        <ol type="a"><li>Read a resource</li><li>Delete a resource</li><li>Create a resource</li><li>Redirect</li></ol></li><li>Which header usually carries an API key?
+                        <ol type="a"><li>Authorization</li><li>Accept</li><li>Content-Length</li><li>Cache-Control</li></ol></li><li>What is an endpoint?
+                        <ol type="a"><li>A server machine</li><li>A database table</li><li>A specific URL that accepts requests</li><li>An API key</li></ol></li><li>What is GraphQL?
+                        <ol type="a"><li>A database</li><li>An API query language letting clients pick fields</li><li>A JSON format</li><li>A caching tool</li></ol></li><li>Why should you use an environment variable for API keys?
+                        <ol type="a"><li>Faster requests</li><li>Keys are invalid otherwise</li><li>HTTP requires it</li><li>Keys stay out of the code repo (security)</li></ol></li><li>If an LLM API bills $3/M input and $15/M output, a call with 1000 in + 500 out tokens costs:
+                        <ol type="a"><li>$0.0105</li><li>$0.0015</li><li>$0.105</li><li>$1.05</li></ol></li><li>What does a 429 response tell your code?
+                        <ol type="a"><li>The resource is gone</li><li>Server crashed</li><li>Slow down — too many requests</li><li>Your key is invalid</li></ol></li><li>What is "streaming" in an LLM API?
+                        <ol type="a"><li>Downloading the model</li><li>Receiving tokens as they are generated</li><li>Uploading training data</li><li>Sending a video file</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(d), 2(a), 3(c), 4(a), 5(c), 6(b), 7(d), 8(a), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>GET a public API</strong>: fetch httpbin.org/json and print the nested "author" field.</li>
+                    <li><strong>POST JSON</strong>: POST to httpbin.org/post with a payload and verify the echo.</li>
+                    <li><strong>Token estimator</strong>: write a function that estimates tokens from character count.</li>
+                    <li><strong>Cost calculator</strong>: compute the price of a batch of calls given input/output token counts and prices.</li>
+                    <li><strong>Rate-limited loop</strong>: call a test endpoint 10 times at 2 req/s using the RateLimiter class.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Mini REST API</strong>: build a Flask API with /notes CRUD (in-memory list), test it with curl or requests.</li>
+                    <li><strong>LLM chat CLI</strong>: write a terminal chatbot that sends a prompt to an AI API and prints the reply (use your own key).</li>
+                    <li><strong>API status monitor</strong>: a script that pings 3 APIs every minute, logs status/latency, and reports availability.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is an API and why do we need one?</li>
+                    <li>What is REST and what are its constraints?</li>
+                    <li>Difference between GET and POST, PUT and PATCH?</li>
+                    <li>How do you secure an API? (keys, OAuth, rate limiting, validation)</li>
+                    <li>What is idempotency and why does it matter for APIs?</li>
+                    <li>What is the difference between REST and GraphQL?</li>
+                    <li>How do you version an API?</li>
+                    <li>What is OpenAPI/Swagger?</li>
+                    <li>How would you design an endpoint that returns a user's posts?</li>
+                    <li>What are webhooks and how do they differ from polling?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your AI API calls cost too much. How do you reduce cost? (cache, smaller model, batching, fewer tokens)</li>
+                    <li>An API returns 500 randomly. Design a robust client-side strategy.</li>
+                    <li>You must call a 10 req/min API for 100,000 items. Estimate time and design the loop.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do LLM providers charge per token?</li>
+                    <li>How does batching multiple prompts into one request reduce cost?</li>
+                    <li>What is the trade-off between a big model API and a small local model for your app?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Hardcoding API keys in code</td>
+                            <td>Keys leak into git history</td>
+                            <td>Environment variables / secret managers</td>
+                        </tr>
+                        <tr>
+                            <td>Not checking status codes</td>
+                            <td>Treating error responses as data</td>
+                            <td>Check resp.ok / status_code before parsing</td>
+                        </tr>
+                        <tr>
+                            <td>No timeout on requests</td>
+                            <td>Hangs forever on a dead endpoint</td>
+                            <td>Always set a timeout</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring rate limits</td>
+                            <td>429s and possible bans</td>
+                            <td>Throttle with backoff / token bucket</td>
+                        </tr>
+                        <tr>
+                            <td>Designing verbs in URLs</td>
+                            <td>/getUser, /deleteUser — not RESTful</td>
+                            <td>Use HTTP methods on noun resources</td>
+                        </tr>
+                        <tr>
+                            <td>Returning raw internal errors</td>
+                            <td>Leaks stack traces and internals</td>
+                            <td>Map to meaningful status + safe message</td>
+                        </tr>
+                        <tr>
+                            <td>Not versioning the API</td>
+                            <td>Breaking changes break all clients</td>
+                            <td>Version from day one (/v1/, /v2/)</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to validate inputs</td>
+                            <td>Bad data crashes the backend</td>
+                            <td>Validate types/ranges; return 400</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming responses stay the same</td>
+                            <td>Fields get renamed across versions</td>
+                            <td>Pin versions; parse defensively</td>
+                        </tr>
+                        <tr>
+                            <td>Chatting to APIs in a loop per item</td>
+                            <td>Slow + expensive (latency and tokens)</td>
+                            <td>Batch prompts into single requests</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│                   API — ONE-PAGER                         │
+├──────────────────────────────────────────────────────────┤
+│  API = contract between programs (usually HTTP + JSON)   │
+│  Endpoint = URL that accepts requests                    │
+│  REST: resources (nouns) + methods (verbs)               │
+│    GET read | POST create | PUT replace |                │
+│    PATCH partial | DELETE remove                         │
+│  Auth: API key / Bearer token in Authorization header    │
+│  Security: keys in env vars, rate limits, validate       │
+│  Cost: (in_tokens×in_price) + (out_tokens×out_price)     │
+│  Tokens ≈ characters / 4                                 │
+│  Reliability: retries + backoff + versioning + docs      │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Cost</strong> = (in_tokens &times; in_price) + (out_tokens &times; out_price)</li>
+                    <li><strong>Tokens</strong> &asymp; characters / 4</li>
+                    <li><strong>Call interval</strong> = 1 / requests_per_second</li>
+                    <li><strong>Chain success</strong> = product of each API's availability</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Menu analogy</strong>: endpoints = dishes, contract = menu, kitchen = internals.</li>
+                    <li><strong>ATM analogy</strong>: buttons = methods, card = auth, limits = rate limits.</li>
+                    <li><strong>CRUD verbs</strong>: "Create-Post, Read-Get, Update-Put/Patch, Delete-Delete" — CRUD pairs with verbs.</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter8.html" class="prev">&laquo; Previous: Chapter 8 - HTTP</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>
-                <a href="../part2/chapter1.html" class="next">Next: Part 2 - Algebra &raquo;</a>
+                <a href="../part2/index.html" class="next">Next: Part 2 - Mathematics &raquo;</a>
             </div>
         </main>
     </div>

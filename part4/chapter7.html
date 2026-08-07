@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 7: Decision Trees - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Decision Trees</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Decision Trees</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Decision Tree?</h3>
+                <p>A <strong>decision tree</strong> is a supervised learning algorithm that predicts a target value by learning a hierarchy of simple, interpretable if/else questions about the input features. Starting at a single <strong>root node</strong> containing the entire training set, the algorithm repeatedly splits the data into purer and purer subsets until it reaches <strong>leaf nodes</strong> that hold a prediction — a class label for classification or a numeric value for regression.</p>
+
+                <p>Formally, a decision tree partitions the feature space <code>&#8477;&#8319;</code> into a set of disjoint axis-aligned rectangular regions <code>R&#8321;, R&#8322;, &hellip;, R&#8340;</code>, and assigns a constant prediction to every point that falls inside a given region:</p>
+
+                <div class="math">
+f(x) = &Sigma;&#7495;&#8339;&#8321; c&#7495; &middot; &#120793;(x &isin; R&#7495;)
+
+where &#120793;(&middot;) is the indicator function and c&#7495; is the
+prediction assigned to leaf region R&#7495; (majority class for
+classification, mean target for regression).
+                </div>
+
+                <h3>Key vocabulary</h3>
+                <ul>
+                    <li><strong>Root node:</strong> the top node containing all training examples.</li>
+                    <li><strong>Internal (decision) node:</strong> a node that tests a single feature against a threshold and routes examples to a child.</li>
+                    <li><strong>Leaf (terminal) node:</strong> a node with no children; it stores the final prediction.</li>
+                    <li><strong>Split:</strong> the rule <code>feature &le; threshold</code> that partitions a node's examples into children.</li>
+                    <li><strong>Depth:</strong> the number of edges from the root to a node. Tree depth controls model complexity.</li>
+                    <li><strong>Impurity:</strong> a measure of how mixed the class labels (or how spread the target values) are inside a node.</li>
+                </ul>
+
+                <h3>Why trees matter</h3>
+                <p>Decision trees are the foundational building block of some of the most widely deployed models in industry: <strong>Random Forest</strong>, <strong>Gradient Boosted Trees</strong>, and <strong>XGBoost/LightGBM/CatBoost</strong> are all ensembles of decision trees. Understanding a single tree deeply — its splitting criteria, its tendency to overfit, and how pruning controls that — is a prerequisite for every tree-ensemble method covered later in this part.</p>
+
+                <div class="info-box">
+                    <h4>Where trees fit in the ML landscape</h4>
+                    <p>Decision trees are <strong>non-parametric</strong> (the number of parameters grows with the data), work natively on a <strong>mix of numeric and categorical features</strong>, require little preprocessing (no scaling needed), and produce <strong>human-readable rules</strong>. Their main weakness is high variance — small changes in training data can produce a very different tree — which is precisely the weakness that ensembles (Chapters 8 and 10) are designed to fix.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Twenty Questions, but Automated</h3>
+                <p>Think of the childhood game "20 Questions." You narrow down an unknown object by asking a sequence of yes/no questions, each one chosen to eliminate as many remaining possibilities as possible. A decision tree does exactly this over a dataset: at every node it asks "is feature X &le; threshold t?" and picks the question that best separates the remaining examples into clean, single-class groups.</p>
+
+                <div class="ascii-diagram">
+                Is income &gt; $50k?
+                   /        \
+                 Yes         No
+                 /              \
+     Is credit score &gt; 700?   Reject loan
+        /            \
+      Yes             No
+      /                  \
+  Approve loan       Manual review
+                </div>
+
+                <h3>The greedy, top-down mindset</h3>
+                <p>A decision tree is built <strong>greedily</strong>: at each node it picks the single best split available right now, without looking ahead to see whether a different split might lead to a better tree overall. This is called <strong>recursive binary splitting</strong> — the tree never revisits or reconsiders a split once made. Greediness makes tree construction fast (polynomial time) but means the result is not guaranteed to be the globally optimal tree; finding the truly optimal tree is NP-hard.</p>
+
+                <h3>Purity: the compass that guides every split</h3>
+                <p>At each candidate split, the algorithm asks: "if I split here, how much purer do the resulting groups become?" A node is <strong>pure</strong> when every example in it belongs to the same class (classification) or has nearly the same value (regression). The tree always chooses the split that produces the greatest increase in purity — this quantity is called <strong>information gain</strong>.</p>
+
+                <div class="info-box tip">
+                    <h4>Mental model</h4>
+                    <p>Picture a bag of colored marbles. A pure bag has only one color; a mixed bag is maximally impure at a 50/50 split (for two colors). Every split in a decision tree is an attempt to take one mixed bag and produce two bags that are each, on average, less mixed than the one you started with.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1963</td>
+                            <td>Morgan and Sonquist introduce AID (Automatic Interaction Detection), an early tree-structured regression algorithm</td>
+                        </tr>
+                        <tr>
+                            <td>1972</td>
+                            <td>THAID extends tree methods to categorical/nominal outcomes</td>
+                        </tr>
+                        <tr>
+                            <td>1979</td>
+                            <td>Quinlan develops ID3 (Iterative Dichotomiser 3), popularizing entropy-based information gain for building trees</td>
+                        </tr>
+                        <tr>
+                            <td>1984</td>
+                            <td>Breiman, Friedman, Olshen &amp; Stone publish <strong>CART</strong> (Classification and Regression Trees), introducing Gini impurity and cost-complexity pruning</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Quinlan publishes the ID3 paper formally in <em>Machine Learning</em> journal</td>
+                        </tr>
+                        <tr>
+                            <td>1993</td>
+                            <td>Quinlan releases <strong>C4.5</strong>, successor to ID3, adding support for continuous attributes, missing values, and pruning via error-based methods</td>
+                        </tr>
+                        <tr>
+                            <td>1996</td>
+                            <td>Quinlan releases C5.0 (commercial), with improved speed and memory efficiency</td>
+                        </tr>
+                        <tr>
+                            <td>2001</td>
+                            <td>Breiman introduces <strong>Random Forests</strong>, showing that ensembles of decision trees dramatically reduce variance</td>
+                        </tr>
+                        <tr>
+                            <td>2011</td>
+                            <td>scikit-learn's <code>DecisionTreeClassifier</code>/<code>Regressor</code> (CART-based) becomes the standard accessible implementation for practitioners</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>XGBoost paper published, cementing gradient-boosted decision trees as a dominant technique in applied ML competitions</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The CART algorithm — still the basis of scikit-learn's tree implementation today — was developed in the early 1980s partly using a hand-held calculator and punch cards, decades before "machine learning" was a common term. Leo Breiman's 1984 book <em>Classification and Regression Trees</em> remains one of the most cited statistics texts of all time.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The recursive binary splitting algorithm</h3>
+                <p>Building a CART-style tree follows this recursive procedure:</p>
+
+                <div class="ascii-diagram">
+BUILD_TREE(node, data):
+    if stopping_criteria_met(data):
+        node.prediction = majority_class_or_mean(data)
+        return node   (make it a leaf)
+
+    best_feature, best_threshold = None, None
+    best_gain = 0
+    for each feature f in data:
+        for each candidate threshold t of f:
+            gain = impurity(data) - weighted_impurity(split(data, f, t))
+            if gain > best_gain:
+                best_feature, best_threshold, best_gain = f, t, gain
+
+    if best_gain == 0:
+        node.prediction = majority_class_or_mean(data)
+        return node   (no useful split found)
+
+    left_data, right_data = split(data, best_feature, best_threshold)
+    node.feature, node.threshold = best_feature, best_threshold
+    node.left  = BUILD_TREE(new_node(), left_data)
+    node.right = BUILD_TREE(new_node(), right_data)
+    return node
+                </div>
+
+                <h3>Stopping criteria (pre-pruning / hyperparameters)</h3>
+                <p>Left unchecked, recursive splitting continues until every leaf is perfectly pure — this is how trees overfit. Engineers control tree growth through hyperparameters that stop splitting early:</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>scikit-learn parameter</th>
+                            <th>Effect</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>max_depth</code></td>
+                            <td>Caps the number of levels from root to leaf</td>
+                        </tr>
+                        <tr>
+                            <td><code>min_samples_split</code></td>
+                            <td>Minimum number of samples a node must have before it is allowed to split</td>
+                        </tr>
+                        <tr>
+                            <td><code>min_samples_leaf</code></td>
+                            <td>Minimum number of samples required in each resulting leaf</td>
+                        </tr>
+                        <tr>
+                            <td><code>max_leaf_nodes</code></td>
+                            <td>Caps the total number of leaves in the tree</td>
+                        </tr>
+                        <tr>
+                            <td><code>min_impurity_decrease</code></td>
+                            <td>A split is only performed if it reduces impurity by at least this amount</td>
+                        </tr>
+                        <tr>
+                            <td><code>ccp_alpha</code></td>
+                            <td>Complexity parameter for cost-complexity (post-)pruning</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Computational complexity</h3>
+                <p>For a dataset with <code>n</code> samples and <code>d</code> features, finding the best split at one node costs <code>O(n &middot; d)</code> after sorting each feature (sorting itself costs <code>O(n log n)</code> per feature). Across a balanced tree of depth <code>O(log n)</code>, total training cost is approximately <code>O(n &middot; d &middot; log n)</code>. Prediction for a single example costs only <code>O(depth)</code>, which is why trees are extremely fast at inference time — a major reason they remain popular in low-latency production systems.</p>
+
+                <h3>Pruning: pre-pruning vs. post-pruning</h3>
+                <ul>
+                    <li><strong>Pre-pruning (early stopping):</strong> stop growing the tree before it becomes fully pure, using the hyperparameters above. Cheap, but risks stopping too early ("horizon effect" — a locally weak split might precede a strong one).</li>
+                    <li><strong>Post-pruning:</strong> grow the tree to full depth, then remove branches that do not improve validation performance. CART's <strong>cost-complexity pruning</strong> (also called weakest-link pruning) is the classic approach and is exposed in scikit-learn via <code>cost_complexity_pruning_path</code> and <code>ccp_alpha</code>.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Engineering pitfall: unbounded trees in production</h4>
+                    <p>A <code>DecisionTreeClassifier()</code> with default parameters grows until every leaf is pure. On real-world tabular data this almost always <strong>overfits catastrophically</strong> and produces a huge, slow, memory-hungry tree. Always set at least one of <code>max_depth</code>, <code>min_samples_leaf</code>, or use <code>ccp_alpha</code> before shipping a tree model.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Gini impurity</h3>
+                <p>For a node containing examples from <code>K</code> classes, let <code>p&#7496;</code> be the proportion of examples belonging to class <code>k</code>. The <strong>Gini impurity</strong> is:</p>
+
+                <div class="math">
+Gini(node) = &Sigma;&#7496;&#8339;&#8321;&#7480; p&#7496; (1 &minus; p&#7496;)
+           = 1 &minus; &Sigma;&#7496;&#8339;&#8321;&#7480; p&#7496;&sup2;
+
+Range: 0 (perfectly pure) to 1 &minus; 1/K (maximally impure,
+uniform distribution across K classes). For binary
+classification the maximum is 0.5, at p&#8321; = p&#8322; = 0.5.
+                </div>
+
+                <h3>Entropy and Information Gain</h3>
+                <p>Borrowed from Shannon's information theory, <strong>entropy</strong> measures the expected number of bits needed to identify the class of a random example drawn from the node:</p>
+
+                <div class="math">
+Entropy(node) = &minus; &Sigma;&#7496;&#8339;&#8321;&#7480; p&#7496; log&#8322;(p&#7496;)
+
+Range: 0 (pure) to log&#8322;(K) (maximally impure).
+For binary classification, max entropy = 1 bit at p&#8321; = p&#8322; = 0.5.
+                </div>
+
+                <p><strong>Information gain</strong> is the reduction in impurity achieved by a split. For a node <code>N</code> split into children <code>N_left</code> and <code>N_right</code> with <code>n_left</code> and <code>n_right</code> samples (<code>n_left + n_right = n</code>):</p>
+
+                <div class="math">
+IG(N, split) = Impurity(N)
+    &minus; (n_left/n) &middot; Impurity(N_left)
+    &minus; (n_right/n) &middot; Impurity(N_right)
+
+The algorithm picks, among all (feature, threshold) candidates,
+the split that maximizes IG(N, split).
+                </div>
+
+                <h3>Worked numeric example</h3>
+                <p>Suppose a node has 10 examples: 6 of class A, 4 of class B.</p>
+
+                <div class="math">
+p_A = 6/10 = 0.6   p_B = 4/10 = 0.4
+
+Gini    = 1 &minus; (0.6&sup2; + 0.4&sup2;) = 1 &minus; (0.36 + 0.16) = 0.48
+Entropy = &minus;(0.6 log&#8322;0.6 + 0.4 log&#8322;0.4)
+        = &minus;(0.6 &times; &minus;0.737 + 0.4 &times; &minus;1.322)
+        = 0.442 + 0.529 = 0.971 bits
+
+Suppose a split sends [5A, 0B] left and [1A, 4B] right (n_left=5, n_right=5):
+Gini(left)  = 1 &minus; (1&sup2; + 0&sup2;) = 0
+Gini(right) = 1 &minus; (0.2&sup2; + 0.8&sup2;) = 1 &minus; (0.04+0.64) = 0.32
+
+Weighted Gini after split = (5/10)&times;0 + (5/10)&times;0.32 = 0.16
+Information Gain (Gini)   = 0.48 &minus; 0.16 = 0.32
+                </div>
+
+                <h3>Gini vs. Entropy</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Property</th>
+                            <th>Gini impurity</th>
+                            <th>Entropy</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Formula</td>
+                            <td>1 &minus; &Sigma;p&#7496;&sup2;</td>
+                            <td>&minus;&Sigma;p&#7496;log&#8322;p&#7496;</td>
+                        </tr>
+                        <tr>
+                            <td>Computation cost</td>
+                            <td>Cheaper (no logarithm)</td>
+                            <td>Slightly more expensive</td>
+                        </tr>
+                        <tr>
+                            <td>Sensitivity</td>
+                            <td>Slightly favors larger, more frequent classes</td>
+                            <td>Slightly more sensitive to class balance changes</td>
+                        </tr>
+                        <tr>
+                            <td>scikit-learn default</td>
+                            <td><code>criterion="gini"</code> (default for classifiers)</td>
+                            <td><code>criterion="entropy"</code> (log loss)</td>
+                        </tr>
+                        <tr>
+                            <td>Typical outcome</td>
+                            <td>Trees are usually very similar in practice</td>
+                            <td>Trees are usually very similar in practice</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Regression trees: variance reduction</h3>
+                <p>For regression, impurity is measured with the intra-node variance (or, equivalently, the mean-squared error against the node's mean prediction):</p>
+
+                <div class="math">
+MSE(node) = (1/n) &Sigma;&#7480;&#8309;&#8321;&#7480; (y&#7480; &minus; &#375;)&sup2;
+where &#375; = (1/n) &Sigma;&#7480; y&#7480;  (the mean target value in the node)
+
+Split selection maximizes variance reduction:
+&Delta;Var = MSE(parent) &minus; [(n_left/n) MSE(left) + (n_right/n) MSE(right)]
+                </div>
+
+                <h3>Cost-complexity pruning</h3>
+                <p>Post-pruning minimizes a regularized objective that trades off tree fit against tree size:</p>
+
+                <div class="math">
+R&#7524;(T) = R(T) + &alpha; &middot; |T&#771;|
+
+R(T)  = total misclassification (or MSE) over all leaves of tree T
+|T&#771;| = number of leaf nodes (terminal nodes) in T
+&alpha;   = complexity parameter (ccp_alpha in scikit-learn), &alpha; &ge; 0
+
+As &alpha; increases, the optimal subtree T(&alpha;) has fewer leaves.
+&alpha; = 0 recovers the fully grown tree; large &alpha; collapses
+the tree toward a single root (majority-class prediction).
+                </div>
+
+                <div class="info-box">
+                    <h4>Why log&#8322; and not ln?</h4>
+                    <p>Entropy is conventionally measured in <strong>bits</strong> using log base 2, matching Shannon's original information-theoretic definition. Some libraries use natural log (<code>ln</code>), which only rescales entropy by a constant factor (<code>ln 2 &asymp; 0.693</code>) and does not change which split maximizes information gain.</p>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Anatomy of a decision tree</h3>
+                <div class="ascii-diagram">
+                         ┌─────────────────────┐
+                         │   ROOT NODE          │
+                         │   petal_length ≤ 2.5 │
+                         │   samples=150        │
+                         └──────────┬───────────┘
+                        Yes ◄───────┴───────► No
+                         ▼                      ▼
+              ┌──────────────────┐   ┌────────────────────────┐
+              │  LEAF             │   │  INTERNAL NODE          │
+              │  class = setosa   │   │  petal_width ≤ 1.75     │
+              │  samples=50       │   │  samples=100            │
+              └──────────────────┘   └───────────┬────────────┘
+                                 Yes  ◄────────────┴───► No
+                                  ▼                       ▼
+                       ┌──────────────────┐   ┌──────────────────┐
+                       │  LEAF              │   │  LEAF              │
+                       │  class=versicolor  │   │  class=virginica   │
+                       │  samples=54         │   │  samples=46         │
+                       └──────────────────┘   └──────────────────┘
+                </div>
+
+                <h3>Decision boundaries: axis-aligned rectangles</h3>
+                <p>Because every split tests one feature against one threshold, a decision tree's decision boundary is always a set of straight lines <strong>parallel to the feature axes</strong> — never diagonal.</p>
+
+                <div class="ascii-diagram">
+Feature 2
+   │
+   │   AAAA │ BBBBBBBB
+   │   AAAA │ BBBBBBBB
+   │   AAAA │ BBBBBBBB
+   │────────┼──────────── ← split on Feature 1 at x=5
+   │   CCCC │ BBBBBBBB
+   │   CCCC │ BBBBBBBB
+   └───────────────────── Feature 1
+       (split on Feature 2 at y=3 within left half)
+
+Result: rectangular decision regions, never diagonal or curved.
+A single straight diagonal boundary needs MANY small steps
+to approximate — one reason trees struggle with linear
+relationships between features.
+                </div>
+
+                <h3>Effect of max_depth on overfitting</h3>
+                <div class="ascii-diagram">
+max_depth=1 (underfit)      max_depth=5 (good fit)      max_depth=None (overfit)
+┌─────────────────┐         ┌─────────────────┐         ┌─────────────────┐
+│AAAAAA|BBBBBBBBBB│         │AA|BB|AA|BBBB|AA │         │A│B│A│B│A│B│A│B│A│
+│AAAAAA|BBBBBBBBBB│         │AAA|BBB|AA|BB|BB │         │B│A│B│A│B│A│B│A│B│
+│AAAAAA|BBBBBBBBBB│         │AA|BB|AAA|BBB|AA │         │ ragged, noise-  │
+│AAAAAA|BBBBBBBBBB│         │ smooth-ish       │         │ fitted boundary │
+└─────────────────┘         └─────────────────┘         └─────────────────┘
+one straight cut            several sensible cuts       memorizes every point
+high bias, low variance     balanced bias/variance       low bias, high variance
+                </div>
+
+                <h3>Bias-variance tradeoff as depth grows</h3>
+                <div class="ascii-diagram">
+Error
+  │
+  │\                                              ,/
+  │ \                                          ,/'   ← Test error (U-shaped)
+  │  \                                      ,/'
+  │   \                                 ,/''
+  │    \_____________________________/'
+  │        \  sweet spot (best depth) /
+  │         \___________________.___/
+  │                              \
+  │                               \______________  ← Training error
+  │                                (keeps falling as depth grows)
+  └─────────────────────────────────────────────── Tree depth →
+     underfitting  |  balanced  |     overfitting
+                </div>
+
+                <h3>Pruning as pulling leaves back into a subtree</h3>
+                <div class="ascii-diagram">
+Before pruning:                After cost-complexity pruning:
+
+      A                              A
+     / \                            / \
+    B   C                          B   C
+   / \  / \                            (leaf)
+  D  E F  G
+
+  If subtree {B,D,E} contributes less
+  than α to error reduction relative
+  to its size, collapse B,D,E into a
+  single leaf.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A tiny hand-built tree — loan approval</h3>
+                <p>Consider 8 loan applicants described by <code>income_high</code> (yes/no) and <code>good_credit</code> (yes/no), with a binary <code>approved</code> label.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>income_high</th><th>good_credit</th><th>approved</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+                        <tr><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+                        <tr><td>Yes</td><td>No</td><td>No</td></tr>
+                        <tr><td>Yes</td><td>No</td><td>Yes</td></tr>
+                        <tr><td>No</td><td>Yes</td><td>No</td></tr>
+                        <tr><td>No</td><td>Yes</td><td>No</td></tr>
+                        <tr><td>No</td><td>No</td><td>No</td></tr>
+                        <tr><td>No</td><td>No</td><td>No</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Splitting first on <code>income_high</code> separates 4 "Yes" applicants (3 approved, 1 not — mostly pure) from 4 "No" applicants (0 approved — perfectly pure). This is a stronger split than starting with <code>good_credit</code>, so the tree picks <code>income_high</code> as the root.</p>
+
+                <h3>Example 2: Regression tree on house area vs. price</h3>
+                <p>For predicting house price from square footage, a shallow regression tree effectively learns a step function: "if area &le; 1200 sq ft, predict $210k; else if area &le; 2000, predict $340k; else predict $520k." Each leaf's prediction is simply the mean price of training houses that fall in that square-footage bucket.</p>
+
+                <h3>Example 3: Iris dataset first split</h3>
+                <p>On the classic Iris dataset (150 samples, 3 species), the very first split the CART algorithm finds is <code>petal_length &le; 2.45</code>, which perfectly isolates all 50 <em>setosa</em> samples into one pure leaf — because setosa petals are dramatically smaller than the other two species. This single split accounts for the largest single jump in information gain in the entire tree.</p>
+
+                <h3>Example 4: Overfitting demonstration</h3>
+                <p>Training an unrestricted tree (<code>max_depth=None</code>) on a noisy dataset of 200 points typically achieves <strong>100% training accuracy</strong> but only 70&ndash;80% test accuracy — the tree has carved out a tiny leaf for every noisy outlier. Restricting <code>max_depth=4</code> often <em>reduces</em> training accuracy to ~92% but <em>increases</em> test accuracy to ~88%, because the shallower tree captures the true signal rather than the noise.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>A tree is a flowchart a doctor follows</h3>
+                <p>Think of a triage nurse using a flowchart: "Is temperature &gt; 38&deg;C? &rarr; Is cough present? &rarr; Is oxygen saturation &lt; 94%?" Each question narrows down the diagnosis. A decision tree is exactly this flowchart, except the questions and thresholds are learned automatically from historical patient data rather than written by a doctor.</p>
+
+                <h3>Splitting a deck of cards by suit, then rank</h3>
+                <p>Imagine sorting a shuffled deck of 52 cards to find all the aces. First split by "is it red or black?" (weak split — aces are evenly split). A much better first split is "is it an ace?" This is exactly what information gain measures: how much a question narrows down the answer, versus a question that barely helps.</p>
+
+                <h3>Pruning is like editing an over-long essay</h3>
+                <p>A first draft essay (a fully grown tree) contains every tangent and anecdote the writer could think of — technically true, but bloated and hard to generalize into "reads well." Editing (pruning) removes sentences that don't earn their keep, producing a shorter piece that communicates the core idea more clearly to a new reader (generalizes better to unseen data).</p>
+
+                <h3>Gini impurity is a bag of marbles</h3>
+                <p>Reach into a bag of marbles and guess the color blindfolded, then check. If you're wrong often, the bag is impure (mixed colors). If you're always right, the bag is pure (one color). Gini impurity is mathematically the probability of guessing wrong if you predict a random marble's color based on the bag's proportions.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Training a classification tree with scikit-learn</h3>
+                <pre><code>import numpy as np
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score, classification_report
+
+# Load data
+X, y = load_iris(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, random_state=42, stratify=y
+)
+
+# Train a depth-limited tree to avoid overfitting
+clf = DecisionTreeClassifier(
+    criterion="gini",
+    max_depth=4,
+    min_samples_leaf=5,
+    random_state=42,
+)
+clf.fit(X_train, y_train)
+
+y_pred = clf.predict(X_test)
+print(f"Test accuracy: {accuracy_score(y_test, y_pred):.3f}")
+print(classification_report(y_test, y_pred))
+</code></pre>
+
+                <h3>2. Implementing Gini impurity and information gain from scratch</h3>
+                <pre><code>import numpy as np
+
+def gini_impurity(y: np.ndarray) -> float:
+    """Gini impurity of a label array."""
+    if len(y) == 0:
+        return 0.0
+    _, counts = np.unique(y, return_counts=True)
+    probs = counts / counts.sum()
+    return 1.0 - np.sum(probs ** 2)
+
+def entropy(y: np.ndarray) -> float:
+    """Shannon entropy (bits) of a label array."""
+    if len(y) == 0:
+        return 0.0
+    _, counts = np.unique(y, return_counts=True)
+    probs = counts / counts.sum()
+    probs = probs[probs > 0]  # avoid log2(0)
+    return -np.sum(probs * np.log2(probs))
+
+def information_gain(y_parent, y_left, y_right, criterion="gini") -> float:
+    """Weighted reduction in impurity from a split."""
+    impurity_fn = gini_impurity if criterion == "gini" else entropy
+    n = len(y_parent)
+    n_left, n_right = len(y_left), len(y_right)
+    if n_left == 0 or n_right == 0:
+        return 0.0
+    weighted_child_impurity = (
+        (n_left / n) * impurity_fn(y_left)
+        + (n_right / n) * impurity_fn(y_right)
+    )
+    return impurity_fn(y_parent) - weighted_child_impurity
+
+# Example
+y_parent = np.array([1, 1, 1, 1, 1, 1, 0, 0, 0, 0])
+y_left   = np.array([1, 1, 1, 1, 1])          # 5A, 0B
+y_right  = np.array([1, 0, 0, 0, 0])          # 1A, 4B
+print(f"Gini(parent)  = {gini_impurity(y_parent):.3f}")
+print(f"Info gain     = {information_gain(y_parent, y_left, y_right):.3f}")
+</code></pre>
+
+                <h3>3. Finding the best split brute-force (mirrors CART internals)</h3>
+                <pre><code>import numpy as np
+
+def best_split(X: np.ndarray, y: np.ndarray, criterion="gini"):
+    """Search every feature and every candidate threshold for the
+    split with the highest information gain. Returns
+    (feature_index, threshold, gain)."""
+    n_samples, n_features = X.shape
+    best_gain, best_feature, best_threshold = 0.0, None, None
+
+    for feature_idx in range(n_features):
+        values = np.unique(X[:, feature_idx])
+        # candidate thresholds: midpoints between consecutive unique values
+        thresholds = (values[:-1] + values[1:]) / 2
+
+        for t in thresholds:
+            left_mask = X[:, feature_idx] <= t
+            right_mask = ~left_mask
+            if left_mask.sum() == 0 or right_mask.sum() == 0:
+                continue
+            gain = information_gain(
+                y, y[left_mask], y[right_mask], criterion=criterion
+            )
+            if gain > best_gain:
+                best_gain = gain
+                best_feature = feature_idx
+                best_threshold = t
+
+    return best_feature, best_threshold, best_gain
+</code></pre>
+
+                <h3>4. Regression tree with scikit-learn</h3>
+                <pre><code>import numpy as np
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error
+
+rng = np.random.RandomState(0)
+X = np.sort(5 * rng.rand(200, 1), axis=0)
+y = np.sin(X).ravel() + rng.normal(0, 0.1, X.shape[0])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=0
+)
+
+reg = DecisionTreeRegressor(max_depth=3, min_samples_leaf=8, random_state=0)
+reg.fit(X_train, y_train)
+
+y_pred = reg.predict(X_test)
+mse = mean_squared_error(y_test, y_pred)
+print(f"Test MSE: {mse:.4f}")
+</code></pre>
+
+                <h3>5. Cost-complexity pruning path</h3>
+                <pre><code>from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import accuracy_score
+
+X, y = load_breast_cancer(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=1
+)
+
+# Grow a full tree, then inspect the pruning path
+full_tree = DecisionTreeClassifier(random_state=1)
+path = full_tree.cost_complexity_pruning_path(X_train, y_train)
+ccp_alphas = path.ccp_alphas
+
+# Train one tree per alpha and track test accuracy
+trees, test_scores = [], []
+for alpha in ccp_alphas:
+    t = DecisionTreeClassifier(random_state=1, ccp_alpha=alpha)
+    t.fit(X_train, y_train)
+    trees.append(t)
+    test_scores.append(accuracy_score(y_test, t.predict(X_test)))
+
+best_idx = int(np.argmax(test_scores))
+print(f"Best alpha: {ccp_alphas[best_idx]:.5f}")
+print(f"Best test accuracy: {test_scores[best_idx]:.3f}")
+print(f"Leaves in best tree: {trees[best_idx].get_n_leaves()}")
+</code></pre>
+
+                <h3>6. Visualizing feature importance</h3>
+                <pre><code>from sklearn.tree import DecisionTreeClassifier
+from sklearn.datasets import load_wine
+import numpy as np
+
+X, y = load_wine(return_X_y=True)
+feature_names = load_wine().feature_names
+
+clf = DecisionTreeClassifier(max_depth=4, random_state=42)
+clf.fit(X, y)
+
+importances = clf.feature_importances_
+order = np.argsort(importances)[::-1]
+
+print("Feature importances (mean impurity decrease):")
+for idx in order[:5]:
+    print(f"  {feature_names[idx]:25s} {importances[idx]:.3f}")
+</code></pre>
+
+                <h3>7. Exporting and rendering the tree as text rules</h3>
+                <pre><code>from sklearn.tree import DecisionTreeClassifier, export_text
+from sklearn.datasets import load_iris
+
+X, y = load_iris(return_X_y=True)
+feature_names = load_iris().feature_names
+
+clf = DecisionTreeClassifier(max_depth=3, random_state=0)
+clf.fit(X, y)
+
+rules = export_text(clf, feature_names=feature_names)
+print(rules)
+# |--- petal length (cm) <= 2.45
+# |   |--- class: 0
+# |--- petal length (cm) >  2.45
+# |   |--- petal width (cm) <= 1.75
+# |   |   |--- class: 1
+# |   |--- petal width (cm) >  1.75
+# |   |   |--- class: 2
+</code></pre>
+
+                <h3>8. Cross-validated grid search over depth and leaf size</h3>
+                <pre><code>from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import GridSearchCV
+from sklearn.datasets import load_breast_cancer
+
+X, y = load_breast_cancer(return_X_y=True)
+
+param_grid = {
+    "max_depth": [2, 3, 4, 5, 6, None],
+    "min_samples_leaf": [1, 5, 10, 20],
+    "criterion": ["gini", "entropy"],
+}
+
+grid = GridSearchCV(
+    DecisionTreeClassifier(random_state=0),
+    param_grid,
+    cv=5,
+    scoring="accuracy",
+    n_jobs=-1,
+)
+grid.fit(X, y)
+
+print(f"Best params: {grid.best_params_}")
+print(f"Best CV accuracy: {grid.best_score_:.3f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the Gini impurity of a node containing 100% of one class?
+                        <ol type="a">
+                            <li>1.0</li>
+                            <li>0.5</li>
+                            <li>0.0</li>
+                            <li>Undefined</li>
+                        </ol>
+                    </li>
+                    <li>What is the maximum possible entropy for a binary classification node?
+                        <ol type="a">
+                            <li>0 bits</li>
+                            <li>0.5 bits</li>
+                            <li>1 bit</li>
+                            <li>2 bits</li>
+                        </ol>
+                    </li>
+                    <li>Which scikit-learn hyperparameter directly limits how many levels a tree can grow?
+                        <ol type="a">
+                            <li>min_samples_split</li>
+                            <li>max_depth</li>
+                            <li>max_features</li>
+                            <li>ccp_alpha</li>
+                        </ol>
+                    </li>
+                    <li>A decision tree's decision boundary in 2D feature space is always:
+                        <ol type="a">
+                            <li>A smooth curve</li>
+                            <li>A single straight diagonal line</li>
+                            <li>A set of axis-aligned (horizontal/vertical) line segments</li>
+                            <li>A circle</li>
+                        </ol>
+                    </li>
+                    <li>What does "information gain" measure?
+                        <ol type="a">
+                            <li>The depth of the tree</li>
+                            <li>The reduction in impurity achieved by a split</li>
+                            <li>The number of leaves in the tree</li>
+                            <li>The training time of the algorithm</li>
+                        </ol>
+                    </li>
+                    <li>Cost-complexity pruning minimizes which objective?
+                        <ol type="a">
+                            <li>R(T) only</li>
+                            <li>|T&#771;| only</li>
+                            <li>R(T) + &alpha;|T&#771;|</li>
+                            <li>R(T) &times; |T&#771;|</li>
+                        </ol>
+                    </li>
+                    <li>An unrestricted decision tree grown to full depth on training data typically has:
+                        <ol type="a">
+                            <li>High bias, low variance</li>
+                            <li>Low bias, high variance</li>
+                            <li>Low bias, low variance</li>
+                            <li>High bias, high variance</li>
+                        </ol>
+                    </li>
+                    <li>For regression trees, what impurity measure does CART typically minimize at each split?
+                        <ol type="a">
+                            <li>Gini impurity</li>
+                            <li>Entropy</li>
+                            <li>Mean squared error / variance</li>
+                            <li>Log loss</li>
+                        </ol>
+                    </li>
+                    <li>Which of these is NOT a valid way to reduce overfitting in a decision tree?
+                        <ol type="a">
+                            <li>Setting max_depth to a small value</li>
+                            <li>Increasing min_samples_leaf</li>
+                            <li>Setting criterion to a larger value like 10</li>
+                            <li>Applying cost-complexity pruning with ccp_alpha &gt; 0</li>
+                        </ol>
+                    </li>
+                    <li>Why do decision trees generally require no feature scaling (e.g., StandardScaler)?
+                        <ol type="a">
+                            <li>Trees automatically normalize the data internally</li>
+                            <li>Splits compare a single feature against a threshold, which is invariant to monotonic rescaling</li>
+                            <li>scikit-learn scales data automatically during fit()</li>
+                            <li>Trees only work with categorical data</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(c), 2(c), 3(b), 4(c), 5(b), 6(c), 7(b), 8(c), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>From-scratch Gini calculator:</strong> Write a function that computes Gini impurity for an arbitrary number of classes given a NumPy label array.</li>
+                    <li><strong>From-scratch entropy calculator:</strong> Implement Shannon entropy and verify it matches scikit-learn's <code>criterion="entropy"</code> split choices on a small synthetic dataset.</li>
+                    <li><strong>Manual first split:</strong> Given a small CSV of 10&ndash;20 rows with two categorical features and a binary label, compute information gain for every candidate split by hand (or in code) and confirm it matches what <code>DecisionTreeClassifier</code> chooses as the root.</li>
+                    <li><strong>Depth vs. accuracy curve:</strong> Train trees with <code>max_depth</code> from 1 to 20 on the Breast Cancer dataset, plot training and test accuracy, and identify the depth at which overfitting begins.</li>
+                    <li><strong>Pruning path exploration:</strong> Use <code>cost_complexity_pruning_path</code> to plot the number of leaf nodes against <code>ccp_alpha</code>, and identify the alpha that maximizes cross-validated accuracy.</li>
+                    <li><strong>Regression tree step function:</strong> Fit a <code>DecisionTreeRegressor</code> to noisy sine-wave data and plot the resulting piecewise-constant prediction function at three different depths.</li>
+                    <li><strong>Feature importance ranking:</strong> Train a tree on the Wine dataset and print the top 3 most important features by <code>feature_importances_</code>.</li>
+                    <li><strong>Missing-value strategy:</strong> Since scikit-learn's tree implementation does not natively handle missing values, write a preprocessing pipeline using <code>SimpleImputer</code> before fitting a <code>DecisionTreeClassifier</code>.</li>
+                    <li><strong>Categorical encoding comparison:</strong> Compare tree accuracy when a categorical feature is one-hot encoded vs. ordinal encoded, and explain the difference in resulting tree structure.</li>
+                    <li><strong>Custom stopping criterion:</strong> Extend the from-scratch <code>best_split</code> function from the Code section to stop recursing when a node's Gini impurity falls below a configurable threshold, then build a full recursive tree builder around it.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Loan Approval Classifier:</strong> Build an end-to-end decision tree pipeline on a loan-approval-style tabular dataset, including preprocessing, hyperparameter tuning via <code>GridSearchCV</code>, and a text export of the final rules for a non-technical stakeholder.</li>
+                    <li><strong>Interpretable Medical Triage Tool:</strong> Train a shallow (<code>max_depth &le; 4</code>) decision tree on a public health dataset (e.g., heart disease) and produce a printable flowchart poster using <code>export_text</code> or <code>plot_tree</code>-style output, emphasizing interpretability over raw accuracy.</li>
+                    <li><strong>Overfitting Lab:</strong> Build an interactive notebook that lets a user vary <code>max_depth</code>, <code>min_samples_leaf</code>, and <code>ccp_alpha</code> on a synthetic 2D dataset, plotting the decision boundary at each setting to build intuition for the bias-variance tradeoff.</li>
+                    <li><strong>Decision Tree From Scratch:</strong> Implement a complete <code>SimpleDecisionTree</code> class (fit/predict) in pure NumPy supporting both Gini and entropy criteria, then benchmark its accuracy and training time against scikit-learn's implementation on 3 datasets.</li>
+                    <li><strong>Pruning Strategy Comparison Report:</strong> Compare pre-pruning (hyperparameter limits) vs. post-pruning (cost-complexity) on the same dataset, reporting test accuracy, tree size, and training time for each strategy, and write up recommendations for when to use each.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain how a decision tree chooses which feature and threshold to split on at each node.</li>
+                    <li>What is the difference between Gini impurity and entropy? Do they usually produce different trees in practice?</li>
+                    <li>Why do unrestricted decision trees tend to overfit? Explain in terms of bias and variance.</li>
+                    <li>What is the difference between pre-pruning and post-pruning? Give an example hyperparameter for each.</li>
+                    <li>Why are decision trees considered "high variance" models, and how do ensemble methods like Random Forest address this?</li>
+                    <li>Explain why decision trees do not require feature scaling, unlike algorithms such as k-NN or SVM.</li>
+                    <li>What is the "horizon effect" in greedy tree construction, and why can it lead to suboptimal trees?</li>
+                    <li>Why is finding the globally optimal decision tree NP-hard, and what practical algorithm (CART) do we use instead?</li>
+                    <li>How does a decision tree handle categorical features with many distinct categories, and what problem can arise (hint: high cardinality)?</li>
+                    <li>Explain cost-complexity pruning and the role of the alpha parameter in balancing tree size against fit.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement a function to compute Gini impurity given an array of class labels.</li>
+                    <li>Implement a function to compute entropy given an array of class labels.</li>
+                    <li>Write a function <code>information_gain(y, y_left, y_right)</code> that returns the gain from a candidate split.</li>
+                    <li>Given a 2D NumPy feature array and label array, write a brute-force function that finds the single best (feature, threshold) split by information gain.</li>
+                    <li>Write a recursive function that builds a full decision tree (as nested dictionaries or a simple Node class) from scratch, given a stopping depth.</li>
+                    <li>Given a trained scikit-learn <code>DecisionTreeClassifier</code>, write code to traverse <code>clf.tree_</code> and print every decision rule from root to leaf.</li>
+                    <li>Write code to compute and plot a validation curve of accuracy vs. <code>max_depth</code> using <code>cross_val_score</code>.</li>
+                    <li>Given a trained tree, write a function <code>predict_manual(tree, x)</code> that reimplements prediction by manually walking <code>tree.tree_.feature</code>, <code>tree.tree_.threshold</code>, <code>tree.tree_.children_left</code>, and <code>tree.tree_.children_right</code> without calling <code>.predict()</code>.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A team reports 99.8% training accuracy but 61% test accuracy on a <code>DecisionTreeClassifier()</code> trained with all default parameters. What is happening, and what three parameters would you change first?</li>
+                    <li>A regression tree's predictions look like a "staircase" and generalize poorly on a smoothly varying target. Why does this happen structurally, and what alternative model family would likely perform better?</li>
+                    <li>After one-hot encoding a categorical feature with 200 unique values, a decision tree's training time explodes and the tree overfits to rare categories. What went wrong, and how would you fix the encoding strategy?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using default hyperparameters in production</td>
+                            <td><code>DecisionTreeClassifier()</code> with no limits grows until every leaf is pure, memorizing noise</td>
+                            <td>Always set <code>max_depth</code>, <code>min_samples_leaf</code>, or tune <code>ccp_alpha</code> via cross-validation</td>
+                        </tr>
+                        <tr>
+                            <td>Judging a tree only on training accuracy</td>
+                            <td>Training accuracy can reach 100% while test accuracy is far lower — a classic overfitting trap</td>
+                            <td>Always evaluate on a held-out test set or via k-fold cross-validation</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming Gini and entropy always give identical trees</td>
+                            <td>They usually agree but can diverge on split choice for close-call impurity comparisons</td>
+                            <td>Try both criteria and compare via cross-validation rather than assuming equivalence</td>
+                        </tr>
+                        <tr>
+                            <td>Expecting a tree to model linear or diagonal relationships well</td>
+                            <td>Axis-aligned splits require many steps to approximate a diagonal decision boundary</td>
+                            <td>For strongly linear relationships, consider linear/logistic regression, or engineer interaction features</td>
+                        </tr>
+                        <tr>
+                            <td>One-hot encoding very high-cardinality categorical features</td>
+                            <td>Creates hundreds of sparse binary columns, causing slow splits and overfitting to rare categories</td>
+                            <td>Use target/frequency encoding, or group rare categories into an "other" bucket before encoding</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring class imbalance when using Gini/entropy directly</td>
+                            <td>A tree trained on 95%/5% classes may just predict the majority class everywhere and still score high accuracy</td>
+                            <td>Use <code>class_weight="balanced"</code>, resampling, or evaluate with precision/recall/F1 instead of raw accuracy</td>
+                        </tr>
+                        <tr>
+                            <td>Comparing feature_importances_ across differently scaled features and assuming it reflects causal importance</td>
+                            <td>Impurity-based importance can be biased toward high-cardinality or continuous features that offer more split points</td>
+                            <td>Cross-check with permutation importance (<code>sklearn.inspection.permutation_importance</code>)</td>
+                        </tr>
+                        <tr>
+                            <td>Not setting <code>random_state</code></td>
+                            <td>Tie-breaking between equally good splits is non-deterministic without a fixed seed, making results irreproducible</td>
+                            <td>Always pass <code>random_state=&lt;int&gt;</code> for reproducible experiments</td>
+                        </tr>
+                        <tr>
+                            <td>Deploying a single deep tree instead of an ensemble for tabular problems</td>
+                            <td>Single trees have high variance; small data changes produce very different trees and unstable predictions</td>
+                            <td>For production accuracy, prefer Random Forest or Gradient Boosted Trees (Chapters 8 and 10); use single trees mainly for interpretability</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting that scikit-learn trees cannot natively handle missing values (pre-1.3) or arbitrary NaNs</td>
+                            <td>Fitting with NaNs raises an error in most versions, or silently mishandles them depending on version</td>
+                            <td>Impute missing values explicitly (e.g., <code>SimpleImputer</code>) before fitting, or use a library with native NaN support</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+DECISION TREES CHEAT SHEET
+===========================
+
+CORE IDEA:
+Recursively split data into purer subsets using
+axis-aligned if/else rules, until leaves are pure
+or a stopping rule is reached.
+
+IMPURITY MEASURES (classification):
+Gini    = 1 - Σ p_k²            (default in scikit-learn)
+Entropy = -Σ p_k log2(p_k)      (criterion="entropy")
+
+IMPURITY MEASURE (regression):
+MSE(node) = mean((y - ŷ)²)      where ŷ = mean(y in node)
+
+INFORMATION GAIN:
+IG = Impurity(parent) - weighted_avg(Impurity(children))
+Tree picks the split that MAXIMIZES information gain.
+
+OVERFITTING CONTROLS (pre-pruning):
+max_depth            – cap tree levels
+min_samples_split    – min samples to allow a split
+min_samples_leaf     – min samples required per leaf
+max_leaf_nodes        – cap total leaves
+min_impurity_decrease – minimum gain required to split
+
+POST-PRUNING:
+Cost-complexity pruning: minimize R(T) + α|T̃|
+ccp_alpha in scikit-learn; larger α → smaller tree
+
+KEY scikit-learn CLASSES:
+DecisionTreeClassifier(criterion, max_depth, ...)
+DecisionTreeRegressor(criterion, max_depth, ...)
+export_text(clf, feature_names=...)
+clf.cost_complexity_pruning_path(X, y)
+clf.feature_importances_
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Gini impurity:</strong> <code>Gini = 1 &minus; &Sigma;p&#7496;&sup2;</code>, range [0, 1&minus;1/K]</li>
+                    <li><strong>Entropy:</strong> <code>H = &minus;&Sigma;p&#7496; log&#8322;p&#7496;</code>, range [0, log&#8322;K] bits</li>
+                    <li><strong>Information gain:</strong> <code>IG = Impurity(parent) &minus; weighted Impurity(children)</code></li>
+                    <li><strong>Regression split criterion:</strong> variance / MSE reduction, leaf prediction = mean(y)</li>
+                    <li><strong>Cost-complexity objective:</strong> <code>R&#7524;(T) = R(T) + &alpha;|T&#771;|</code></li>
+                    <li><strong>Prediction cost:</strong> <code>O(depth)</code> per example — fast at inference regardless of tree size</li>
+                    <li><strong>Decision boundary shape:</strong> always axis-aligned rectangles, never diagonal or curved</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Gini is cheap, Entropy has logs":</strong> Gini avoids logarithms so it's marginally faster to compute — that's why it's scikit-learn's default.</li>
+                    <li><strong>"Depth is temptation, pruning is discipline":</strong> a deeper tree always fits training data better; only validation performance tells you when to stop.</li>
+                    <li><strong>"Trees cut with a ruler, not a pen":</strong> every split is a straight axis-aligned line — remember this when a tree struggles with diagonal patterns.</li>
+                    <li><strong>Remember the U-curve:</strong> training error always falls with depth; test error falls then rises — the minimum of that U is your target depth.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Always plot the pruning path</h4>
+                    <p>Before picking a single <code>max_depth</code> value, call <code>cost_complexity_pruning_path</code> and plot test accuracy against <code>ccp_alpha</code>. It reveals the entire bias-variance tradeoff curve in one chart instead of guessing hyperparameters blindly.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: A single tree is a diagnostic tool, not (usually) a production model</h4>
+                    <p>Single decision trees are excellent for interpretability and quick baselines, but their high variance makes them unreliable in production compared to ensembles. Treat this chapter as the foundation for Chapters 8 (Random Forest) and 10 (XGBoost), not as the final answer for a tabular ML problem.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Splitting:</strong> greedy, recursive, axis-aligned, maximizes information gain</li>
+                        <li><strong>Impurity:</strong> Gini (default) or Entropy for classification; MSE/variance for regression</li>
+                        <li><strong>Complexity control:</strong> pre-pruning hyperparameters or post-pruning via <code>ccp_alpha</code></li>
+                        <li><strong>Strengths:</strong> interpretable, no scaling needed, handles mixed feature types, fast inference</li>
+                        <li><strong>Weaknesses:</strong> high variance, poor at diagonal/linear boundaries, unstable to small data changes</li>
+                        <li><strong>Next step:</strong> ensembles (Random Forest, Gradient Boosting) fix the variance problem by averaging many trees</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Classification</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - Random Forest &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

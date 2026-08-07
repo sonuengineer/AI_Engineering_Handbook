@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 13: Optimization - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 13: Optimization</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html" class="active">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 13: Optimization</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Optimization?</h3>
+                <p>Optimization is the process of <strong>finding the best value</strong> (minimum or maximum) of a function. In machine learning, we minimize the <strong>loss function</strong>:</p>
+
+                <div class="math">
+w* = argmin L(w)
+      w
+
+Find the weights w that make the loss L as small as possible.
+                </div>
+
+                <h3>Key Concepts</h3>
+                <ul>
+                    <li><strong>Objective function</strong>: what we're optimizing (the loss)</li>
+                    <li><strong>Parameters</strong>: the variables we can change (weights, biases)</li>
+                    <li><strong>Local minimum</strong>: lowest point in a neighborhood (may not be global)</li>
+                    <li><strong>Global minimum</strong>: the absolute lowest point</li>
+                    <li><strong>Convex function</strong>: one valley, so local = global (easy!)</li>
+                    <li><strong>Non-convex function</strong>: many valleys (hard — most neural nets)</li>
+                </ul>
+
+                <div class="ascii-diagram">
+Convex (one valley):        Non-convex (many valleys):
+      \__/                        \    /
+                                   \  /
+        one minimum                  \/   local minimum
+                                     /\
+                                    /  \
+                                    \  /
+                                     \/  global minimum
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Finding the lowest point in a dark valley</h3>
+                <p>You stand somewhere in a hilly landscape, blindfolded, and want the lowest point. You feel the slope (gradient) and step downhill. Repeat. That is <strong>gradient descent</strong> — and it's how every neural network learns.</p>
+
+                <h3>Step size matters enormously</h3>
+                <div class="ascii-diagram">
+Too small (crawling):      Just right:          Too big (jumping over):
+. . . . . . . . .          .  .  .  .           .   .   .
+ slow but safe             steady descent       .     .
+                                               overshoot!
+                </div>
+
+                <h3>Local vs global — the danger of valleys</h3>
+                <p>In a non-convex landscape you may land in a shallow valley that isn't the true lowest point. Real training battles this with momentum, random restarts, and better initializations.</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>Optimization = <strong>"walk downhill, check slope, repeat"</strong>. The whole art is choosing step size, direction corrections, and escapes from bad valleys.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>~300 BC</td>
+                            <td>Euclid's geometry poses earliest known optimization problems</td>
+                        </tr>
+                        <tr>
+                            <td>1847</td>
+                            <td>Cauchy proposes the method of steepest descent</td>
+                        </tr>
+                        <tr>
+                            <td>1687 / 1800s</td>
+                            <td>Newton's method and its variants for fast optimization</td>
+                        </tr>
+                        <tr>
+                            <td>1951</td>
+                            <td>Robbins &amp; Monro introduce stochastic approximation (SGD's root)</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Backpropagation makes gradient training practical</td>
+                        </tr>
+                        <tr>
+                            <td>1999</td>
+                            <td>Momentum variants formalized; AdaGrad (2011), RMSProp (2012)</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Adam (Kingma &amp; Ba) becomes the default optimizer</td>
+                        </tr>
+                        <tr>
+                            <td>2020s&ndash;</td>
+                            <td>Optimization scales to trillion-parameter LLMs</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p><strong>Adam</strong> (Adaptive Moment Estimation) combines momentum with per-parameter learning rates. It was introduced in 2015 and became the default optimizer for deep learning almost overnight.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Optimization in Real AI Systems</h3>
+
+                <h4>1. The training loop is an optimizer</h4>
+                <div class="math">
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+
+for epoch in range(epochs):
+    optimizer.zero_grad()
+    loss = model(data)            # forward
+    loss.backward()               # compute gradient
+    optimizer.step()              # take one descent step
+                </div>
+
+                <h4>2. Choosing the optimizer</h4>
+                <ul>
+                    <li><strong>SGD</strong>: simple, needs careful learning rate</li>
+                    <li><strong>SGD + momentum</strong>: faster, escapes shallow valleys</li>
+                    <li><strong>Adam</strong>: adaptive, works well out of the box — the default</li>
+                    <li><strong>AdamW</strong>: Adam with decoupled weight decay — standard for transformers</li>
+                </ul>
+
+                <h4>3. Learning rate scheduling</h4>
+                <p>Start big, shrink over time (cosine decay, warmup, step decay). This dramatically improves convergence.</p>
+
+                <h4>4. Batch size as a dial</h4>
+                <p>Bigger batches = smoother gradients but more memory; smaller batches = noisier but faster steps. Batch size and learning rate interact.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>When training stalls: lower the learning rate, check gradient norms, try Adam. When it diverges (NaN): lower the learning rate or clip gradients. Nine times out of ten, the fix is optimization, not architecture.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Gradient Descent (full batch)</h3>
+                <div class="math">
+w &larr; w - &eta; &nabla;L(w)
+
+Compute the gradient over ALL data, then step.
+Accurate but expensive for big datasets.
+                </div>
+
+                <h3>2. Stochastic Gradient Descent (SGD)</h3>
+                <div class="math">
+w &larr; w - &eta; &nabla;L&#8346;(w)      (one sample i)
+
+or with a mini-batch of size m:
+w &larr; w - &eta; (1/m) &Sigma;&#8330;&#8332;&#8338;&#8321; &nabla;L&#8346;(w)
+
+Noisy but fast; the noise can even escape bad valleys.
+                </div>
+
+                <h3>3. SGD with Momentum</h3>
+                <div class="math">
+v &larr; &beta;v - &eta;&nabla;L(w)        (&beta; &asymp; 0.9)
+w &larr; w + v
+
+The velocity v carries past direction, smoothing the path
+and rolling through small bumps -- like a ball with inertia.
+                </div>
+
+                <h3>4. RMSProp (per-parameter scaling)</h3>
+                <div class="math">
+s &larr; &beta;s + (1-&beta;)&nabla;L&sup2;(w)        (running average of squared gradients)
+w &larr; w - &eta;&nabla;L / (&radic;s + &epsilon;)
+
+Large gradients get dampened, small gradients amplified.
+                </div>
+
+                <h3>5. Adam = Momentum + RMSProp</h3>
+                <div class="math">
+m &larr; &beta;&#8321;m + (1-&beta;&#8321;)&nabla;L         (first moment -- momentum)
+v &larr; &beta;&#8322;v + (1-&beta;&#8322;)&nabla;L&sup2;       (second moment -- scaling)
+w &larr; w - &eta; m&#770; / (&radic;v&#770; + &epsilon;)
+
+Defaults: &beta;&#8321;=0.9, &beta;&#8322;=0.999, &epsilon;=1e-8
+                </div>
+                <p>Adaptive and robust — the reason it became the default.</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Gradient Descent Paths on a Loss Landscape</h3>
+                <div class="ascii-diagram">
+       high loss (top)
+       /---------\
+      /           \
+     /             \
+    /      o        \        &lt;-- start
+   /        \        \
+  /          o        \      &lt;-- steps downhill
+ /            \        \
+/              o        \    &lt;-- minimum at the bottom
+\____________ low ______/
+                </div>
+
+                <h3>2. Learning Rate Effects</h3>
+                <div class="ascii-diagram">
+lr too small:            lr too big:
+   \\\\\\\\&gt;               \/\/\/\/\&gt;   (diverges!)
+   (crawls, many steps)   (oscillates, overshoots)
+
+lr just right:
+   \\\\\\&gt;   (steady, smooth descent)
+                </div>
+
+                <h3>3. Momentum Rolling Through a Valley</h3>
+                <div class="ascii-diagram">
+       __
+      /  \          Without momentum: stops at local valley
+     /    \
+    /      \____
+   /           \
+  /  momentum   \
+  \  carries it  /
+   \  over the  /
+    \  bump    /
+     \________/  &lt;-- reaches the lower (global) minimum
+                </div>
+
+                <h3>4. Convex vs Non-convex Loss</h3>
+                <div class="ascii-diagram">
+Convex (easy):              Non-convex (hard):
+     \__/                        \   /\
+                                 \ /  \     &lt;-- many local minima
+                                  /    \
+                                 /      \
+                                /        \
+    any start &rarr; same bottom   start matters a lot!
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Minimize f(x) = x&sup2; with gradient descent</h3>
+                <div class="math">
+f(x) = x&sup2;      f'(x) = 2x
+
+Start x = 5, lr = 0.1:
+
+step 1: x = 5 - 0.1(2&times;5) = 5 - 1 = 4
+step 2: x = 4 - 0.1(2&times;4) = 4 - 0.8 = 3.2
+step 3: x = 3.2 - 0.64 = 2.56
+...
+
+x shrinks toward 0, the minimum of x&sup2;.
+                </div>
+
+                <h3>Example 2: SGD on a linear model</h3>
+                <div class="math">
+Model: &ycirc; = wx,  loss on point (x,y): L = (wx - y)&sup2;
+
+dL/dw = 2x(wx - y)
+
+SGD update for one point:  w &larr; w - &eta;&middot;2x(wx - y)
+
+With (x,y) = (2,4), w=0.5, lr=0.1:
+dL/dw = 2&times;2(0.5&times;2 - 4) = 4(1 - 4) = -12
+w &larr; 0.5 - 0.1&times;(-12) = 0.5 + 1.2 = 1.7
+
+The weight jumps toward the correct value (w = 2).
+                </div>
+
+                <h3>Example 3: Why Adam helps (intuition)</h3>
+                <div class="math">
+Parameter A has gradient 0.01 (flat region):
+  RMSProp-style scaling amplifies it -- keeps moving.
+
+Parameter B has gradient 100 (steep cliff):
+  scaling damps it -- no explosion.
+
+Each parameter gets its OWN effective step size.
+That's why Adam trains reliably without manual tuning.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Ball Rolling Downhill Analogy</h3>
+                <p>Gradient descent is a ball rolling downhill: it follows the slope. Momentum gives the ball inertia so it rolls through small bumps. Adam is a smart ball that adapts its rolling speed per direction.</p>
+
+                <h3>2. The Blindfolded Climber Analogy</h3>
+                <p>A climber wants the lowest valley but can't see. Each step: feel the slope, step down, repeat. Learning rate is step length: too long and you overshoot; too short and you never get there.</p>
+
+                <h3>3. The Thermostat Analogy</h3>
+                <p>A thermostat minimizing the difference between room and target temperature acts like gradient descent: measure error, adjust heating by a step, repeat. If the step is huge, the room oscillates wildly — like a big learning rate.</p>
+
+                <h3>4. The Archer's Aim Adjustment Analogy</h3>
+                <p>An archer adjusts aim based on where arrows land — each shot is feedback (the gradient). Small corrections converge; huge corrections overshoot. Optimizers are the "aim adjustment strategy" for neural nets.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Gradient Descent from Scratch</h3>
+                <pre><code># Minimize f(x) = x^2
+def f(x):
+    return x ** 2
+
+def df(x):
+    return 2 * x
+
+x = 5.0
+lr = 0.1
+
+for step in range(20):
+    x -= lr * df(x)
+    if step % 5 == 0:
+        print(f"step {step:2d}: x = {x:.5f}, f = {f(x):.6f}")
+
+# x converges to 0, the minimum
+</code></pre>
+
+                <h3>Python: SGD for Linear Regression (no libraries)</h3>
+                <pre><code># Fit y = w*x to points (1,2), (2,4), (3,6). True w = 2.
+data = [(1.0, 2.0), (2.0, 4.0), (3.0, 6.0)]
+w = 0.0
+lr = 0.05
+
+for epoch in range(100):
+    for x, y in data:
+        grad = 2 * x * (w * x - y)   # d/dw of (wx-y)^2
+        w -= lr * grad
+
+print(f"learned w = {w:.4f}")        # ~2.0
+</code></pre>
+
+                <h3>Python: Momentum From Scratch</h3>
+                <pre><code># Same regression, but with momentum velocity
+data = [(1.0, 2.0), (2.0, 4.0), (3.0, 6.0)]
+w = 0.0
+v = 0.0
+lr = 0.05
+beta = 0.9          # momentum coefficient
+
+for epoch in range(50):
+    for x, y in data:
+        grad = 2 * x * (w * x - y)
+        v = beta * v - lr * grad    # velocity update
+        w = w + v                   # move by velocity
+
+print(f"learned w = {w:.4f}")        # ~2.0, converged faster
+</code></pre>
+
+                <h3>Python: PyTorch Optimizers</h3>
+                <pre><code>import torch
+
+# A tiny model: y = w*x (single weight)
+w = torch.tensor(0.0, requires_grad=True)
+x = torch.tensor([1.0, 2.0, 3.0])
+y = torch.tensor([2.0, 4.0, 6.0])
+
+optimizer = torch.optim.Adam([w], lr=0.05)   # or SGD, AdamW, RMSProp
+
+for epoch in range(100):
+    optimizer.zero_grad()
+    pred = w * x
+    loss = ((pred - y) ** 2).mean()
+    loss.backward()
+    optimizer.step()
+
+print(f"learned w = {w.item():.4f}")   # ~2.0
+print(f"final loss = {loss.item():.6f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Machine learning optimization minimizes the:
+                        <ol type="a">
+                            <li>Dataset</li>
+                            <li>Loss function</li>
+                            <li>Learning rate</li>
+                            <li>Batch size</li>
+                        </ol>
+                    </li>
+                    <li>In a convex function:
+                        <ol type="a">
+                            <li>There are many local minima</li>
+                            <li>Local minimum = global minimum</li>
+                            <li>No minimum exists</li>
+                            <li>Gradient is always zero</li>
+                        </ol>
+                    </li>
+                    <li>A learning rate too large causes:
+                        <ol type="a">
+                            <li>Slow convergence</li>
+                            <li>Overshooting/divergence</li>
+                            <li>No change</li>
+                            <li>Perfect training</li>
+                        </ol>
+                    </li>
+                    <li>SGD stands for:
+                        <ol type="a">
+                            <li>Stochastic Gradient Descent</li>
+                            <li>Simple Gradient Direction</li>
+                            <li>Standard Global Descent</li>
+                            <li>Slow Gradient Delta</li>
+                        </ol>
+                    </li>
+                    <li>Momentum helps to:
+                        <ol type="a">
+                            <li>Reduce memory</li>
+                            <li>Carry velocity and escape shallow valleys</li>
+                            <li>Increase loss</li>
+                            <li>Slow training deliberately</li>
+                        </ol>
+                    </li>
+                    <li>Adam combines:
+                        <ol type="a">
+                            <li>Momentum + RMSProp-style scaling</li>
+                            <li>Newton + Gauss</li>
+                            <li>Bagging + Boosting</li>
+                            <li>Batch + Dropout</li>
+                        </ol>
+                    </li>
+                    <li>The parameter update <code>w &larr; w - &eta;&nabla;L</code> is:
+                        <ol type="a">
+                            <li>Gradient descent</li>
+                            <li>Forward propagation</li>
+                            <li>Softmax</li>
+                            <li>Normalization</li>
+                        </ol>
+                    </li>
+                    <li>A mini-batch gradient is computed on:
+                        <ol type="a">
+                            <li>The whole dataset</li>
+                            <li>A small random subset</li>
+                            <li>One weight only</li>
+                            <li>No data</li>
+                        </ol>
+                    </li>
+                    <li>Common default optimizer for deep learning is:
+                        <ol type="a">
+                            <li>Adam / AdamW</li>
+                            <li>QuickSort</li>
+                            <li>Binary Search</li>
+                            <li>Hashmap</li>
+                        </ol>
+                    </li>
+                    <li>Training diverges to NaN. First thing to try:
+                        <ol type="a">
+                            <li>Increase learning rate</li>
+                            <li>Lower learning rate or clip gradients</li>
+                            <li>Add more data</li>
+                            <li>Nothing — it's fine</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(a), 5(b), 6(a), 7(a), 8(b), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement gradient descent on f(x) = x&sup2; - 4x and verify it converges to x = 2.</li>
+                    <li>Implement SGD with momentum from scratch and compare convergence speed with plain SGD.</li>
+                    <li>Train w on noisy data y = 3x + noise using gradient descent; print the learned slope.</li>
+                    <li>Compare SGD, momentum, and Adam on the same regression problem in PyTorch; print losses per epoch.</li>
+                    <li>Show what happens with learning rates 0.001, 0.1, and 1.0 on a quadratic — print the paths.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Optimizer Race</strong>: a script that runs SGD, momentum, RMSProp, and Adam on the same problem and prints an ASCII loss-vs-epoch chart.</li>
+                    <li><strong>Learning Rate Finder</strong>: sweep learning rates and detect the value where loss diverges.</li>
+                    <li><strong>Linear Regression Trainer</strong>: fit a 2-feature model with a chosen optimizer, printing loss and weights per epoch.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is optimization in ML? What function do we minimize?</li>
+                    <li>Explain gradient descent. What is the role of the learning rate?</li>
+                    <li>Difference between GD, SGD, and mini-batch SGD?</li>
+                    <li>What does momentum do and why does it help?</li>
+                    <li>How does Adam work? What do its two moments track?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Why can gradient descent get stuck in local minima, and how do optimizers mitigate it?</li>
+                    <li>What is a learning rate schedule, and why is it useful?</li>
+                    <li>How does batch size interact with the learning rate?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Adam vs SGD: when would you choose each?</li>
+                    <li>Training loss plateaus. List three optimizer-related fixes.</li>
+                    <li>What is weight decay (AdamW) and why does it matter for transformers?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Learning rate too large</td>
+                            <td>Loss explodes to NaN</td>
+                            <td>Lower lr (try 1e-3), or add a schedule / clip</td>
+                        </tr>
+                        <tr>
+                            <td>Learning rate too small</td>
+                            <td>Loss barely moves after many epochs</td>
+                            <td>Increase lr, or use a learning-rate finder</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting optimizer.zero_grad()</td>
+                            <td>Gradients accumulate — wrong updates</td>
+                            <td>Call zero_grad() before every backward()</td>
+                        </tr>
+                        <tr>
+                            <td>Applying the step before backward</td>
+                            <td>Updating with stale gradients</td>
+                            <td>Order: zero_grad &rarr; forward &rarr; backward &rarr; step</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming a local minimum is the best answer</td>
+                            <td>Stopping at a shallow valley in non-convex loss</td>
+                            <td>Use momentum/restarts, try several seeds, monitor</td>
+                        </tr>
+                        <tr>
+                            <td>Using full-batch GD on huge datasets</td>
+                            <td>Every step scans all data — painfully slow</td>
+                            <td>Use mini-batch SGD or Adam</td>
+                        </tr>
+                        <tr>
+                            <td>Not scaling learning rate with batch size</td>
+                            <td>Changing batch size drastically changes step noise</td>
+                            <td>Tune lr together with batch size (linear scaling rule)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                  OPTIMIZATION CHEAT SHEET                   │
+├───────────────────────────────────────────────────────────┤
+│  • Goal: minimize loss L(w)                                │
+│  • GD:       w &larr; w - &eta;&nabla;L                       │
+│  • SGD:      gradient on one sample / mini-batch           │
+│  • Momentum: v &larr; &beta;v - &eta;&nabla;L; w &larr; w+v         │
+│  • RMSProp:  scale step by &radic;running-avg-grad&sup2;      │
+│  • Adam = momentum + RMSProp  (default in practice)        │
+│  • Convex: local = global; non-convex: many valleys        │
+│  • lr too big &rarr; diverge; too small &rarr; crawl             │
+│  • Loops: zero_grad &rarr; forward &rarr; backward &rarr; step  │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Gradient descent</strong>: <code>w &larr; w - &eta;&nabla;L(w)</code></li>
+                    <li><strong>Mini-batch SGD</strong>: <code>w &larr; w - &eta;(1/m)&Sigma;&nabla;L&#8346;</code></li>
+                    <li><strong>Momentum</strong>: <code>v &larr; &beta;v - &eta;&nabla;L; w &larr; w + v</code></li>
+                    <li><strong>Adam</strong>: <code>w &larr; w - &eta;m&#770;/(&radic;v&#770;+&epsilon;)</code></li>
+                    <li><strong>Defaults</strong>: lr 1e-3, &beta;&#8321; 0.9, &beta;&#8322; 0.999</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Walk downhill, check slope, repeat"</strong> — gradient descent in 6 words</li>
+                    <li><strong>"Adam = the two-moment optimizer"</strong> — mean + variance of gradients</li>
+                    <li><strong>"Big step = overshoot, small step = crawl"</strong> — tune the lr</li>
+                    <li><strong>ML hook</strong>: optimizer.step() is where the math becomes learning</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter12.html" class="prev">&laquo; Previous: Chapter 12 - Chain Rule</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

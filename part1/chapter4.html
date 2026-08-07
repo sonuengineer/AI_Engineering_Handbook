@@ -47,22 +47,508 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 4: Memory</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>RAM vs ROM</li>
-                    <li>Memory hierarchy (Registers, Cache, Main Memory)</li>
-                    <li>How memory addressing works</li>
-                    <li>Virtual memory and paging</li>
-                    <li>Memory management in operating systems</li>
-                    <li>Cache locality and optimization</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Memory?</h3>
+                <p><strong>Memory</strong> is where a computer keeps data and instructions while it works. Unlike storage (Chapter 5), which keeps files forever, memory is <em>fast, temporary, and directly accessed by the CPU</em>. When you close a program, its memory is freed. When you turn the computer off, memory is wiped (for RAM).</p>
+
+                <h3>The Memory Hierarchy</h3>
+                <p>Computers use several memory layers because no single memory is both fast and big and cheap. From fastest/smallest to slowest/largest:</p>
+                <ol>
+                    <li><strong>Registers</strong> — inside the CPU core (KB)</li>
+                    <li><strong>Cache</strong> L1, L2, L3 — on the CPU chip (MB)</li>
+                    <li><strong>RAM</strong> — main memory (GB)</li>
+                    <li><strong>Storage</strong> — SSD/HDD (TB) — covered in Chapter 5</li>
+                </ol>
+
+                <h3>RAM (Random Access Memory)</h3>
+                <ul>
+                    <li><strong>Volatile</strong>: loses data when powered off</li>
+                    <li><strong>Random access</strong>: any byte can be read at similar speed, anywhere</li>
+                    <li>Stores running programs, the OS, and the data they use</li>
+                </ul>
+
+                <h3>ROM (Read-Only Memory)</h3>
+                <ul>
+                    <li><strong>Non-volatile</strong>: keeps data without power</li>
+                    <li>Holds firmware (BIOS/UEFI) — the code that boots the computer</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A desk, a shelf, and a warehouse</h3>
+                <p>Imagine you are doing homework at a desk. The papers you are using right now are on the desk (RAM). When you are done with one problem, you move that paper to a shelf (storage). You would not go to the warehouse for every single pencil — you keep your pencil on the desk.</p>
+                <ul>
+                    <li><strong>Registers</strong> = the pen in your hand</li>
+                    <li><strong>Cache</strong> = the top drawer of the desk</li>
+                    <li><strong>RAM</strong> = the desk surface</li>
+                    <li><strong>SSD/HDD</strong> = the shelf / warehouse</li>
+                </ul>
+                <p>The closer something is to your hand, the faster you can use it — but the less of it you can keep there. Memory design is a constant trade-off of speed vs size vs cost.</p>
+
+                <div class="ascii-diagram">
+Speed:   hand > drawer > desk > shelf
+         reg  > cache  > RAM  > SSD
+Size:    bytes > MB > GB > TB
+Cost/GB: high > ... > ... > low
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1940s-50s</td>
+                            <td>Magnetic drums and core memory (magnetic rings)</td>
+                        </tr>
+                        <tr>
+                            <td>1966</td>
+                            <td>DRAM invented by Robert Dennard (Intel)</td>
+                        </tr>
+                        <tr>
+                            <td>1970s</td>
+                            <td>SRAM and early DRAM chips enter computers</td>
+                        </tr>
+                        <tr>
+                            <td>1980s-90s</td>
+                            <td>Memory capacity doubles every ~2 years; SIMM/DIMM modules</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>DDR, DDR2, DDR3, DDR4 — faster synchronous DRAM generations</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>DDR5 and HBM (high-bandwidth memory for GPUs) become standard</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The first commercial DRAM chip held <strong>1,024 bits</strong> (1970, Intel 1103). Today a single RAM stick holds <strong>32+ billion bytes</strong> — 250 million&times; more.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How the CPU Talks to Memory</h3>
+                <p>Every memory access goes through the hierarchy:</p>
+                <ol>
+                    <li>CPU looks in L1 cache → miss?</li>
+                    <li>Check L2 → miss?</li>
+                    <li>Check L3 → miss?</li>
+                    <li>Fetch from RAM</li>
+                </ol>
+                <p>A <strong>cache hit</strong> is fast. A <strong>cache miss</strong> costs the slower trip to the next level.</p>
+
+                <h3>Cache Lines</h3>
+                <p>Memory is fetched in blocks (typically 64 bytes) called <strong>cache lines</strong>. Accessing data near data you already loaded is nearly free — this is <strong>locality</strong>.</p>
+                <ul>
+                    <li><strong>Temporal locality</strong>: same data used again soon → keep it cached</li>
+                    <li><strong>Spatial locality</strong>: nearby data used soon → load whole blocks</li>
+                </ul>
+
+                <h3>Virtual Memory</h3>
+                <p>The OS gives each program its own fake "virtual" address space (e.g. 8 TB). Real physical RAM is mapped behind it, and unused pages can be moved to disk (<strong>swap</strong>). This is why your machine "runs out of RAM" and gets slow instead of crashing.</p>
+
+                <h3>Why AI Cares About Memory</h3>
+                <ul>
+                    <li>Models + data must fit in RAM/VRAM</li>
+                    <li>Training loops that are memory-bound run slowly regardless of GPU power</li>
+                    <li>Data loaders that read from disk can starve the GPU</li>
+                    <li>Memory layout (row-major vs column-major) affects performance of matrix libraries</li>
+                </ul>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Effective Access Time with Cache</h3>
+                <div class="math">
+EAT = hit_rate &times; hit_time + miss_rate &times; miss_time
+
+Example: L1 hit 95% at 1ns, miss goes to RAM at 100ns
+EAT = 0.95 &times; 1 + 0.05 &times; 100 = 0.95 + 5 = 5.95 ns
+(Compare: 100ns without cache — ~17x faster)
+                </div>
+
+                <h3>Address Bits and Addressable Memory</h3>
+                <div class="math">
+addressable_memory = 2^(address_bits)
+
+32-bit CPU: 2³² = 4,294,967,296 bytes = 4 GiB
+64-bit CPU: 2⁶⁴ = 16 EiB (theoretically; hardware limits far lower)
+                </div>
+
+                <h3>Memory Transfer Time (Bandwidth)</h3>
+                <div class="math">
+transfer_time = data_size / bandwidth
+
+Example: read 1 GB from DDR5 at 50 GB/s
+= 1 GB / 50 GB/s = 0.02 s = 20 ms
+                </div>
+
+                <h3>Cache Size vs Hit Rate (rough intuition)</h3>
+                <div class="math">
+Bigger cache → more fits → higher hit rate, but slower lookup
+L1: ~32-64 KB,  ~1-2ns,     hit rate ~90-95%
+L2: ~1-2 MB,    ~5-10ns,    hit rate ~95%+
+L3: ~8-32 MB,   ~20-40ns,   shared across cores
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Memory Hierarchy Pyramid</h3>
+                <div class="ascii-diagram">
+                        /\  small, fast, expensive
+                       /  \
+                      / L1 \   ~1ns
+                     /  L2  \  ~5-10ns
+                    /   L3   \ ~20-40ns
+                   /    RAM   \ ~100ns
+                  /     SSD    \ ~0.1-1ms
+                 /      HDD     \ ~5-20ms
+                /   big, slow, cheap  \
+                </div>
+
+                <h3>2. Cache Hit vs Miss Path</h3>
+                <div class="ascii-diagram">
+CPU needs address 0x4A20
+        │
+        ▼
+┌─ L1 cache ─┐      hit? ──yes──► return in ~1ns
+│ tag|data   │
+└─────┬──────┘
+      │ miss
+      ▼
+┌─ L2/L3 ───┐      hit? ──yes──► return in ~10-40ns
+└─────┬──────┘
+      │ miss
+      ▼
+┌─ RAM ─────┐ ────────────────► return in ~100ns
+└───────────┘    (and fill cache line)
+                </div>
+
+                <h3>3. Virtual vs Physical Memory</h3>
+                <div class="ascii-diagram">
+Program A's view:             Physical RAM:
+┌─────────────────┐            ┌─────────────────┐
+│ page 0          │──┐         │  (OS uses)      │
+│ page 1          │  │ map     │ page 0 of A     │
+│ page 2          │──┼────────►│  (OS uses)      │
+│ page 3          │  │         │ page 2 of A     │
+│ page 4          │──┘         │  (free)         │
+└─────────────────┘            └─────────────────┘
+   "8 TB of space"                "16 GB real"
+   (mostly swap/disk)          pages move in and out
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Which access is faster?</h3>
+                <div class="math">
+Register:   ~0.3-1 ns
+L1 cache:   ~1 ns
+L2 cache:   ~5-10 ns
+RAM:        ~100 ns
+SSD:        ~100,000 ns (0.1 ms)
+HDD:        ~10,000,000 ns (10 ms)
+
+RAM vs SSD: ~1000x difference. Cache vs RAM: ~100x.
+                </div>
+
+                <h3>Example 2: How many bytes can a 32-bit CPU address?</h3>
+                <div class="math">
+2³² = 4,294,967,296 bytes
+= 4 GiB (gibibytes)
+
+That is why old 32-bit systems could not use more than ~4 GB of RAM.
+                </div>
+
+                <h3>Example 3: Effective access time</h3>
+                <p>Cache hit rate 90%, hit 2ns, miss 80ns.</p>
+                <div class="math">
+EAT = 0.9&times;2 + 0.1&times;80 = 1.8 + 8 = 9.8 ns
+                </div>
+                <p>Even at 90% hit rate, misses dominate. This is why cache hit rates matter so much.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Office Desk</h3>
+                <p>Your desk (RAM) holds what you're working on now. The filing cabinet (SSD) holds everything else. If every sentence of your report required a trip to the cabinet, you'd never finish — so you keep the current page on the desk, and the OS keeps "recently used" things close in cache.</p>
+
+                <h3>2. The Restaurant Kitchen</h3>
+                <p>Ingredients within arm's reach (registers), on the counter (cache), in the walk-in fridge (RAM), at the market (SSD). A chef who walks to the market for salt with every dish is slow — same as a program with poor locality.</p>
+
+                <h3>3. The Library Desk Analogy</h3>
+                <p>You can only check out a few books at a time to your desk (RAM is limited). When the librarian (OS) needs the desk for someone else, your books go to a storage room (swap). Reading from storage room is slow — that's when your PC "freezes".</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Measure the Cost of Bad Memory Access Patterns</h3>
+                <pre><code>import time
+
+N = 20_000_000
+data = list(range(N))
+
+# GOOD: sequential access (spatial locality) — cache-friendly
+start = time.perf_counter()
+total = 0
+for i in range(0, N, 1):   # walk every element
+    total += data[i]
+sequential = time.perf_counter() - start
+
+# BAD: strided access (jump 256 elements) — cache misses
+start = time.perf_counter()
+total = 0
+for i in range(0, N, 256):
+    total += data[i]
+strided = time.perf_counter() - start
+
+print(f"sequential: {sequential*1000:.2f} ms  ({total})")
+print(f"strided   : {strided*1000:.2f} ms")
+print(f"Note: strided does 256x less work but may not be 256x faster")
+</code></pre>
+
+                <h3>Python: Estimate Effective Access Time</h3>
+                <pre><code>def effective_access_time(hit_rate, hit_time_ns, miss_time_ns):
+    """EAT = hit_rate*hit_time + (1-hit_rate)*miss_time"""
+    return hit_rate * hit_time_ns + (1 - hit_rate) * miss_time_ns
+
+for hit_rate in [0.5, 0.8, 0.9, 0.95, 0.99]:
+    eat = effective_access_time(hit_rate, 1, 100)
+    print(f"hit_rate={hit_rate:.2f}  EAT={eat:.2f} ns")
+# hit_rate=0.90  EAT=10.90 ns   (misses still hurt!)
+# hit_rate=0.99  EAT=1.99 ns
+</code></pre>
+
+                <h3>Python: How Much RAM Do You Need? (rough estimator)</h3>
+                <pre><code>def estimate_ram_mb(dataset_rows, cols, bytes_per_val=4, model_mb=0):
+    """Dataset in a NumPy-like dense array + model overhead."""
+    data_mb = dataset_rows * cols * bytes_per_val / (1024 ** 2)
+    return data_mb + model_mb
+
+dataset_mb = estimate_ram_mb(1_000_000, 128)   # 1M rows, 128 features
+print(f"Dataset (1M x 128, float32): ~{dataset_mb:.0f} MB")
+print("Rule of thumb: keep data in RAM but leave headroom for OS + model.")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>Which of these is volatile memory (loses data on power off)?
+                        <ol type="a"><li>SSD</li><li>RAM</li><li>ROM</li><li>Hard drive</li></ol></li><li>What is the correct order of the memory hierarchy from fastest to slowest?
+                        <ol type="a"><li>RAM, Cache, Register, SSD</li><li>SSD, RAM, Cache, Register</li><li>Cache, Register, SSD, RAM</li><li>Register, Cache, RAM, SSD</li></ol></li><li>A 32-bit CPU can address at most how much memory?
+                        <ol type="a"><li>4 GB</li><li>2 GB</li><li>8 GB</li><li>16 GB</li></ol></li><li>What is a cache miss?
+                        <ol type="a"><li>Data found in cache</li><li>Cache is full</li><li>Data not found in cache, must go to slower memory</li><li>Cache is corrupted</li></ol></li><li>What does a cache line typically contain?
+                        <ol type="a"><li>A single bit</li><li>A block of bytes (e.g. 64 bytes)</li><li>The whole RAM</li><li>One register</li></ol></li><li>Which memory is typically used for BIOS/UEFI firmware?
+                        <ol type="a"><li>RAM</li><li>Cache</li><li>Swap</li><li>ROM</li></ol></li><li>What is virtual memory?
+                        <ol type="a"><li>A fake larger address space backed by RAM + disk</li><li>A type of RAM</li><li>Memory that cannot be accessed</li><li>GPU memory</li></ol></li><li>Effective access time with 90% hit rate, 1ns hit, 100ns miss is:
+                        <ol type="a"><li>1.9 ns</li><li>100 ns</li><li>10.9 ns</li><li>90 ns</li></ol></li><li>Which best describes spatial locality?
+                        <ol type="a"><li>Using nearby data soon</li><li>Using the same data repeatedly</li><li>Using random data</li><li>Using all data equally</li></ol></li><li>When your system "swaps", what happens?
+                        <ol type="a"><li>RAM moves to VRAM</li><li>Cache moves to registers</li><li>Unused memory pages move to disk</li><li>Nothing; it's a display artifact</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(b), 2(d), 3(a), 4(c), 5(b), 6(d), 7(a), 8(c), 9(a), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>EAT calculator</strong>: write a function taking hit rate, hit time, miss time and returning effective access time.</li>
+                    <li><strong>Address space</strong>: given address bits, return max addressable bytes and GiB.</li>
+                    <li><strong>Locality experiment</strong>: benchmark row-major vs column-major iteration over a 2D Python list (or NumPy if available).</li>
+                    <li><strong>Memory estimator</strong>: given dataset size and dtype, estimate RAM needed including headroom.</li>
+                    <li><strong>Cache-line demo</strong>: create a list of bytes and time accesses that are aligned vs scattered.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Memory profiler</strong>: write a script that loads a large file, measures RAM usage (e.g. with <code>psutil</code>), and reports peak usage.</li>
+                    <li><strong>Cache simulator</strong>: implement a simple LRU cache with configurable size and measure hit rate on a random-access trace.</li>
+                    <li><strong>Swap monitor</strong>: a small script that reports current free RAM and warns when it drops below a threshold.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the memory hierarchy and why we don't just use one big fast memory.</li>
+                    <li>What is the difference between RAM and ROM?</li>
+                    <li>What is a cache line and why does it exist?</li>
+                    <li>Explain temporal vs spatial locality.</li>
+                    <li>What is virtual memory and why do we need it?</li>
+                    <li>What is the difference between DRAM and SRAM?</li>
+                    <li>What happens on a cache miss?</li>
+                    <li>How does an OS decide which pages to swap out?</li>
+                    <li>What is the difference between latency and bandwidth?</li>
+                    <li>Why is RAM called "random access" memory?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You need to load 10 GB of data on a machine with 8 GB RAM. What are your options?</li>
+                    <li>A training loop is slow though the GPU is idle. How do you diagnose whether it's memory-bound or I/O-bound?</li>
+                    <li>Estimate how long it takes to stream 1 TB from an SSD at 3 GB/s.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do machine learning frameworks copy data into contiguous tensors?</li>
+                    <li>What happens to your model if you run out of RAM but not VRAM?</li>
+                    <li>How does batching affect memory usage in training?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Calling RAM "storage"</td>
+                            <td>RAM is volatile and temporary; storage persists</td>
+                            <td>RAM = working memory, storage = files</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking more RAM always means faster</td>
+                            <td>Speed comes from cache hits, locality, and bandwidth too</td>
+                            <td>Measure; optimize access patterns first</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring cache when writing loops</td>
+                            <td>Random/strided access causes constant cache misses</td>
+                            <td>Iterate sequentially, keep working sets small</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing 32-bit memory limits</td>
+                            <td>2³² bytes = 4 GiB max addressable</td>
+                            <td>Use 64-bit for large datasets</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming RAM persists after reboot</td>
+                            <td>RAM is volatile</td>
+                            <td>Save important state to storage</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting swap is slow</td>
+                            <td>Pages moved to disk make everything crawl</td>
+                            <td>Keep working set within physical RAM</td>
+                        </tr>
+                        <tr>
+                            <td>Loading whole datasets into RAM blindly</td>
+                            <td>Out-of-memory crashes</td>
+                            <td>Stream, batch, or memory-map files</td>
+                        </tr>
+                        <tr>
+                            <td>Believing ROM is "read-only forever"</td>
+                            <td>Modern firmware is rewritable (EEPROM/flash)</td>
+                            <td>Distinguish classic ROM from flash storage</td>
+                        </tr>
+                        <tr>
+                            <td>Overlooking memory layout</td>
+                            <td>Row-major vs column-major changes perf by 10x+</td>
+                            <td>Use C-contiguous arrays (NumPy default)</td>
+                        </tr>
+                        <tr>
+                            <td>Expecting the OS to have unlimited RAM</td>
+                            <td>Virtual memory is not infinite and thrashes when exceeded</td>
+                            <td>Right-size hardware to workload</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│                 MEMORY — ONE-PAGER                        │
+├──────────────────────────────────────────────────────────┤
+│  Hierarchy: reg < L1 < L2 < L3 < RAM < SSD < HDD          │
+│  (fast/small ................. slow/big)                  │
+│  RAM: volatile, random access, holds running programs     │
+│  ROM: non-volatile, firmware                              │
+│  EAT = hit%·hit_time + miss%·miss_time                    │
+│  Address space = 2^(address_bits)                         │
+│  Locality: temporal (reuse) + spatial (nearby)            │
+│  Virtual memory: fake big space, backed by RAM + swap     │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>EAT</strong> = hit_rate &times; hit_time + miss_rate &times; miss_time</li>
+                    <li><strong>Max addressable</strong> = 2^bits (32-bit → 4 GiB)</li>
+                    <li><strong>Transfer time</strong> = data_size / bandwidth</li>
+                    <li><strong>Ladder</strong>: reg ~1ns &lt; cache ~10ns &lt; RAM ~100ns &lt; SSD ~0.1ms &lt; HDD ~10ms</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Desk analogy</strong>: hand &gt; drawer &gt; desk &gt; shelf — remember speed by distance.</li>
+                    <li><strong>"2^bits"</strong>: always exponent, never multiply — 32 bits → 4 GiB, 64 bits → huge.</li>
+                    <li><strong>Hit/Miss rhyme</strong>: "A miss is 100&times; the pain" — optimize hit rate first.</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - GPU</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>

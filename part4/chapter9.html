@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 9: SVM - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 9: SVM</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html" class="active">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 9: SVM</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Support Vector Machine?</h3>
+                <p>A <strong>Support Vector Machine (SVM)</strong> is a supervised learning algorithm used primarily for classification (and, with modification, regression). Given labeled training data, an SVM finds the hyperplane that separates classes with the <strong>maximum margin</strong> — the largest possible distance between the decision boundary and the nearest data points from either class.</p>
+
+                <p>Unlike logistic regression, which fits a boundary by minimizing an average loss over all points, SVM cares primarily about the points closest to the boundary — the <strong>support vectors</strong>. These are the only points that determine where the boundary sits; every other point could be removed from the training set without changing the solution.</p>
+
+                <h3>Core Ideas</h3>
+                <ul>
+                    <li><strong>Hyperplane:</strong> A decision boundary of dimension (n&minus;1) in an n-dimensional feature space. In 2D it is a line; in 3D a plane; in higher dimensions a generalized hyperplane.</li>
+                    <li><strong>Margin:</strong> The distance from the hyperplane to the nearest training points of each class. SVM maximizes this margin, which improves generalization.</li>
+                    <li><strong>Support vectors:</strong> The training points that lie exactly on the margin boundary (or, in the soft-margin case, inside the margin or misclassified). They "support" the position of the hyperplane.</li>
+                    <li><strong>Soft margin:</strong> A relaxation that allows some points to violate the margin, controlled by a regularization parameter <code>C</code>, so the model tolerates noisy or overlapping data.</li>
+                    <li><strong>Kernel trick:</strong> A mathematical technique that implicitly maps data into a higher-dimensional space where a linear separator exists, without ever computing the mapping explicitly.</li>
+                </ul>
+
+                <h3>Why Maximum Margin?</h3>
+                <p>Among the infinitely many hyperplanes that could separate two linearly separable classes, the one with the largest margin generalizes best to unseen data. Intuitively, a wide margin leaves the most "breathing room" before new points are likely to cross into the wrong region. This is formalized by statistical learning theory (VC dimension bounds), which shows that maximum-margin classifiers have tighter generalization guarantees than arbitrary separating hyperplanes.</p>
+
+                <div class="info-box">
+                    <h4>Key Distinction</h4>
+                    <p>SVM is a <strong>discriminative</strong>, <strong>margin-based</strong> classifier. It does not model class probabilities directly (though Platt scaling can approximate them); it focuses purely on finding the boundary that is maximally robust to perturbation.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The "Widest Street" Picture</h3>
+                <p>Imagine two classes of points scattered on a 2D plane — red dots and blue dots. An SVM tries to draw the <strong>widest possible street</strong> between them, with the road's centerline being the decision boundary. The street's edges touch the closest red dot on one side and the closest blue dot on the other. Those touching points are the support vectors; they are the only points that matter for defining the street's position and width.</p>
+
+                <div class="ascii-diagram">
+        blue  blue        blue
+          \      \          \
+           \      \          \
+    ========X======X==========X====  <- margin boundary (blue side)
+    -------------------------------   <- decision hyperplane (center)
+    ========o======o==========o====  <- margin boundary (red side)
+           /      /          /
+          /      /          /
+        red    red         red
+
+    X, o = support vectors (points that define the margin)
+                </div>
+
+                <h3>Why Not Just Any Separating Line?</h3>
+                <p>Many lines could separate the two classes perfectly on the training data. A line that hugs one class too closely will misclassify new points that fall slightly on the wrong side due to natural variation. By pushing the boundary as far as possible from both classes, SVM builds in a safety buffer against noise.</p>
+
+                <h3>Handling Non-Separable Data</h3>
+                <p>Real data is rarely perfectly separable. SVM handles this two ways:</p>
+                <ol>
+                    <li><strong>Soft margin:</strong> Allow a controlled number of points to sit inside the margin or even on the wrong side, penalized proportionally to how far they violate it.</li>
+                    <li><strong>Kernel trick:</strong> If classes are not linearly separable in the original space, project the data into a higher-dimensional space (implicitly) where a straight hyperplane can separate them, then map the boundary back.</li>
+                </ol>
+
+                <div class="ascii-diagram">
+Original space (not linearly separable):     Feature space via kernel (separable):
+
+    o o o o o                                        x x x x x
+   o  x x x  o                                       x         x
+   o  x   x  o          ---kernel--->                x    o    x
+   o  x x x  o                                       x  o o o  x
+    o o o o o                                         x         x
+                                                        x x x x x
+
+(circle boundary needed)                    (linear hyperplane now works)
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1963</td>
+                            <td>Vladimir Vapnik and Alexey Chervonenkis develop the original maximal margin classifier for linearly separable data</td>
+                        </tr>
+                        <tr>
+                            <td>1974</td>
+                            <td>Vapnik and Chervonenkis formalize VC (Vapnik&ndash;Chervonenkis) theory, the statistical learning foundation behind margin-based generalization bounds</td>
+                        </tr>
+                        <tr>
+                            <td>1992</td>
+                            <td>Boser, Guyon, and Vapnik introduce the <strong>kernel trick</strong>, enabling non-linear decision boundaries via implicit high-dimensional mappings</td>
+                        </tr>
+                        <tr>
+                            <td>1995</td>
+                            <td>Cortes and Vapnik publish the <strong>soft-margin SVM</strong>, adding slack variables to handle non-separable and noisy data &mdash; the modern formulation</td>
+                        </tr>
+                        <tr>
+                            <td>1998</td>
+                            <td>John Platt introduces <strong>Sequential Minimal Optimization (SMO)</strong>, a fast algorithm for training SVMs that became the basis of libsvm</td>
+                        </tr>
+                        <tr>
+                            <td>2000</td>
+                            <td>SVMs become dominant in text classification, bioinformatics, and image recognition, outperforming neural networks of the era on many benchmarks</td>
+                        </tr>
+                        <tr>
+                            <td>2003</td>
+                            <td>libsvm is released, becoming the reference implementation later wrapped by scikit-learn's <code>SVC</code></td>
+                        </tr>
+                        <tr>
+                            <td>2012+</td>
+                            <td>Deep learning overtakes SVMs on large unstructured datasets (images, text), but SVMs remain a strong, interpretable baseline for small-to-medium tabular and high-dimensional sparse data</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Before deep learning's resurgence around 2012, SVMs with well-chosen kernels were considered the gold standard for handwritten digit recognition (MNIST) and were a mainstay of the 1990s&ndash;2000s "kernel methods" era of machine learning research.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Training Pipeline</h3>
+                <p>Training an SVM in practice involves several engineering decisions beyond the core optimization:</p>
+
+                <div class="ascii-diagram">
+1. Load and clean data
+   |
+   v
+2. Feature scaling (StandardScaler / MinMaxScaler)
+   |  -- SVM is distance-based; unscaled features distort the margin
+   v
+3. Choose kernel (linear, rbf, poly, sigmoid)
+   |
+   v
+4. Hyperparameter search (C, gamma, degree) via GridSearchCV / cross-validation
+   |
+   v
+5. Fit SVC / SVR on training set
+   |
+   v
+6. Evaluate on held-out set (accuracy, F1, ROC-AUC)
+   |
+   v
+7. Calibrate probabilities (Platt scaling) if needed
+   |
+   v
+8. Deploy / serialize model (joblib / pickle)
+                </div>
+
+                <h3>Computational Complexity</h3>
+                <p>The standard SVM quadratic programming (QP) solve scales roughly between <strong>O(n&sup2;)</strong> and <strong>O(n&sup3;)</strong> in the number of training samples <code>n</code>, because it optimizes over pairwise dot products (the kernel/Gram matrix is n &times; n). This makes SVMs impractical for datasets beyond roughly 10,000&ndash;100,000 rows without approximation techniques (e.g., <code>LinearSVC</code>'s liblinear solver, or SGD-based linear SVM approximations).</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Implementation</th>
+                            <th>Kernel support</th>
+                            <th>Typical scaling</th>
+                            <th>Best for</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>sklearn.svm.SVC</code></td>
+                            <td>linear, rbf, poly, sigmoid, custom</td>
+                            <td>O(n&sup2;) to O(n&sup3;)</td>
+                            <td>Small/medium datasets, non-linear boundaries</td>
+                        </tr>
+                        <tr>
+                            <td><code>sklearn.svm.LinearSVC</code></td>
+                            <td>linear only (liblinear)</td>
+                            <td>O(n) roughly, scales much better</td>
+                            <td>High-dimensional sparse data (text, TF-IDF)</td>
+                        </tr>
+                        <tr>
+                            <td><code>sklearn.svm.NuSVC</code></td>
+                            <td>same as SVC, parameterized by &nu; instead of C</td>
+                            <td>O(n&sup2;) to O(n&sup3;)</td>
+                            <td>When you want direct control over support vector fraction</td>
+                        </tr>
+                        <tr>
+                            <td><code>sklearn.linear_model.SGDClassifier(loss='hinge')</code></td>
+                            <td>linear only</td>
+                            <td>O(n) per epoch, streams well</td>
+                            <td>Very large datasets, online learning</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Feature Scaling is Mandatory</h3>
+                <p>SVM's margin and kernel computations are based on distances (dot products or Euclidean distances in RBF kernels). If one feature ranges 0&ndash;1 and another 0&ndash;100,000, the second dominates the margin calculation and the model effectively ignores the first. Always apply <code>StandardScaler</code> or similar before fitting.</p>
+
+                <h3>Multiclass Strategy</h3>
+                <p>SVM is inherently binary. scikit-learn's <code>SVC</code> handles multiclass problems internally using <strong>one-vs-one (OvO)</strong> — training <code>k(k-1)/2</code> binary classifiers for <code>k</code> classes and voting. <code>LinearSVC</code> defaults to <strong>one-vs-rest (OvR)</strong>, training <code>k</code> classifiers, which scales better for many classes.</p>
+
+                <div class="info-box warning">
+                    <h4>Production Consideration</h4>
+                    <p>SVMs do not natively output well-calibrated class probabilities. If your downstream system needs probability estimates (e.g., for thresholding or ranking), set <code>probability=True</code> in scikit-learn, which fits an internal 5-fold cross-validated Platt scaling &mdash; this multiplies training time substantially, so budget for it.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Linear Hyperplane</h3>
+                <p>A hyperplane in feature space is defined by a weight vector <strong>w</strong> and bias <code>b</code>:</p>
+
+                <div class="math">
+f(x) = w&sdot;x + b = 0
+
+Decision rule:
+  predict +1  if  w&sdot;x + b &ge; 0
+  predict -1  if  w&sdot;x + b &lt; 0
+                </div>
+
+                <h3>Maximum Margin Objective (Hard Margin)</h3>
+                <p>For linearly separable data with labels y<sub>i</sub> &isin; {-1, +1}, we require every point to lie on the correct side of the margin: y<sub>i</sub>(w&sdot;x<sub>i</sub> + b) &ge; 1. The margin width is 2/||w||, so maximizing the margin is equivalent to minimizing ||w||:</p>
+
+                <div class="math">
+Primal (hard margin):
+
+  minimize     (1/2) ||w||&sup2;
+  subject to   y_i (w&sdot;x_i + b) &ge; 1    for all i = 1..n
+                </div>
+
+                <h3>Soft Margin Formulation</h3>
+                <p>Real data usually is not perfectly separable. We introduce slack variables &xi;<sub>i</sub> &ge; 0 to allow margin violations, penalized by hyperparameter <code>C</code>:</p>
+
+                <div class="math">
+Primal (soft margin):
+
+  minimize     (1/2) ||w||&sup2;  +  C &sum;_i &xi;_i
+  subject to   y_i (w&sdot;x_i + b) &ge; 1 - &xi;_i
+               &xi;_i &ge; 0    for all i = 1..n
+
+C controls the trade-off:
+  large C  -> fewer margin violations, narrower margin, risk of overfitting
+  small C  -> wider margin, more tolerated violations, risk of underfitting
+                </div>
+
+                <h3>The Dual Problem</h3>
+                <p>Using Lagrange multipliers &alpha;<sub>i</sub>, the primal is converted to its dual form. The dual is what makes the kernel trick possible, because data points appear only inside dot products x<sub>i</sub>&sdot;x<sub>j</sub>:</p>
+
+                <div class="math">
+Dual formulation:
+
+  maximize   &sum;_i &alpha;_i  -  (1/2) &sum;_i &sum;_j &alpha;_i &alpha;_j y_i y_j (x_i &sdot; x_j)
+
+  subject to  0 &le; &alpha;_i &le; C
+              &sum;_i &alpha;_i y_i = 0
+
+Support vectors are exactly the points with &alpha;_i &gt; 0.
+w is recovered as:  w = &sum;_i &alpha;_i y_i x_i
+                </div>
+
+                <h3>The Kernel Trick</h3>
+                <p>Because the dual only needs dot products, we can replace x<sub>i</sub>&sdot;x<sub>j</sub> with a <strong>kernel function</strong> K(x<sub>i</sub>, x<sub>j</sub>) = &phi;(x<sub>i</sub>)&sdot;&phi;(x<sub>j</sub>), which computes the dot product in a higher-dimensional space &phi;(x) <em>without ever computing &phi;(x) explicitly</em>. This is what allows non-linear decision boundaries at linear-kernel computational cost.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Kernel</th>
+                            <th>Formula</th>
+                            <th>Use case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Linear</td>
+                            <td>K(x,z) = x&sdot;z</td>
+                            <td>High-dimensional, already-linear data (text, genomics)</td>
+                        </tr>
+                        <tr>
+                            <td>Polynomial</td>
+                            <td>K(x,z) = (&gamma; x&sdot;z + r)<sup>d</sup></td>
+                            <td>Interaction/feature-combination effects, moderate non-linearity</td>
+                        </tr>
+                        <tr>
+                            <td>RBF (Gaussian)</td>
+                            <td>K(x,z) = exp(-&gamma; ||x-z||&sup2;)</td>
+                            <td>Default choice; captures arbitrary smooth non-linear boundaries</td>
+                        </tr>
+                        <tr>
+                            <td>Sigmoid</td>
+                            <td>K(x,z) = tanh(&gamma; x&sdot;z + r)</td>
+                            <td>Neural-network-like behavior, less commonly used</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Hinge Loss View</h3>
+                <p>The soft-margin SVM is equivalent to minimizing regularized hinge loss:</p>
+
+                <div class="math">
+L(w,b) = C &sum;_i max(0, 1 - y_i(w&sdot;x_i + b))  +  (1/2)||w||&sup2;
+
+Hinge loss:  L_hinge(y, f(x)) = max(0, 1 - y&middot;f(x))
+  - zero loss once a point is correctly classified beyond the margin
+  - linearly increasing penalty for margin violations / misclassification
+                </div>
+
+                <h3>Worked Numeric Example</h3>
+                <p>Consider two 1D points: x<sub>1</sub>=1 (y=+1) and x<sub>2</sub>=-1 (y=-1), maximally separable. The hard-margin solution is w=1, b=0, giving margin 2/||w|| = 2. Both points lie exactly on the margin boundary, so both are support vectors:</p>
+
+                <div class="math">
+f(x) = 1&middot;x + 0
+
+Check constraints:
+  y_1 (w x_1 + b) = (+1)(1&middot;1 + 0) = 1  &ge; 1   OK, on the margin
+  y_2 (w x_2 + b) = (-1)(1&middot;(-1) + 0) = 1  &ge; 1   OK, on the margin
+
+Margin width = 2 / ||w|| = 2 / 1 = 2
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Linear SVM Decision Boundary and Margin</h3>
+                <div class="ascii-diagram">
+   Feature 2
+      ^
+      |        + class (+1)
+      |      +      +
+      |    +    +
+      |  +   +
+      |-------X----------------  <- margin boundary  (w.x+b = +1)
+      |     /
+      |    /   <- decision boundary  (w.x+b = 0)
+      |   /
+      |-------o----------------  <- margin boundary  (w.x+b = -1)
+      |    o      o
+      |  o    o
+      |      o     class (-1)
+      +----------------------------> Feature 1
+
+X, o mark support vectors touching the margin
+                </div>
+
+                <h3>Effect of Regularization Parameter C</h3>
+                <div class="ascii-diagram">
+Small C (wide margin, soft):        Large C (narrow margin, strict):
+
+  + +  +                              + +  +
+ +  \ +   o                          +  |+     o
++    \  o   o                       +   |  o
+------\--------  <- wide margin     ----|--------  <- narrow margin
+      \o   o  o                        |  o   o  o
+       o  o                             |o  o
+
+Tolerates some misclassification    Fits training data tightly,
+Better generalization on noisy      more sensitive to outliers,
+data                                 risk of overfitting
+                </div>
+
+                <h3>RBF Kernel: gamma Effect</h3>
+                <div class="ascii-diagram">
+Small gamma (smooth, far reach):        Large gamma (tight, local):
+
+  ooooooooo                               oo   oo
+ o+++++++++o                             o+o   o+o
+ o+++++++++o                             o+++o+++o
+ o+++++++++o                             o+o   o+o
+  ooooooooo                               oo   oo
+
+Broad, smooth decision surface;         Tightly wraps individual points;
+under-fitting risk if too small         over-fitting risk if too large
+                </div>
+
+                <h3>SVM Pipeline Flowchart</h3>
+                <div class="ascii-diagram">
+START
+  |
+  v
+Scale features (StandardScaler)
+  |
+  v
+Is data linearly separable? --- Yes ---> Use kernel='linear'
+  |
+  No
+  |
+  v
+Choose kernel: rbf / poly / sigmoid
+  |
+  v
+Grid search over C, gamma (cross-validation)
+  |
+  v
+Fit final model on best hyperparameters
+  |
+  v
+Evaluate on test set
+  |
+  v
+Deploy
+                </div>
+
+                <h3>Support Vectors vs. Non-Support Vectors</h3>
+                <div class="ascii-diagram">
+Removing a non-support vector:        Removing a support vector:
+
+  before:        after:                 before:        after:
+  + + +          + + +                  + + +          +   +
+   \               \                     \  X            \
+----\----      ----\----             ----\----        -----\----   <- boundary shifts!
+     \o  o          \o  o                 \o  o             \o  o
+      o               o                    o                 o
+
+Boundary unchanged                    Boundary MUST move to
+(point was irrelevant)                re-maximize the margin
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Linearly Separable Toy Data</h3>
+                <pre><code>import numpy as np
+from sklearn.svm import SVC
+
+# Two clearly separated clusters
+X = np.array([[1, 2], [2, 3], [3, 3], [6, 5], [7, 8], [8, 8]])
+y = np.array([0, 0, 0, 1, 1, 1])
+
+clf = SVC(kernel='linear', C=1.0)
+clf.fit(X, y)
+
+print("Support vectors:\n", clf.support_vectors_)
+print("Number of support vectors per class:", clf.n_support_)
+print("Prediction for [4, 4]:", clf.predict([[4, 4]]))
+</code></pre>
+
+                <h3>Example 2: Iris Dataset with RBF Kernel</h3>
+                <pre><code>from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score
+
+iris = load_iris()
+X, y = iris.data, iris.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, random_state=42, stratify=y
+)
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+model = SVC(kernel='rbf', C=1.0, gamma='scale')
+model.fit(X_train_scaled, y_train)
+
+preds = model.predict(X_test_scaled)
+print(f"Accuracy: {accuracy_score(y_test, preds):.3f}")
+</code></pre>
+
+                <h3>Example 3: Non-Linear Boundary (Moons Dataset)</h3>
+                <pre><code>from sklearn.datasets import make_moons
+from sklearn.svm import SVC
+from sklearn.model_selection import train_test_split
+
+X, y = make_moons(n_samples=300, noise=0.2, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
+
+# Linear kernel will struggle on this crescent-shaped data
+linear_model = SVC(kernel='linear').fit(X_train, y_train)
+print("Linear kernel accuracy:", linear_model.score(X_test, y_test))
+
+# RBF kernel handles the curved boundary naturally
+rbf_model = SVC(kernel='rbf', gamma=2.0).fit(X_train, y_train)
+print("RBF kernel accuracy:", rbf_model.score(X_test, y_test))
+</code></pre>
+
+                <h3>Example 4: Text Classification with LinearSVC</h3>
+                <pre><code>from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.svm import LinearSVC
+from sklearn.pipeline import make_pipeline
+
+texts = [
+    "the product quality is excellent and shipping was fast",
+    "terrible experience, item arrived broken",
+    "great value for money, would buy again",
+    "worst purchase ever, complete waste"
+]
+labels = [1, 0, 1, 0]  # 1 = positive, 0 = negative
+
+pipeline = make_pipeline(
+    TfidfVectorizer(),
+    LinearSVC(C=1.0)
+)
+pipeline.fit(texts, labels)
+
+new_review = ["fast delivery and works perfectly"]
+print("Prediction:", pipeline.predict(new_review))
+</code></pre>
+
+                <h3>Example 5: Support Vector Regression (SVR)</h3>
+                <pre><code>import numpy as np
+from sklearn.svm import SVR
+from sklearn.preprocessing import StandardScaler
+
+X = np.linspace(0, 10, 50).reshape(-1, 1)
+y = np.sin(X).ravel() + np.random.normal(0, 0.1, 50)
+
+scaler_X, scaler_y = StandardScaler(), StandardScaler()
+X_scaled = scaler_X.fit_transform(X)
+y_scaled = scaler_y.fit_transform(y.reshape(-1, 1)).ravel()
+
+svr = SVR(kernel='rbf', C=10, gamma=0.5, epsilon=0.1)
+svr.fit(X_scaled, y_scaled)
+
+predictions = scaler_y.inverse_transform(
+    svr.predict(X_scaled).reshape(-1, 1)
+).ravel()
+print("First 5 predictions:", predictions[:5])
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>The Widest Road Between Two Neighborhoods</h3>
+                <p>Think of SVM as a city planner drawing a road between a red neighborhood and a blue neighborhood. The planner wants the <strong>widest possible road</strong> so future houses (new data points) built near either neighborhood still fall clearly on the correct side. The houses closest to where the road would go are the ones that actually constrain the road's width and position &mdash; those are the support vectors. Houses far from the boundary could be torn down without changing the road at all.</p>
+
+                <h3>Kernel Trick as a "Magic Lens"</h3>
+                <p>Imagine looking at a photo of tangled red and blue threads on a table &mdash; impossible to separate with a straight ruler. Now imagine a magic lens that, when you look through it, lifts the threads into 3D space so the red ones float above the blue ones. Suddenly a flat sheet of glass (a hyperplane) placed between them separates the colors perfectly. The kernel trick is that lens: it lets the algorithm "see" a linear separator in a higher dimension, without you ever having to physically compute the lifted coordinates.</p>
+
+                <h3>Soft Margin as a "Bouncer with Some Flexibility"</h3>
+                <p>A strict-margin SVM is like a bouncer who turns away anyone even slightly out of dress code &mdash; sensitive to every outlier. A soft-margin SVM is a more pragmatic bouncer who tolerates a few borderline cases (controlled by <code>C</code>) if letting them in keeps the line moving smoothly overall, rather than rejecting everyone for one troublemaker.</p>
+
+                <h3>Support Vectors as "Load-Bearing Walls"</h3>
+                <p>In a building, most walls are cosmetic &mdash; you can knock them down without the building collapsing. But a few walls are load-bearing: remove them and the structure shifts or falls. Support vectors are the load-bearing walls of the decision boundary: remove a non-support-vector point and nothing changes; remove a support vector and the boundary moves.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>End-to-End Pipeline with Hyperparameter Tuning</h3>
+                <pre><code>import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.metrics import classification_report, confusion_matrix
+
+# Load data
+data = load_breast_cancer()
+X, y = data.data, data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# Build a pipeline: scale first, SVM second
+pipeline = Pipeline([
+    ('scaler', StandardScaler()),
+    ('svm', SVC())
+])
+
+# Hyperparameter grid
+param_grid = {
+    'svm__kernel': ['rbf', 'linear'],
+    'svm__C': [0.1, 1, 10, 100],
+    'svm__gamma': ['scale', 0.001, 0.01, 0.1, 1]
+}
+
+grid_search = GridSearchCV(
+    pipeline, param_grid, cv=5, scoring='f1', n_jobs=-1
+)
+grid_search.fit(X_train, y_train)
+
+print("Best parameters:", grid_search.best_params_)
+print("Best CV F1 score:", grid_search.best_score_)
+
+# Evaluate on held-out test set
+best_model = grid_search.best_estimator_
+y_pred = best_model.predict(X_test)
+print(classification_report(y_test, y_pred, target_names=data.target_names))
+print("Confusion matrix:\n", confusion_matrix(y_test, y_pred))
+</code></pre>
+
+                <h3>Implementing the Dual Objective Manually (Educational)</h3>
+                <pre><code>import numpy as np
+from scipy.optimize import minimize
+
+def linear_kernel(x1, x2):
+    return np.dot(x1, x2)
+
+def svm_dual_objective(alpha, X, y, kernel=linear_kernel):
+    """
+    Negative of the dual objective (since scipy.optimize minimizes).
+    dual = sum(alpha) - 0.5 * sum_i sum_j alpha_i alpha_j y_i y_j K(x_i, x_j)
+    """
+    n = len(alpha)
+    K = np.array([[kernel(X[i], X[j]) for j in range(n)] for i in range(n)])
+    term = 0.5 * np.sum(
+        np.outer(alpha, alpha) * np.outer(y, y) * K
+    )
+    return -(np.sum(alpha) - term)
+
+# Small toy example, hard-margin, linearly separable
+X = np.array([[2, 2], [2, 3], [1, 1], [7, 7], [8, 8], [7, 6]], dtype=float)
+y = np.array([-1, -1, -1, 1, 1, 1], dtype=float)
+n = len(y)
+
+# Constraints: 0 <= alpha_i <= C, sum(alpha_i * y_i) = 0
+C = 1000  # large C approximates hard margin
+bounds = [(0, C)] * n
+constraints = {'type': 'eq', 'fun': lambda a: np.dot(a, y)}
+alpha0 = np.zeros(n)
+
+result = minimize(
+    svm_dual_objective, alpha0, args=(X, y),
+    bounds=bounds, constraints=constraints
+)
+
+alphas = result.x
+support_idx = np.where(alphas > 1e-5)[0]
+print("Support vector indices:", support_idx)
+print("Alphas:", alphas[support_idx])
+
+# Recover w = sum(alpha_i * y_i * x_i)
+w = np.sum((alphas[support_idx] * y[support_idx])[:, None] * X[support_idx], axis=0)
+print("Recovered w:", w)
+</code></pre>
+
+                <h3>Visualizing Decision Boundaries (matplotlib)</h3>
+                <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.svm import SVC
+from sklearn.datasets import make_classification
+
+X, y = make_classification(
+    n_samples=200, n_features=2, n_redundant=0,
+    n_clusters_per_class=1, random_state=7
+)
+
+model = SVC(kernel='rbf', C=1.0, gamma=1.0)
+model.fit(X, y)
+
+# Build a mesh grid to evaluate the decision function
+x_min, x_max = X[:, 0].min() - 1, X[:, 0].max() + 1
+y_min, y_max = X[:, 1].min() - 1, X[:, 1].max() + 1
+xx, yy = np.meshgrid(np.linspace(x_min, x_max, 300),
+                      np.linspace(y_min, y_max, 300))
+Z = model.decision_function(np.c_[xx.ravel(), yy.ravel()])
+Z = Z.reshape(xx.shape)
+
+plt.contourf(xx, yy, Z, levels=20, alpha=0.3)
+plt.contour(xx, yy, Z, colors='k', levels=[-1, 0, 1],
+            linestyles=['--', '-', '--'])
+plt.scatter(X[:, 0], X[:, 1], c=y, edgecolors='k')
+plt.scatter(model.support_vectors_[:, 0], model.support_vectors_[:, 1],
+            s=100, facecolors='none', edgecolors='k', linewidths=1.5)
+plt.title("SVM Decision Boundary with Margins")
+plt.show()
+</code></pre>
+
+                <h3>Cross-Validated Kernel Comparison</h3>
+                <pre><code>from sklearn.model_selection import cross_val_score
+from sklearn.svm import SVC
+from sklearn.datasets import load_wine
+from sklearn.preprocessing import StandardScaler
+
+data = load_wine()
+X = StandardScaler().fit_transform(data.data)
+y = data.target
+
+kernels = ['linear', 'poly', 'rbf', 'sigmoid']
+for k in kernels:
+    model = SVC(kernel=k, C=1.0, gamma='scale')
+    scores = cross_val_score(model, X, y, cv=5, scoring='accuracy')
+    print(f"{k:8s} kernel -> mean accuracy: {scores.mean():.3f} (+/- {scores.std():.3f})")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does an SVM primarily try to maximize when finding a decision boundary?
+                        <ol type="a">
+                            <li>Training accuracy</li>
+                            <li>The margin between classes</li>
+                            <li>The number of support vectors</li>
+                            <li>The number of features</li>
+                        </ol>
+                    </li>
+                    <li>Which points are called "support vectors"?
+                        <ol type="a">
+                            <li>All training points</li>
+                            <li>Only the misclassified points</li>
+                            <li>The points closest to the decision boundary that define the margin</li>
+                            <li>The points farthest from the decision boundary</li>
+                        </ol>
+                    </li>
+                    <li>What is the role of the hyperparameter <code>C</code> in a soft-margin SVM?
+                        <ol type="a">
+                            <li>It sets the number of support vectors directly</li>
+                            <li>It controls the trade-off between margin width and margin violations</li>
+                            <li>It selects the kernel type</li>
+                            <li>It normalizes the input features</li>
+                        </ol>
+                    </li>
+                    <li>What does the kernel trick allow an SVM to do?
+                        <ol type="a">
+                            <li>Reduce the number of training samples needed</li>
+                            <li>Compute a non-linear decision boundary without explicitly transforming data into higher dimensions</li>
+                            <li>Automatically select the best value of C</li>
+                            <li>Avoid the need for feature scaling</li>
+                        </ol>
+                    </li>
+                    <li>Which of these is NOT a standard SVM kernel in scikit-learn?
+                        <ol type="a">
+                            <li>linear</li>
+                            <li>rbf</li>
+                            <li>softmax</li>
+                            <li>poly</li>
+                        </ol>
+                    </li>
+                    <li>What loss function does a linear SVM effectively minimize (plus regularization)?
+                        <ol type="a">
+                            <li>Cross-entropy loss</li>
+                            <li>Mean squared error</li>
+                            <li>Hinge loss</li>
+                            <li>Huber loss</li>
+                        </ol>
+                    </li>
+                    <li>Increasing <code>gamma</code> in an RBF kernel typically causes the model to:
+                        <ol type="a">
+                            <li>Have a smoother, more generalized boundary</li>
+                            <li>Fit more tightly to individual points, risking overfitting</li>
+                            <li>Ignore the kernel entirely</li>
+                            <li>Become equivalent to a linear kernel</li>
+                        </ol>
+                    </li>
+                    <li>Why is feature scaling important before training an SVM?
+                        <ol type="a">
+                            <li>SVM cannot handle negative values</li>
+                            <li>SVM's margin and kernel computations depend on distances, which are dominated by large-scale features otherwise</li>
+                            <li>Scaling reduces the number of support vectors to exactly one</li>
+                            <li>It is not actually necessary for SVM</li>
+                        </ol>
+                    </li>
+                    <li>How does scikit-learn's <code>SVC</code> handle multiclass classification by default?
+                        <ol type="a">
+                            <li>It cannot handle multiclass problems</li>
+                            <li>One-vs-one (OvO)</li>
+                            <li>One-vs-rest (OvR) only</li>
+                            <li>Softmax regression</li>
+                        </ol>
+                    </li>
+                    <li>What happens to the decision boundary if you remove a non-support-vector training point and retrain?
+                        <ol type="a">
+                            <li>The boundary always shifts significantly</li>
+                            <li>The boundary remains unchanged</li>
+                            <li>The model fails to converge</li>
+                            <li>The margin doubles in width</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(b), 5(c), 6(c), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Linear Separator from Scratch:</strong> Implement a simple perceptron-style linear classifier and compare its decision boundary against a linear-kernel SVM on the same 2D dataset.</li>
+                    <li><strong>Margin Visualization:</strong> Using <code>SVC(kernel='linear')</code> on a toy dataset, plot the decision boundary and both margin lines (w&sdot;x+b = &plusmn;1) using matplotlib.</li>
+                    <li><strong>Effect of C:</strong> Train SVMs with <code>C</code> values of 0.01, 1, 100, and 10000 on a noisy dataset (e.g., <code>make_classification</code> with <code>flip_y=0.1</code>). Plot how the decision boundary changes.</li>
+                    <li><strong>Kernel Comparison:</strong> On the <code>make_circles</code> dataset, compare the accuracy of linear, polynomial, and RBF kernels. Explain why the linear kernel fails.</li>
+                    <li><strong>Grid Search Tuning:</strong> Use <code>GridSearchCV</code> to find the best combination of <code>C</code> and <code>gamma</code> for an RBF-kernel SVM on the breast cancer dataset. Report the best cross-validated F1 score.</li>
+                    <li><strong>Support Vector Counting:</strong> Train SVMs with increasing <code>C</code> on the same dataset and plot the number of support vectors (<code>model.n_support_</code>) against <code>C</code>. Describe the trend.</li>
+                    <li><strong>Text Classifier:</strong> Build a spam-vs-not-spam classifier using <code>TfidfVectorizer</code> + <code>LinearSVC</code> on a small labeled email dataset.</li>
+                    <li><strong>SVR for Regression:</strong> Fit an <code>SVR</code> model with an RBF kernel to noisy sine wave data and plot predictions against the true function.</li>
+                    <li><strong>One-vs-Rest vs. One-vs-One:</strong> On the Iris dataset (3 classes), compare training time and accuracy between <code>SVC(decision_function_shape='ovo')</code> and <code>LinearSVC</code> (OvR).</li>
+                    <li><strong>Probability Calibration:</strong> Train an <code>SVC</code> with <code>probability=True</code>, plot a reliability diagram (predicted probability vs. observed frequency), and compare calibration quality against logistic regression.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Handwritten Digit Classifier:</strong> Build an SVM-based classifier for the <code>sklearn.datasets.load_digits</code> dataset, tune hyperparameters with cross-validation, and report a confusion matrix with per-digit precision/recall.</li>
+                    <li><strong>Sentiment Analysis Pipeline:</strong> Build an end-to-end text classification pipeline (TF-IDF + LinearSVC) on a movie review dataset, including preprocessing, tuning, and a saved model artifact via <code>joblib</code>.</li>
+                    <li><strong>Face vs. Non-Face Detector:</strong> Using a small image patch dataset (e.g., LFW subset via <code>sklearn.datasets.fetch_lfw_people</code>), build an SVM classifier with PCA-reduced features (Eigenfaces) and evaluate accuracy.</li>
+                    <li><strong>Anomaly Boundary Explorer:</strong> Build an interactive script that lets a user click points on a 2D plane to label two classes, then trains and re-plots an SVM decision boundary live, letting them explore how <code>C</code> and kernel choice change the boundary.</li>
+                    <li><strong>Kernel Method Benchmark Report:</strong> Compare SVM (linear, RBF), logistic regression, and a random forest on three different tabular datasets, reporting accuracy, training time, and interpretability trade-offs in a short write-up.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the concept of margin maximization in SVM and why it improves generalization.</li>
+                    <li>What are support vectors, and why do only they matter for the final decision boundary?</li>
+                    <li>What is the difference between a hard-margin and a soft-margin SVM? When would you use each?</li>
+                    <li>Explain the kernel trick. Why does it avoid the computational cost of explicitly transforming data into higher dimensions?</li>
+                    <li>How does the hyperparameter <code>C</code> affect bias and variance in an SVM?</li>
+                    <li>How does the <code>gamma</code> parameter in an RBF kernel affect model complexity?</li>
+                    <li>Why is feature scaling critical for SVMs but less critical for tree-based models like Random Forest?</li>
+                    <li>Compare SVM to logistic regression. When would you prefer one over the other?</li>
+                    <li>Why does SVM's training time scale poorly with the number of samples compared to the number of features?</li>
+                    <li>What is the hinge loss, and how does it differ from the log loss used in logistic regression?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Write code to train an <code>SVC</code> with an RBF kernel and extract the support vectors and their corresponding dual coefficients.</li>
+                    <li>Given a 2D dataset, write a function that manually computes the margin width from a fitted linear SVM's <code>coef_</code> attribute.</li>
+                    <li>Implement a simple RBF kernel function from scratch using NumPy and verify it matches <code>sklearn.metrics.pairwise.rbf_kernel</code> on a small example.</li>
+                    <li>Write a pipeline that scales features, trains an SVM, and performs 5-fold cross-validated grid search over <code>C</code> and <code>gamma</code>.</li>
+                    <li>Given a trained multiclass <code>SVC</code>, write code to inspect how many binary classifiers were trained internally and what strategy (OvO/OvR) was used.</li>
+                    <li>Write code to compare training time between <code>SVC(kernel='linear')</code> and <code>LinearSVC</code> on a dataset with 50,000 rows. Explain the difference in the results.</li>
+                    <li>Implement Platt scaling conceptually: given raw SVM decision function outputs, fit a logistic regression on top to produce calibrated probabilities.</li>
+                    <li>Write code to detect whether an SVM model is overfitting by comparing training accuracy vs. cross-validated accuracy across increasing values of <code>C</code>.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Skipping feature scaling</td>
+                            <td>SVM distance/kernel computations are dominated by large-magnitude features, distorting the margin</td>
+                            <td>Always apply <code>StandardScaler</code> (fit on train, transform on test) before fitting</td>
+                        </tr>
+                        <tr>
+                            <td>Using default RBF kernel on very high-dimensional sparse data</td>
+                            <td>RBF kernels are expensive and often unnecessary on text/TF-IDF data that is already near-linearly separable</td>
+                            <td>Use <code>kernel='linear'</code> or <code>LinearSVC</code> for high-dimensional sparse features</td>
+                        </tr>
+                        <tr>
+                            <td>Training <code>SVC</code> on very large datasets (100k+ rows)</td>
+                            <td>QP solver scales O(n&sup2;) to O(n&sup3;); training can take hours or fail to converge</td>
+                            <td>Use <code>LinearSVC</code>, <code>SGDClassifier(loss='hinge')</code>, or subsample/approximate methods</td>
+                        </tr>
+                        <tr>
+                            <td>Never tuning <code>C</code> and <code>gamma</code> together</td>
+                            <td>These two hyperparameters interact strongly; tuning one in isolation gives a misleading picture</td>
+                            <td>Use a joint grid search (e.g., <code>GridSearchCV</code>) over both simultaneously</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming <code>predict_proba</code> gives well-calibrated probabilities by default</td>
+                            <td>SVM has no native probability output; scikit-learn approximates it via an internal cross-validated Platt scaling only if <code>probability=True</code></td>
+                            <td>Set <code>probability=True</code> explicitly, and validate calibration with a reliability diagram</td>
+                        </tr>
+                        <tr>
+                            <td>Fitting the scaler on the full dataset before splitting</td>
+                            <td>This leaks test-set statistics into training, inflating reported performance</td>
+                            <td>Fit the scaler only on the training split; transform validation/test with the same fitted scaler</td>
+                        </tr>
+                        <tr>
+                            <td>Using a very large <code>C</code> "to be safe"</td>
+                            <td>Large <code>C</code> forces the model to fit training data tightly, increasing variance and overfitting risk</td>
+                            <td>Tune <code>C</code> via cross-validation; do not default to extreme values</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring class imbalance</td>
+                            <td>Default SVM treats all misclassifications equally, so the majority class dominates the margin</td>
+                            <td>Use <code>class_weight='balanced'</code> or manually weight classes</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing <code>gamma</code>'s effect across kernels</td>
+                            <td><code>gamma</code> only applies to rbf/poly/sigmoid kernels; setting it has no effect with <code>kernel='linear'</code></td>
+                            <td>Only tune <code>gamma</code> for kernels that use it; use <code>degree</code> for polynomial kernel order</td>
+                        </tr>
+                        <tr>
+                            <td>Interpreting support vector count as a quality metric</td>
+                            <td>A high number of support vectors does not directly indicate poor or good performance &mdash; it indicates margin complexity</td>
+                            <td>Evaluate with proper metrics (accuracy, F1, ROC-AUC on held-out data) rather than support vector counts alone</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+SVM CHEAT SHEET
+===============
+
+CORE IDEA:
+  Find the hyperplane that maximizes the margin between classes.
+  Only the closest points (support vectors) determine the boundary.
+
+KEY OBJECTS:
+  w, b        -> hyperplane weight vector and bias: f(x) = w.x + b
+  margin      -> 2 / ||w||
+  alpha_i     -> Lagrange multiplier per point; alpha_i > 0 => support vector
+  C           -> soft-margin penalty for violations (bias/variance knob)
+  gamma       -> RBF kernel spread (higher = tighter, more local fit)
+
+KERNELS:
+  linear      K(x,z) = x.z
+  poly        K(x,z) = (gamma*x.z + r)^d
+  rbf         K(x,z) = exp(-gamma * ||x-z||^2)   <- default, most flexible
+  sigmoid     K(x,z) = tanh(gamma*x.z + r)
+
+LOSS:
+  hinge loss = max(0, 1 - y*f(x))   (zero once correctly margin-classified)
+
+WORKFLOW:
+  scale features -> choose kernel -> grid search C & gamma -> fit -> evaluate
+
+SCIKIT-LEARN CLASSES:
+  SVC          - full kernel SVM, small/medium data
+  LinearSVC    - fast linear-only, scales to large/sparse data
+  NuSVC        - parameterized by nu (fraction of support vectors) instead of C
+  SVR          - regression variant, uses epsilon-insensitive loss
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Hyperplane:</strong> f(x) = w&sdot;x + b; classify by sign(f(x))</li>
+                    <li><strong>Margin width:</strong> 2 / ||w||; maximizing margin &equiv; minimizing (1/2)||w||&sup2;</li>
+                    <li><strong>Soft-margin objective:</strong> minimize (1/2)||w||&sup2; + C&sum;&xi;<sub>i</sub>, subject to y<sub>i</sub>(w&sdot;x<sub>i</sub>+b) &ge; 1-&xi;<sub>i</sub></li>
+                    <li><strong>Dual objective:</strong> maximize &sum;&alpha;<sub>i</sub> - (1/2)&sum;&sum;&alpha;<sub>i</sub>&alpha;<sub>j</sub>y<sub>i</sub>y<sub>j</sub>K(x<sub>i</sub>,x<sub>j</sub>), 0&le;&alpha;<sub>i</sub>&le;C</li>
+                    <li><strong>Kernel trick:</strong> replace dot products with K(x<sub>i</sub>,x<sub>j</sub>) to implicitly work in higher-dimensional feature space</li>
+                    <li><strong>Hinge loss:</strong> max(0, 1 - y&middot;f(x)) — zero once a point clears the margin correctly</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"C for Control":</strong> large C = tightly controlled training fit (low bias, high variance); small C = loose fit (high bias, low variance).</li>
+                    <li><strong>"Gamma = reach":</strong> small gamma reaches far (smooth boundary); large gamma reaches only its neighbors (wiggly, overfit-prone boundary).</li>
+                    <li><strong>Support vectors = "the only ones that vote":</strong> if a point is not a support vector, deleting it changes nothing.</li>
+                    <li><strong>Kernel trick = "compute the dot product without doing the lift":</strong> you never explicitly compute &phi;(x); you only ever need K(x<sub>i</sub>,x<sub>j</sub>).</li>
+                    <li><strong>Always scale before SVM</strong> — it is a distance-based method, just like k-NN and k-means.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Start with LinearSVC for Baselines</h4>
+                    <p>Before reaching for an RBF kernel, try <code>LinearSVC</code> or <code>SVC(kernel='linear')</code> as a fast baseline. Many real-world high-dimensional datasets (text, genomics) are already close to linearly separable, and a linear model trains far faster and is easier to interpret.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: RBF Grid Search Cost</h4>
+                    <p>A full grid search over <code>C</code> and <code>gamma</code> with an RBF kernel on a large dataset can be extremely slow, since each fit is already O(n&sup2;)&ndash;O(n&sup3;). Use <code>RandomizedSearchCV</code> or a coarse-to-fine search strategy, and consider subsampling for the initial search pass.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Fit:</strong> <code>SVC(kernel='rbf', C=1.0, gamma='scale').fit(X_train, y_train)</code></li>
+                        <li><strong>Support vectors:</strong> <code>model.support_vectors_</code>, <code>model.n_support_</code></li>
+                        <li><strong>Decision function:</strong> <code>model.decision_function(X)</code> returns signed distance to the hyperplane</li>
+                        <li><strong>Probabilities:</strong> require <code>probability=True</code> at construction time</li>
+                        <li><strong>Regression variant:</strong> <code>SVR(kernel='rbf', C=1.0, epsilon=0.1)</code></li>
+                        <li><strong>Always pair with:</strong> <code>StandardScaler</code> in a <code>Pipeline</code></li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter8.html" class="prev">&laquo; Previous: Chapter 8 - Random Forest</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter10.html" class="next">Next: Chapter 10 - XGBoost &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

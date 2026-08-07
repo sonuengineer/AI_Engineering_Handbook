@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 6: Generators - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part3">Part 3 · Python Programming</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Generators</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 3: Python Programming</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Python Basics</a></li>
+                    <li><a href="chapter2.html">Chapter 2: NumPy</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Pandas</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matplotlib</a></li>
+                    <li><a href="chapter5.html">Chapter 5: OOP</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Generators</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decorators</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Async</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Virtual Environments</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Generators</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Generator?</h3>
+                <p>A <strong>generator</strong> is a special type of function that produces a sequence of values one at a time, pausing execution between each value. Instead of computing and storing all values in memory (like a list), generators compute values <strong>lazily</strong> — only when requested.</p>
+
+                <p>Key characteristics:</p>
+                <ul>
+                    <li><strong>Memory-efficient:</strong> Yields values one at a time, not all at once</li>
+                    <li><strong>Lazy evaluation:</strong> Computes only what's needed, when it's needed</li>
+                    <li><strong>Iterable:</strong> Works with loops, list comprehensions, and any code that consumes iterables</li>
+                    <li><strong>Stateful:</strong> Remembers its position between calls</li>
+                    <li><strong>Single-pass:</strong> Can only be iterated once</li>
+                </ul>
+
+                <h3>The Iterator Protocol</h3>
+                <p>Generators implement Python's <strong>iterator protocol</strong>. An iterator has two methods:</p>
+                <ul>
+                    <li><strong>__iter__():</strong> Returns the iterator object itself</li>
+                    <li><strong>__next__():</strong> Returns the next value in the sequence</li>
+                </ul>
+
+                <p>When no more values are available, __next__() raises <code>StopIteration</code>.</p>
+
+                <h3>Generator Functions vs Regular Functions</h3>
+                <p>A generator function looks like a normal function, but uses <code>yield</code> instead of <code>return</code>:</p>
+                <ul>
+                    <li><strong>Regular function:</strong> Executes completely, returns a value, then exits</li>
+                    <li><strong>Generator function:</strong> Pauses at each <code>yield</code>, remembers state, resumes from that point on next call</li>
+                </ul>
+
+                <h3>Lazy Evaluation</h3>
+                <p><strong>Lazy evaluation</strong> means Python defers computation until the result is actually needed. This is powerful for:</p>
+                <ul>
+                    <li>Processing massive datasets (no need to load all into memory)</li>
+                    <li>Infinite sequences (as long as you only use what you need)</li>
+                    <li>Expensive computations (only run what you use)</li>
+                </ul>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Generator is Like a Vending Machine</h3>
+                <p>Imagine a vending machine:</p>
+                <ul>
+                    <li>You press a button (call <code>next()</code>)</li>
+                    <li>It dispenses one item</li>
+                    <li>The machine "remembers" where it is (the internal state)</li>
+                    <li>You can press again to get the next item</li>
+                    <li>Eventually, it runs out (raises <code>StopIteration</code>)</li>
+                </ul>
+
+                <p>A list, by contrast, is like opening a door to a shelf stacked with all items at once. A generator is like a slot machine that produces items one at a time.</p>
+
+                <h3>Yield is Like a Pause Button</h3>
+                <p><code>yield</code> is different from <code>return</code>:</p>
+                <ul>
+                    <li><strong>return:</strong> Sends a value and exits the function permanently</li>
+                    <li><strong>yield:</strong> Sends a value, pauses the function, and remembers the execution state. On the next call, execution resumes right after the <code>yield</code></li>
+                </ul>
+
+                <div class="ascii-diagram">
+GENERATOR EXECUTION TIMELINE:
+════════════════════════════════════════════════════════════════
+
+Call next() #1:
+def gen():
+    x = 1
+    yield x  ◄─── Pauses here (first call returns 1)
+    x = 2
+    yield x
+    x = 3
+    yield x
+
+Call next() #2:        Resumes ──►  x = 2
+                                     yield x  ◄─── Pauses here (second call returns 2)
+                                     x = 3
+                                     yield x
+
+Call next() #3:        Resumes ──►  x = 3
+                                     yield x  ◄─── Pauses here (third call returns 3)
+                                     (end of function)
+
+Call next() #4:        Raises StopIteration
+                </div>
+
+                <h3>Memory: List vs Generator</h3>
+                <div class="ascii-diagram">
+LIST:                          GENERATOR:
+========================       ========================
+my_list = [1,2,3,4,5]         def gen():
+                                   yield 1
+RAM: [1,2,3,4,5]                   yield 2
+All 5 items in memory             yield 3
+immediately                        yield 4
+                                   yield 5
+
+                               RAM: (next value only)
+                               Computed on demand
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1994</td>
+                            <td>Iterator protocol concept introduced in functional programming</td>
+                        </tr>
+                        <tr>
+                            <td>2001</td>
+                            <td>PEP 255 proposes generators and <code>yield</code> for Python 2.2</td>
+                        </tr>
+                        <tr>
+                            <td>2001</td>
+                            <td>Python 2.2 released with generator support</td>
+                        </tr>
+                        <tr>
+                            <td>2003</td>
+                            <td>Generator expressions introduced (similar to list comprehensions)</td>
+                        </tr>
+                        <tr>
+                            <td>2005</td>
+                            <td>PEP 342 adds send() and throw() methods to generators</td>
+                        </tr>
+                        <tr>
+                            <td>2009</td>
+                            <td>Python 3.0 inherits all generator features from Python 2</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>async/await introduced as syntactic sugar over generators</td>
+                        </tr>
+                        <tr>
+                            <td>2024</td>
+                            <td>Generators remain essential for memory-efficient data processing</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>David Beazley's famous "Generator Tricks for Systems Programmers" talk (2008) showed that generators could process terabytes of log files efficiently on a laptop. This made generators famous in data engineering.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How Generators Work Internally</h3>
+                <p>When you call a generator function, it doesn't execute the function body. Instead, it returns a <strong>generator object</strong> that implements the iterator protocol:</p>
+
+                <div class="ascii-diagram">
+def count_up(n):
+    i = 0
+    while i < n:
+        yield i
+    i += 1
+
+gen = count_up(3)     ◄── Function doesn't execute yet
+                          Returns a generator object
+
+next(gen)             ◄── Now execution starts
+                          Code runs until yield
+                          Pauses at yield, returns 0
+                          State saved: i=0, instruction pointer after yield
+
+next(gen)             ◄── Resume from pause point
+                          i += 1 executes (i=1)
+                          Loop condition: i < 3? Yes
+                          yield 1
+                          Pauses again
+
+next(gen)             ◄── Resume again
+                          i += 1 (i=2)
+                          Loop condition: i < 3? Yes
+                          yield 2
+
+next(gen)             ◄── Resume again
+                          i += 1 (i=3)
+                          Loop condition: i < 3? No
+                          Function ends
+                          StopIteration raised
+                </div>
+
+                <h3>Generator State and Context</h3>
+                <p>A generator maintains:</p>
+                <ul>
+                    <li><strong>Local variables:</strong> Values of all local variables at pause time</li>
+                    <li><strong>Instruction pointer:</strong> Exactly where to resume execution</li>
+                    <li><strong>Call stack:</strong> The function's position in the call stack</li>
+                    <li><strong>Frame object:</strong> Python stores this in a frame object</li>
+                </ul>
+
+                <h3>Generator Methods</h3>
+                <p>Generators support three methods beyond __next__():</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Method</th>
+                            <th>Purpose</th>
+                            <th>Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>send(value)</td>
+                            <td>Resume execution and send a value to be returned by the yield expression</td>
+                            <td>gen.send(42)</td>
+                        </tr>
+                        <tr>
+                            <td>throw(exception)</td>
+                            <td>Inject an exception at the yield point</td>
+                            <td>gen.throw(ValueError, "error")</td>
+                        </tr>
+                        <tr>
+                            <td>close()</td>
+                            <td>Stop the generator (raises GeneratorExit)</td>
+                            <td>gen.close()</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Computational Complexity</h3>
+                <p>Generators provide significant space and time advantages:</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aspect</th>
+                            <th>List</th>
+                            <th>Generator</th>
+                            <th>Savings</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Space Complexity</td>
+                            <td>O(n)</td>
+                            <td>O(1)</td>
+                            <td>Constant regardless of sequence length</td>
+                        </tr>
+                        <tr>
+                            <td>Time to first value</td>
+                            <td>O(n)</td>
+                            <td>O(1)</td>
+                            <td>Instant, no pre-computation</td>
+                        </tr>
+                        <tr>
+                            <td>Time per value</td>
+                            <td>O(1)</td>
+                            <td>O(1)</td>
+                            <td>Both are constant</td>
+                        </tr>
+                        <tr>
+                            <td>Total time (full iteration)</td>
+                            <td>O(n)</td>
+                            <td>O(n)</td>
+                            <td>Same if fully consumed</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Practical Example: Memory Savings</h3>
+                <p>For a sequence of 1 million integers:</p>
+                <ul>
+                    <li><strong>List:</strong> 1,000,000 integers × 28 bytes = ~28 MB</li>
+                    <li><strong>Generator:</strong> ~100 bytes (just the generator object)</li>
+                    <li><strong>Savings:</strong> 28,000x less memory</li>
+                </ul>
+
+                <h3>Infinite Sequences</h3>
+                <p>Generators enable mathematically infinite sequences:</p>
+                <ul>
+                    <li>Natural numbers: 1, 2, 3, 4, ...</li>
+                    <li>Fibonacci: 1, 1, 2, 3, 5, 8, 13, ...</li>
+                    <li>Prime numbers: 2, 3, 5, 7, 11, ...</li>
+                </ul>
+
+                <p>A list cannot represent infinity, but a generator can produce infinite values lazily.</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Generator Lifecycle</h3>
+                <div class="ascii-diagram">
+                    ┌─────────────────────────────────────┐
+                    │  Call generator function            │
+                    │  gen = my_generator()               │
+                    └────────────┬────────────────────────┘
+                                 │
+                                 ▼
+                    ┌─────────────────────────────────────┐
+                    │  Generator object created           │
+                    │  (code NOT executed yet)            │
+                    └────────────┬────────────────────────┘
+                                 │
+                                 ▼
+                    ┌─────────────────────────────────────┐
+                    │  Call next(gen) or for x in gen:    │
+                    │  Code executes until yield          │
+                    └────────────┬────────────────────────┘
+                                 │
+                                 ▼
+                    ┌─────────────────────────────────────┐
+                    │  Value yielded, execution paused    │
+                    │  State saved (local vars, position) │
+                    └────────────┬────────────────────────┘
+                                 │
+                    ┌────────────┘
+                    │ call next() again?
+                    │
+                    ├─ Yes ──────────▶ Resume from pause point
+                    │                  (loop back to "Code executes...")
+                    │
+                    └─ No ───────────▶ Generator exhausted
+                                       StopIteration raised
+                </div>
+
+                <h3>Iterators vs Generators vs Iterables</h3>
+                <div class="ascii-diagram">
+ITERABLE (e.g., list, string, generator)
+    │
+    ├─ Has __iter__() method
+    └─ Supports: for x in iterable
+
+ITERATOR (e.g., list_iterator, generator)
+    │
+    ├─ Has __iter__() method
+    ├─ Has __next__() method
+    └─ Supports: next(iterator)
+
+GENERATOR (e.g., gen_object)
+    │
+    ├─ Special type of iterator
+    ├─ Created by generator functions (yield)
+    ├─ Lazy evaluation
+    └─ Single-pass only
+                </div>
+
+                <h3>Yield Expression Flow</h3>
+                <div class="ascii-diagram">
+def gen():
+    print("Start")     ◄─────────────┐
+    x = yield 10      ◄─ Pause here (Step 2)
+    print(f"Got: {x}") ◄─────────────┤
+    yield 20          ◄─ Pause here (Step 4)
+    return 30         ◄─ Stop (Step 6)
+
+Step 1: next(gen)  ──► Start, executes until yield, returns 10
+Step 2: Paused at yield expression
+Step 3: next(gen)  ──► Resume, x = None (default), Got: None, yields 20
+Step 4: Paused at second yield
+Step 5: next(gen)  ──► Resume, return 30 causes StopIteration(30)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Simple Number Generator</h3>
+                <pre><code>def count_up(n):
+    """Yield numbers from 0 to n-1"""
+    i = 0
+    while i < n:
+        yield i
+        i += 1
+
+# Use the generator
+gen = count_up(5)
+print(next(gen))  # Output: 0
+print(next(gen))  # Output: 1
+print(next(gen))  # Output: 2
+
+# Or use in a loop
+for num in count_up(3):
+    print(num)
+# Output: 0, 1, 2
+</code></pre>
+
+                <h3>Example 2: Fibonacci Generator</h3>
+                <pre><code>def fibonacci(limit):
+    """Generate Fibonacci sequence up to limit"""
+    a, b = 0, 1
+    while a < limit:
+        yield a
+        a, b = b, a + b
+
+# Use it
+for num in fibonacci(20):
+    print(num, end=" ")
+# Output: 0 1 1 2 3 5 8 13
+
+# Get specific number of Fibonacci numbers
+from itertools import islice
+first_10 = list(islice(fibonacci(10000), 10))
+print(first_10)
+# Output: [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]
+</code></pre>
+
+                <h3>Example 3: File Line Reader</h3>
+                <pre><code>def read_large_file(filepath, chunk_size=1024):
+    """Read large file line by line without loading entire file"""
+    with open(filepath, 'r') as file:
+        while True:
+            line = file.readline()
+            if not line:
+                break
+            yield line.rstrip('\n')
+
+# Process millions of lines with constant memory
+for line in read_large_file('huge_file.txt'):
+    process_line(line)  # Never loads entire file into memory
+</code></pre>
+
+                <h3>Example 4: Generator Expression</h3>
+                <pre><code># Generator expression (like list comprehension, but lazy)
+squares_list = [x**2 for x in range(5)]  # List (eager)
+print(squares_list)  # [0, 1, 4, 9, 16]
+
+squares_gen = (x**2 for x in range(5))  # Generator (lazy)
+print(squares_gen)   # <generator object>
+print(next(squares_gen))  # 0
+print(list(squares_gen))  # [1, 4, 9, 16] (first value already consumed)
+
+# Practical: filter large data
+data = range(1000000)
+evens_list = [x for x in data if x % 2 == 0]      # 500k items in memory
+evens_gen = (x for x in data if x % 2 == 0)       # O(1) memory
+</code></pre>
+
+                <h3>Example 5: Infinite Generator</h3>
+                <pre><code>def infinite_counter(start=0):
+    """Generate infinite sequence of integers"""
+    n = start
+    while True:
+        yield n
+        n += 1
+
+# Get first 5 infinite numbers
+from itertools import islice
+first_five = list(islice(infinite_counter(), 5))
+print(first_five)  # [0, 1, 2, 3, 4]
+
+# This works because we use islice to limit consumption
+# Trying to do list(infinite_counter()) would hang forever
+</code></pre>
+
+                <h3>Example 6: Generator with send()</h3>
+                <pre><code>def echo_back():
+    """Generator that echoes back values sent to it"""
+    print("Generator starting")
+    value = None
+    while True:
+        value = (yield value)
+        print(f"Received: {value}")
+
+gen = echo_back()
+next(gen)              # Start generator (must call once first)
+print(gen.send(42))    # Output: Received: 42, prints 42
+print(gen.send(100))   # Output: Received: 100, prints 100
+
+# Output:
+# Generator starting
+# Received: 42
+# 42
+# Received: 100
+# 100
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Generator as a Streaming Service</h3>
+                <p>Think of a generator like Netflix streaming:</p>
+                <ul>
+                    <li><strong>List:</strong> Download an entire movie to disk before watching (slow start, lots of storage)</li>
+                    <li><strong>Generator:</strong> Stream one frame at a time (instant start, minimal storage, buffer as needed)</li>
+                </ul>
+
+                <h3>Generator as a Book with Bookmarks</h3>
+                <p>A generator is like reading a book with bookmarks:</p>
+                <ul>
+                    <li>The function body is the book</li>
+                    <li>Each <code>yield</code> is a bookmark you place</li>
+                    <li>Calling <code>next()</code> continues reading from your bookmark</li>
+                    <li>Local variables are your handwritten notes on the page</li>
+                </ul>
+
+                <h3>Generator as a Factory Assembly Line</h3>
+                <p>A generator is like an assembly line factory:</p>
+                <ul>
+                    <li>The factory is the generator function</li>
+                    <li>Workers are the code between yields</li>
+                    <li>Each product is yielded one at a time</li>
+                    <li>The factory pauses between products to save energy (resources)</li>
+                    <li>No pile of finished goods sitting in storage (memory)</li>
+                </ul>
+
+                <h3>Yield vs Return</h3>
+                <p>Think of a manager and an assistant:</p>
+                <ul>
+                    <li><strong>return:</strong> Manager gives final report and leaves the office</li>
+                    <li><strong>yield:</strong> Assistant gives one piece of information, takes a nap at desk, waits for next request, gives next piece of info</li>
+                </ul>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Complete Program: Data Pipeline with Generators</h3>
+                <pre><code>#!/usr/bin/env python3
+"""
+Real-world example: Process sensor data with generators
+Simulates reading from millions of IoT sensors without loading all into memory
+"""
+
+import random
+from itertools import islice
+
+def sensor_data_stream(sensor_count=1000):
+    """Simulate streaming data from sensors"""
+    sensor_id = 0
+    while sensor_id < sensor_count:
+        temperature = 20 + random.uniform(-5, 15)
+        humidity = 40 + random.uniform(-20, 40)
+        yield {
+            'sensor_id': sensor_id,
+            'temperature': round(temperature, 2),
+            'humidity': round(humidity, 2)
+        }
+        sensor_id += 1
+
+def filter_anomalies(data_stream):
+    """Filter out normal readings, keep only anomalies"""
+    for reading in data_stream:
+        if reading['temperature'] > 30 or reading['humidity'] > 80:
+            yield reading
+
+def transform_to_celsius(data_stream):
+    """Transform readings (identity for Celsius)"""
+    for reading in data_stream:
+        reading['source'] = 'sensor'
+        yield reading
+
+def process_pipeline():
+    """Combine generators into a processing pipeline"""
+    # Create base data stream
+    raw_data = sensor_data_stream(10000)
+
+    # Chain transformations
+    anomalies = filter_anomalies(raw_data)
+    transformed = transform_to_celsius(anomalies)
+
+    # Process first 5 anomalies
+    for reading in islice(transformed, 5):
+        print(f"Alert: Sensor {reading['sensor_id']} - "
+              f"Temp: {reading['temperature']}°C, "
+              f"Humidity: {reading['humidity']}%")
+
+if __name__ == '__main__':
+    process_pipeline()
+    print("\nProcessed 10,000 sensor readings with minimal memory usage!")
+</code></pre>
+
+                <h3>Generator Patterns and Best Practices</h3>
+                <pre><code>"""
+Common generator patterns used in real projects
+"""
+
+# Pattern 1: Map/Filter with generators
+def map_gen(func, iterable):
+    """Generator version of map()"""
+    for item in iterable:
+        yield func(item)
+
+def filter_gen(predicate, iterable):
+    """Generator version of filter()"""
+    for item in iterable:
+        if predicate(item):
+            yield item
+
+# Pattern 2: Chaining generators
+data = range(10)
+doubled = map_gen(lambda x: x * 2, data)
+evens = filter_gen(lambda x: x % 2 == 0, doubled)
+for val in evens:
+    print(val, end=" ")  # 0 4 8 12 16
+
+# Pattern 3: Generator with cleanup
+def file_reader(filename):
+    """Safely read file with automatic cleanup"""
+    f = open(filename)
+    try:
+        for line in f:
+            yield line.rstrip('\n')
+    finally:
+        f.close()
+
+# Pattern 4: Two-way communication with send()
+def averager():
+    """Compute running average using send()"""
+    total = 0
+    count = 0
+    average = None
+    while True:
+        value = (yield average)
+        if value is not None:
+            total += value
+            count += 1
+            average = total / count
+
+gen = averager()
+next(gen)  # Priming (must call once)
+print(gen.send(10))   # 10.0
+print(gen.send(20))   # 15.0
+print(gen.send(30))   # 20.0
+</code></pre>
+
+                <h3>Performance Comparison: List vs Generator</h3>
+                <pre><code>import sys
+from itertools import islice
+
+# Generate large numbers
+n = 1000000
+
+# Using list (all values in memory)
+list_squares = [x**2 for x in range(n)]
+print(f"List size: {sys.getsizeof(list_squares)} bytes")
+
+# Using generator (computed on demand)
+def gen_squares():
+    for x in range(n):
+        yield x**2
+
+gen_squares_obj = gen_squares()
+print(f"Generator size: {sys.getsizeof(gen_squares_obj)} bytes")
+
+# Proof: both produce same values for first 5 items
+print("First 5 list squares:", list_squares[:5])
+print("First 5 gen squares:", list(islice(gen_squares(), 5)))
+
+# Output:
+# List size: 8000000 bytes (8 MB)
+# Generator size: 128 bytes
+# 28,000x smaller!
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does a generator function return when called?
+                        <ol type="a">
+                            <li>A list of values</li>
+                            <li>A generator object</li>
+                            <li>The first yielded value</li>
+                            <li>None</li>
+                        </ol>
+                    </li>
+                    <li>Which keyword is used to pause execution in a generator?
+                        <ol type="a">
+                            <li>return</li>
+                            <li>break</li>
+                            <li>yield</li>
+                            <li>wait</li>
+                        </ol>
+                    </li>
+                    <li>What exception is raised when a generator is exhausted?
+                        <ol type="a">
+                            <li>ValueError</li>
+                            <li>GeneratorError</li>
+                            <li>StopIteration</li>
+                            <li>IndexError</li>
+                        </ol>
+                    </li>
+                    <li>What is the space complexity of a generator?
+                        <ol type="a">
+                            <li>O(n) where n is the number of values</li>
+                            <li>O(log n)</li>
+                            <li>O(1)</li>
+                            <li>O(n^2)</li>
+                        </ol>
+                    </li>
+                    <li>Which statement about generator expressions is true?
+                        <ol type="a">
+                            <li>They use square brackets []</li>
+                            <li>They use curly braces {}</li>
+                            <li>They use parentheses ()</li>
+                            <li>They don't exist in Python</li>
+                        </ol>
+                    </li>
+                    <li>Can a generator be iterated multiple times?
+                        <ol type="a">
+                            <li>Yes, unlimited times</li>
+                            <li>No, only once</li>
+                            <li>Yes, up to 10 times</li>
+                            <li>Yes, if you call reset()</li>
+                        </ol>
+                    </li>
+                    <li>What does the send() method do?
+                        <ol type="a">
+                            <li>Sends the generator to another function</li>
+                            <li>Resumes execution and sends a value to the yield expression</li>
+                            <li>Sends an error to the generator</li>
+                            <li>Nothing, it doesn't exist</li>
+                        </ol>
+                    </li>
+                    <li>How do you create an infinite generator safely?
+                        <ol type="a">
+                            <li>Use while True: with yield</li>
+                            <li>Use itertools.islice() to limit consumption</li>
+                            <li>Both A and B</li>
+                            <li>You can't create infinite generators</li>
+                        </ol>
+                    </li>
+                    <li>What's the difference between a list comprehension and generator expression?
+                        <ol type="a">
+                            <li>No difference, they're the same</li>
+                            <li>List comprehension is eager, generator expression is lazy</li>
+                            <li>Generator expression can't use conditions</li>
+                            <li>List comprehension is slower</li>
+                        </ol>
+                    </li>
+                    <li>When should you prefer a generator over a list?
+                        <ol type="a">
+                            <li>Always</li>
+                            <li>Never</li>
+                            <li>When dealing with large or infinite sequences, or need lazy evaluation</li>
+                            <li>When you need random access to elements</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(c), 4(c), 5(c), 6(b), 7(b), 8(c), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Range-like Generator:</strong> Write a generator function <code>my_range(start, stop, step=1)</code> that works like Python's built-in range() but yields one value at a time.</li>
+                    <li><strong>Prime Generator:</strong> Create a generator that yields prime numbers indefinitely. Use <code>itertools.islice()</code> to get the first N primes.</li>
+                    <li><strong>Factorial Generator:</strong> Write a generator that yields factorials: 1!, 2!, 3!, 4!, etc.</li>
+                    <li><strong>Unique Elements:</strong> Write a generator that yields unique elements from a list, preserving order and keeping track of seen elements.</li>
+                    <li><strong>Chunked Data:</strong> Create a generator that splits a list into chunks of size n. For example, <code>chunked([1,2,3,4,5], 2)</code> yields [1,2], [3,4], [5].</li>
+                    <li><strong>Running Sum:</strong> Write a generator that yields the running sum of an iterable. Example: input [1,2,3] yields 1, 3, 6.</li>
+                    <li><strong>Word Frequency:</strong> Create a generator that reads lines from text and yields (word, frequency) tuples using send().</li>
+                    <li><strong>Interleave Sequences:</strong> Write a generator that interleaves two sequences alternately: seq1=[1,2,3], seq2=[a,b,c] yields 1, a, 2, b, 3, c.</li>
+                    <li><strong>Lazy Multiplication Table:</strong> Create a generator that yields the multiplication table (1-10) as: (1,1,1), (1,2,2), (1,3,3), ..., (10,10,100).</li>
+                    <li><strong>Sliding Window:</strong> Write a generator that yields sliding windows of size n from an iterable. For example, window([1,2,3,4,5], 3) yields (1,2,3), (2,3,4), (3,4,5).</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Log File Analyzer:</strong> Build a tool that reads gigabyte-sized log files line-by-line using a generator, filters for errors, and yields matching lines without loading the entire file into memory.</li>
+                    <li><strong>Data Pipeline:</strong> Create a multi-stage pipeline using chained generators: read CSV → filter rows → transform values → aggregate results. Process without loading all data at once.</li>
+                    <li><strong>Infinite Data Stream:</strong> Build a generator that simulates an infinite sensor data stream (temperature, humidity, timestamp). Use islice() to process batches safely.</li>
+                    <li><strong>Cooperative Multitasking:</strong> Implement multiple generators that cooperate using send() to exchange data, simulating a simple event-driven system.</li>
+                    <li><strong>Memory-Efficient Report Generator:</strong> Create a program that generates HTML reports by reading huge databases using generators and streaming output to a file, keeping RAM usage constant.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the difference between an iterator and a generator in Python.</li>
+                    <li>What are the advantages of using generators over lists for processing large datasets?</li>
+                    <li>How does the <code>yield</code> statement differ from <code>return</code>? Explain with an example.</li>
+                    <li>What is lazy evaluation and why is it important in generators?</li>
+                    <li>Can you iterate over a generator multiple times? Why or why not?</li>
+                    <li>Explain the difference between a generator expression and a list comprehension.</li>
+                    <li>What is the purpose of calling <code>next()</code> before using <code>send()</code>?</li>
+                    <li>How do you create an infinite generator? Is it dangerous?</li>
+                    <li>What happens to the local variables of a generator when it yields?</li>
+                    <li>Describe a real-world scenario where generators are essential.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Write a generator that yields all even numbers from 0 to n.</li>
+                    <li>Implement a generator that produces the Fibonacci sequence up to a given limit.</li>
+                    <li>Create a generator that reads a file and yields non-empty lines.</li>
+                    <li>Write a generator that applies a function to each element of an iterable.</li>
+                    <li>Implement a generator that yields all permutations of a string.</li>
+                    <li>Create a generator that yields the Cartesian product of two sequences.</li>
+                    <li>Write a generator that yields running averages of numbers sent to it using send().</li>
+                    <li>Implement a generator that merges multiple sorted iterables in order.</li>
+                </ol>
+
+                <h3>Design and Performance Questions</h3>
+                <ol>
+                    <li>You have a 10 GB log file. Would you use a list or generator? Why? Explain memory implications.</li>
+                    <li>Design a data processing pipeline for handling streaming data from IoT sensors using generators.</li>
+                    <li>How would you optimize a generator that processes millions of records? What are the trade-offs?</li>
+                    <li>Can generators be used with multiprocessing? What challenges arise?</li>
+                    <li>Compare the performance of <code>[x**2 for x in range(1000000)]</code> vs <code>(x**2 for x in range(1000000))</code>.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using return instead of yield</td>
+                            <td><code>return</code> exits immediately; <code>yield</code> pauses and remembers state</td>
+                            <td>Use <code>yield</code> for iterative values, <code>return</code> only to end generator</td>
+                        </tr>
+                        <tr>
+                            <td>Iterating a generator multiple times</td>
+                            <td>Generators are single-pass; second iteration returns nothing</td>
+                            <td>Convert to list if you need multiple iterations: <code>data = list(gen)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Calling send() without priming</td>
+                            <td><code>send()</code> requires <code>next()</code> to be called first to reach the yield</td>
+                            <td>Always call <code>next(gen)</code> or <code>gen.send(None)</code> first</td>
+                        </tr>
+                        <tr>
+                            <td>Trying to index a generator</td>
+                            <td>Generators don't support <code>gen[0]</code> because they're not indexable</td>
+                            <td>Use <code>itertools.islice()</code> or convert to list: <code>list(gen)[0]</code></td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting generators are lazy</td>
+                            <td>Errors in generator code don't appear until the value is consumed</td>
+                            <td>Test generators by consuming values: <code>list(gen)</code> or <code>next(gen)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Not using break in infinite generators</td>
+                            <td>Infinite generators without exit conditions cause infinite loops</td>
+                            <td>Use <code>itertools.islice()</code> to limit consumption or break in caller</td>
+                        </tr>
+                        <tr>
+                            <td>Modifying state during iteration</td>
+                            <td>Changing values of mutable objects during yield can cause bugs</td>
+                            <td>Be careful with mutable default arguments; use <code>yield value.copy()</code> if needed</td>
+                        </tr>
+                        <tr>
+                            <td>Using list comprehension when generator is better</td>
+                            <td>Lists consume all memory upfront; generators are lazier</td>
+                            <td>Use <code>(x for x in items)</code> instead of <code>[x for x in items]</code> when possible</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing yield with yield from</td>
+                            <td><code>yield</code> yields one value; <code>yield from</code> delegates to sub-generator</td>
+                            <td>Use <code>yield from subgen</code> to compose generators, not <code>yield subgen</code></td>
+                        </tr>
+                        <tr>
+                            <td>Not handling StopIteration</td>
+                            <td>Code outside loops doesn't catch StopIteration by default</td>
+                            <td>Use try/except for StopIteration when calling next() directly: <code>try: next(gen) except StopIteration: pass</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+GENERATORS QUICK REFERENCE
+===========================
+
+DEFINITION:
+• Function using yield instead of return
+• Returns generator object, not a value
+• Code pauses at yield, resumes on next()
+
+KEY FEATURES:
+✓ Lazy evaluation (compute on demand)
+✓ Constant memory O(1) vs list O(n)
+✓ Stateful (remembers position)
+✓ Single-pass (iterate once)
+✓ Can be infinite
+
+SYNTAX:
+def generator_func():
+    yield value1
+    yield value2
+    # Code here pauses/resumes between yields
+
+USAGE:
+• for value in generator_func():
+• next(generator_func())
+• gen.send(value)
+• gen.close()
+
+GENERATOR EXPRESSIONS:
+• (x for x in iterable) – lazy
+• [x for x in iterable] – eager (list)
+
+COMMON PATTERNS:
+1. filter: (x for x in data if condition)
+2. map: (func(x) for x in data)
+3. chaining: gen1 → gen2 → gen3
+4. infinite: while True: yield value
+5. two-way: value = yield result
+
+ITERTOOLS HELPERS:
+• islice(gen, n) – first n values
+• chain(gen1, gen2) – combine generators
+• zip(gen1, gen2) – parallel iteration
+• takewhile/dropwhile – conditional iteration
+                </div>
+
+                <h3>Core Concepts to Remember</h3>
+                <ol>
+                    <li><strong>Yield pauses, return doesn't:</strong> <code>yield</code> saves state; <code>return</code> exits permanently</li>
+                    <li><strong>Generator object, not values:</strong> Calling a generator function returns a generator object, not computed values</li>
+                    <li><strong>Single-pass iteration:</strong> Generators can only be iterated once; create a new one for multiple passes</li>
+                    <li><strong>Lazy evaluation:</strong> Values are computed only when requested (when <code>next()</code> is called)</li>
+                    <li><strong>Space efficiency:</strong> O(1) memory regardless of sequence length</li>
+                    <li><strong>Iterator protocol:</strong> Generators implement __iter__() and __next__()</li>
+                    <li><strong>StopIteration:</strong> Raised when generator is exhausted</li>
+                    <li><strong>send() requires priming:</strong> Call <code>next()</code> once before using <code>send()</code></li>
+                </ol>
+
+                <h3>Decision Matrix</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Use Case</th>
+                            <th>List</th>
+                            <th>Generator</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Small dataset, need random access</td>
+                            <td>Yes</td>
+                            <td>No</td>
+                        </tr>
+                        <tr>
+                            <td>Huge dataset, iterate once</td>
+                            <td>No</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>Infinite sequence</td>
+                            <td>Impossible</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>Need to iterate multiple times</td>
+                            <td>Yes</td>
+                            <td>No (convert to list)</td>
+                        </tr>
+                        <tr>
+                            <td>Expensive computation, might not use all values</td>
+                            <td>No (wastes computation)</td>
+                            <td>Yes (compute as needed)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Memory Optimization Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Always Start with Generator</h4>
+                    <p>When processing data, start with generators. Only convert to lists if you need random access or multiple iterations. Your code will be more memory-efficient by default.</p>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Chain Generators</h4>
+                    <p>Use generator chaining to build pipelines: <code>data → filter → transform → aggregate</code>. Each stage processes one item at a time, keeping memory constant regardless of dataset size.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Infinite Generators</h4>
+                    <p>Infinite generators are powerful but dangerous. Always use <code>itertools.islice()</code>, <code>takewhile()</code>, or explicit <code>break</code> statements to prevent infinite loops.</p>
+                </div>
+
+                <h3>Practice Problems Summary</h3>
+                <ul>
+                    <li>Generate sequences (Fibonacci, primes, range)</li>
+                    <li>Transform data (filter, map, transform)</li>
+                    <li>Process large files (read line-by-line)</li>
+                    <li>Chain multiple generators (pipelines)</li>
+                    <li>Implement two-way communication with send()</li>
+                    <li>Build infinite sequences safely with itertools</li>
+                    <li>Compare memory usage: list vs generator</li>
+                </ul>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - OOP</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Decorators &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

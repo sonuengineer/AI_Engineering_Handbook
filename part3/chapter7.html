@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 7: Decorators - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part3">Part 3 &middot; Python Programming</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Decorators</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 3: Python Programming</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Python Basics</a></li>
+                    <li><a href="chapter2.html">Chapter 2: NumPy</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Pandas</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matplotlib</a></li>
+                    <li><a href="chapter5.html">Chapter 5: OOP</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Generators</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Decorators</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Async</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Virtual Environments</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Decorators</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Decorator?</h3>
+                <p>A <strong>decorator</strong> is a function that modifies or enhances another function or class <strong>without permanently changing its source code</strong>. It's a form of <strong>metaprogramming</strong> — code that manipulates code itself.</p>
+
+                <p>Decorators solve a common problem: how do you add new behavior to existing functions without rewriting them?</p>
+
+                <h3>Core Concepts</h3>
+                <p>Decorators are built on three foundations:</p>
+                <ol>
+                    <li><strong>First-class functions:</strong> Functions are objects that can be passed around like any other value</li>
+                    <li><strong>Higher-order functions:</strong> Functions that take other functions as arguments or return functions</li>
+                    <li><strong>Closures:</strong> Inner functions that "remember" variables from their enclosing scope</li>
+                </ol>
+
+                <h3>The Decorator Pattern</h3>
+                <p>A decorator typically:</p>
+                <ol>
+                    <li>Takes a function as input</li>
+                    <li>Wraps it with additional logic</li>
+                    <li>Returns the enhanced function</li>
+                </ol>
+
+                <p>The syntax <code>@decorator_name</code> above a function is <strong>syntactic sugar</strong> for:</p>
+                <pre><code>def my_function():
+    pass
+
+my_function = decorator_name(my_function)
+</code></pre>
+
+                <h3>Why Use Decorators?</h3>
+                <ul>
+                    <li><strong>Separation of concerns:</strong> Keep business logic separate from cross-cutting concerns (logging, timing, caching)</li>
+                    <li><strong>DRY principle:</strong> Don't Repeat Yourself — reuse decorator logic across many functions</li>
+                    <li><strong>Readability:</strong> Clearly mark what behavior a function has via its decorators</li>
+                    <li><strong>Maintainability:</strong> Change decorator behavior globally without touching function implementations</li>
+                </ul>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Decorators as Wrappers</h3>
+                <p>Think of a decorator like <strong>gift wrapping</strong>:</p>
+                <ul>
+                    <li>You have a gift (the original function)</li>
+                    <li>You wrap it with special paper and a ribbon (the decorator)</li>
+                    <li>When someone receives it, they get the original gift plus the beautiful wrapping</li>
+                    <li>The wrapping doesn't change the gift inside, but enhances how it's presented</li>
+                </ul>
+
+                <h3>Functions as Data</h3>
+                <p>The key insight: <strong>in Python, functions are just objects</strong>. You can:</p>
+                <ul>
+                    <li>Assign a function to a variable: <code>f = my_function</code></li>
+                    <li>Pass a function as an argument: <code>apply_to(my_function)</code></li>
+                    <li>Return a function from another function: <code>return my_function</code></li>
+                    <li>Store functions in lists or dictionaries</li>
+                </ul>
+
+                <div class="ascii-diagram">
+ORIGINAL FUNCTION (without decorator):
+  greet() → "Hello, World!"
+
+DECORATOR APPLICATION:
+  @add_timestamp
+  def greet():
+      ...
+
+RESULT (with decorator):
+  greet() → "[2024-01-15 10:30:45] Hello, World!"
+
+The decorator intercepts the call, adds a timestamp, then calls the original.
+                </div>
+
+                <h3>Layering Behavior</h3>
+                <p>Multiple decorators stack like layers:</p>
+                <ul>
+                    <li>@decorator1 runs on @decorator2's result</li>
+                    <li>@decorator2 runs on the original function</li>
+                    <li>Execution order: bottom → top for definition, but wrapper execution is nested</li>
+                </ul>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2004</td>
+                            <td>PEP 318 proposed decorator syntax for Python functions</td>
+                        </tr>
+                        <tr>
+                            <td>2004</td>
+                            <td>Guido van Rossum presents rationale: "Syntactic sugar for higher-order functions"</td>
+                        </tr>
+                        <tr>
+                            <td>2006</td>
+                            <td>Python 2.4 releases with full decorator support</td>
+                        </tr>
+                        <tr>
+                            <td>2007</td>
+                            <td>Django web framework popularizes decorators for view functions (@login_required, @cache_page)</td>
+                        </tr>
+                        <tr>
+                            <td>2010</td>
+                            <td>functools module (including @wraps) stabilizes decorator patterns</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Type hints introduced; @typing.overload for function signatures</td>
+                        </tr>
+                        <tr>
+                            <td>2021</td>
+                            <td>PEP 647 Introduces TypeGuard decorator for type narrowing</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Decorators remain a core pattern in FastAPI, Flask, and data science libraries</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Origins</h4>
+                    <p>Decorators were inspired by <strong>Aspect-Oriented Programming (AOP)</strong> in Java, where cross-cutting concerns (logging, security, caching) are separated from business logic. Python's decorator syntax is more elegant and became a defining feature of the language.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How Decorators Work: The Machinery</h3>
+                <p>When Python encounters:</p>
+                <pre><code>@decorator
+def func():
+    pass
+</code></pre>
+
+                <p>It's equivalent to:</p>
+                <pre><code>def func():
+    pass
+func = decorator(func)
+</code></pre>
+
+                <p><strong>Step by step:</strong></p>
+                <ol>
+                    <li>Define the original function</li>
+                    <li>Pass it to the decorator (which is itself a callable)</li>
+                    <li>Reassign the function name to the decorator's return value</li>
+                    <li>When you call the function, you're actually calling the decorator's return value</li>
+                </ol>
+
+                <h3>Closure and State</h3>
+                <p>Decorators use <strong>closures</strong> to maintain state:</p>
+                <div class="ascii-diagram">
+DECORATOR WITH CLOSURE:
+
+def timer_decorator(func):
+    def wrapper(*args, **kwargs):
+        # 'func' lives here in closure memory
+        start = time.time()
+        result = func(*args, **kwargs)
+        elapsed = time.time() - start
+        return result, elapsed
+    return wrapper
+
+'wrapper' remembers 'func' even after timer_decorator returns.
+This memory is called a CLOSURE.
+                </div>
+
+                <h3>functools.wraps</h3>
+                <p>When you decorate a function, the original function's metadata (name, docstring) is lost. <code>functools.wraps</code> preserves this:</p>
+                <pre><code>import functools
+
+def my_decorator(func):
+    @functools.wraps(func)  # Copies metadata
+    def wrapper(*args, **kwargs):
+        return func(*args, **kwargs)
+    return wrapper
+</code></pre>
+
+                <p>Without <code>@functools.wraps</code>, <code>wrapper.__name__</code> would be "wrapper". With it, the original function name is preserved.</p>
+
+                <h3>Decorator Order and Composition</h3>
+                <p>Multiple decorators compose from bottom to top for wrapping, but the outer decorator executes first:</p>
+
+                <div class="ascii-diagram">
+@deco1
+@deco2
+@deco3
+def func():
+    pass
+
+INTERPRETATION:
+func = deco1(deco2(deco3(func)))
+
+EXECUTION ORDER (when you call func()):
+deco1's wrapper → deco2's wrapper → deco3's wrapper → original func
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Formal Definition</h3>
+                <p>A decorator is a <strong>higher-order function</strong>:</p>
+                <p><code>Decorator: (Function → Value) → (Function → Value)</code></p>
+                <p>In words: A decorator takes a function and returns a (modified) function.</p>
+
+                <h3>Composition of Decorators</h3>
+                <p>When multiple decorators are applied, the result is function composition:</p>
+                <p><code>f ∘ g = f(g(x))</code></p>
+                <p>Example:</p>
+                <pre><code>@deco1
+@deco2
+def func():
+    pass
+
+Result = deco1(deco2(func))
+</code></pre>
+
+                <h3>Call Overhead Analysis</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Operation</th>
+                            <th>Overhead</th>
+                            <th>Impact</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Single decorator wrapping</td>
+                            <td>~1-5 microseconds per call</td>
+                            <td>Negligible for most functions</td>
+                        </tr>
+                        <tr>
+                            <td>Multiple decorators (5+)</td>
+                            <td>~10-25 microseconds per call</td>
+                            <td>Matters for high-frequency calls (&gt;1M/sec)</td>
+                        </tr>
+                        <tr>
+                            <td>Decorator with logging/IO</td>
+                            <td>Variable (I/O dependent)</td>
+                            <td>Often milliseconds; dominates computation</td>
+                        </tr>
+                        <tr>
+                            <td>Decorator with caching</td>
+                            <td>Amortized: hash lookup ~1-2us</td>
+                            <td>Can reduce total time by orders of magnitude</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Memoization Formula</h3>
+                <p>For a cached function called N times with K unique inputs:</p>
+                <p><code>Time_cached = (K × Time_original) + (N - K) × Time_lookup</code></p>
+                <p>Time_lookup is typically 100-1000x faster than Time_original, so decorators with caching dramatically reduce total execution time when the function is called frequently with repeated inputs.</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Decorator Execution Flow</h3>
+                <div class="ascii-diagram">
+DECORATION TIME (when Python loads the module):
+@my_decorator
+def greet(name):
+    return f"Hello, {name}!"
+
+EXECUTION:
+1. Define greet() function object
+2. Call my_decorator(greet) and store result
+3. Name "greet" now points to the wrapper
+
+CALLING TIME (when you invoke greet("Alice")):
+greet("Alice")
+  → wrapper("Alice") [decorator logic runs first]
+    → greet("Alice") [original function runs]
+    → returns result to wrapper
+  → wrapper returns result to caller
+                </div>
+
+                <h3>Wrapper with Arguments</h3>
+                <div class="ascii-diagram">
+DECORATOR:
+def my_decorator(func):
+    def wrapper(*args, **kwargs):
+        print("Before")
+        result = func(*args, **kwargs)
+        print("After")
+        return result
+    return wrapper
+
+CALLING:
+decorated_func = my_decorator(original_func)
+decorated_func(arg1, arg2, key=value)
+
+FLOW:
+wrapper(arg1, arg2, key=value)
+  → *args = (arg1, arg2), **kwargs = {'key': value}
+  → func(*args, **kwargs) expands to func(arg1, arg2, key=value)
+  → Original function receives all arguments correctly
+                </div>
+
+                <h3>Stacked Decorators</h3>
+                <div class="ascii-diagram">
+@timer
+@logger
+@validate
+def process(data):
+    return data * 2
+
+EXECUTION STACK:
+timer(logger(validate(process)))
+
+CALL SEQUENCE (bottom to top):
+1. timer's wrapper executes
+2. Calls logger's wrapper
+3. Calls validate's wrapper
+4. Calls original process()
+5. Returns back up the stack
+
+Time measurement includes everything below it!
+                </div>
+
+                <h3>Parameterized Decorator Structure</h3>
+                <div class="ascii-diagram">
+WITHOUT PARAMETERS:
+@decorator
+def func():
+    pass
+
+WITH PARAMETERS:
+@decorator(param1, param2)
+def func():
+    pass
+
+LAYERS:
+decorator(param1, param2)  → Returns the actual decorator
+  → That decorator(func)  → Returns the wrapper
+    → The wrapper is what gets called
+
+THREE NESTED FUNCTIONS:
+1. Outer: decorator(param1, param2) - stores parameters
+2. Middle: actual_decorator(func) - wraps the function
+3. Inner: wrapper(*args, **kwargs) - does the work
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Simple Logging Decorator</h3>
+                <pre><code>import functools
+
+def log_calls(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        print(f"Calling {func.__name__} with args={args}, kwargs={kwargs}")
+        result = func(*args, **kwargs)
+        print(f"{func.__name__} returned {result}")
+        return result
+    return wrapper
+
+@log_calls
+def add(a, b):
+    """Add two numbers."""
+    return a + b
+
+# Usage:
+add(5, 3)
+# Output:
+# Calling add with args=(5, 3), kwargs={}
+# add returned 8
+</code></pre>
+
+                <h3>Example 2: Timing Decorator</h3>
+                <pre><code>import functools
+import time
+
+def timer(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.time()
+        result = func(*args, **kwargs)
+        end = time.time()
+        print(f"{func.__name__} took {end - start:.4f} seconds")
+        return result
+    return wrapper
+
+@timer
+def slow_function():
+    time.sleep(0.5)
+    return "Done!"
+
+# Usage:
+slow_function()
+# Output:
+# slow_function took 0.5001 seconds
+</code></pre>
+
+                <h3>Example 3: Retry Decorator</h3>
+                <pre><code>import functools
+
+def retry(max_attempts=3):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    if attempt == max_attempts:
+                        print(f"Failed after {max_attempts} attempts")
+                        raise
+                    print(f"Attempt {attempt} failed: {e}. Retrying...")
+        return wrapper
+    return decorator
+
+@retry(max_attempts=3)
+def unstable_api_call():
+    import random
+    if random.random() < 0.7:
+        raise ConnectionError("API down")
+    return "Success!"
+
+# Usage:
+# unstable_api_call()
+</code></pre>
+
+                <h3>Example 4: Caching/Memoization Decorator</h3>
+                <pre><code>import functools
+
+def memoize(func):
+    cache = {}
+
+    @functools.wraps(func)
+    def wrapper(*args):
+        if args in cache:
+            print(f"Cache hit for {args}")
+            return cache[args]
+        print(f"Computing for {args}")
+        result = func(*args)
+        cache[args] = result
+        return result
+
+    wrapper.cache = cache  # Expose cache for inspection
+    return wrapper
+
+@memoize
+def fibonacci(n):
+    if n <= 1:
+        return n
+    return fibonacci(n-1) + fibonacci(n-2)
+
+# Usage:
+print(fibonacci(5))  # Computes all values
+print(fibonacci(5))  # Cache hit
+</code></pre>
+
+                <h3>Example 5: Validation Decorator</h3>
+                <pre><code>import functools
+
+def validate_positive(*param_names):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Get function parameter names
+            import inspect
+            sig = inspect.signature(func)
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+
+            # Validate specified parameters
+            for param_name in param_names:
+                if param_name in bound.arguments:
+                    value = bound.arguments[param_name]
+                    if not isinstance(value, (int, float)) or value <= 0:
+                        raise ValueError(f"{param_name} must be positive")
+
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+@validate_positive('x', 'y')
+def divide(x, y):
+    return x / y
+
+# Usage:
+print(divide(10, 2))  # Output: 5.0
+# divide(-10, 2)     # Raises ValueError
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Decorators as Middleware</h3>
+                <p>Think of decorators like <strong>middleware in web frameworks</strong>:</p>
+                <ul>
+                    <li>Each middleware layer processes the request before it reaches your handler</li>
+                    <li>Then processes the response on the way back out</li>
+                    <li>Layers are transparent to your core business logic</li>
+                    <li>Examples: logging middleware, authentication, compression</li>
+                </ul>
+
+                <h3>Decorators as Aspect-Oriented Programming</h3>
+                <p>Like <strong>aspects in enterprise software</strong>, decorators separate <strong>cross-cutting concerns</strong> from business logic:</p>
+                <ul>
+                    <li>Business logic: What your function does</li>
+                    <li>Cross-cutting concern: Timing, logging, caching, security</li>
+                    <li>Decorator: The bridge between them, without mixing concerns</li>
+                </ul>
+
+                <h3>Decorators as Russian Nesting Dolls</h3>
+                <p>Stacked decorators are like <strong>matryoshka dolls</strong>:</p>
+                <ul>
+                    <li>The original function is the innermost doll</li>
+                    <li>Each decorator wraps the previous one</li>
+                    <li>When you open one layer, you find another layer inside</li>
+                    <li>Only when you reach the center do you find the actual function</li>
+                </ul>
+
+                <h3>Decorators as Wrappers in Retail</h3>
+                <p>Like <strong>product wrapping in a store</strong>:</p>
+                <ul>
+                    <li>The product is the original function (immutable, unchanged)</li>
+                    <li>Wrapping adds features (gift wrap, ribbon, card)</li>
+                    <li>Multiple wrapping layers add incrementally (box, tissue, ribbon, bow)</li>
+                    <li>You can unwrap to get to the original product</li>
+                </ul>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Complete Example: Performance Monitoring System</h3>
+                <pre><code>#!/usr/bin/env python3
+import functools
+import time
+from typing import Callable, Any
+
+class PerformanceMonitor:
+    """Monitor function performance with decorators."""
+
+    def __init__(self):
+        self.metrics = {}
+
+    def track(self, func: Callable) -> Callable:
+        """Decorator to track execution time and call count."""
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs) -> Any:
+            func_name = func.__name__
+            if func_name not in self.metrics:
+                self.metrics[func_name] = {'calls': 0, 'total_time': 0}
+
+            start = time.time()
+            result = func(*args, **kwargs)
+            elapsed = time.time() - start
+
+            self.metrics[func_name]['calls'] += 1
+            self.metrics[func_name]['total_time'] += elapsed
+
+            return result
+        return wrapper
+
+    def report(self):
+        """Print performance report."""
+        print("\n=== Performance Report ===")
+        for func_name, stats in self.metrics.items():
+            avg_time = stats['total_time'] / stats['calls']
+            print(f"{func_name}: {stats['calls']} calls, "
+                  f"avg {avg_time*1000:.2f}ms")
+
+# Usage
+monitor = PerformanceMonitor()
+
+@monitor.track
+def process_data(n):
+    """Simulate data processing."""
+    total = sum(i**2 for i in range(n))
+    return total
+
+@monitor.track
+def fetch_user(user_id):
+    """Simulate API call."""
+    time.sleep(0.01)
+    return {'id': user_id, 'name': f'User{user_id}'}
+
+# Run functions
+for i in range(5):
+    process_data(10000)
+    fetch_user(i)
+
+monitor.report()
+</code></pre>
+
+                <h3>Type-Safe Decorator Pattern</h3>
+                <pre><code>#!/usr/bin/env python3
+from typing import TypeVar, Callable, cast
+import functools
+
+F = TypeVar('F', bound=Callable)
+
+def ensure_type(expected_type):
+    """Decorator that validates return type."""
+    def decorator(func: F) -> F:
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            result = func(*args, **kwargs)
+            if not isinstance(result, expected_type):
+                raise TypeError(
+                    f"{func.__name__} expected {expected_type}, "
+                    f"got {type(result)}"
+                )
+            return result
+        return cast(F, wrapper)
+    return decorator
+
+@ensure_type(int)
+def get_count():
+    return 42
+
+@ensure_type(str)
+def get_name():
+    return "Alice"
+
+# These work:
+print(get_count())
+print(get_name())
+
+# This would fail:
+# @ensure_type(int)
+# def get_bad():
+#     return "not an int"
+</code></pre>
+
+                <h3>Property-like Decorators</h3>
+                <pre><code>#!/usr/bin/env python3
+import functools
+
+class Model:
+    """Example showing computed properties via decorators."""
+
+    def __init__(self, name, age):
+        self._name = name
+        self._age = age
+        self._access_log = []
+
+    @property
+    def name(self):
+        """Property getter (built-in decorator)."""
+        self._access_log.append(('read', 'name'))
+        return self._name
+
+    @name.setter
+    def name(self, value):
+        """Property setter."""
+        if not isinstance(value, str) or len(value) == 0:
+            raise ValueError("Name must be non-empty string")
+        self._access_log.append(('write', 'name'))
+        self._name = value
+
+    @property
+    def info(self):
+        """Computed property."""
+        return f"{self._name} ({self._age})"
+
+# Usage:
+person = Model("Alice", 30)
+print(person.name)      # Call property getter
+person.name = "Bob"     # Call property setter
+print(person.info)      # Computed property
+print(person._access_log)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does the @ symbol in <code>@my_decorator</code> do?
+                        <ol type="a">
+                            <li>It decorates the function with special meaning</li>
+                            <li>It's syntactic sugar for <code>func = my_decorator(func)</code></li>
+                            <li>It marks the function as a decorator</li>
+                            <li>It prevents the function from being called</li>
+                        </ol>
+                    </li>
+                    <li>What do decorators require to work in Python?
+                        <ol type="a">
+                            <li>Functions must return values</li>
+                            <li>Functions must be higher-order (take/return functions)</li>
+                            <li>Special imports</li>
+                            <li>Classes with __call__ methods</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>functools.wraps</code> do?
+                        <ol type="a">
+                            <li>Wraps the return value of a function</li>
+                            <li>Preserves the original function's metadata (name, docstring)</li>
+                            <li>Makes a function faster</li>
+                            <li>Prevents a function from being decorated</li>
+                        </ol>
+                    </li>
+                    <li>In what order do multiple decorators execute?
+                        <ol type="a">
+                            <li>Top to bottom</li>
+                            <li>Bottom to top for definition, but outer-to-inner for wrapping</li>
+                            <li>Randomly</li>
+                            <li>All simultaneously</li>
+                        </ol>
+                    </li>
+                    <li>What is a closure in the context of decorators?
+                        <ol type="a">
+                            <li>The end of a function</li>
+                            <li>A nested function that remembers variables from its enclosing scope</li>
+                            <li>A way to close file handles</li>
+                            <li>A decorator that decorates other decorators</li>
+                        </ol>
+                    </li>
+                    <li>How do you create a parameterized decorator?
+                        <ol type="a">
+                            <li>Add parameters to @decorator</li>
+                            <li>Use three levels of nested functions</li>
+                            <li>Store parameters in a class variable</li>
+                            <li>Use *args, **kwargs</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>@property</code> do?
+                        <ol type="a">
+                            <li>Makes a method into a class attribute</li>
+                            <li>Turns a method into an attribute-like accessor</li>
+                            <li>Restricts access to a variable</li>
+                            <li>Stores a value in a dictionary</li>
+                        </ol>
+                    </li>
+                    <li>Can decorators modify function arguments?
+                        <ol type="a">
+                            <li>No, decorators only affect return values</li>
+                            <li>Yes, via *args and **kwargs manipulation</li>
+                            <li>Only if the function is a method</li>
+                            <li>Only for positional arguments</li>
+                        </ol>
+                    </li>
+                    <li>What happens if you forget <code>@functools.wraps</code>?
+                        <ol type="a">
+                            <li>The decorator won't work</li>
+                            <li>The function will be slower</li>
+                            <li>The original function's metadata is lost (name, docstring)</li>
+                            <li>A runtime error is raised</li>
+                        </ol>
+                    </li>
+                    <li>Which of these is NOT a common use case for decorators?
+                        <ol type="a">
+                            <li>Logging</li>
+                            <li>Caching/memoization</li>
+                            <li>Sorting algorithm selection</li>
+                            <li>Authentication</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(c), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Debug Decorator:</strong> Write a decorator that prints the function name, arguments, and return value each time it's called.</li>
+                    <li><strong>Rate Limiter:</strong> Create a decorator that limits function calls to N times per second.</li>
+                    <li><strong>Type Checker:</strong> Build a decorator that validates all arguments match expected types from function annotations.</li>
+                    <li><strong>Singleton Pattern:</strong> Write a class decorator that ensures only one instance of a class is created.</li>
+                    <li><strong>Deprecation Warning:</strong> Create a decorator that warns when a function is deprecated and suggests an alternative.</li>
+                    <li><strong>Exception Handler:</strong> Write a decorator that catches specific exceptions and retries, logging failures.</li>
+                    <li><strong>Performance Profiler:</strong> Build a decorator that profiles CPU and memory usage during function execution.</li>
+                    <li><strong>Access Control:</strong> Create a decorator that checks if a user has permission to call a function (requires user object).</li>
+                    <li><strong>Lazy Evaluation:</strong> Write a decorator that delays function execution until the result is actually needed.</li>
+                    <li><strong>Argument Transformer:</strong> Build a decorator that transforms arguments (e.g., convert strings to lowercase before passing to function).</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Web Framework Decorators:</strong> Build a mini Flask-like system with @route, @get, @post decorators for URL mapping and method checking.</li>
+                    <li><strong>ORM Query Decorator:</strong> Create decorators for database operations: @query, @transaction, @cache_query that handle DB connections and result caching.</li>
+                    <li><strong>API Client with Retry:</strong> Build an HTTP client wrapper with @retry, @timeout, @rate_limit decorators for robust API calls.</li>
+                    <li><strong>Task Queue System:</strong> Implement @async_task and @scheduled_task decorators that queue functions for delayed/background execution.</li>
+                    <li><strong>Validation Pipeline:</strong> Create a multi-layer validation system with @validate_schema, @sanitize, @authorize decorators for data processing workflows.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the difference between a decorator and a wrapper. Are they the same?</li>
+                    <li>Why are closures essential to how decorators work in Python?</li>
+                    <li>What is the relationship between decorators and higher-order functions?</li>
+                    <li>Can you decorate a class? How would that work differently from decorating a function?</li>
+                    <li>Explain the execution order when multiple decorators are stacked. Does it match the order they're written?</li>
+                    <li>How does <code>functools.wraps</code> work, and why is it important?</li>
+                    <li>What are some performance implications of using decorators in tight loops?</li>
+                    <li>How would you debug a decorator that's not behaving as expected?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement a simple logging decorator that prints function calls and return values.</li>
+                    <li>Write a memoization decorator that caches function results and prevents redundant computations.</li>
+                    <li>Create a parameterized decorator that repeats a function call N times and returns results in a list.</li>
+                    <li>Implement a decorator that measures and prints the execution time of a function in milliseconds.</li>
+                    <li>Write a decorator that enforces that a function is only called by authorized users (mock authorization check).</li>
+                    <li>Create a decorator that validates function arguments against type hints.</li>
+                    <li>Implement a decorator that converts a function into a cached version with a clear_cache() method.</li>
+                    <li>Write a class decorator that automatically adds a __repr__ method to a class.</li>
+                </ol>
+
+                <h3>Design Questions</h3>
+                <ol>
+                    <li>When should you use a decorator vs. a normal wrapper function?</li>
+                    <li>How would you design a decorator that needs to maintain state across multiple calls?</li>
+                    <li>Discuss the trade-offs between using decorators vs. inheritance for adding behavior to classes.</li>
+                    <li>How would you implement a decorator that works with both synchronous and asynchronous functions?</li>
+                    <li>Design a system for composing multiple decorators without deeply nesting code.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Forgetting to return the wrapper</td>
+                            <td><code>def decorator(func): def wrapper(): func()</code> doesn't return wrapper, so decorated function becomes None</td>
+                            <td>Always end decorator with <code>return wrapper</code></td>
+                        </tr>
+                        <tr>
+                            <td>Not using *args, **kwargs</td>
+                            <td><code>def wrapper(x, y):</code> only works for functions with exactly 2 arguments. Fails for others</td>
+                            <td>Use <code>def wrapper(*args, **kwargs):</code> to handle any signature</td>
+                        </tr>
+                        <tr>
+                            <td>Losing function metadata</td>
+                            <td>Original function's __name__ and __doc__ become "wrapper" and None</td>
+                            <td>Use <code>@functools.wraps(func)</code> on wrapper function</td>
+                        </tr>
+                        <tr>
+                            <td>Mutable default arguments in closure</td>
+                            <td><code>def decorator(cache={}): </code> reuses same dict across all decorations</td>
+                            <td>Use <code>def decorator(cache=None): cache = cache or {}</code></td>
+                        </tr>
+                        <tr>
+                            <td>Modifying *args or **kwargs directly</td>
+                            <td>Tuples are immutable; modifying args breaks the original signature</td>
+                            <td>Create new tuple/dict if modification needed: <code>new_args = args + (x,)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Decorator without calling the function</td>
+                            <td><code>def wrapper(): print("called")</code> without <code>return func(*args, **kwargs)</code></td>
+                            <td>Always call the original function and return its result</td>
+                        </tr>
+                        <tr>
+                            <td>Decorator with side effects on every import</td>
+                            <td>Decorator runs at import time, not call time. Can cause unexpected behavior</td>
+                            <td>Keep decorator bodies pure; save logic for wrapper execution</td>
+                        </tr>
+                        <tr>
+                            <td>Mixing decorator parameters with function arguments</td>
+                            <td><code>@decorator(arg)</code> passes arg to decorator, not to decorated function</td>
+                            <td>Use three levels: outer (params), middle (func), inner (args, kwargs)</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming decorator order doesn't matter</td>
+                            <td>Stacking order affects behavior: @logger @timer is different from @timer @logger</td>
+                            <td>Think about which decorator should wrap which (outer processes first)</td>
+                        </tr>
+                        <tr>
+                            <td>Not handling exceptions in wrapper</td>
+                            <td>If decorator catches exception without re-raising, failures become silent</td>
+                            <td>Either re-raise exceptions or handle them explicitly: <code>except: raise</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+DECORATORS CHEAT SHEET
+======================
+
+BASIC STRUCTURE:
+def my_decorator(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        # Before
+        result = func(*args, **kwargs)
+        # After
+        return result
+    return wrapper
+
+@my_decorator
+def my_function():
+    pass
+
+PARAMETERIZED DECORATOR:
+def my_decorator(param):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Use param and func here
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+@my_decorator(param_value)
+def my_function():
+    pass
+
+STACKING:
+@decorator1
+@decorator2
+@decorator3
+def func():
+    pass
+
+Equivalent to: func = decorator1(decorator2(decorator3(func)))
+
+COMMON DECORATORS:
+@property           - Turn method into attribute
+@classmethod        - Method receives class, not instance
+@staticmethod       - Method receives neither self nor cls
+@functools.wraps    - Preserve function metadata
+@lru_cache          - Memoize function results
+@abstractmethod     - Mark method as requiring override
+
+KEY IMPORTS:
+import functools    - For @wraps and @lru_cache
+                </div>
+
+                <h3>Key Formulas and Patterns</h3>
+                <ol>
+                    <li><strong>Basic decorator:</strong> 2 nested functions (outer takes func, inner takes args/kwargs)</li>
+                    <li><strong>Parameterized decorator:</strong> 3 nested functions (outer takes params, middle takes func, inner takes args/kwargs)</li>
+                    <li><strong>Execution order:</strong> Decoration time is bottom→top (deco3, then deco2, then deco1). Call time is outer→inner (deco1's wrapper calls deco2's wrapper calls deco3's wrapper calls func)</li>
+                    <li><strong>Closure memory:</strong> Inner function "captures" outer function's variables. These live in memory even after outer function returns</li>
+                    <li><strong>Transparency:</strong> Use @functools.wraps to maintain original function's __name__, __doc__, __module__, __qualname__, __annotations__</li>
+                </ol>
+
+                <h3>Common Decorator Patterns</h3>
+                <ol>
+                    <li><strong>Logging/Tracing:</strong> Print function calls and results</li>
+                    <li><strong>Timing/Profiling:</strong> Measure execution time</li>
+                    <li><strong>Caching/Memoization:</strong> Store results and return cached values</li>
+                    <li><strong>Validation:</strong> Check arguments before calling function</li>
+                    <li><strong>Authorization:</strong> Verify permissions before execution</li>
+                    <li><strong>Retry Logic:</strong> Retry on failure with exponential backoff</li>
+                    <li><strong>Rate Limiting:</strong> Limit call frequency</li>
+                    <li><strong>Error Handling:</strong> Catch and handle exceptions</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Remember the structure:</strong> Decorator takes function, returns function. Simple!</li>
+                    <li><strong>Remember *args, **kwargs:</strong> Use them to accept any signature without knowing specifics</li>
+                    <li><strong>Remember functools.wraps:</strong> Always use it to preserve metadata</li>
+                    <li><strong>Remember closure:</strong> Inner function "sees" variables from outer function even after outer returns</li>
+                    <li><strong>Remember execution order:</strong> Multiple decorators: def order is bottom→top, but call order is outside→inside</li>
+                </ol>
+
+                <h3>Debugging Decorators</h3>
+                <div class="info-box">
+                    <h4>Tips for Debugging Decorators</h4>
+                    <ul>
+                        <li>Add print statements in the wrapper to see when it's called</li>
+                        <li>Use <code>func.__wrapped__</code> (if using @functools.wraps) to access the original function</li>
+                        <li>Check that you're actually returning the wrapper from the decorator</li>
+                        <li>Verify the wrapper calls the original function with correct arguments</li>
+                        <li>Test decorator independently before stacking multiple decorators</li>
+                    </ul>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Decorator Testing</h4>
+                    <p>Test decorators by creating simple test functions and verifying behavior before using in production. Ensure the wrapper preserves return values and doesn't suppress exceptions.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Decorator Performance</h4>
+                    <p>In high-performance code (machine learning, data processing), minimize decorator overhead. Each decorator adds a function call, which can accumulate in tight loops. Profile before optimizing.</p>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Generators</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - Async &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

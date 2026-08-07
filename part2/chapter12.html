@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 12: Chain Rule - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 12: Chain Rule</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html" class="active">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 12: Chain Rule</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is the Chain Rule?</h3>
+                <p>The chain rule tells you how to differentiate <strong>composed functions</strong> — functions built from other functions. If <code>y = f(g(x))</code>, then:</p>
+
+                <div class="math">
+dy/dx = dy/du &times; du/dx     where u = g(x)
+
+= f'(g(x)) &times; g'(x)
+                </div>
+
+                <h3>The One-Sentence Version</h3>
+                <p><strong>Multiply the rates of change along the chain.</strong> If x changes u by 3 units, and u changes y by 5 units, then x changes y by 3 &times; 5 = 15 units.</p>
+
+                <h3>Why This is the Most Important Rule in AI</h3>
+                <p>A neural network is one enormous composition:</p>
+                <div class="math">
+loss = f&#8344;( f&#8344;&#8331;&#8321;( ... f&#8322;( f&#8321;(x, w&#8321;), w&#8322; ) ... , w&#8344;))
+
+Backpropagation = the chain rule applied across
+every layer, from output back to input.
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Rates multiply like gears</h3>
+                <p>Think of connected gears or pulleys. If gear A turns gear B 3 times per turn, and gear B turns gear C 4 times per turn, then gear A turns gear C 12 times. <strong>Rates multiply along the chain.</strong></p>
+
+                <div class="ascii-diagram">
+A --&gt;-- B --&gt;-- C
+   x3      x4
+   Total: 3 &times; 4 = 12
+                </div>
+
+                <h3>The assembly line</h3>
+                <p>A car factory: raw steel &rarr; body &rarr; painted &rarr; assembled. To know how much steel is needed for one extra car, multiply each stage's usage rate. The chain rule is this multiplication for functions.</p>
+
+                <h3>In ML terms</h3>
+                <p>A tiny change in weight w&#8321; flows through layer 1, then layer 2, ..., then the loss. The chain rule says: the loss's sensitivity to w&#8321; is the <strong>product</strong> of all the sensitivities along the path. Backprop computes exactly this.</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>Chain rule = <strong>"multiply the local rates"</strong>. Backpropagation is just the chain rule, applied layer by layer, backwards.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1670s</td>
+                            <td>Leibniz develops the chain rule with his dy/dx notation</td>
+                        </tr>
+                        <tr>
+                            <td>1684</td>
+                            <td>Chain rule appears in Leibniz's first calculus paper</td>
+                        </tr>
+                        <tr>
+                            <td>1960s</td>
+                            <td>Control theory develops "backpropagation"-like ideas (Werbos)</td>
+                        </tr>
+                        <tr>
+                            <td>1970</td>
+                            <td>Werbos describes backpropagation in his thesis</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Rumelhart, Hinton &amp; Williams popularize backprop — deep learning begins</td>
+                        </tr>
+                        <tr>
+                            <td>2010s&ndash;</td>
+                            <td>Autodiff frameworks make chain-rule computation automatic</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Backpropagation was <strong>reinvented multiple times</strong> (Werbos 1970, then Rumelhart et al. 1986). The 1986 paper made it famous — and it is nothing more than the 300-year-old chain rule, applied carefully.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Chain Rule Runs Every Neural Network</h3>
+
+                <h4>1. Backpropagation, step by step</h4>
+                <div class="ascii-diagram">
+forward:  x &rarr; layer1 &rarr; layer2 &rarr; loss
+backward: dL/dw1 &larr; dL/dz1 &larr; dL/dz2 &larr; dL/dloss
+              (chain rule propagates sensitivity backward)
+                </div>
+
+                <h4>2. The math of one backprop step</h4>
+                <div class="math">
+dL/dw&#8321; = (dL/dz&#8344;) &times; (dz&#8344;/dz&#8344;&#8331;&#8321;) &times; ... &times; (dz&#8322;/dz&#8321;) &times; (dz&#8321;/dw&#8321;)
+
+A product of local derivatives -- the chain rule!
+                </div>
+
+                <h4>3. Why "back" propagation?</h4>
+                <p>Computing forward from input gives all local derivatives cheaply (each layer stores them). Multiplying backward from the loss avoids recomputing — a huge efficiency win.</p>
+
+                <h4>4. Automatic differentiation</h4>
+                <p>PyTorch records the forward graph; <code>backward()</code> walks it backward multiplying local derivatives. You are watching the chain rule in action every time you train.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>When your network doesn't learn, trace one path: compute the product of local derivatives for a tiny network by hand. If the product collapses to ~0, you've found a vanishing gradient — the chain rule exposes it.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Basic Chain Rule</h3>
+                <div class="math">
+y = f(g(x))        u = g(x)
+
+dy/dx = f'(u) &times; u' = f'(g(x)) &times; g'(x)
+                </div>
+
+                <h3>2. Worked Example: (3x+1)&sup2;</h3>
+                <div class="math">
+y = (3x + 1)&sup2;      u = 3x + 1,  y = u&sup2;
+
+du/dx = 3
+dy/du = 2u = 2(3x+1)
+
+dy/dx = dy/du &times; du/dx = 2(3x+1) &times; 3 = 6(3x+1)
+
+Check by expanding: (3x+1)&sup2; = 9x&sup2;+6x+1
+d/dx = 18x + 6 = 6(3x+1)  &check;
+                </div>
+
+                <h3>3. The Multivariate Chain Rule</h3>
+                <p>When the inner function has several variables:</p>
+                <div class="math">
+L = f(y&#8321;, y&#8322;)   and   y&#8321; = g&#8321;(x),  y&#8322; = g&#8322;(x)
+
+dL/dx = (&part;L/&part;y&#8321;)(dy&#8321;/dx) + (&part;L/&part;y&#8322;)(dy&#8322;/dx)
+
+Sum over all paths! This is the rule backprop uses
+for every weight: sum of products along all paths.
+                </div>
+
+                <h3>4. Chain Rule for a Neural Layer</h3>
+                <div class="math">
+Layer:  z = Wx + b,   a = sigmoid(z),   loss = (y-a)&sup2;
+
+dL/dW = (dL/da) &times; (da/dz) &times; (dz/dW)
+
+dL/da = -2(y-a)
+da/dz = a(1-a)          (sigmoid derivative)
+dz/dW = x
+
+dL/dW = -2(y-a) &times; a(1-a) &times; x
+                </div>
+                <p>Every term is a simple local derivative; the chain rule multiplies them.</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Computational Graph (forward &amp; backward)</h3>
+                <div class="ascii-diagram">
+        FORWARD (compute values)
+   x --&gt; [ z = Wx+b ] --&gt; [ a = sigmoid(z) ] --&gt; [ L = (y-a)&sup2; ]
+
+        BACKWARD (multiply local derivatives)
+   dL/dW &lt;-- [ dz/dW = x ] &lt;-- [ da/dz = a(1-a) ] &lt;-- [ dL/da = -2(y-a) ]
+        dL/dW = dL/da &times; da/dz &times; dz/dW
+                </div>
+
+                <h3>2. The Gear Ratio Picture</h3>
+                <div class="ascii-diagram">
+   x ---&gt; u ---&gt; y
+   3      4
+   (dx to du) (du to dy)
+   dy/dx = 3 &times; 4 = 12
+                </div>
+
+                <h3>3. Summing Over Paths</h3>
+                <div class="ascii-diagram">
+        y1 --&gt;
+       /        \
+      /          L
+     x
+      \          /
+       \        /
+        y2 --&gt;
+
+   dL/dx = (dL/dy1)(dy1/dx) + (dL/dy2)(dy2/dx)
+           \______path 1______/  \_path 2_/
+                </div>
+
+                <h3>4. Vanishing Product in Deep Nets</h3>
+                <div class="ascii-diagram">
+layer 1    layer 2    layer 3    ...   layer 50
+   0.3  &times;  0.3  &times;  0.3  &times;  ...  &times;  0.3  = 3&times;10&#8315;&#178;&#8304;
+
+A chain of small derivatives &rarr; gradient vanishes.
+A chain of large derivatives &rarr; gradient explodes.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: y = e^(2x)</h3>
+                <div class="math">
+u = 2x,  y = e^u
+
+du/dx = 2,  dy/du = e^u = e^(2x)
+
+dy/dx = e^(2x) &times; 2 = 2e^(2x)
+                </div>
+
+                <h3>Example 2: y = ln(5x + 2)</h3>
+                <div class="math">
+u = 5x + 2,  y = ln u
+
+du/dx = 5,  dy/du = 1/u = 1/(5x+2)
+
+dy/dx = 5/(5x+2)
+                </div>
+
+                <h3>Example 3: Backprop through one neuron</h3>
+                <div class="math">
+Data: x = 1, y = 0.5.  w = 0.3, b = 0.1, sigmoid activation.
+
+z = 0.3&times;1 + 0.1 = 0.4
+a = sigmoid(0.4) &asymp; 0.599
+L = (0.5 - 0.599)&sup2; &asymp; 0.0098
+
+dL/da = -2(0.5-0.599) &asymp; 0.198
+da/dz = a(1-a) &asymp; 0.599 &times; 0.401 &asymp; 0.240
+dz/dw = x = 1
+
+dL/dw = 0.198 &times; 0.240 &times; 1 &asymp; 0.0475
+
+Gradient descent: w &larr; w - &eta; &times; 0.0475
+The chain rule computed exactly how w should change!
+                </div>
+
+                <h3>Example 4: Multi-path chain rule</h3>
+                <div class="math">
+L = u&sup2; + v&sup2;,   u = 3x,   v = 2x
+
+dL/dx = (dL/du)(du/dx) + (dL/dv)(dv/dx)
+      = (2u)(3) + (2v)(2)
+      = 6u + 4v
+      = 6(3x) + 4(2x) = 18x + 8x = 26x
+
+Direct check: L = 9x&sup2; + 4x&sup2; = 13x&sup2;, dL/dx = 26x  &check;
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Factory Analogy</h3>
+                <p>Steel &rarr; body &rarr; engine &rarr; car. If each car needs 4 wheels and each wheel needs 5 bolts, each car needs 4 &times; 5 = 20 bolts. Each step's "rate per unit" multiplies — that's the chain rule in production.</p>
+
+                <h3>2. The Currency Exchange Analogy</h3>
+                <p>1 USD buys 80 INR, 1 INR buys 0.02 EUR. So 1 USD buys 80 &times; 0.02 = 1.6 EUR. Exchange rates multiply across hops — exactly the chain rule, and exactly how errors flow backward through a network.</p>
+
+                <h3>3. The Marble Drop Analogy</h3>
+                <p>Drop a marble into a system of ramps. How fast it exits depends on each ramp's slope multiplied together. A single steep ramp speeds it up hugely; a flat ramp nearly stops it — mirroring gradient products through layers.</p>
+
+                <h3>4. The Microphone Feedback Analogy</h3>
+                <p>Microphone &rarr; amplifier &rarr; speaker &rarr; microphone. Each loop multiplies the signal; the chain rule tells you how a change anywhere in the loop amplifies around the whole cycle — like gradients around a recurrent network.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Manual Backprop Through One Neuron</h3>
+                <pre><code>import math
+
+# Forward pass
+x, y = 1.0, 0.5
+w, b = 0.3, 0.1
+
+z = w * x + b
+a = 1 / (1 + math.exp(-z))       # sigmoid
+loss = (y - a) ** 2
+
+# Backward pass -- the chain rule, one factor at a time
+dL_da = -2 * (y - a)             # dL/da
+da_dz = a * (1 - a)              # da/dz (sigmoid derivative)
+dz_dw = x                        # dz/dw
+dz_db = 1                        # dz/db
+
+# Chain them together
+dL_dw = dL_da * da_dz * dz_dw    # -&gt; 0.0475
+dL_db = dL_da * da_dz * dz_db
+
+print(f"loss = {loss:.4f}")
+print(f"dL/dw = {dL_dw:.4f}")    # how much w should change
+print(f"dL/db = {dL_db:.4f}")
+
+# One training step
+lr = 0.5
+w -= lr * dL_dw
+b -= lr * dL_db
+print(f"new w = {w:.4f}, new b = {b:.4f}")
+</code></pre>
+
+                <h3>Python: Same Thing in PyTorch (autograd)</h3>
+                <pre><code>import torch
+
+x = torch.tensor(1.0)
+y = torch.tensor(0.5)
+w = torch.tensor(0.3, requires_grad=True)
+b = torch.tensor(0.1, requires_grad=True)
+
+# Forward pass
+z = w * x + b
+a = torch.sigmoid(z)
+loss = (y - a) ** 2
+
+loss.backward()          # chain rule, done automatically
+
+print(w.grad.item())     # ~0.0475 -- matches our manual math!
+print(b.grad.item())     # same chain, dz/db = 1
+
+# Update
+with torch.no_grad():
+    w -= 0.5 * w.grad
+    b -= 0.5 * b.grad
+print(w.item(), b.item())
+</code></pre>
+
+                <h3>Python: Verify the Chain Rule Numerically</h3>
+                <pre><code># y = (3x+1)^2 -- chain rule says dy/dx = 6(3x+1)
+def f(x):
+    return (3 * x + 1) ** 2
+
+def derivative(f, x, h=1e-6):
+    return (f(x + h) - f(x - h)) / (2 * h)
+
+x = 2.0
+numeric = derivative(f, x)
+analytic = 6 * (3 * x + 1)
+
+print(f"numeric: {numeric:.6f}")   # 42.000000
+print(f"analytic: {analytic:.6f}") # 42.000000
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>If y = f(g(x)), then dy/dx = :
+                        <ol type="a">
+                            <li>f'(g(x)) &times; g'(x)</li>
+                            <li>f'(x) + g'(x)</li>
+                            <li>f(g'(x))</li>
+                            <li>f'(x) &times; g'(x)</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of (3x + 1)&sup2; is:
+                        <ol type="a">
+                            <li>2(3x+1)</li>
+                            <li>6(3x+1)</li>
+                            <li>3(3x+1)</li>
+                            <li>(3x+1)</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of e^(2x) is:
+                        <ol type="a">
+                            <li>e^(2x)</li>
+                            <li>2x e^(2x)</li>
+                            <li>2e^(2x)</li>
+                            <li>e&sup2;</li>
+                        </ol>
+                    </li>
+                    <li>Backpropagation is based on:
+                        <ol type="a">
+                            <li>The power rule</li>
+                            <li>The chain rule</li>
+                            <li>The product rule</li>
+                            <li>The quotient rule</li>
+                        </ol>
+                    </li>
+                    <li>For L = u&sup2; + v&sup2; with u,v depending on x, dL/dx = :
+                        <ol type="a">
+                            <li>(dL/du)(du/dx) + (dL/dv)(dv/dx)</li>
+                            <li>(dL/du)(du/dx)</li>
+                            <li>(dL/du)(dv/dx)</li>
+                            <li>dL/du + dL/dv</li>
+                        </ol>
+                    </li>
+                    <li>A chain of 50 local derivatives each 0.3 produces a gradient of about:
+                        <ol type="a">
+                            <li>15</li>
+                            <li>3&times;10&#8315;&#178;&#8304; (vanishing)</li>
+                            <li>0.3</li>
+                            <li>1</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of ln(5x + 2) is:
+                        <ol type="a">
+                            <li>1/(5x+2)</li>
+                            <li>5 ln(5x+2)</li>
+                            <li>5/(5x+2)</li>
+                            <li>ln(5)</li>
+                        </ol>
+                    </li>
+                    <li>In the chain dL/dw = (dL/da)(da/dz)(dz/dw), which is the sigmoid derivative?
+                        <ol type="a">
+                            <li>dL/da</li>
+                            <li>da/dz</li>
+                            <li>dz/dw</li>
+                            <li>dL/dw</li>
+                        </ol>
+                    </li>
+                    <li>Why is propagation "back"ward?
+                        <ol type="a">
+                            <li>Networks only run in reverse</li>
+                            <li>Math requires it</li>
+                            <li>Local derivatives are reused cheaply from output to input</li>
+                            <li>Loss comes first</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of sin(3x) is:
+                        <ol type="a">
+                            <li>cos(3x)</li>
+                            <li>3cos(3x)</li>
+                            <li>-3sin(3x)</li>
+                            <li>sin(3)</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(c), 4(b), 5(a), 6(b), 7(c), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Verify the chain rule numerically for e^(3x&sup2;), comparing analytic and numeric derivatives.</li>
+                    <li>Implement manual backprop for a 2-neuron network (one hidden neuron) and match PyTorch's gradients.</li>
+                    <li>Write a function that computes the multi-path chain rule for L = u&sup2;+v&sup2; with u=3x, v=2x, and compare to direct differentiation.</li>
+                    <li>Simulate a 30-layer chain of local derivatives and print the final gradient (demonstrate vanishing).</li>
+                    <li>In PyTorch, build a 3-layer MLP, run one backward pass, and print the gradient norms per layer.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Mini Autograd</strong>: build a tiny automatic differentiation library supporting add, mul, and a few primitives; verify against numeric gradients.</li>
+                    <li><strong>Backprop Visualizer</strong>: ASCII-diagram a small network, annotate each local derivative, and show the gradient product along one path.</li>
+                    <li><strong>Vanishing/Exploding Explorer</strong>: compare gradient norms across sigmoid vs ReLU networks and explain the difference with the chain rule.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>State the chain rule and prove it with a simple example.</li>
+                    <li>How does the chain rule enable backpropagation?</li>
+                    <li>Explain the multivariate (multi-path) chain rule.</li>
+                    <li>Why can deep chains cause vanishing or exploding gradients?</li>
+                    <li>What is automatic differentiation, and how does it implement the chain rule?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Differentiate y = (x&sup2;+1)&sup3; using the chain rule and verify by expansion.</li>
+                    <li>Walk through the full derivative chain for one neuron: dL/dW = (dL/da)(da/dz)(dz/dW), naming each factor.</li>
+                    <li>If local derivatives were 2, 3, and 4 along a path, what's the path gradient?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why did ReLU replace sigmoid in deep networks? Use the chain rule to explain.</li>
+                    <li>What does <code>loss.backward()</code> actually compute?</li>
+                    <li>How would you detect and fix a vanishing gradient with the chain rule in mind?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Forgetting the inner derivative</td>
+                            <td>d/dx(3x+1)&sup2; = 2(3x+1), missing the 3</td>
+                            <td>Always multiply by g'(x): 2(3x+1)&times;3</td>
+                        </tr>
+                        <tr>
+                            <td>Adding rates instead of multiplying</td>
+                            <td>Writing dy/dx = dy/du + du/dx</td>
+                            <td>Rates MULTIPLY along a single path</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring multiple paths</td>
+                            <td>Missing a branch in the computational graph</td>
+                            <td>Sum over ALL paths from the variable to the loss</td>
+                        </tr>
+                        <tr>
+                            <td>Applying the chain rule to sums of independent terms</td>
+                            <td>Chain-ruling f(x) + g(x)</td>
+                            <td>Sum rule for sums; chain rule only for composition</td>
+                        </tr>
+                        <tr>
+                            <td>Order of multiplication in backprop</td>
+                            <td>Multiplying factors in the wrong direction</td>
+                            <td>Start from the loss and work backward; order follows the graph</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing the derivative of the outer and inner function</td>
+                            <td>Writing f'(g(x)) as f'(x) evaluated at x</td>
+                            <td>Evaluate f' at g(x), then multiply by g'(x)</td>
+                        </tr>
+                        <tr>
+                            <td>Not zeroing gradients in training loops</td>
+                            <td>Old gradients accumulate — a "chain" of wrong updates</td>
+                            <td>zero_grad() before every backward pass</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                    CHAIN RULE CHEAT SHEET                   │
+├───────────────────────────────────────────────────────────┤
+│  • dy/dx = dy/du &times; du/dx  (rates multiply)              │
+│  • For y = f(g(x)): f'(g(x)) &times; g'(x)                    │
+│  • Multi-path: sum of products over all paths             │
+│  • Example: d/dx(3x+1)&sup2; = 6(3x+1)                      │
+│  • Backprop = chain rule across the network               │
+│  • dL/dw = (dL/da)(da/dz)(dz/dw)                          │
+│  • Product of small factors &rarr; vanishing gradient        │
+│  • Product of large factors &rarr; exploding gradient        │
+│  • autograd: loss.backward() does it all                   │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Chain rule</strong>: <code>dy/dx = (dy/du)(du/dx)</code></li>
+                    <li><strong>Multi-path</strong>: <code>dL/dx = &Sigma;&#8346; (&part;L/&part;y&#8346;)(dy&#8346;/dx)</code></li>
+                    <li><strong>Neuron gradient</strong>: <code>dL/dW = (dL/da)(da/dz)(dz/dW)</code></li>
+                    <li><strong>Sigmoid link</strong>: <code>da/dz = a(1-a)</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Rates multiply, paths add"</strong> — the whole rule in 4 words</li>
+                    <li><strong>"Outer &times; inner"</strong> — outer derivative times inner derivative</li>
+                    <li><strong>"Backprop = chain rule, backwards"</strong> — one sentence to rule them all</li>
+                    <li><strong>ML hook</strong>: product of many factors &rarr; vanishing/exploding — why activations matter</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter11.html" class="prev">&laquo; Previous: Chapter 11 - Gradients</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter13.html" class="next">Next: Chapter 13 - Optimization &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

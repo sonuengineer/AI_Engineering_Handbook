@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 5: Matrix Multiplication - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Matrix Multiplication</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Matrix Multiplication</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Matrix Multiplication?</h3>
+                <p>Matrix multiplication combines two matrices into a third. The entry at row i, column j of the result is the <strong>dot product of row i of the first matrix with column j of the second</strong>.</p>
+
+                <div class="math">
+(A &times; B)&#8346;&#8349; = &Sigma;&#8348; A&#8346;&#8348; &times; B&#8348;&#8349;
+
+(result entry i,j) = (row i of A) &middot; (column j of B)
+                </div>
+
+                <h3>Shape Rule (the golden rule)</h3>
+                <div class="ascii-diagram">
+A (m &times; k)   &times;   B (k &times; n)   =   C (m &times; n)
+     ^              ^
+     |              |
+     +--- must match ---+
+        (inner dimensions)
+
+Result has: outer dimensions (m &times; n)
+                </div>
+                <p>If the inner dimensions don't match, multiplication is <strong>undefined</strong>. This is the #1 source of shape errors in deep learning.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Rows meet columns</h3>
+                <p>Think of matrix multiplication as a <strong>meeting</strong>: each row of the left matrix shakes hands with each column of the right matrix, and the handshake score (dot product) lands in the result cell:</p>
+
+                <div class="ascii-diagram">
+        B columns
+      [  1   2  ]
+A rows[ 3   4  ]    &times;    [ 5   6 ]
+                     [ 7   8 ]
+         |             |
+         v             v
+   row1 &middot; col1 = 1&times;5 + 2&times;7 = 19   &rarr;  C[0][0]
+   row1 &middot; col2 = 1&times;6 + 2&times;8 = 22   &rarr;  C[0][1]
+   row2 &middot; col1 = 3&times;5 + 4&times;7 = 43   &rarr;  C[1][0]
+   row2 &middot; col2 = 3&times;6 + 4&times;8 = 50   &rarr;  C[1][1]
+                </div>
+
+                <h3>As composing transformations</h3>
+                <p>If A stretches space and B rotates space, then <code>B &times; A</code> (or <code>A &times; B</code>) is "do A first, then B". Matrix multiplication is how you <strong>chain transformations</strong> — exactly what a multi-layer network does.</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>Matrix multiplication is <strong>"every row dot every column."</strong> Once you visualize that grid of handshakes, everything else — layers, attention, projections — follows.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>~200 BC</td>
+                            <td>Chinese and Babylonian arrays solve linear systems (proto-matrices)</td>
+                        </tr>
+                        <tr>
+                            <td>1844</td>
+                            <td>Eisenstein sketches matrix multiplication rules</td>
+                        </tr>
+                        <tr>
+                            <td>1858</td>
+                            <td>Cayley defines matrix multiplication rigorously and shows AB &ne; BA in general</td>
+                        </tr>
+                        <tr>
+                            <td>1888</td>
+                            <td>Peano unifies linear transformations and matrices</td>
+                        </tr>
+                        <tr>
+                            <td>1969</td>
+                            <td>Strassen finds a faster algorithm (breaking the naive O(n&sup3;))</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>DeepMind's AlphaTensor discovers even faster matrix multiplication algorithms</td>
+                        </tr>
+                        <tr>
+                            <td>Today</td>
+                            <td>GPU tensor cores make matrix multiplication the #1 workload in AI</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Naive matrix multiplication is <code>O(n&sup3;)</code>. AlphaTensor (2022) found a way to multiply 4&times;4 matrices with 47 multiplications instead of 64 — the first improvement in decades, discovered by an AI.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Matrix Multiplication Runs the AI World</h3>
+
+                <h4>1. Fully connected layers</h4>
+                <div class="math">
+h = W &times; x + b
+(1 &times; 128) = (128 &times; 784) &times; (784 &times; 1) + (128)
+                </div>
+
+                <h4>2. Batched inference</h4>
+                <p>Process 32 images at once: <code>(32 &times; 784) @ (784 &times; 128) = (32 &times; 128)</code>. The batch dimension just goes along for the ride.</p>
+
+                <h4>3. Attention in transformers</h4>
+                <div class="math">
+scores = (Q &times; K&#8319;) / &radic;d
+attention = softmax(scores) &times; V
+                </div>
+                <p>Every transformer token interaction is matrix multiplication — this is why GPUs with "tensor cores" accelerate LLMs so dramatically.</p>
+
+                <h4>4. Projection matrices</h4>
+                <p>Projecting embeddings into lower or higher dimensions is one matrix multiply. The "embedding matrix" of a vocabulary is multiplied to look up word vectors.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>Optimizing matrix multiplication (blocking, vectorization, tensor cores) is the difference between a slow model and a fast one. Libraries like cuBLAS already do this — you just write <code>@</code>.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Full Rule</h3>
+                <div class="math">
+A (m&times;k) &times; B (k&times;n) = C (m&times;n)
+
+C&#8346;&#8349; = A&#8346;&#8321;B&#8321;&#8349; + A&#8346;&#8322;B&#8322;&#8349; + ... + A&#8346;&#8348;B&#8348;&#8349;
+       = &Sigma;&#8330;&#8332;&#8338;&#8321; A&#8346;&#8338;B&#8338;&#8349;      (sum over k terms)
+                </div>
+
+                <h3>2. Worked 2&times;2 Example</h3>
+                <div class="math">
+[ 1  2 ] &times; [ 5  6 ]   =   [ 1&times;5+2&times;7   1&times;6+2&times;8 ]   =   [ 19  22 ]
+[ 3  4 ]   [ 7  8 ]       [ 3&times;5+4&times;7   3&times;6+4&times;8 ]       [ 43  50 ]
+                </div>
+
+                <h3>3. Matrix &times; Vector (a special case)</h3>
+                <div class="math">
+[ 1  2 ] [ x ]   =   [ 1x + 2y ]
+[ 3  4 ] [ y ]       [ 3x + 4y ]
+
+Example with x=2, y=1:
+[ 1  2 ] [ 2 ]   =   [ 4 ]
+[ 3  4 ] [ 1 ]       [ 10 ]
+                </div>
+
+                <h3>4. Key Properties</h3>
+                <ul>
+                    <li><strong>Associative</strong>: <code>(AB)C = A(BC)</code> — order of grouping doesn't matter</li>
+                    <li><strong>NOT commutative</strong>: <code>AB &ne; BA</code> in general (very important!)</li>
+                    <li><strong>Identity</strong>: <code>AI = IA = A</code></li>
+                    <li><strong>Distributive</strong>: <code>A(B + C) = AB + AC</code></li>
+                    <li><strong>Transpose</strong>: <code>(AB)&#8319; = B&#8319;A&#8319;</code> (flips the order!)</li>
+                </ul>
+
+                <h3>5. Matrix &times; Identity &times; Matrix</h3>
+                <div class="math">
+A &times; I = A     and     I &times; A = A
+
+[ 2  3 ] [ 1  0 ]   =   [ 2  3 ]
+[ 5  7 ] [ 0  1 ]       [ 5  7 ]
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Dimension Compatibility Check</h3>
+                <div class="ascii-diagram">
+   A        B        C
+(m &times; k)(k &times; n) = (m &times; n)
+   ^        ^
+   |        |
+   +-- SAME --+
+
+   OK:  (2 &times; 3) &times; (3 &times; 4) = (2 &times; 4)
+   BAD: (2 &times; 3) &times; (2 &times; 4)  -- 3 &ne; 2
+                </div>
+
+                <h3>2. Row &times; Column Handshake</h3>
+                <div class="ascii-diagram">
+   A rows:                        B columns:
+  [ a b c ]       &times;          [ x ]      =   a&times;x + b&times;y + c&times;z
+                                [ y ]
+                                [ z ]
+   (one row, one column, dot product)
+                </div>
+
+                <h3>3. Building the Whole Result Grid</h3>
+                <div class="ascii-diagram">
+   C[i][j] = row i of A &middot; column j of B
+
+        col0   col1
+      +------+------+
+row0  | 19   | 22   |
+      +------+------+
+row1  | 43   | 50   |
+      +------+------+
+   each cell = one dot product
+                </div>
+
+                <h3>4. Why AB &ne; BA (Order Matters)</h3>
+                <div class="ascii-diagram">
+A = rotate 90&deg;,  B = stretch x&times;2
+
+B&times;A (stretch THEN rotate):
+   square &rarr; wide rect &rarr; tall rect
+
+A&times;B (rotate THEN stretch):
+   square &rarr; rotated &rarr; stretched sideways
+
+Different final shapes! Order changes the result.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Multiply a 2&times;3 by a 3&times;2 matrix</h3>
+                <div class="math">
+A = [ 1  2  3 ]      B = [ 7  8 ]
+    [ 4  5  6 ]          [ 9  10 ]
+                         [ 11 12 ]
+
+(2&times;3) &times; (3&times;2) = (2&times;2)   -- shapes are compatible
+
+C[0][0] = 1&times;7 + 2&times;9 + 3&times;11 = 7 + 18 + 33 = 58
+C[0][1] = 1&times;8 + 2&times;10 + 3&times;12 = 8 + 20 + 36 = 64
+C[1][0] = 4&times;7 + 5&times;9 + 6&times;11 = 28 + 45 + 66 = 139
+C[1][1] = 4&times;8 + 5&times;10 + 6&times;12 = 32 + 50 + 72 = 154
+
+C = [ 58   64 ]
+    [ 139  154 ]
+                </div>
+
+                <h3>Example 2: Show AB &ne; BA</h3>
+                <div class="math">
+A = [ 1  2 ]      B = [ 0  1 ]
+    [ 3  4 ]          [ 1  0 ]
+
+AB = [ 1&times;0+2&times;1   1&times;1+2&times;0 ] = [ 2  1 ]
+     [ 3&times;0+4&times;1   3&times;1+4&times;0 ]   [ 4  3 ]
+
+BA = [ 0&times;1+1&times;3   0&times;2+1&times;4 ] = [ 3  4 ]
+     [ 1&times;1+0&times;3   1&times;2+0&times;4 ]   [ 1  2 ]
+
+AB &ne; BA  &check;  -- matrix multiplication is NOT commutative
+                </div>
+
+                <h3>Example 3: A Linear Layer in Disguise</h3>
+                <div class="math">
+W = [ 0.5  -1   ]      x = [ 2 ]      b = [ 1 ]
+    [ 0.25  0.75 ]          [ 3 ]          [ 0 ]
+
+Wx = [ 0.5&times;2 + (-1)&times;3 ] = [ -2 ]
+     [ 0.25&times;2 + 0.75&times;3 ]   [ 2.75 ]
+
+Output = Wx + b = [ -1 ]
+                  [ 2.75 ]
+That's a neural layer: weights &times; input + bias.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Recipe Batches Analogy</h3>
+                <p>A is a table of recipes: rows are recipes, columns are ingredients. B is a table of prices: rows are ingredients, columns are stores. <code>A &times; B</code> gives the cost of each recipe at each store. Each cell is a sum of (amount &times; price) — a dot product of a recipe row and a price column.</p>
+
+                <h3>2. The Concert Ticket Analogy</h3>
+                <p>A says "how many people from each city attend each concert" (rows = cities, columns = concerts). B says "how many concerts in each venue" (rows = concerts, columns = venues). The product tells you people-by-venue, chaining the two tables.</p>
+
+                <h3>3. The Assembly Line Analogy</h3>
+                <p>A is the parts-to-machines mapping; B is the machines-to-products mapping. <code>A &times; B</code> is the direct parts-to-products mapping. Matrix multiplication composes two stages into one — like a factory floor plan.</p>
+
+                <h3>4. The Jigsaw Pieces Analogy</h3>
+                <p>Multiplication is like matching jigsaw tabs: the tabs of the first piece (its column count) must fit the slots of the second (its row count). Only compatible pieces connect, and the result is a bigger assembled picture.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Matrix Multiplication From Scratch</h3>
+                <pre><code>def matrix_multiply(A, B):
+    """Multiply matrices A (m x k) and B (k x n). Returns m x n."""
+    m = len(A)
+    k = len(A[0])
+    n = len(B[0])
+
+    # Shape check: inner dimensions must match
+    assert k == len(B), f"Cannot multiply {m}x{k} by {len(B)}x{n}"
+
+    # Build the result, one cell at a time
+    C = [[0] * n for _ in range(m)]
+    for i in range(m):
+        for j in range(n):
+            total = 0
+            for p in range(k):
+                total += A[i][p] * B[p][j]
+            C[i][j] = total
+    return C
+
+A = [[1, 2], [3, 4]]
+B = [[5, 6], [7, 8]]
+print(matrix_multiply(A, B))   # [[19, 22], [43, 50]]
+</code></pre>
+
+                <h3>Python: NumPy and the @ Operator</h3>
+                <pre><code>import numpy as np
+
+A = np.array([[1, 2], [3, 4]])
+B = np.array([[5, 6], [7, 8]])
+
+print(A @ B)          # matrix product: [[19 22] [43 50]]
+print(np.matmul(A, B))  # same
+print(A.dot(B))       # same
+
+# Element-wise * is DIFFERENT from matrix @
+print(A * B)          # [[5 12] [21 32]] -- not a matrix product!
+</code></pre>
+
+                <h3>Python: Neural Layer Shapes</h3>
+                <pre><code>import numpy as np
+
+# Batch of 32 samples, each 784 features (flattened images)
+X = np.random.randn(32, 784)
+
+# Weight matrix and bias of a linear layer (784 -&gt; 128)
+W = np.random.randn(784, 128) * 0.01
+b = np.random.randn(128)
+
+# Forward pass: h = X @ W + b
+h = X @ W + b
+print(h.shape)        # (32, 128)  -- batch preserved, features 128
+
+# Batched attention-style product: scores = Q @ K.T
+Q = np.random.randn(32, 64)
+K = np.random.randn(32, 64)
+scores = Q @ K.T      # (32, 32)
+print(scores.shape)   # (32, 32)  -- every pair of rows compared
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li><code>(3 &times; 4) &times; (4 &times; 5)</code> results in a matrix of size:
+                        <ol type="a">
+                            <li>4 &times; 4</li>
+                            <li>3 &times; 5</li>
+                            <li>5 &times; 3</li>
+                            <li>4 &times; 5</li>
+                        </ol>
+                    </li>
+                    <li>Which multiplication is <strong>not</strong> defined?
+                        <ol type="a">
+                            <li>(2 &times; 3) &times; (3 &times; 4)</li>
+                            <li>(2 &times; 3) &times; (2 &times; 4)</li>
+                            <li>(4 &times; 4) &times; (4 &times; 1)</li>
+                            <li>(1 &times; 3) &times; (3 &times; 1)</li>
+                        </ol>
+                    </li>
+                    <li><code>[1 2; 3 4] &times; [1 0; 0 1]</code> equals:
+                        <ol type="a">
+                            <li>[2 0; 0 4]</li>
+                            <li>[1 2; 3 4]</li>
+                            <li>[0 0; 0 0]</li>
+                            <li>Undefined</li>
+                        </ol>
+                    </li>
+                    <li>Matrix multiplication is:
+                        <ol type="a">
+                            <li>Commutative always</li>
+                            <li>Never commutative</li>
+                            <li>Not commutative in general</li>
+                            <li>Same as addition</li>
+                        </ol>
+                    </li>
+                    <li><code>[1 2] &times; [3; 4]</code> equals:
+                        <ol type="a">
+                            <li>[3, 8]</li>
+                            <li>11</li>
+                            <li>[3; 8]</li>
+                            <li>7</li>
+                        </ol>
+                    </li>
+                    <li>The entry C[i][j] of a product AB is:
+                        <ol type="a">
+                            <li>Column i of A dot Row j of B</li>
+                            <li>Row i of A dot Column j of B</li>
+                            <li>A[i][j] + B[i][j]</li>
+                            <li>Row j of A dot Column i of B</li>
+                        </ol>
+                    </li>
+                    <li><code>(AB)&#8319;</code> equals:
+                        <ol type="a">
+                            <li>A&#8319;B&#8319;</li>
+                            <li>B&#8319;A&#8319;</li>
+                            <li>AB</li>
+                            <li>A&#8315;&#185;B&#8315;&#185;</li>
+                        </ol>
+                    </li>
+                    <li>A neural layer mapping 784 &rarr; 128 uses a weight matrix of shape:
+                        <ol type="a">
+                            <li>(784, 128)</li>
+                            <li>(128, 784)</li>
+                            <li>(784, 784)</li>
+                            <li>(128, 128)</li>
+                        </ol>
+                    </li>
+                    <li>Batching 32 samples through the layer above gives an output shape:
+                        <ol type="a">
+                            <li>(32, 784)</li>
+                            <li>(784, 32)</li>
+                            <li>(32, 128)</li>
+                            <li>(128, 32)</li>
+                        </ol>
+                    </li>
+                    <li>In <code>A &times; B &times; C</code>, associativity means:
+                        <ol type="a">
+                            <li>(AB)C = A(BC)</li>
+                            <li>AB = BA</li>
+                            <li>A + B = B + A</li>
+                            <li>Only one order is allowed</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(c), 5(b), 6(b), 7(b), 8(a), 9(c), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement <code>matrix_multiply</code> from scratch and compare with NumPy on random matrices.</li>
+                    <li>Write a function that raises a 2&times;2 matrix to a power by repeated multiplication.</li>
+                    <li>Verify <code>(AB)&#8319; = B&#8319;A&#8319;</code> for 100 random matrices.</li>
+                    <li>Simulate a batch of 64 samples through a layer (784 &rarr; 256 &rarr; 10) with two matmuls and print all shapes.</li>
+                    <li>Check how long a naive triple-loop multiplication takes vs <code>np.matmul</code> for 200&times;200 matrices.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Recipe Cost Calculator</strong>: given a recipe&times;ingredient matrix and an ingredient&times;price matrix, compute cost per recipe.</li>
+                    <li><strong>Mini Two-Layer Net</strong>: implement forward pass with two weight matrices and print the shapes after each step.</li>
+                    <li><strong>Attention-Score Simulator</strong>: build Q, K, V for 5 tokens and compute the raw attention scores matrix.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>State the rule for multiplying two matrices and the dimension condition.</li>
+                    <li>Why is matrix multiplication not commutative? Give an example.</li>
+                    <li>What is the computational complexity of naive matrix multiplication?</li>
+                    <li>Explain <code>(AB)&#8319; = B&#8319;A&#8319;</code>. Why does the order flip?</li>
+                    <li>What is the difference between element-wise multiplication and matrix multiplication?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Compute <code>[1 2 3; 4 5 6] &times; [1; 2; 3]</code>.</li>
+                    <li>Find two 2&times;2 matrices where AB = 0 but neither is the zero matrix.</li>
+                    <li>How many multiplications does a naive (n&times;n)(n&times;n) product need?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Explain why GPUs are so good at matrix multiplication.</li>
+                    <li>Walk through the shapes in a single transformer attention computation.</li>
+                    <li>Why do we batch data? How does batching change the shapes?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Multiplying with mismatched inner dimensions</td>
+                            <td>(2&times;3) &times; (2&times;4) — the 3 and 2 don't match</td>
+                            <td>Always check: columns of A == rows of B</td>
+                        </tr>
+                        <tr>
+                            <td>Using <code>*</code> instead of <code>@</code> in NumPy</td>
+                            <td><code>A * B</code> does element-wise, not matrix product</td>
+                            <td>Use <code>A @ B</code> or <code>np.matmul(A, B)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Assuming AB = BA</td>
+                            <td>Reordering multiplications when deriving formulas</td>
+                            <td>Keep the order; verify with a quick example</td>
+                        </tr>
+                        <tr>
+                            <td>Wrong result shape reasoning</td>
+                            <td>Thinking (3&times;4)&times;(4&times;5) gives (4&times;4)</td>
+                            <td>Result = (outer rows of A, outer cols of B) = (3&times;5)</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the transpose in <code>(AB)&#8319;</code></td>
+                            <td>Writing <code>A&#8319;B&#8319;</code></td>
+                            <td>Order flips: <code>(AB)&#8319; = B&#8319;A&#8319;</code></td>
+                        </tr>
+                        <tr>
+                            <td>Off-by-one in loops when multiplying by hand</td>
+                            <td>Missing the last inner term in a dot product</td>
+                            <td>Sum over all k terms: <code>&Sigma; A[i][p]*B[p][j]</code> for p in 0..k-1</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing weight orientation in layers</td>
+                            <td>Using <code>x @ W</code> when the layer needs <code>W @ x</code></td>
+                            <td>Match the orientation to the shapes you printed — test with real shapes</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│              MATRIX MULTIPLICATION CHEAT SHEET              │
+├───────────────────────────────────────────────────────────┤
+│  • C[i][j] = row i of A &middot; column j of B                  │
+│  • (m&times;k) &times; (k&times;n) = (m&times;n)   -- inner match    │
+│  • AB &ne; BA  (NOT commutative)                           │
+│  • (AB)C = A(BC)  (associative)                           │
+│  • AI = IA = A  (identity)                                │
+│  • (AB)&#8319; = B&#8319;A&#8319;  (transpose flips order)        │
+│  • Naive cost: O(m&times;k&times;n)                           │
+│  • ML: h = W@x + b; attention = softmax(QK&#8319;/&radic;d)V   │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Entry rule</strong>: <code>C&#8346;&#8349; = &Sigma;&#8348; A&#8346;&#8348;B&#8348;&#8349;</code></li>
+                    <li><strong>Shapes</strong>: <code>(m&times;k) &times; (k&times;n) &rarr; (m&times;n)</code></li>
+                    <li><strong>Non-commutative</strong>: <code>AB &ne; BA</code></li>
+                    <li><strong>Transpose of product</strong>: <code>(AB)&#8319; = B&#8319;A&#8319;</code></li>
+                    <li><strong>Layer</strong>: <code>h = W&times;x + b</code></li>
+                    <li><strong>Attention scores</strong>: <code>QK&#8319;/&radic;d</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Row &middot; Column"</strong> — every cell is one dot product</li>
+                    <li><strong>"Inner match, outer result"</strong> for shapes</li>
+                    <li><strong>"Order matters"</strong> — AB is not BA; transpose flips order</li>
+                    <li><strong>ML hook</strong>: every forward pass is a chain of <code>@</code> operations</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - Matrices</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Eigenvalues &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

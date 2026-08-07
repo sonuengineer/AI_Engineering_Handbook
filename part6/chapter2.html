@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 2: AlexNet - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part6">Part 6 &middot; ImageNet Story</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: AlexNet</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 6: ImageNet Story</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Why ImageNet Changed AI</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: AlexNet</a></li>
+                    <li><a href="chapter3.html">Chapter 3: CNN Revolution</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: AlexNet</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+                
+                <h3>What is AlexNet?</h3>
+                <p>AlexNet एक convolutional neural network (CNN) architecture है जिसे Alex Krizhevsky, Ilya Sutskever, और Geoffrey Hinton ने 2012 में develop किया था। इसने ILSVRC 2012 competition में 15.3% top-5 error rate के साथ जीत हासिल की, जो second place (26.2%) से बहुत बेहतर था।</p>
+                
+                <h3>Key Innovations</h3>
+                <ol>
+                    <li><strong>ReLU Activation:</strong> Sigmoid/tanh के बजाय ReLU use किया - faster training, vanishing gradient problem solve किया</li>
+                    <li><strong>Dropout:</strong> Fully connected layers में dropout (p=0.5) - overfitting prevent किया</li>
+                    <li><strong>Data Augmentation:</strong> Random crops, horizontal flips, PCA color jittering - effectively dataset बढ़ाया</li>
+                    <li><strong>GPU Training:</strong> 2 GTX 580 GPUs पर parallel training - 60M parameters train करना possible बनाया</li>
+                    <li><strong>LRN (Local Response Normalization):</strong> Lateral inhibition mimic करना - कुछ improvement दिया</li>
+                    <li><strong>Overlapping Pooling:</strong> Stride < pool size - spatial information बेहतर preserve किया</li>
+                </ol>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>क्यों AlexNet ने सब कुछ बदल दिया?</h3>
+                <p>AlexNet से पहले, computer vision में "hand-crafted features" use होते थे - engineers manually design करते थे features जैसे SIFT, HOG। AlexNet ने दिखाया कि <strong>features automatically learn किए जा सकते हैं</strong> data से।</p>
+                
+                <p>सोचिए: पहले आप एक बच्चे को बताते थे "बिल्ली के कान नुकीले होते हैं, पूंछ लंबी होती है" (hand-crafted features)। AlexNet ने बच्चे को बस हजारों बिल्लियों की फोटो दिखाईं और बच्चे ने खुद सीख लिया कि बिल्ली कैसी दिखती है (learned features)।</p>
+
+                <div class="ascii-diagram>
+Traditional CV Pipeline:          AlexNet Pipeline:
+┌─────────────────────┐           ┌─────────────────────┐
+│   Image             │           │   Image             │
+│       │             │           │       │             │
+│       ▼             │           │       ▼             │
+│  Hand-crafted       │           │  Conv1 → Conv2 →    │
+│  Features (SIFT,    │           │  Conv3 → Conv4 →    │
+│  HOG, etc.)         │           │  Conv5 → FC6 →      │
+│       │             │           │  FC7 → FC8          │
+│       ▼             │           │  (All Learned!)     │
+│  Classifier         │           │       │             │
+│  (SVM, etc.)        │           │       ▼             │
+│       │             │           │  Class Probabilities│
+│       ▼             │           └─────────────────────┘
+│  Prediction         │
+└─────────────────────┘
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+                
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2009-2011</td>
+                            <td>Krizhevsky works on CNNs with Hinton at UToronto</td>
+                        </tr>
+                        <tr>
+                            <td>2011</td>
+                            <td>GPU implementation of CNN (cuda-convnet)</td>
+                        </tr>
+                        <tr>
+                            <td>Sep 2012</td>
+                            <td>AlexNet paper published on arXiv</td>
+                        </tr>
+                        <tr>
+                            <td>Oct 2012</td>
+                            <td>ILSVRC 2012: AlexNet wins with 15.3% top-5 error</td>
+                        </tr>
+                        <tr>
+                            <td>Dec 2012</td>
+                            <td>NIPS 2012: AlexNet presented, standing ovation</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>AlexNet paper wins CVPR 2012 best paper award</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>Google acquires DNNresearch (Hinton's startup)</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>AlexNet paper cited 30,000+ times</td>
+                        </tr>
+                        <tr>
+                            <td>2024</td>
+                            <td>AlexNet paper cited 100,000+ times</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>The Moment That Changed AI</h4>
+                    <p>NIPS 2012 में जब Hinton ने AlexNet results present किए, audience को विश्वास नहीं हुआ। एक researcher ने पूछा: "Is this real?" Hinton ने जवाब दिया: "Yes, and it's going to change everything." वह सही थे।</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>AlexNet Architecture Details</h3>
+                <div class="ascii-diagram>
+AlexNet Architecture (60M parameters):
+┌────────────────────────────────────────────────────────────────────┐
+│ INPUT: 224×224×3 (actually 227×227×3 due to padding)              │
+├────────────────────────────────────────────────────────────────────┤
+│ CONV1: 96 filters, 11×11, stride 4, ReLU, LRN, Pool 3×3 s=2      │
+│        Output: 55×55×96  |  Params: 34,848                        │
+├────────────────────────────────────────────────────────────────────┤
+│ CONV2: 256 filters, 5×5, stride 1, pad 2, ReLU, LRN, Pool 3×3 s=2│
+│        Output: 27×27×256 |  Params: 614,400                       │
+├────────────────────────────────────────────────────────────────────┤
+│ CONV3: 384 filters, 3×3, stride 1, pad 1, ReLU                    │
+│        Output: 13×13×384 |  Params: 884,736                       │
+├────────────────────────────────────────────────────────────────────┤
+│ CONV4: 384 filters, 3×3, stride 1, pad 1, ReLU                    │
+│        Output: 13×13×384 |  Params: 1,327,104                     │
+├────────────────────────────────────────────────────────────────────┤
+│ CONV5: 256 filters, 3×3, stride 1, pad 1, ReLU, Pool 3×3 s=2     │
+│        Output: 6×6×256   |  Params: 884,736                       │
+├────────────────────────────────────────────────────────────────────┤
+│ FC6:   4096 units, ReLU, Dropout 0.5                              │
+│        Params: 37,748,736                                         │
+├────────────────────────────────────────────────────────────────────┤
+│ FC7:   4096 units, ReLU, Dropout 0.5                              │
+│        Params: 16,777,216                                         │
+├────────────────────────────────────────────────────────────────────┤
+│ FC8:   1000 units (Softmax)                                       │
+│        Params: 4,096,000                                          │
+├────────────────────────────────────────────────────────────────────┤
+│ TOTAL: ~60M parameters, ~650K units, ~1.1B FLOPs                 │
+└────────────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Two-GPU Parallel Training</h3>
+                <p>AlexNet को 2 GTX 580 GPUs (प्रत्येक 3GB VRAM) पर train किया गया था। Model इतना बड़ा था कि single GPU में fit नहीं होता था।</p>
+                
+                <div class="ascii-diagram>
+Two-GPU Split (Model Parallelism):
+┌─────────────────────────────────────────────────────────────┐
+│                     GPU 0                                   │
+│  CONV1 (48 filters) │ CONV2 (128 filters) │ CONV3 (192 f)  │
+│  CONV4 (192 filters)│ CONV5 (128 filters)                   │
+│  FC6 (2048 units)   │ FC7 (2048 units)                      │
+├─────────────────────────────────────────────────────────────┤
+│                     GPU 1                                   │
+│  CONV1 (48 filters) │ CONV2 (128 filters) │ CONV3 (192 f)  │
+│  CONV4 (192 filters)│ CONV5 (128 filters)                   │
+│  FC6 (2048 units)   │ FC7 (2048 units)                      │
+├─────────────────────────────────────────────────────────────┤
+│  FC8 (1000 units) - Merged on both GPUs                       │
+│                                                             │
+│  Communication: Only at CONV3, CONV4, CONV5, FC8             │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Data Augmentation Pipeline</h3>
+                <ol>
+                    <li><strong>Random 224×224 crops</strong> from 256×256 resized images (2048×2048 original → 256×256 → random crop)</li>
+                    <li><strong>Horizontal flips</strong> (50% probability)</li>
+                    <li><strong>PCA Color Jittering:</strong> RGB channels पर PCA करके principal components में noise add करना</li>
+                    <li><strong>Test time:</strong> 5 crops (4 corners + center) + horizontal flips = 10 predictions average</li>
+                </ol>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>ReLU Activation Function</h3>
+                <p>AlexNet ने ReLU (Rectified Linear Unit) popularize किया:</p>
+                <div class="math>
+f(x) = max(0, x)
+
+Derivative:
+f'(x) = 1 if x > 0
+f'(x) = 0 if x ≤ 0
+                </div>
+                
+                <p><strong>Advantages over Sigmoid/Tanh:</strong></p>
+                <ul>
+                    <li>No vanishing gradient for positive values</li>
+                    <li>Computationally cheaper (no exp)</li>
+                    <li>Sparse activation (many zeros)</li>
+                    <li>Faster convergence (6x faster per paper)</li>
+                </ul>
+
+                <h3>Local Response Normalization (LRN)</h3>
+                <p>Lateral inhibition in biological neurons से inspired:</p>
+                <div class="math>
+b_{x,y}^i = a_{x,y}^i / (k + α Σ_{j=max(0,i-n/2)}^{min(N-1,i+n/2)} (a_{x,y}^j)^2 )^β
+
+Where:
+i = feature map index
+x,y = spatial position
+N = total feature maps
+n = normalization window (AlexNet: n=5)
+k, α, β = hyperparameters (k=2, α=10⁻⁴, β=0.75)
+                </div>
+
+                <h3>Dropout</h3>
+                <p>Training के दौरान randomly neurons को zero कर देना:</p>
+                <div class="math>
+During training:
+y = x * m / (1-p)  where m ~ Bernoulli(1-p)
+
+During inference:
+y = x  (no dropout, but weights scaled by 1-p)
+                </div>
+                <p>AlexNet: p=0.5 in FC6 and FC7</p>
+
+                <h3>Overlapping Pooling</h3>
+                <p>Traditional: stride = pool size (non-overlapping)</p>
+                <p>AlexNet: stride < pool size (overlapping)</p>
+                <div class="ascii-diagram>
+Non-overlapping (stride=3, pool=3):    Overlapping (stride=2, pool=3):
+┌───┬───┬───┐                          ┌───┬───┬───┐
+│███│   │   │                          │███│███│   │
+├───┼───┼───┤                          ├───┼───┼───┤
+│   │███│   │                          │███│███│███│
+├───┼───┼───┤                          ├───┼───┼───┤
+│   │   │███│                          │   │███│███│
+└───┴───┴───┘                          └───┴───┴───┘
+Output: 3×3                            Output: 4×4 (more spatial info)
+                </div>
+
+                <h3>Parameter Count Breakdown</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Layer</th>
+                            <th>Parameters</th>
+                            <th>%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>CONV1</td>
+                            <td>34,848</td>
+                            <td>0.06%</td>
+                        </tr>
+                        <tr>
+                            <td>CONV2</td>
+                            <td>614,400</td>
+                            <td>1.0%</td>
+                        </tr>
+                        <tr>
+                            <td>CONV3</td>
+                            <td>884,736</td>
+                            <td>1.5%</td>
+                        </tr>
+                        <tr>
+                            <td>CONV4</td>
+                            <td>1,327,104</td>
+                            <td>2.2%</td>
+                        </tr>
+                        <tr>
+                            <td>CONV5</td>
+                            <td>884,736</td>
+                            <td>1.5%</td>
+                        </tr>
+                        <tr>
+                            <td><strong>FC6</strong></td>
+                            <td><strong>37,748,736</strong></td>
+                            <td><strong>62.9%</strong></td>
+                        </tr>
+                        <tr>
+                            <td><strong>FC7</strong></td>
+                            <td><strong>16,777,216</strong></td>
+                            <td><strong>28.0%</strong></td>
+                        </tr>
+                        <tr>
+                            <td><strong>FC8</strong></td>
+                            <td><strong>4,096,000</strong></td>
+                            <td><strong>6.8%</strong></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Total</strong></td>
+                            <td><strong>62,367,776</strong></td>
+                            <td><strong>100%</strong></td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+                <p><strong>Key insight:</strong> 97.7% parameters FC layers में हैं!</p>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Learned Filters Visualization (CONV1)</h3>
+                <div class="ascii-diagram>
+CONV1 Learned Filters (96 filters, 11×11×3):
+┌─────────────────────────────────────────────────────────────┐
+│  Gabor-like filters (edges at different orientations)       │
+│  Color blobs (color opponency: red-green, blue-yellow)      │
+│  Low-frequency patterns                                     │
+│                                                             │
+│  ████  ░░░░  █░░░  ░█░░  ░░█░  ░░░█  ██░░  ░░██  █░░█      │
+│  ████  ░░░░  ░█░░  █░░░  ░█░░  █░░░  ██░░  ░░██  █░░█      │
+│  ████  ░░░░  ░░█░  ░░░█  █░░░  ░█░░  ██░░  ░░██  █░░█      │
+│  ████  ░░░░  ░░░█  ░░█░  ░░█░  ░░█░  ██░░  ░░██  █░░█      │
+│                                                             │
+│  These are automatically learned! No human design.          │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>2. Feature Hierarchy</h3>
+                <div class="ascii-diagram>
+Layer-by-Layer Feature Evolution:
+┌─────────────────────────────────────────────────────────────┐
+│ CONV1 (11×11, stride 4): Edges, colors, simple gradients   │
+│  ████░░░░  ░░░░████  █░░░░░█  ░░████░░                      │
+├─────────────────────────────────────────────────────────────┤
+│ CONV2 (5×5): Textures, simple patterns, corners            │
+│  ██░░██░░  ░░██░░██  █░░█░░█░  ░██░░██░                    │
+├─────────────────────────────────────────────────────────────┤
+│ CONV3 (3×3): Parts - eyes, wheels, petals, handles         │
+│  █░░░░░░█  ░█░░░░█░  ░░████░░  ░░░████░░                   │
+├─────────────────────────────────────────────────────────────┤
+│ CONV4 (3×3): Complex parts - faces, car fronts, flowers    │
+│  ████████  ░░░██░░░░  ██░░░░██  ░░██████░░                 │
+├─────────────────────────────────────────────────────────────┤
+│ CONV5 (3×3): Objects - dogs, cars, cats, flowers           │
+│  ██░░░░░░██  ░░██████░░  ██░░░░░░██  ░░░░░░░░░░           │
+├─────────────────────────────────────────────────────────────┤
+│ FC6/FC7: High-level concepts, scene understanding           │
+│ FC8: 1000 class probabilities                               │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>3. Training Curve Comparison</h3>
+                <div class="ascii-diagram>
+Training Error (Top-1) over Epochs:
+Error %
+ 40 ┤╲ Traditional (Sigmoid)
+    │ ╲
+ 30 ┤  ╲
+    │   ╲
+ 20 ┤    ╲        AlexNet (ReLU)
+    │     ╲      ╱
+ 10 ┤      ╲    ╱
+    │       ╲  ╱
+  0 ┼────────╲╱──────── Epochs
+     0       45   90
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Computing AlexNet Output Dimensions</h3>
+                <p>Input: 227×227×3 (paper says 224×224 but padding makes it 227×227)</p>
+                <div class="math>
+CONV1: (227 - 11)/4 + 1 = 55  →  55×55×96
+POOL1: (55 - 3)/2 + 1 = 27    →  27×27×96
+
+CONV2: (27 - 5 + 2×2)/1 + 1 = 27  →  27×27×256
+POOL2: (27 - 3)/2 + 1 = 13      →  13×13×256
+
+CONV3: (13 - 3 + 2×1)/1 + 1 = 13  →  13×13×384
+CONV4: (13 - 3 + 2×1)/1 + 1 = 13  →  13×13×384
+CONV5: (13 - 3 + 2×1)/1 + 1 = 13  →  13×13×256
+POOL5: (13 - 3)/2 + 1 = 6         →  6×6×256
+
+FC6: 6×6×256 = 9216 → 4096
+FC7: 4096 → 4096
+FC8: 4096 → 1000
+                </div>
+
+                <h3>Example 2: PCA Color Jittering</h3>
+                <p>ImageNet पर PCA करके eigenvalues/eigenvectors compute किए:</p>
+                <div class="ascii-diagram>
+ImageNet PCA (on RGB pixels):
+Eigenvalues:  λ₁=0.2175, λ₂=0.0188, λ₃=0.0045
+Eigenvectors: v₁, v₂, v₃ (3×3 matrix)
+
+Augmentation:
+1. Sample α₁, α₂, α₃ ~ N(0, 0.1)
+2. Perturbation = α₁λ₁v₁ + α₂λ₂v₂ + α₃λ₃v₃
+3. Add to each pixel: pixel_new = pixel + perturbation
+
+Effect: Natural color variations (lighting changes)
+                </div>
+
+                <h3>Example 3: Multi-Crop Testing</h3>
+                <p>Test time augmentation (10-crop):</p>
+                <ol>
+                    <li>Resize to 256×256</li>
+                    <li>Take 5 crops: 4 corners + center (224×224 each)</li>
+                    <li>Horizontal flip each → 10 crops total</li>
+                    <li>Run all 10 through network</li>
+                    <li>Average the 10 softmax outputs</li>
+                    <li>Final prediction = argmax of averaged probabilities</li>
+                </ol>
+                <p>This gives ~1-2% accuracy boost!</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Assembly Line Analogy</h3>
+                <p>AlexNet एक assembly line की तरह है:</p>
+                <ul>
+                    <li>CONV1: Raw material inspection (edges, colors)</li>
+                    <li>CONV2: Basic shape cutting (textures)</li>
+                    <li>CONV3: Part manufacturing (eyes, wheels)</li>
+                    <li>CONV4: Sub-assembly (faces, car bodies)</li>
+                    <li>CONV5: Final assembly (complete objects)</li>
+                    <li>FC6/FC7: Quality control & classification</li>
+                    <li>FC8: Final label assignment</li>
+                </ul>
+
+                <h3>2. The Language Learning Analogy</h3>
+                <p>Learning CNN features is like learning a language:</p>
+                <ul>
+                    <li>CONV1: Learning alphabet/phonemes (edges)</li>
+                    <li>CONV2: Learning syllables (textures)</li>
+                    <li>CONV3: Learning words (parts)</li>
+                    <li>CONV4: Learning phrases (complex parts)</li>
+                    <li>CONV5: Learning sentences (objects)</li>
+                    <li>FC layers: Understanding meaning (classification)</li>
+                </ul>
+
+                <h3>3. The Two-Brain Analogy (Dual GPU)</h3>
+                <p>AlexNet का two-GPU design दो hemispheres की तरह है:</p>
+                <div class="ascii-diagram>
+Left Brain (GPU 0)          Right Brain (GPU 1)
+┌─────────────────┐         ┌─────────────────┐
+│ CONV1 (48 filt) │         │ CONV1 (48 filt) │
+│ CONV2 (128 filt)│         │ CONV2 (128 filt)│
+│ CONV3 (192 filt)│◄───────►│ CONV3 (192 filt)│  ← Communicate
+│ CONV4 (192 filt)│◄───────►│ CONV4 (192 filt)│  ← Communicate
+│ CONV5 (128 filt)│◄───────►│ CONV5 (128 filt)│  ← Communicate
+│ FC6 (2048)      │         │ FC6 (2048)      │
+│ FC7 (2048)      │         │ FC7 (2048)      │
+└────────┬────────┘         └────────┬────────┘
+         │                           │
+         └───────────┬───────────────┘
+                     ▼
+            FC8 (1000) - Unified decision
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Complete AlexNet Implementation</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class AlexNet(nn.Module):
+    """
+    AlexNet implementation matching the original paper:
+    "ImageNet Classification with Deep Convolutional Neural Networks"
+    Krizhevsky, Sutskever, Hinton (2012)
+    
+    Key details:
+    - Input: 227×227×3 (paper uses 224×224 but with padding=2 in CONV1)
+    - LRN after CONV1 and CONV2
+    - Dropout (p=0.5) in FC6 and FC7
+    - ReLU activations
+    - Overlapping max pooling (stride=2, kernel=3)
+    """
+    
+    def __init__(self, num_classes=1000, dropout=0.5):
+        super(AlexNet, self).__init__()
+        
+        # Feature extractor (convolutional layers)
+        self.features = nn.Sequential(
+            # CONV1: 96 filters, 11×11, stride 4, padding 2
+            nn.Conv2d(3, 96, kernel_size=11, stride=4, padding=2),
+            nn.ReLU(inplace=True),
+            # LRN: size=5, alpha=1e-4, beta=0.75, k=2
+            nn.LocalResponseNorm(size=5, alpha=1e-4, beta=0.75, k=2),
+            # POOL1: 3×3, stride 2 (overlapping)
+            nn.MaxPool2d(kernel_size=3, stride=2),
+            # Output: 27×27×96
+            
+            # CONV2: 256 filters, 5×5, stride 1, padding 2
+            nn.Conv2d(96, 256, kernel_size=5, stride=1, padding=2),
+            nn.ReLU(inplace=True),
+            nn.LocalResponseNorm(size=5, alpha=1e-4, beta=0.75, k=2),
+            nn.MaxPool2d(kernel_size=3, stride=2),
+            # Output: 13×13×256
+            
+            # CONV3: 384 filters, 3×3, stride 1, padding 1
+            nn.Conv2d(256, 384, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(inplace=True),
+            # Output: 13×13×384
+            
+            # CONV4: 384 filters, 3×3, stride 1, padding 1
+            nn.Conv2d(384, 384, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(inplace=True),
+            # Output: 13×13×384
+            
+            # CONV5: 256 filters, 3×3, stride 1, padding 1
+            nn.Conv2d(384, 256, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=3, stride=2),
+            # Output: 6×6×256
+        )
+        
+        # Classifier (fully connected layers)
+        self.classifier = nn.Sequential(
+            # FC6: 9216 (6×6×256) → 4096
+            nn.Dropout(p=dropout),
+            nn.Linear(256 * 6 * 6, 4096),
+            nn.ReLU(inplace=True),
+            
+            # FC7: 4096 → 4096
+            nn.Dropout(p=dropout),
+            nn.Linear(4096, 4096),
+            nn.ReLU(inplace=True),
+            
+            # FC8: 4096 → num_classes
+            nn.Linear(4096, num_classes),
+        )
+    
+    def forward(self, x):
+        x = self.features(x)
+        x = torch.flatten(x, 1)  # Flatten all dimensions except batch
+        x = self.classifier(x)
+        return x
+
+
+def count_parameters(model):
+    """Count total and trainable parameters"""
+    total = sum(p.numel() for p in model.parameters())
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    return total, trainable
+
+
+def print_model_summary(model, input_size=(1, 3, 227, 227)):
+    """Print detailed model summary"""
+    print("=" * 70)
+    print("ALEXNET ARCHITECTURE SUMMARY")
+    print("=" * 70)
+    
+    # Hook to capture layer outputs
+    def hook_fn(module, input, output):
+        if hasattr(module, 'weight'):
+            params = sum(p.numel() for p in module.parameters())
+            print(f"{module.__class__.__name__:20s} | "
+                  f"Out: {tuple(output.shape):20s} | "
+                  f"Params: {params:>12,}")
+        else:
+            print(f"{module.__class__.__name__:20s} | "
+                  f"Out: {tuple(output.shape):20s} | "
+                  f"Params: {'0':>12s}")
+    
+    # Register hooks
+    hooks = []
+    for name, module in model.named_modules():
+        if len(list(module.children())) == 0:  # Leaf modules only
+            hooks.append(module.register_forward_hook(hook_fn))
+    
+    # Forward pass with dummy input
+    dummy_input = torch.randn(input_size)
+    with torch.no_grad():
+        _ = model(dummy_input)
+    
+    # Remove hooks
+    for hook in hooks:
+        hook.remove()
+    
+    total, trainable = count_parameters(model)
+    print("-" * 70)
+    print(f"{'Total Parameters:':30s} {total:>12,}")
+    print(f"{'Trainable Parameters:':30s} {trainable:>12,}")
+    print("=" * 70)
+
+
+# AlexNet with grouped convolutions (original two-GPU design)
+class AlexNetOriginal(nn.Module):
+    """
+    Original AlexNet with grouped convolutions for dual-GPU training.
+    CONV2, CONV4, CONV5 have groups=2.
+    """
+    
+    def __init__(self, num_classes=1000):
+        super(AlexNetOriginal, self).__init__()
+        
+        self.features = nn.Sequential(
+            # CONV1: 96 filters (no groups)
+            nn.Conv2d(3, 96, kernel_size=11, stride=4, padding=2),
+            nn.ReLU(inplace=True),
+            nn.LocalResponseNorm(size=5, alpha=1e-4, beta=0.75, k=2),
+            nn.MaxPool2d(kernel_size=3, stride=2),
+            
+            # CONV2: 256 filters, groups=2 (128 per GPU)
+            nn.Conv2d(96, 256, kernel_size=5, padding=2, groups=2),
+            nn.ReLU(inplace=True),
+            nn.LocalResponseNorm(size=5, alpha=1e-4, beta=0.75, k=2),
+            nn.MaxPool2d(kernel_size=3, stride=2),
+            
+            # CONV3: 384 filters (no groups, but split across GPUs)
+            nn.Conv2d(256, 384, kernel_size=3, padding=1),
+            nn.ReLU(inplace=True),
+            
+            # CONV4: 384 filters, groups=2
+            nn.Conv2d(384, 384, kernel_size=3, padding=1, groups=2),
+            nn.ReLU(inplace=True),
+            
+            # CONV5: 256 filters, groups=2
+            nn.Conv2d(384, 256, kernel_size=3, padding=1, groups=2),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=3, stride=2),
+        )
+        
+        self.classifier = nn.Sequential(
+            nn.Dropout(0.5),
+            nn.Linear(256 * 6 * 6, 4096),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.5),
+            nn.Linear(4096, 4096),
+            nn.ReLU(inplace=True),
+            nn.Linear(4096, num_classes),
+        )
+    
+    def forward(self, x):
+        x = self.features(x)
+        x = torch.flatten(x, 1)
+        x = self.classifier(x)
+        return x
+
+
+# Test the implementation
+if __name__ == "__main__":
+    # Standard AlexNet (single GPU version)
+    model = AlexNet(num_classes=1000)
+    print_model_summary(model)
+    
+    # Test forward pass
+    x = torch.randn(1, 3, 227, 227)
+    with torch.no_grad():
+        out = model(x)
+    print(f"\nOutput shape: {out.shape}")  # Should be (1, 1000)
+    print(f"Output range: [{out.min():.4f}, {out.max():.4f}]")
+    
+    print("\n" + "=" * 70)
+    print("ORIGINAL ALEXNET (GROUPED CONVOLUTIONS)")
+    print("=" * 70)
+    model_orig = AlexNetOriginal(num_classes=1000)
+    total, _ = count_parameters(model_orig)
+    print(f"Total Parameters (with groups): {total:,}")
+    
+    # Verify grouped conv structure
+    for name, module in model_orig.named_modules():
+        if isinstance(module, nn.Conv2d):
+            print(f"{name:20s} | in={module.in_channels:4d} | "
+                  f"out={module.out_channels:4d} | "
+                  f"k={module.kernel_size[0]} | "
+                  f"groups={module.groups}")
+</code></pre>
+
+                <h3>PyTorch: Training AlexNet on ImageNet (Modern Recipe)</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+import torchvision
+import torchvision.transforms as transforms
+from torch.utils.data import DataLoader
+import time
+
+# Modern training setup for AlexNet (adapted from paper)
+def get_data_loaders(batch_size=256, num_workers=8):
+    """
+    ImageNet data loaders with AlexNet-style augmentation
+    """
+    # AlexNet training augmentation
+    train_transform = transforms.Compose([
+        transforms.Resize(256),
+        transforms.RandomCrop(227),  # AlexNet uses 227×227
+        transforms.RandomHorizontalFlip(),
+        # PCA lighting (approximated with ColorJitter)
+        transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], 
+                           std=[0.229, 0.224, 0.225]),
+    ])
+    
+    # AlexNet test: 10-crop (we'll use center crop for simplicity)
+    test_transform = transforms.Compose([
+        transforms.Resize(256),
+        transforms.CenterCrop(227),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], 
+                           std=[0.229, 0.224, 0.225]),
+    ])
+    
+    # Use ImageFolder for custom dataset, or ImageNet if available
+    train_dataset = torchvision.datasets.ImageFolder(
+        root='data/imagenet/train', transform=train_transform)
+    val_dataset = torchvision.datasets.ImageFolder(
+        root='data/imagenet/val', transform=test_transform)
+    
+    train_loader = DataLoader(train_dataset, batch_size=batch_size,
+                             shuffle=True, num_workers=num_workers, pin_memory=True)
+    val_loader = DataLoader(val_dataset, batch_size=batch_size,
+                           shuffle=False, num_workers=num_workers, pin_memory=True)
+    
+    return train_loader, val_loader
+
+
+def train_one_epoch(model, loader, criterion, optimizer, device, epoch):
+    """Train for one epoch"""
+    model.train()
+    running_loss = 0.0
+    correct_top1 = 0
+    correct_top5 = 0
+    total = 0
+    
+    for i, (images, targets) in enumerate(loader):
+        images, targets = images.to(device), targets.to(device)
+        
+        # Forward
+        outputs = model(images)
+        loss = criterion(outputs, targets)
+        
+        # Backward
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        
+        # Statistics
+        running_loss += loss.item()
+        _, pred_top1 = outputs.topk(1, 1, True, True)
+        _, pred_top5 = outputs.topk(5, 1, True, True)
+        
+        correct_top1 += pred_top1.eq(targets.view(-1, 1)).sum().item()
+        correct_top5 += pred_top5.eq(targets.view(-1, 1).expand_as(pred_top5)).sum().item()
+        total += targets.size(0)
+        
+        if i % 100 == 0:
+            print(f"Epoch {epoch} | Batch {i}/{len(loader)} | "
+                  f"Loss: {running_loss/(i+1):.4f} | "
+                  f"Top-1: {100*correct_top1/total:.2f}% | "
+                  f"Top-5: {100*correct_top5/total:.2f}%")
+    
+    return running_loss / len(loader), 100*correct_top1/total, 100*correct_top5/total
+
+
+def validate(model, loader, criterion, device):
+    """Validate model"""
+    model.eval()
+    running_loss = 0.0
+    correct_top1 = 0
+    correct_top5 = 0
+    total = 0
+    
+    with torch.no_grad():
+        for images, targets in loader:
+            images, targets = images.to(device), targets.to(device)
+            outputs = model(images)
+            loss = criterion(outputs, targets)
+            
+            running_loss += loss.item()
+            _, pred_top1 = outputs.topk(1, 1, True, True)
+            _, pred_top5 = outputs.topk(5, 1, True, True)
+            
+            correct_top1 += pred_top1.eq(targets.view(-1, 1)).sum().item()
+            correct_top5 += pred_top5.eq(targets.view(-1, 1).expand_as(pred_top5)).sum().item()
+            total += targets.size(0)
+    
+    return running_loss / len(loader), 100*correct_top1/total, 100*correct_top5/total
+
+
+def main():
+    # Setup
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f"Using device: {device}")
+    
+    # Model (using modern single-GPU version)
+    model = AlexNet(num_classes=1000).to(device)
+    
+    # Loss and optimizer (AlexNet used SGD with momentum)
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9, weight_decay=5e-4)
+    
+    # Learning rate schedule: divide by 10 when validation error plateaus
+    scheduler = optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode='min', factor=0.1, patience=5, verbose=True)
+    
+    # Data
+    train_loader, val_loader = get_data_loaders(batch_size=256)
+    
+    # Training loop (AlexNet trained for ~90 epochs)
+    best_top1 = 0
+    for epoch in range(90):
+        start = time.time()
+        
+        train_loss, train_top1, train_top5 = train_one_epoch(
+            model, train_loader, criterion, optimizer, device, epoch)
+        
+        val_loss, val_top1, val_top5 = validate(model, val_loader, criterion, device)
+        
+        scheduler.step(val_loss)
+        
+        epoch_time = time.time() - start
+        print(f"Epoch {epoch:3d} | Time: {epoch_time:.1f}s | "
+              f"Train Loss: {train_loss:.4f} | Train@1: {train_top1:.2f}% | "
+              f"Val Loss: {val_loss:.4f} | Val@1: {val_top1:.2f}% | Val@5: {val_top5:.2f}%")
+        
+        # Save best model
+        if val_top1 > best_top1:
+            best_top1 = val_top1
+            torch.save({
+                'epoch': epoch,
+                'model_state_dict': model.state_dict(),
+                'optimizer_state_dict': optimizer.state_dict(),
+                'val_top1': val_top1,
+                'val_top5': val_top5,
+            }, 'alexnet_best.pth')
+            print(f"  ✓ New best model saved! Val@1: {val_top1:.2f}%")
+    
+    print(f"\nTraining complete! Best Val@1: {best_top1:.2f}%")
+
+
+# AlexNet specific learning rate schedule (from paper)
+def alexnet_lr_schedule(optimizer, epoch):
+    """
+    Original AlexNet: start at 0.01, divide by 10 at epochs 30, 60, 80
+    """
+    if epoch in [30, 60, 80]:
+        for param_group in optimizer.param_groups:
+            param_group['lr'] *= 0.1
+        print(f"Learning rate reduced to {optimizer.param_groups[0]['lr']}")
+
+
+if __name__ == "__main__":
+    # Uncomment to train (requires ImageNet dataset)
+    # main()
+    
+    # Just test model creation
+    model = AlexNet()
+    x = torch.randn(2, 3, 227, 227)
+    out = model(x)
+    print(f"Model test passed! Output shape: {out.shape}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What was AlexNet's top-5 error rate in ILSVRC 2012?
+                        <ol type="a">
+                            <li>26.2%</li>
+                            <li>15.3%</li>
+                            <li>11.2%</li>
+                            <li>8.4%</li>
+                        </ol>
+                    </li>
+                    <li>Which activation function did AlexNet popularize?
+                        <ol type="a">
+                            <li>Sigmoid</li>
+                            <li>Tanh</li>
+                            <li>ReLU</li>
+                            <li>Leaky ReLU</li>
+                        </ol>
+                    </li>
+                    <li>How many GPUs were used to train AlexNet?
+                        <ol type="a">
+                            <li>1</li>
+                            <li>2</li>
+                            <li>4</li>
+                            <li>8</li>
+                        </ol>
+                    </li>
+                    <li>What is the dropout rate used in AlexNet's FC layers?
+                        <ol type="a">
+                            <li>0.25</li>
+                            <li>0.5</li>
+                            <li>0.75</li>
+                            <li>0.1</li>
+                        </ol>
+                    </li>
+                    <li>Which normalization did AlexNet use after CONV1 and CONV2?
+                        <ol type="a">
+                            <li>BatchNorm</li>
+                            <li>LayerNorm</li>
+                            <li>Local Response Normalization (LRN)</li>
+                            <li>GroupNorm</li>
+                        </ol>
+                    </li>
+                    <li>What is the input size for AlexNet?
+                        <ol type="a">
+                            <li>224×224</li>
+                            <li>227×227</li>
+                            <li>256×256</li>
+                            <li>32×32</li>
+                        </ol>
+                    </li>
+                    <li>How many parameters does AlexNet have approximately?
+                        <ol type="a">
+                            <li>10M</li>
+                            <li>60M</li>
+                            <li>100M</li>
+                            <li>150M</li>
+                        </ol>
+                    </li>
+                    <li>Where are most parameters in AlexNet?
+                        <ol type="a">
+                            <li>CONV layers</li>
+                            <li>FC layers</li>
+                            <li>Equally distributed</li>
+                            <li>LRN layers</li>
+                        </ol>
+                    </li>
+                    <li>What pooling strategy did AlexNet use?
+                        <ol type="a">
+                            <li>Non-overlapping max pooling</li>
+                            <li>Average pooling</li>
+                            <li>Overlapping max pooling</li>
+                            <li>Global average pooling</li>
+                        </ol>
+                    </li>
+                    <li>What data augmentation did AlexNet use?
+                        <ol type="a">
+                            <li>Random crops + horizontal flips + PCA jittering</li>
+                            <li>Only random crops</li>
+                            <li>Only horizontal flips</li>
+                            <li>Rotation + scaling</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(b), 5(c), 6(b), 7(b), 8(b), 9(c), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>AlexNet from Scratch</strong>: Implement AlexNet using only numpy (no PyTorch/TensorFlow). Implement forward and backward pass.</li>
+                    <li><strong>LRN Implementation</strong>: Implement Local Response Normalization from scratch and verify it matches PyTorch's output.</li>
+                    <li><strong>Grouped Convolution</strong>: Implement grouped convolution (groups=2) to understand AlexNet's dual-GPU design.</li>
+                    <li><strong>PCA Color Jittering</strong>: Implement the PCA-based color augmentation used in AlexNet.</li>
+                    <li><strong>10-Crop Testing</strong>: Implement the 10-crop test-time augmentation and compare with single-crop accuracy.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>AlexNet Reproduction</strong>: Train AlexNet on CIFAR-100 or a subset of ImageNet and reproduce ~15% top-5 error.</li>
+                    <li><strong>Feature Visualization</strong>: Visualize CONV1 filters, feature maps at each layer for sample images.</li>
+                    <li><strong>Ablation Study</strong>: Train AlexNet variants: (a) no LRN, (b) no dropout, (c) sigmoid instead of ReLU, (d) non-overlapping pooling. Compare results.</li>
+                    <li><strong>Two-GPU Simulation</strong>: Simulate model parallelism by splitting AlexNet across two devices and measuring communication overhead.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain each of AlexNet's key innovations and why they mattered.</li>
+                    <li>Why did AlexNet use ReLU instead of sigmoid/tanh? What problem did it solve?</li>
+                    <li>Explain Local Response Normalization. Is it used in modern architectures?</li>
+                    <li>Why overlapping pooling? What's the benefit over non-overlapping?</li>
+                    <li>How did AlexNet handle the model size limitation of single GPU (3GB VRAM)?</li>
+                    <li>Explain the two-GPU parallelism strategy in AlexNet.</li>
+                    <li>Why are FC layers so parameter-heavy in AlexNet? How do modern architectures address this?</li>
+                    <li>What is the purpose of PCA color jittering? How does it differ from standard ColorJitter?</li>
+                    <li>Explain the 10-crop testing strategy. How much does it improve accuracy?</li>
+                    <li>Why did AlexNet use LRN instead of BatchNorm? (BatchNorm didn't exist yet!)</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Calculate the output dimensions and parameter count for each layer of AlexNet given input 227×227×3.</li>
+                    <li>Design a modern version of AlexNet using BatchNorm, Global Average Pooling, and fewer FC parameters.</li>
+                    <li>Implement grouped convolution and verify it produces the same output as standard convolution when groups=1.</li>
+                    <li>AlexNet has 60M params but only 650K units. Explain the discrepancy.</li>
+                    <li>If you had to train AlexNet today on a single modern GPU (24GB VRAM), what would you change?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a distributed training system for AlexNet-scale models across 8 GPUs.</li>
+                    <li>How would you implement model parallelism vs data parallelism for AlexNet?</li>
+                    <li>Design a feature extraction pipeline using AlexNet's CONV5 features for image retrieval.</li>
+                    <li>How would you quantize AlexNet for mobile deployment?</li>
+                    <li>Design an experiment to measure the contribution of each AlexNet innovation (ReLU, Dropout, LRN, etc.).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using 224×224 input instead of 227×227</td>
+                            <td>Paper says 224×224 but with padding=2 in CONV1, actual input is 227×227</td>
+                            <td>Use 227×227 or adjust padding to get 224×224 output</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting LRN layers</td>
+                            <td>LRN was key in original AlexNet (though not used in modern nets)</td>
+                            <td>Include nn.LocalResponseNorm after CONV1 and CONV2 for faithful reproduction</td>
+                        </tr>
+                        <tr>
+                            <td>Using non-overlapping pooling (stride=kernel_size)</td>
+                            <td>AlexNet specifically used overlapping pooling (stride=2, kernel=3)</td>
+                            <td>Use MaxPool2d(kernel_size=3, stride=2)</td>
+                        </tr>
+                        <tr>
+                            <td>Wrong parameter count due to grouped convolutions</td>
+                            <td>Original AlexNet used groups=2 in CONV2,4,5 for dual-GPU</td>
+                            <td>For single-GPU reproduction, use groups=1 (standard conv)</td>
+                        </tr>
+                        <tr>
+                            <td>Not using dropout in FC layers</td>
+                            <td>Dropout (p=0.5) in FC6 and FC7 was crucial for regularization</td>
+                            <td>Always include Dropout(0.5) before FC6 and FC7</td>
+                        </tr>
+                        <tr>
+                            <td>Using BatchNorm instead of LRN</td>
+                            <td>BatchNorm invented in 2015 (after AlexNet)</td>
+                            <td>For historical accuracy use LRN; for modern use BatchNorm</td>
+                        </tr>
+                        <tr>
+                            <td>Single-crop testing only</td>
+                            <td>AlexNet used 10-crop testing for final results</td>
+                            <td>Implement 10-crop (5 crops + flips) for fair comparison</td>
+                        </tr>
+                        <tr>
+                            <td>Wrong learning rate schedule</td>
+                            <td>AlexNet: start 0.01, /10 at epochs 30, 60, 80</td>
+                            <td>Use step schedule or ReduceLROnPlateau with same milestones</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring weight decay</td>
+                            <td>AlexNet used weight_decay=5e-4 (L2 regularization)</td>
+                            <td>Include weight_decay in SGD optimizer</td>
+                        </tr>
+                        <tr>
+                            <td>Not using PCA color jittering</td>
+                            <td>Standard ColorJitter doesn't match AlexNet's PCA-based augmentation</td>
+                            <td>Implement proper PCA lighting or acknowledge approximation</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram>
+┌─────────────────────────────────────────────────────────────┐
+│                      ALEXNET KEY POINTS                       │
+├─────────────────────────────────────────────────────────────┤
+│  • 2012: Krizhevsky, Sutskever, Hinton (U Toronto)          │
+│  • ILSVRC 2012 winner: 15.3% top-5 error (2nd: 26.2%)      │
+│  • Architecture: 5 Conv + 3 FC layers, 60M parameters       │
+│  • Input: 227×227×3 (RGB)                                   │
+│  • Key innovations: ReLU, Dropout, LRN, Overlap Pooling,    │
+│    Data Augmentation (PCA jitter), Dual-GPU training        │
+│  • Trained on 2×GTX 580 (3GB each) for ~6 days              │
+│  • Started Deep Learning revolution in Computer Vision      │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Architecture Specs</h3>
+                <div class="ascii-diagram>
+ALEXNET LAYER-BY-LAYER:
+========================
+Layer    Type         Kernel  Stride  Pad  Out Size      Params
+─────────────────────────────────────────────────────────────
+CONV1    Conv+ReLU    11×11   4       2    55×55×96      34,848
+LRN1     LRN          5       -       -    55×55×96      0
+POOL1    MaxPool      3×3     2       0    27×27×96      0
+CONV2    Conv+ReLU    5×5     1       2    27×27×256     614,400
+LRN2     LRN          5       -       -    27×27×256     0
+POOL2    MaxPool      3×3     2       0    13×13×256     0
+CONV3    Conv+ReLU    3×3     1       1    13×13×384     884,736
+CONV4    Conv+ReLU    3×3     1       1    13×13×384     1,327,104
+CONV5    Conv+ReLU    3×3     1       1    13×13×256     884,736
+POOL5    MaxPool      3×3     2       0    6×6×256       0
+FC6      FC+ReLU+Drop -       -       -    4096          37,748,736
+FC7      FC+ReLU+Drop -       -       -    4096          16,777,216
+FC8      FC+Softmax   -       -       -    1000          4,096,000
+─────────────────────────────────────────────────────────────
+TOTAL: ~62.4M parameters (97.7% in FC layers)
+                </div>
+
+                <h3>Training Hyperparameters</h3>
+                <div class="ascii-diagram>
+HYPERPARAMETERS:
+================
+Batch Size:      128 (per GPU, 256 total)
+Learning Rate:   0.01 (divided by 10 at epochs 30, 60, 80)
+Momentum:        0.9
+Weight Decay:    5e-4
+Dropout:         0.5 (FC6, FC7)
+Epochs:          ~90
+GPUs:            2 × NVIDIA GTX 580 (3GB each)
+Training Time:   ~5-6 days
+Data Aug:        Random crop (227 from 256), H-flip, PCA jitter
+Test Aug:        10-crop (5 crops × 2 flips)
+                </div>
+
+                <h3>Modern AlexNet Recipe (Best Practices Today)</h3>
+                <ol>
+                    <li>Replace LRN with BatchNorm after each Conv</li>
+                    <li>Replace FC6/FC7 with Global Average Pooling + 1 FC</li>
+                    <li>Use 224×224 input (standard)</li>
+                    <li>Use standard ImageNet augmentation (RandAugment, Mixup, CutMix)</li>
+                    <li>Use cosine annealing LR schedule</li>
+                    <li>Use mixed precision training (AMP)</li>
+                    <li>Use larger batch size (1024-4096) with LR scaling</li>
+                </ol>
+
+                <h3>One-Page Cheat Sheet</h3>
+                <div class="ascii-diagram>
+ALEXNET CHEAT SHEET
+===================
+
+PAPER: "ImageNet Classification with Deep CNNs" (2012)
+AUTHORS: Krizhevsky, Sutskever, Hinton
+RESULT: 15.3% top-5 error (SOTA: 26.2% → 15.3%)
+
+ARCHITECTURE:
+-------------
+5 Conv layers: [11, 5, 3, 3, 3] kernel sizes
+3 FC layers: [4096, 4096, 1000]
+Pooling: 3×3 max, stride 2 (overlapping)
+Activations: ReLU (first to popularize!)
+Normalization: LRN (after CONV1, CONV2)
+Regularization: Dropout 0.5 (FC6, FC7)
+
+KEY INNOVATIONS:
+----------------
+1. ReLU → faster training, no vanishing gradient
+2. Dropout → regularize massive FC layers
+3. LRN → lateral inhibition (biological inspiration)
+4. Overlapping pooling → more spatial info
+5. Data Aug → 2048× effective dataset increase
+6. Dual-GPU → model parallelism for 60M params
+
+TRAINING:
+---------
+SGD + Momentum (0.9), LR=0.01, WD=5e-4
+LR schedule: /10 at epochs 30, 60, 80
+Batch: 128 per GPU
+Epochs: 90
+Time: ~6 days on 2×GTX 580
+
+MODERN IMPROVEMENTS:
+--------------------
+• BatchNorm > LRN
+• GlobalAvgPool + 1FC > 3FC (massive param reduction)
+• 224×224 standard input
+• Better augmentation (RandAugment, Mixup)
+• Cosine LR schedule
+• Mixed precision
+• Data parallelism (DDP) > Model parallelism
+
+PARAMETER BREAKDOWN:
+--------------------
+Conv layers:  ~1.4M  (2.3%)
+FC layers:   ~58.6M (97.7%) ← Bottleneck!
+Total:       ~60M
+
+LEARNED FEATURES:
+-----------------
+CONV1: Gabor filters, color blobs
+CONV2: Textures, patterns
+CONV3: Parts (eyes, wheels, textures)
+CONV4: Complex parts (faces, objects)
+CONV5: Objects (dogs, cars, cats)
+FC6/7: High-level concepts
+FC8: Class probabilities
+                </div>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Why ImageNet Changed AI</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - CNN Revolution &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -47,22 +47,497 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 6: Networking</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>Network fundamentals and protocols</li>
-                    <li>TCP/IP model</li>
-                    <li>OSI model layers</li>
-                    <li>IP addressing and subnetting</li>
-                    <li>Routers, switches, and network topology</li>
-                    <li>Latency, bandwidth, and throughput</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Networking?</h3>
+                <p><strong>Networking</strong> is how computers talk to each other — sharing data, sending messages, and providing services. A network connects devices so they can communicate using agreed-upon rules called <strong>protocols</strong>.</p>
+
+                <h3>Network Types</h3>
+                <ul>
+                    <li><strong>LAN</strong> (Local Area Network): your home or office — a few meters to a building</li>
+                    <li><strong>WAN</strong> (Wide Area Network): connects cities/countries — the Internet is the biggest WAN</li>
+                    <li><strong>PAN</strong> (Personal Area Network): Bluetooth, e.g. phone to earbuds</li>
+                </ul>
+
+                <h3>The OSI Model (7 layers)</h3>
+                <p>A framework that splits networking into layers. From top to bottom:</p>
+                <ol>
+                    <li><strong>Application</strong> — HTTP, DNS, email (your programs)</li>
+                    <li><strong>Presentation</strong> — encoding, encryption</li>
+                    <li><strong>Session</strong> — managing conversations</li>
+                    <li><strong>Transport</strong> — TCP/UDP (end-to-end delivery)</li>
+                    <li><strong>Network</strong> — IP addressing and routing</li>
+                    <li><strong>Data Link</strong> — frames between directly connected devices (Ethernet/Wi-Fi)</li>
+                    <li><strong>Physical</strong> — cables, radio waves, signals</li>
+                </ol>
+
+                <h3>The TCP/IP Model (4 layers)</h3>
+                <p>The practical model the Internet uses: Application / Transport / Internet / Link. Much simpler — and it's what you'll actually meet as an AI engineer.</p>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The postal system</h3>
+                <p>Networking is like the postal system. You write a letter (packet) with an address (IP) and a name (port), hand it to the post office (router), which forwards it hop by hop to the right house. The post office doesn't know what's in the letter — it only reads the address.</p>
+
+                <h3>TCP vs UDP — registered mail vs postcard</h3>
+                <ul>
+                    <li><strong>TCP</strong> = registered mail: delivery guaranteed, in order, with receipts (acknowledgements). Slower, reliable.</li>
+                    <li><strong>UDP</strong> = a postcard: thrown in the mail, maybe lost, arrives out of order. Fast, no guarantee.</li>
+                </ul>
+                <p>Websites use TCP (a lost word would corrupt the page). Video calls use UDP (a lost frame is fine — just skip it, no time to resend).</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1969</td>
+                            <td>ARPANET — first packet-switched network (4 nodes)</td>
+                        </tr>
+                        <tr>
+                            <td>1974</td>
+                            <td>TCP/IP designed by Cerf and Kahn</td>
+                        </tr>
+                        <tr>
+                            <td>1983</td>
+                            <td>ARPANET switches fully to TCP/IP — "the Internet" is born</td>
+                        </tr>
+                        <tr>
+                            <td>1989</td>
+                            <td>Ethernet standardizes LAN networking</td>
+                        </tr>
+                        <tr>
+                            <td>1990s</td>
+                            <td>Wi-Fi (IEEE 802.11) brings wireless LANs</td>
+                        </tr>
+                        <tr>
+                            <td>2010s</td>
+                            <td>Cloud networking, 100 Gbps+ links in datacenters</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>400 Gbps links; networks are the backbone of AI training clusters</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The first ARPANET message (1969) was supposed to be "LOGIN" — the system crashed after sending just <strong>"LO"</strong>.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>IP Addresses</h3>
+                <p>Every device on a network gets an <strong>IP address</strong> — its "postal address".</p>
+                <ul>
+                    <li><strong>IPv4</strong>: 32 bits, e.g. <code>192.168.1.10</code> (4 numbers, 0-255 each)</li>
+                    <li><strong>IPv6</strong>: 128 bits, e.g. <code>2001:db8::1</code> — room for everyone</li>
+                    <li><strong>Private vs public</strong>: your router has a public IP; your devices have private ones behind it (NAT)</li>
+                </ul>
+
+                <h3>Ports</h3>
+                <p>An IP finds the computer; a <strong>port</strong> (0-65535) finds the app. <code>192.168.1.10:8080</code> means "computer 192.168.1.10, program on port 8080".</p>
+
+                <h3>Key Protocols</h3>
+                <ul>
+                    <li><strong>TCP</strong>: reliable, ordered byte streams (websites, files, APIs)</li>
+                    <li><strong>UDP</strong>: fast, unreliable datagrams (video, games, DNS)</li>
+                    <li><strong>IP</strong>: addressing + routing packets</li>
+                    <li><strong>DNS</strong>: turns names into IPs (covered in Chapter 7)</li>
+                    <li><strong>DHCP</strong>: hands out IP addresses automatically</li>
+                </ul>
+
+                <h3>Routing</h3>
+                <p>Packets travel hop by hop. Each <strong>router</strong> reads the destination IP and forwards the packet toward it. Packets for one message may even take different paths — and TCP reassembles them in order at the end.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Latency vs Bandwidth</h3>
+                <div class="math">
+latency   = time for ONE bit to travel (ms)  — "how far"
+bandwidth = how many bits per second (bps)   — "how wide"
+
+total_time &asymp; latency + data_size / bandwidth
+                </div>
+
+                <h3>Round Trip Time (RTT)</h3>
+                <div class="math">
+RTT = 2 &times; one-way latency
+
+Example: India to a US server, one-way ~200 ms
+RTT &asymp; 400 ms — every request/response pair costs at least that
+                </div>
+
+                <h3>Throughput on a Congested Link</h3>
+                <div class="math">
+goodput = delivered_bytes / elapsed_time
+
+Example: send 1 GB, took 10 s → goodput = 100 MB/s
+(even if the link is rated 125 MB/s)
+                </div>
+
+                <h3>TCP Handshake Cost</h3>
+                <div class="math">
+TCP connection: SYN → SYN-ACK → ACK  = 1.5 RTTs before any data
+
+Example: RTT = 50 ms → 75 ms of overhead per new connection
+Reusing connections (keep-alive) avoids this per-request cost
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Four-Layer TCP/IP Model</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────┐
+│ Application   (HTTP, DNS, SMTP)     │  your programs
+├─────────────────────────────────────┤
+│ Transport     (TCP / UDP)           │  reliability
+├─────────────────────────────────────┤
+│ Internet      (IP, routing)         │  addressing
+├─────────────────────────────────────┤
+│ Link          (Ethernet, Wi-Fi)     │  hardware
+└─────────────────────────────────────┘
+                </div>
+
+                <h3>2. Packet Travel Through Routers</h3>
+                <div class="ascii-diagram">
+[Your PC] ──► [Router A] ──► [Router B] ──► [Router C] ──► [Server]
+  IP:10.0.0.5      │             │              │           IP:93.1.2.3
+                   ▼             ▼              ▼
+           "read address,      "read address,  "read address,
+            forward next hop"   forward"        forward"
+
+Each hop adds a few ms. Packets may take different paths.
+TCP reassembles them in the original order.
+                </div>
+
+                <h3>3. TCP vs UDP Delivery</h3>
+                <div class="ascii-diagram">
+TCP (registered mail):             UDP (postcards):
+Send 1,2,3,4,5                     Send 1,2,3,4,5
+  ├─ ack 1 ✓                       Lost 3?  Oh well.
+  ├─ ack 2 ✓                       Arrives as 1,2,4,5
+  └─ ack 3 ✓ ...                   No retry, no order
+Guaranteed, in order               Fast, best-effort
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: How long to download a model?</h3>
+                <div class="math">
+Model = 2 GB, link = 100 Mbps (12.5 MB/s), RTT = 40 ms
+time ≈ RTT + 2 GB / 12.5 MB/s
+     ≈ 0.04 + 2048 / 12.5 ≈ 164 s ≈ 2.7 min
+                </div>
+
+                <h3>Example 2: Distributed training bandwidth need</h3>
+                <div class="math">
+All-reduce 1 GB of gradients per step
+10 Gbps link = 1.25 GB/s → 0.8 s per step just for sync
+→ this is why datacenters use 100-400 Gbps for training clusters
+                </div>
+
+                <h3>Example 3: TCP vs UDP for a video call</h3>
+                <div class="math">
+RTT = 100 ms
+UDP: a lost frame is skipped — call continues, tiny glitch
+TCP: lost packet triggers retransmit after ~100 ms — but video is
+     time-sensitive, so retransmitted data arrives too late anyway.
+→ UDP wins for real-time media.
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Postal System</h3>
+                <p>IP address = house address. Port = person's name at the house. Router = post office. Packets = letters. TCP = registered mail with tracking; UDP = postcard. The letter's envelope (header) holds the address; the post office never reads the letter itself (payload).</p>
+
+                <h3>2. The Highway System</h3>
+                <p>Bandwidth is the number of lanes. Latency is the distance to the next city. More lanes (bandwidth) move more cars per second, but no amount of lanes makes a far city closer (latency is physical).</p>
+
+                <h3>3. The Telephone Game</h3>
+                <p>Routers are like people passing a whispered message along a line — each only reads the name on the envelope (destination IP) and passes it to the next person in the right direction. The message arrives possibly scrambled (packets out of order), and TCP puts it back together at the end.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Find Your IP and Hostname</h3>
+                <pre><code>import socket
+
+print("Hostname:", socket.gethostname())
+
+try:
+    print("My LAN IP:", socket.gethostbyname(socket.gethostname()))
+except Exception:
+    print("My LAN IP: (unavailable)")
+
+# Public IP requires an external service (see Chapter 7)
+</code></pre>
+
+                <h3>Python: TCP Server and Client (a tiny chat)</h3>
+                <pre><code>import socket, threading
+
+def server():
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 9000))
+    srv.listen(1)
+    print("Server listening on 127.0.0.1:9000")
+    conn, addr = srv.accept()
+    data = conn.recv(1024)
+    print(f"Server got: {data.decode()}")
+    conn.sendall(b"Hello from the server!")
+    conn.close(); srv.close()
+
+def client():
+    import time; time.sleep(0.2)
+    cli = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    cli.connect(("127.0.0.1", 9000))
+    cli.sendall(b"Hello from the client!")
+    reply = cli.recv(1024)
+    print(f"Client got: {reply.decode()}")
+    cli.close()
+
+# Run both: TCP is reliable and ordered (byte stream)
+t = threading.Thread(target=server); t.start()
+client(); t.join()
+</code></pre>
+
+                <h3>Python: Simulate TCP Handshake Timing</h3>
+                <pre><code>def handshake_cost_ms(rtt_ms):
+    """TCP connection = 1.5 RTTs before data flows."""
+    return rtt_ms * 1.5
+
+def total_transfer_ms(rtt_ms, data_mb, mbps):
+    mb_per_ms = mbps / 8 / 1000
+    transfer_ms = data_mb / mb_per_ms
+    return handshake_cost_ms(rtt_ms) + transfer_ms
+
+for rtt in [10, 50, 200]:
+    total = total_transfer_ms(rtt, 1, 100)
+    hs = handshake_cost_ms(rtt)
+    print(f"RTT={rtt:>4}ms  1MB @100Mbps: {total:.0f} ms "
+          f"(handshake {hs:.0f} ms)")
+# RTT=200ms → handshake alone costs 300 ms on a 1 MB transfer!
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>Which protocol guarantees ordered, reliable delivery?
+                        <ol type="a"><li>TCP</li><li>UDP</li><li>IP</li><li>DHCP</li></ol></li><li>What does an IP address identify?
+                        <ol type="a"><li>A specific application</li><li>A file</li><li>A device on a network</li><li>A user</li></ol></li><li>What does a port number identify?
+                        <ol type="a"><li>The network cable</li><li>The specific app/process on a device</li><li>The router</li><li>The IP version</li></ol></li><li>Which is a valid IPv4 address?
+                        <ol type="a"><li>192.168.1.256</li><li>2001:db8::1</li><li>192.168.1</li><li>192.168.1.10</li></ol></li><li>Which model has exactly 7 layers?
+                        <ol type="a"><li>OSI</li><li>TCP/IP</li><li>HTTP</li><li>DNS</li></ol></li><li>Latency is best described as:
+                        <ol type="a"><li>How much data per second</li><li>How many packets lost</li><li>How long one bit takes to travel</li><li>How many devices connected</li></ol></li><li>Video calls prefer UDP because:
+                        <ol type="a"><li>It is fast and tolerates dropped frames</li><li>It is more reliable</li><li>It encrypts data</li><li>It is ordered</li></ol></li><li>What device forwards packets between networks?
+                        <ol type="a"><li>Switch</li><li>Modem</li><li>Router</li><li>Repeater</li></ol></li><li>The TCP handshake costs how many RTTs?
+                        <ol type="a"><li>0.5</li><li>1.5</li><li>1</li><li>3</li></ol></li><li>Which is a WAN?
+                        <ol type="a"><li>Your home Wi-Fi</li><li>A Bluetooth link</li><li>An office LAN</li><li>The Internet</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(a), 2(c), 3(b), 4(d), 5(a), 6(c), 7(a), 8(c), 9(b), 10(d)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>RTT calculator</strong>: given distance, compute theoretical one-way latency (light in fiber ≈ 200,000 km/s).</li>
+                    <li><strong>Transfer timer</strong>: compute download time given data size, bandwidth, and RTT (handshake included).</li>
+                    <li><strong>TCP echo server</strong>: build a server that echoes back whatever a client sends (test with Python's socket).</li>
+                    <li><strong>Port scanner (safe, local)</strong>: scan ports 1-1024 on 127.0.0.1 and report which are open.</li>
+                    <li><strong>Throughput monitor</strong>: read /proc/net/dev (Linux) or measure socket transfer speed between two local sockets.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Mini chat app</strong>: a threaded TCP server + client that supports multiple simultaneous clients.</li>
+                    <li><strong>File sender</strong>: send a file over TCP in chunks with a progress bar and verify integrity with a hash.</li>
+                    <li><strong>Packet loss simulator</strong>: simulate a UDP link with configurable loss and show how TCP-style retransmission fixes it.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is the difference between TCP and UDP? Give a use case for each.</li>
+                    <li>Explain the TCP three-way handshake.</li>
+                    <li>What is the difference between IPv4 and IPv6?</li>
+                    <li>What is a port and why do we need it?</li>
+                    <li>Explain how a packet travels from your computer to a server.</li>
+                    <li>What is the difference between latency and bandwidth?</li>
+                    <li>What is NAT and why is it used?</li>
+                    <li>What is the OSI model? Which layers matter most in practice?</li>
+                    <li>What happens when a TCP packet is lost?</li>
+                    <li>What is a socket?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your API takes 400 ms per request. RTT to the server is 150 ms. Where is the time going? (Request/response needs at least 1 RTT; check your code's extra round trips.)</li>
+                    <li>Training cluster sync takes 5 s per step over 10 Gbps. Estimate the gradient size.</li>
+                    <li>Why does your video call stutter on Wi-Fi but your download still works?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do distributed training systems use high-bandwidth, low-latency networks?</li>
+                    <li>What is the difference between data parallelism and model parallelism in terms of network traffic?</li>
+                    <li>Why do inference services (LLM APIs) matter for latency requirements?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing latency and bandwidth</td>
+                            <td>One is distance/time, the other is capacity</td>
+                            <td>Latency in ms, bandwidth in bps — both matter</td>
+                        </tr>
+                        <tr>
+                            <td>Using TCP for real-time media</td>
+                            <td>Retransmissions arrive too late</td>
+                            <td>Use UDP for streaming/real-time</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming IP address = security</td>
+                            <td>IPs are addressable, not identities</td>
+                            <td>Authenticate at the application layer</td>
+                        </tr>
+                        <tr>
+                            <td>Opening a new TCP connection per request</td>
+                            <td>1.5 RTT handshake overhead each time</td>
+                            <td>Reuse connections (keep-alive, pools)</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting about port ranges</td>
+                            <td>Ports go 0-65535; some are reserved</td>
+                            <td>Use high ports (1024+) for custom services</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking all packets take the same path</td>
+                            <td>IP routing can vary per packet</td>
+                            <td>Design for out-of-order (TCP handles it)</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring RTT in API design</td>
+                            <td>Chatty APIs are slow over long distances</td>
+                            <td>Batch requests; minimize round trips</td>
+                        </tr>
+                        <tr>
+                            <td>Believing bandwidth fixes latency</td>
+                            <td>More bandwidth ≠ faster first byte</td>
+                            <td>For latency, move servers closer (CDN/edge)</td>
+                        </tr>
+                        <tr>
+                            <td>Using the wrong protocol for file transfer</td>
+                            <td>UDP without reliability corrupts files</td>
+                            <td>Use TCP or add checksums/retries on UDP</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing DNS with routing</td>
+                            <td>DNS resolves names; routing moves packets</td>
+                            <td>Two separate systems working together</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│              NETWORKING — ONE-PAGER                       │
+├──────────────────────────────────────────────────────────┤
+│  Network = computers talking via protocols               │
+│  LAN (home/office) < WAN (Internet)                      │
+│  IP  = device address (IPv4 32-bit, IPv6 128-bit)        │
+│  Port = which app on the device (0-65535)                │
+│  TCP = reliable, ordered, handshake (websites/APIs)      │
+│  UDP = fast, no guarantee (video/games/DNS)              │
+│  Router forwards packets hop-by-hop by destination IP    │
+│  Latency = time per bit; Bandwidth = bits per second     │
+│  TCP handshake = 1.5 RTT before data                     │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Total time</strong> &asymp; latency + data_size / bandwidth</li>
+                    <li><strong>RTT</strong> = 2 &times; one-way latency</li>
+                    <li><strong>Handshake cost</strong> = 1.5 &times; RTT</li>
+                    <li><strong>Goodput</strong> = delivered bytes / time</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Registered mail vs postcards</strong>: TCP = tracked mail, UDP = postcard.</li>
+                    <li><strong>"Postal address"</strong>: IP = house, port = person, router = post office.</li>
+                    <li><strong>TCP 1.5</strong>: remember "SYN, SYN-ACK, ACK" = 3 packets = 1.5 RTT.</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Storage</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>

@@ -80,7 +80,9 @@
     /* Layout */
     --sidebar-w:   264px;
     --topbar-h:    56px;
-    --measure:     72ch;  /* reading line length */
+    /* Reading measure: sidebar + gaps + padding + ~74 characters of prose.
+       Narrowing this narrows the line length. */
+    --reading-shell: 1200px;
     --z-sidebar:   40;
     --z-topbar:    50;
 }
@@ -106,9 +108,6 @@ body {
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
 }
-
-/* Index page uses a fixed-sidebar shell */
-body:has(.main-wrapper) { display: flex; }
 
 ::selection { background: rgba(109, 139, 255, 0.30); color: #fff; }
 
@@ -360,14 +359,16 @@ body:has(.main-wrapper) { display: flex; }
 /* --------------------------------------------------------------------------
    5. Part cards (index grid)
    -------------------------------------------------------------------------- */
+/* Column flow rather than a grid: part cards have very uneven chapter counts
+   (3 to 13), and a grid would leave large dead gaps in every row. */
 .content-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--sp-4);
-    align-items: start;
+    columns: 3 320px;
+    column-gap: var(--sp-4);
 }
 
 .part-section {
+    break-inside: avoid;
+    margin-bottom: var(--sp-4);
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
@@ -450,14 +451,22 @@ body:has(.main-wrapper) { display: flex; }
 
 .chapter-item.is-hidden { display: none; }
 
-/* Chapters not yet written — visibly parked, not a dead link */
-.chapter-item.is-planned {
+/* Chapters not yet written — visibly parked, never a dead link.
+   Remove the is-planned class to activate a chapter once its page exists. */
+.chapter-item.is-planned,
+.chapter-container .sidebar-nav ul a.is-planned {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
     color: var(--text-subtle);
+    background: none;
+    border-left-color: transparent;
     cursor: default;
     pointer-events: none;
 }
 
-.chapter-item.is-planned::after {
+.chapter-item.is-planned::after,
+.chapter-container .sidebar-nav ul a.is-planned::after {
     content: 'Soon';
     margin-left: auto;
     flex-shrink: 0;
@@ -581,7 +590,8 @@ footer p { color: var(--text-subtle); }
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
     gap: var(--sp-8);
-    max-width: 1360px;
+    /* Sized so the content panel lands on the reading measure */
+    max-width: var(--reading-shell);
     margin: 0 auto;
     padding: var(--sp-8) var(--sp-6) var(--sp-16);
     align-items: start;
@@ -672,22 +682,8 @@ footer p { color: var(--text-subtle); }
 /* --------------------------------------------------------------------------
    9. Chapter prose
    -------------------------------------------------------------------------- */
-.main-content > h1,
-.main-content > section > *,
-.main-content > .chapter-toc,
-.main-content > .info-box,
-.main-content > p,
-.main-content > ul,
-.main-content > ol {
-    max-width: var(--measure);
-}
-
-/* Full-bleed elements opt out of the reading measure */
-.main-content .ascii-diagram,
-.main-content pre,
-.main-content table,
-.main-content .math,
-.main-content .nav-links { max-width: none; }
+/* The content panel itself sets the reading measure (~74 characters), so prose,
+   tables, code and diagrams all share one right edge. See --reading-shell. */
 
 .main-content h1 {
     font-size: var(--fs-3xl);
@@ -1066,9 +1062,10 @@ footer p { color: var(--text-subtle); }
 }
 
 @media (max-width: 1024px) {
-    .sidebar { transform: translateX(-100%); }
-    .sidebar:not(.collapsed) { transform: translateX(0); box-shadow: var(--shadow-lg); }
-    .sidebar.collapsed { transform: translateX(-100%); }
+    /* #sidebar is the index shell only — chapter pages must keep their static sidebar */
+    #sidebar { transform: translateX(-100%); }
+    #sidebar:not(.collapsed) { transform: translateX(0); box-shadow: var(--shadow-lg); }
+    #sidebar.collapsed { transform: translateX(-100%); }
 
     .main-wrapper { margin-left: 0; }
     footer { margin-left: 0; }
@@ -1082,9 +1079,7 @@ footer p { color: var(--text-subtle); }
 }
 
 @media (max-width: 768px) {
-    :root { --measure: 100%; }
-
-    .content-grid { grid-template-columns: 1fr; gap: var(--sp-3); }
+    .content-grid { columns: 1; }
 
     .header-content .subtitle { display: none; }
 
@@ -1127,7 +1122,6 @@ footer p { color: var(--text-subtle); }
 }
 
 @media print {
-    :root { --measure: 100%; }
     body { background: #fff; color: #000; }
     .sidebar, .chapter-topbar, .sidebar-toggle,
     .nav-links, .search-wrap, footer { display: none !important; }

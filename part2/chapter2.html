@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 2: Linear Algebra - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: Linear Algebra</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 2: Linear Algebra</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Linear Algebra?</h3>
+                <p>Linear algebra is the study of <strong>vectors</strong>, <strong>vector spaces</strong>, and <strong>linear transformations</strong> (functions that map vectors to vectors while keeping straight lines straight).</p>
+                <p>Where regular algebra works with single numbers, linear algebra works with <strong>whole collections of numbers at once</strong> — and this is exactly what neural networks need, because they process thousands of numbers simultaneously.</p>
+
+                <h3>Central Objects</h3>
+                <ul>
+                    <li><strong>Scalar</strong> — a single number: <code>5</code>, <code>-2.3</code>, <code>w</code></li>
+                    <li><strong>Vector</strong> — an ordered list of numbers: <code>[3, -1, 7]</code></li>
+                    <li><strong>Matrix</strong> — a rectangular grid of numbers (rows &times; columns)</li>
+                    <li><strong>Tensor</strong> — a higher-dimensional grid (a cube of numbers, or higher). PyTorch and TensorFlow are literally named after this idea.</li>
+                </ul>
+
+                <div class="ascii-diagram">
+Scalar:      5
+Vector:      [ 3, -1, 7 ]
+Matrix:      [ 1  2 ]
+             [ 3  4 ]
+Tensor:      [ [ 1  2 ]   [ 5  6 ] ]     (a 3D block)
+             [ [ 3  4 ]   [ 7  8 ] ]
+                </div>
+
+                <h3>Why "Linear"?</h3>
+                <p>A transformation is <strong>linear</strong> if it satisfies two rules for any vectors <code>u</code>, <code>v</code> and any number <code>c</code>:</p>
+                <div class="math">
+f(u + v) = f(u) + f(v)      (additivity)
+f(c &times; u) = c &times; f(u)    (homogeneity)
+                </div>
+                <p>Straight lines stay straight, parallel lines stay parallel, and the origin stays fixed. Linear algebra studies exactly these "well-behaved" transformations.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Think of linear algebra as the mathematics of "machines that move points"</h3>
+                <p>A matrix is not just a table of numbers — it is a <strong>machine</strong>. You feed it a vector, and it rotates, stretches, squashes, or flips that vector into a new one:</p>
+                <div class="ascii-diagram">
+       input vector               matrix "machine"              output vector
+     [ 2 ]                        [ 1  2 ]                   [ 8 ]
+     [ 1 ]          ======&gt;       [ 3  4 ]       ======&gt;     [ 10 ]
+                                  (transform)
+                </div>
+
+                <h3>The "arrow on a grid" picture</h3>
+                <p>Draw a coordinate grid. A vector is an arrow from the origin to a point. A linear transformation grabs the whole grid (every point at once) and stretches or rotates it — like a rubber sheet pinned at the origin:</p>
+                <div class="ascii-diagram">
+  Before                        After (stretch x by 2)
+  y                             y
+  |   .(1,1)                    |       .(2,1)
+  |  /                          |      /
+  | /                           |     /
+  |/____ x                      |/____ x
+                </div>
+                <p>Everything in deep learning — weights, activations, embeddings — lives in these "grid worlds" of vectors. Linear algebra is your map of that world.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>~300 BC</td>
+                            <td>Greeks solve linear problems geometrically (Euclid)</td>
+                        </tr>
+                        <tr>
+                            <td>1683</td>
+                            <td>Seki Kowa and Leibniz independently discover determinants</td>
+                        </tr>
+                        <tr>
+                            <td>1750</td>
+                            <td>Cramer publishes his rule for solving linear systems</td>
+                        </tr>
+                        <tr>
+                            <td>1843</td>
+                            <td>Hamilton invents quaternions; Gibbs later extracts "vectors"</td>
+                        </tr>
+                        <tr>
+                            <td>1858</td>
+                            <td>Cayley introduces matrix algebra — the birth of modern notation</td>
+                        </tr>
+                        <tr>
+                            <td>1888</td>
+                            <td>Peano formalizes vector spaces</td>
+                        </tr>
+                        <tr>
+                            <td>1930s</td>
+                            <td>Quantum mechanics makes linear algebra the language of physics</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet wins ImageNet — linear algebra (via GPU matrix math) powers modern AI</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>GPUs are basically <strong>matrix multiplication machines</strong>. A modern GPU performs trillions of multiply-add operations per second — the raw material of every neural network.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Linear Algebra is the Engine of Deep Learning</h3>
+
+                <h4>1. A neural network layer is matrix math</h4>
+                <p>One fully connected layer computes <code>h = W &middot; x + b</code> — multiply the weight matrix by the input vector, add the bias. This one operation is the heart of every model.</p>
+
+                <h4>2. Batches of data as matrices</h4>
+                <p>Instead of processing one image at a time, we stack them into a matrix and process them <em>all at once</em>:</p>
+                <div class="ascii-diagram">
+Batch of 32 images        Weight matrix          Output batch
+[ 32 x 784 ]        &times;       [ 784 x 128 ]   =    [ 32 x 128 ]
+ (pixels)                   (weights)               (features)
+                </div>
+
+                <h4>3. Embeddings are vectors</h4>
+                <p>The word "king" is stored as a vector of numbers. Relationships between words are <em>vector arithmetic</em>: king - man + woman &asymp; queen. That is linear algebra.</p>
+
+                <h4>4. Dimensionality reduction (PCA)</h4>
+                <p>Compressing 1000 features into 50 useful ones is a linear algebra operation (eigenvalue decomposition, Chapter 6).</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>When you call <code>model(x)</code> in PyTorch, you are running linear algebra. Knowing what <code>W &times; x</code> means lets you reason about shapes, memory, and bugs instead of guessing.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Vector Addition and Scalar Multiplication</h3>
+                <div class="math">
+v = [1, 2]      w = [3, 4]
+
+v + w = [1+3, 2+4] = [4, 6]
+2 &times; v = [2&times;1, 2&times;2] = [2, 4]
+                </div>
+
+                <h3>2. Linear Combinations</h3>
+                <p>A linear combination combines vectors with scalars:</p>
+                <div class="math">
+c&#8321;v&#8321; + c&#8322;v&#8322; + ... + c&#8344;v&#8344;
+
+Example with v = [1,0], w = [0,1]:
+3v + 2w = [3, 0] + [0, 2] = [3, 2]
+                </div>
+                <p>Every point in 2D space can be written as <code>av + bw</code> if <code>v</code> and <code>w</code> are not parallel. Such a pair is called a <strong>basis</strong>.</p>
+
+                <h3>3. Span and Basis</h3>
+                <div class="math">
+span(v&#8321;, ..., v&#8344;) = all vectors reachable as c&#8321;v&#8321; + ... + c&#8344;v&#8344;
+
+A basis of a space is a set of vectors that:
+  (1) span the space, and
+  (2) are linearly independent (no vector is a combination of the others)
+                </div>
+                <p>The standard basis of 2D space: <code>e&#8321; = [1,0]</code>, <code>e&#8322; = [0,1]</code>.</p>
+
+                <h3>4. Linear Transformation as a Matrix</h3>
+                <p>A matrix encodes what a transformation does to the basis vectors. The columns of <code>A</code> are the images of <code>e&#8321;</code> and <code>e&#8322;</code>:</p>
+                <div class="math">
+A = [ a  b ]     A &times; [x]   =   [ a&times;x + b&times;y ]
+    [ c  d ]          [y]       [ c&times;x + d&times;y ]
+                </div>
+
+                <h3>5. Identity Matrix</h3>
+                <p>The identity matrix <code>I</code> does nothing — like multiplying by 1:</p>
+                <div class="math">
+I = [ 1  0 ]       I &times; v = v
+    [ 0  1 ]
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Vector Addition (Tip-to-Tail)</h3>
+                <div class="ascii-diagram">
+y
+|        w
+|       /
+|      /  v+w
+|     /
+|    /        (head of v = tail of w)
+|   /     v
+|  /    /
+| /   /
+|/________________ x
+                </div>
+
+                <h3>2. Scaling a Vector</h3>
+                <div class="ascii-diagram">
+     2v (stretched)
+     |
+     |
+     |  v
+     | /
+     |/
+-----+------&gt;
+    -v (flipped and halved is -0.5v)
+                </div>
+
+                <h3>3. Linear Transformation on a Grid</h3>
+                <div class="ascii-diagram">
+Matrix [ 2  0 ] stretches the grid horizontally:
+       [ 0  1 ]
+
+Before                  After
++--+--+--+              +------+------+
+|  |  |  |              |      |      |
++--+--+--+              +------+------+
+|  |  |  |              |      |      |
++--+--+--+              +------+------+
+grid of squares         grid of rectangles
+                </div>
+
+                <h3>4. Linear Combination Reaching a Point</h3>
+                <div class="ascii-diagram">
+  w = [0,1]
+  ^
+  |      *
+  |     / &lt;-- 3v + 2w = [3,2]
+  |    /
+  |   /
+  |  /
+  | /
+--+------&gt; v = [1,0]
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Is [4, 5] a linear combination of [1, 2] and [3, 1]?</h3>
+                <div class="math">
+We want a, b such that:
+a[1,2] + b[3,1] = [4,5]
+
+a + 3b = 4
+2a + b  = 5
+
+From eq 1: a = 4 - 3b
+Substitute: 2(4-3b) + b = 5
+8 - 6b + b = 5
+-5b = -3
+b = 0.6,  a = 4 - 1.8 = 2.2
+
+Yes! [4,5] = 2.2[1,2] + 0.6[3,1]
+                </div>
+
+                <h3>Example 2: Apply the matrix [1 2; 3 4] to the vector [2, 1]</h3>
+                <div class="math">
+[ 1  2 ] [ 2 ]   =   [ 1&times;2 + 2&times;1 ]   =   [ 4 ]
+[ 3  4 ] [ 1 ]       [ 3&times;2 + 4&times;1 ]       [ 10 ]
+                </div>
+
+                <h3>Example 3: Are [1,0] and [2,0] a basis of 2D space?</h3>
+                <p>No. They both point along the x-axis, so they cannot reach any point with a y-component. They are <strong>linearly dependent</strong> (one is 2 &times; the other). The span is just the x-axis — a line, not the plane.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Map and Compass Analogy</h3>
+                <p>A vector is like a walk instruction: "go 3 steps east, 2 steps north." Adding vectors is walking both instructions one after another. A basis is your two reference directions — you can describe any walk using them.</p>
+
+                <h3>2. The Recipe Analogy</h3>
+                <p>A linear combination is a recipe: <code>3 parts sugar + 2 parts flour</code>. The ingredients are vectors, the amounts are scalars, and the result is your mixture. If an ingredient can be made from the others, it is redundant — like linearly dependent vectors.</p>
+
+                <h3>3. The Photocopier Analogy</h3>
+                <p>A linear transformation is a photocopier with settings: stretch, rotate, flip. Whatever grid you feed in comes out uniformly transformed. The matrix is the settings panel; the vector is the original picture.</p>
+
+                <h3>4. The City Grid Analogy</h3>
+                <p>In a city with a perfect grid, any address is reachable by "x blocks east, y blocks north." Those two directions span the city. A one-way street system that can't reach some areas is like a span that isn't the whole space.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Linear Combinations</h3>
+                <pre><code># A vector is just a list of numbers in Python
+v = [1, 2]
+w = [3, 1]
+
+# Scalar multiplication
+def scale(c, v):
+    return [c * x for x in v]
+
+# Vector addition
+def add(u, v):
+    return [a + b for a, b in zip(u, v)]
+
+# Linear combination: c1*v1 + c2*v2
+def linear_combination(c1, v1, c2, v2):
+    return add(scale(c1, v1), scale(c2, v2))
+
+print(linear_combination(2.2, [1, 2], 0.6, [3, 1]))  # ~[4.0, 5.0]
+</code></pre>
+
+                <h3>Python: NumPy (the real tool)</h3>
+                <pre><code>import numpy as np
+
+# Vectors and matrices
+v = np.array([1, 2])
+w = np.array([3, 1])
+A = np.array([[1, 2],
+              [3, 4]])
+
+# Operations
+print(v + w)          # [4 3]
+print(2 * v)          # [2 4]
+print(A @ v)          # matrix-vector product: [4 10]
+print(A @ A)          # matrix-matrix product
+
+# Identity
+I = np.eye(2)
+print(I @ v)          # [1 2]  -- unchanged
+</code></pre>
+
+                <h3>Python: Solve a Linear System (find the linear combination)</h3>
+                <pre><code>import numpy as np
+
+# Solve: a*[1,2] + b*[3,1] = [4,5]
+# Matrix form:  [1 3] [a] = [4]
+#               [2 1] [b]   [5]
+A = np.array([[1, 3],
+              [2, 1]])
+b = np.array([4, 5])
+
+solution = np.linalg.solve(A, b)
+print(solution)   # [2.2 0.6]  -- matches the worked example
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Which of these is a vector?
+                        <ol type="a">
+                            <li>5</li>
+                            <li>[2, -1, 7]</li>
+                            <li>[1 2; 3 4]</li>
+                            <li>3.14</li>
+                        </ol>
+                    </li>
+                    <li><code>[1, 2] + [3, 4]</code> equals:
+                        <ol type="a">
+                            <li>[4, 6]</li>
+                            <li>[3, 8]</li>
+                            <li>[4, 5]</li>
+                            <li>[2, 3]</li>
+                        </ol>
+                    </li>
+                    <li>Which set is <strong>not</strong> a basis of 2D space?
+                        <ol type="a">
+                            <li>{[1,0], [0,1]}</li>
+                            <li>{[1,2], [3,4]}</li>
+                            <li>{[1,2], [2,4]}</li>
+                            <li>{[2,0], [0,2]}</li>
+                        </ol>
+                    </li>
+                    <li><code>I &times; v</code> (identity matrix times v) equals:
+                        <ol type="a">
+                            <li>0</li>
+                            <li>2v</li>
+                            <li>v</li>
+                            <li>-v</li>
+                        </ol>
+                    </li>
+                    <li>A 3D tensor has how many axes?
+                        <ol type="a">
+                            <li>1</li>
+                            <li>2</li>
+                            <li>3</li>
+                            <li>4</li>
+                        </ol>
+                    </li>
+                    <li>A linear transformation keeps which of these straight?
+                        <ol type="a">
+                            <li>Only circles</li>
+                            <li>Straight lines</li>
+                            <li>Only the x-axis</li>
+                            <li>Nothing</li>
+                        </ol>
+                    </li>
+                    <li>The columns of a matrix tell you:
+                        <ol type="a">
+                            <li>Where the basis vectors go</li>
+                            <li>How many rows it has</li>
+                            <li>The size of the output</li>
+                            <li>Nothing meaningful</li>
+                        </ol>
+                    </li>
+                    <li><code>2[1, 2]</code> equals:
+                        <ol type="a">
+                            <li>[2, 4]</li>
+                            <li>[1, 4]</li>
+                            <li>[2, 2]</li>
+                            <li>[3, 4]</li>
+                        </ol>
+                    </li>
+                    <li>The span of {[1,0], [2,0]} is:
+                        <ol type="a">
+                            <li>The whole plane</li>
+                            <li>A line (the x-axis)</li>
+                            <li>A single point</li>
+                            <li>Empty</li>
+                        </ol>
+                    </li>
+                    <li>In a neural network, <code>W @ x + b</code> is:
+                        <ol type="a">
+                            <li>A linear transformation</li>
+                            <li>A logarithm</li>
+                            <li>A derivative</li>
+                            <li>A probability</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(a), 3(c), 4(c), 5(c), 6(b), 7(a), 8(a), 9(b), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement vector addition, scalar multiplication, and dot product without NumPy.</li>
+                    <li>Write a function that checks whether two vectors are linearly dependent.</li>
+                    <li>Write a function <code>apply_matrix(A, v)</code> that computes the matrix-vector product with plain nested loops, and verify against <code>np.matmul</code>.</li>
+                    <li>Generate random pairs of vectors and test whether they form a basis of 2D space (hint: check the determinant is non-zero, using NumPy).</li>
+                    <li>Create a 4&times;3 weight matrix and a batch of 5 vectors of length 3, then compute the batched output shape with NumPy.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Vector World Explorer</strong>: print a grid and draw any vector as ASCII art.</li>
+                    <li><strong>Linear System Solver</strong>: solve 2&times;2 and 3&times;3 systems using <code>np.linalg.solve</code> and verify each solution.</li>
+                    <li><strong>Mini Neural Layer</strong>: implement <code>y = W @ x + b</code> for random inputs, and print input/output shapes — a first step toward real networks.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is a linear transformation? Give the two defining properties.</li>
+                    <li>What is a basis? Why must its vectors be linearly independent?</li>
+                    <li>What is the span of a set of vectors?</li>
+                    <li>Why is linear algebra essential for deep learning?</li>
+                    <li>What is the difference between a matrix and a tensor?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Determine whether [1,2], [2,4], [3,6] are linearly independent.</li>
+                    <li>Find a linear combination of [1,0] and [1,1] equal to [4,3].</li>
+                    <li>Given <code>A = [[2,0],[0,3]]</code>, describe what it does to a square of side 1.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Explain what the weight matrix does in a fully connected layer, using shapes.</li>
+                    <li>Word embeddings are vectors. How can "king - man + woman &asymp; queen" work?</li>
+                    <li>Why do GPUs accelerate neural networks?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Adding vectors element-by-element is wrong</td>
+                            <td>Adding <code>[1,2] + [3,4]</code> as <code>[1+3, 2+4]</code> is actually correct; the real error is adding vectors of different lengths</td>
+                            <td>Vectors must have the same length to add</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing matrix and vector shapes</td>
+                            <td>Treating a column vector as a row vector in calculations</td>
+                            <td>Track shapes: <code>(n,)</code> vs <code>(n,1)</code> matter in NumPy and PyTorch</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming every matrix has an inverse</td>
+                            <td>Square matrices always invertible</td>
+                            <td>Only invertible if determinant &ne; 0 (Chapter 4)</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking dependent vectors form a basis</td>
+                            <td>Using {[1,2],[2,4]} as a basis</td>
+                            <td>Redundant vectors reduce the dimension — the set does not span the space</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring the order of matrix operations</td>
+                            <td>Writing <code>xW</code> when the network uses <code>Wx</code></td>
+                            <td>Matrix multiplication is not commutative — check the order!</td>
+                        </tr>
+                        <tr>
+                            <td>Calling any table of numbers a tensor</td>
+                            <td>Naming a plain 2D list "tensor"</td>
+                            <td>A tensor is a multi-dimensional array with axes; NumPy arrays and PyTorch tensors have specific semantics</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the bias term</td>
+                            <td>Modeling a layer as only <code>Wx</code></td>
+                            <td>Fully connected layer is <code>Wx + b</code> — bias lets the line miss the origin</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                  LINEAR ALGEBRA CHEAT SHEET                 │
+├───────────────────────────────────────────────────────────┤
+│  • Scalar = number; Vector = list; Matrix = grid;          │
+│    Tensor = higher-dimensional grid                        │
+│  • v + w: element-wise; c&times;v: multiply every element    │
+│  • Linear combination: c&#8321;v&#8321; + c&#8322;v&#8322; + ...               │
+│  • Span = everything reachable by combinations             │
+│  • Basis = spanning + independent vectors                  │
+│  • Matrix &times; vector = new vector (transform)           │
+│  • Identity I does nothing; I&times;v = v                    │
+│  • Layer: h = W&times;x + b  (the engine of deep learning)  │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Additivity</strong>: <code>f(u + v) = f(u) + f(v)</code></li>
+                    <li><strong>Homogeneity</strong>: <code>f(c&times;u) = c&times;f(u)</code></li>
+                    <li><strong>Matrix &times; vector</strong>: <code>(Av)&#8346; = &Sigma; A&#8346;&#8349; v&#8349;</code></li>
+                    <li><strong>Neural layer</strong>: <code>h = W&times;x + b</code></li>
+                    <li><strong>Identity</strong>: <code>I&times;v = v</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Matrix = machine</strong>: feed vectors in, get transformed vectors out</li>
+                    <li><strong>Basis = 2 compass directions</strong>: reach any point if independent</li>
+                    <li><strong>Tensor = box of numbers</strong>: 0D scalar, 1D vector, 2D matrix, 3D+ tensor</li>
+                    <li><strong>ML hook</strong>: <code>model(x)</code> is secretly <code>W&times;x + b</code> again and again</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Algebra</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - Vectors &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

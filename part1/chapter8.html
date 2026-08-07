@@ -47,23 +47,525 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 8: HTTP</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>HTTP protocol basics</li>
-                    <li>Request methods (GET, POST, PUT, DELETE, etc.)</li>
-                    <li>HTTP status codes</li>
-                    <li>Headers and cookies</li>
-                    <li>RESTful APIs</li>
-                    <li>HTTP/1.1 vs HTTP/2 vs HTTP/3</li>
-                    <li>HTTPS and SSL/TLS</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is HTTP?</h3>
+                <p><strong>HTTP</strong> (HyperText Transfer Protocol) is the language of the Web — the rules your browser and servers use to talk. A <strong>client</strong> (browser, app, Python script) sends a <strong>request</strong>; a <strong>server</strong> replies with a <strong>response</strong>. HTTP runs on top of TCP (port 80; HTTPS = port 443).</p>
+
+                <h3>HTTP Request</h3>
+                <p>A request has a method, a path, headers, and optionally a body:</p>
+                <div class="ascii-diagram">
+GET /search?q=ai HTTP/1.1
+Host: example.com
+User-Agent: Mozilla/5.0
+Accept: text/html
+                </div>
+
+                <h3>HTTP Response</h3>
+                <div class="ascii-diagram">
+HTTP/1.1 200 OK
+Content-Type: text/html
+Content-Length: 1234
+
+&lt;!DOCTYPE html&gt;...  (the body)
+                </div>
+
+                <h3>HTTP Methods</h3>
+                <ul>
+                    <li><strong>GET</strong> — fetch data (no side effects)</li>
+                    <li><strong>POST</strong> — create something / send data</li>
+                    <li><strong>PUT</strong> — replace something entirely</li>
+                    <li><strong>PATCH</strong> — partially update something</li>
+                    <li><strong>DELETE</strong> — remove something</li>
+                    <li><strong>HEAD, OPTIONS</strong> — metadata and preflight checks</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Ordering at a restaurant</h3>
+                <p>HTTP is like ordering food. You (client) tell the waiter (request): "GET me the menu" or "POST this order". The kitchen (server) responds with "200 OK, here's your food" or "404 — that dish doesn't exist". The waiter is stateless — each order is separate; the kitchen doesn't remember you between visits unless you bring a token (cookie/session).</p>
+
+                <h3>Methods as verbs</h3>
+                <ul>
+                    <li><strong>GET</strong> = "show me" (look at the menu)</li>
+                    <li><strong>POST</strong> = "here, take this" (place an order)</li>
+                    <li><strong>PUT</strong> = "replace this with that" (give back the plate fully redone)</li>
+                    <li><strong>DELETE</strong> = "remove this" (clear the table)</li>
+                </ul>
+                <p>GET never changes the restaurant; POST does. This "no side effects for GET" idea is central to good web design.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1989</td>
+                            <td>Tim Berners-Lee proposes the Web; HTTP/0.9 — just GET, no headers</td>
+                        </tr>
+                        <tr>
+                            <td>1996</td>
+                            <td>HTTP/1.0 — headers, status codes, more methods</td>
+                        </tr>
+                        <tr>
+                            <td>1997</td>
+                            <td>HTTP/1.1 — keep-alive connections, chunked transfer (still the base today)</td>
+                        </tr>
+                        <tr>
+                            <td>2000</td>
+                            <td>Roy Fielding's dissertation coins REST (Chapter 9)</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>HTTP/2 — multiplexing, compression, speed</td>
+                        </tr>
+                        <tr>
+                            <td>2022</td>
+                            <td>HTTP/3 — runs over UDP (QUIC), even lower latency</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The first HTTP request ever (1990) asked for a page at CERN: <code>GET /hypertext/WWW/TheProject.html</code>.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Status Codes — the server's one-word reply</h3>
+                <ul>
+                    <li><strong>2xx Success</strong>: 200 OK, 201 Created, 204 No Content</li>
+                    <li><strong>3xx Redirect</strong>: 301 Moved Permanently, 302 Found, 304 Not Modified</li>
+                    <li><strong>4xx Client error</strong>: 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many Requests</li>
+                    <li><strong>5xx Server error</strong>: 500 Internal Server Error, 502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout</li>
+                </ul>
+
+                <h3>Headers You'll Meet</h3>
+                <ul>
+                    <li><strong>Content-Type</strong>: what the body is (<code>application/json</code>, <code>text/html</code>)</li>
+                    <li><strong>Authorization</strong>: credentials (API keys, tokens)</li>
+                    <li><strong>Accept</strong>: what the client wants back</li>
+                    <li><strong>Content-Length</strong>: body size</li>
+                    <li><strong>Cache-Control</strong>: how long responses may be cached</li>
+                    <li><strong>Set-Cookie</strong>: server gives the client a session token</li>
+                </ul>
+
+                <h3>HTTP is Stateless</h3>
+                <p>The server forgets you after each request. State (login, cart) is carried by cookies or tokens sent with every request. This simplicity lets HTTP scale to billions of users.</p>
+
+                <h3>HTTP/1.1 vs HTTP/2 vs HTTP/3</h3>
+                <ul>
+                    <li><strong>HTTP/1.1</strong>: one request per connection at a time (pipelining rarely used)</li>
+                    <li><strong>HTTP/2</strong>: many requests multiplexed over one connection</li>
+                    <li><strong>HTTP/3</strong>: over UDP/QUIC — resists packet loss and head-of-line blocking</li>
+                </ul>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Request Latency</h3>
+                <div class="math">
+time ≈ DNS + TCP handshake + TLS + RTT + server_time + transfer
+
+Example: 40 ms RTT, HTTPS, small page
+     ≈ 0 + 60 + 80 + 40 + 20 + 10 ≈ 210 ms
+                </div>
+
+                <h3>HTTP/2 Multiplexing Gain</h3>
+                <div class="math">
+HTTP/1.1: n requests × (1 RTT each, sequential)
+HTTP/2:   n requests share one connection, ~1 RTT total for all
+
+Example: 20 small assets, 40 ms RTT
+HTTP/1.1 ≈ 20 × 40 ms ≈ 800 ms (sequential)
+HTTP/2   ≈ 40 ms + transfer ≈ 100 ms
+                </div>
+
+                <h3>Retry / Exponential Backoff</h3>
+                <div class="math">
+wait = base &times; 2^(attempt) + jitter
+
+Example: base 1s: waits ≈ 1, 2, 4, 8 s between retries
+This prevents hammering a struggling server (429/5xx)
+                </div>
+
+                <h3>Rate Limiting (429)</h3>
+                <div class="math">
+requests_allowed = limit / window
+
+Example: 10 requests per minute → 1 every 6 s
+Check the Retry-After header when you hit 429
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Request-Response Lifecycle</h3>
+                <div class="ascii-diagram">
+┌──────────┐  1. GET /api/predict HTTP/1.1   ┌──────────┐
+│  Client  │ ──────────────────────────────► │  Server  │
+│ (browser │      Host: api.example.com     │ (backend)│
+│  / app)  │                                │          │
+│          │ ◄────────────────────────────── │          │
+└──────────┘  2. HTTP/1.1 200 OK             └──────────┘
+                  Content-Type: application/json
+                  {"prediction": 0.95}
+                </div>
+
+                <h3>2. Status Code Families</h3>
+                <div class="ascii-diagram">
+1xx  Continue            (informational)
+2xx  OK / Created        (success)      ← what you want
+3xx  Redirect            (go elsewhere)
+4xx  Bad Request / 404   (you messed up)
+5xx  Server Error        (server messed up)
+                </div>
+
+                <h3>3. HTTP/1.1 vs HTTP/2</h3>
+                <div class="ascii-diagram">
+HTTP/1.1:                      HTTP/2:
+[req1]──[resp1]                [req1 req2 req3 req4]──────┐
+        [req2]──[resp2]        one connection, all        │
+                [req3]──[resp3] requests multiplexed      │
+sequential: slow                [resp1 resp2 resp3 resp4]─┘
+                                parallel: fast
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A real GET request</h3>
+                <div class="ascii-diagram">
+GET /weather/city/Mumbai HTTP/1.1
+Host: api.weather.example
+Accept: application/json
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"city": "Mumbai", "temp_c": 31, "humidity": 74}
+                </div>
+
+                <h3>Example 2: A POST with a body (AI API call)</h3>
+                <div class="ascii-diagram">
+POST /v1/chat/completions HTTP/1.1
+Host: api.llm.example
+Authorization: Bearer sk-xxxx
+Content-Type: application/json
+
+{"model": "tiny-llm", "messages": [{"role":"user",
+  "content":"Hello!"}]}
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"choices": [{"message": {"content": "Hi there!"}}]}
+                </div>
+
+                <h3>Example 3: Reading status codes</h3>
+                <ul>
+                    <li><code>200</code> — page found and sent</li>
+                    <li><code>301</code> — page moved permanently (browser follows)</li>
+                    <li><code>401</code> — you need to log in</li>
+                    <li><code>403</code> — you're logged in but not allowed</li>
+                    <li><code>404</code> — not found</li>
+                    <li><code>429</code> — too many requests, slow down</li>
+                    <li><code>503</code> — server temporarily unavailable</li>
+                </ul>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Restaurant Ordering</h3>
+                <p>GET = "show me the menu" (never changes the kitchen). POST = "I'd like to order this". PUT = "remake this dish entirely with new ingredients". DELETE = "cancel this order". The 404 = "sorry, that's not on the menu". 429 = "the kitchen is busy, wait".</p>
+
+                <h3>2. The Post Office Letter</h3>
+                <p>An HTTP request is a letter with a standard format: an address line (Host), a request line ("get me this"), and optional enclosures (body). The response is the reply letter with a status ("delivered", "unknown address"). The format is rigid — that's what makes every system able to understand every other.</p>
+
+                <h3>3. The Stateless Front Desk</h3>
+                <p>Each hotel guest visit (request) is handled fresh; the front desk doesn't remember you from yesterday unless you show your key card (cookie/token). This statelessness is why hotels (servers) can serve millions of guests.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Make HTTP Requests with requests</h3>
+                <pre><code># Requires: pip install requests
+import requests
+
+# GET
+resp = requests.get("https://httpbin.org/get", params={"q": "hello"})
+print("GET status:", resp.status_code)      # 200
+print("GET body  :", resp.json().get("args"))  # {'q': 'hello'}
+
+# POST with JSON body
+resp = requests.post(
+    "https://httpbin.org/post",
+    json={"name": "Buffy", "role": "assistant"},
+)
+print("POST status:", resp.status_code)     # 200
+print("POST echoed:", resp.json().get("json"))
+
+# Error handling
+resp = requests.get("https://httpbin.org/status/404")
+print("404 check :", resp.status_code == 404)
+</code></pre>
+
+                <h3>Python: Handle 429 With Exponential Backoff</h3>
+                <pre><code>import time
+import requests
+
+def fetch_with_backoff(url, max_attempts=5):
+    for attempt in range(max_attempts):
+        resp = requests.get(url)
+        if resp.status_code == 200:
+            return resp
+        if resp.status_code == 429 or resp.status_code >= 500:
+            wait = 2 ** attempt          # 1, 2, 4, 8 s
+            print(f"attempt {attempt+1}: {resp.status_code}, "
+                  f"waiting {wait}s")
+            time.sleep(wait)
+        else:
+            resp.raise_for_status()
+    raise RuntimeError("Gave up after retries")
+
+resp = fetch_with_backoff("https://httpbin.org/get")
+print("Final status:", resp.status_code)
+</code></pre>
+
+                <h3>Python: Send Custom Headers (Auth)</h3>
+                <pre><code>import requests
+
+# Many AI APIs authenticate with a Bearer token in the header
+headers = {
+    "Authorization": "Bearer sk-YOUR_API_KEY",
+    "Content-Type": "application/json",
+}
+
+payload = {"prompt": "Hello", "max_tokens": 16}
+
+resp = requests.post(
+    "https://httpbin.org/post",
+    headers=headers,
+    json=payload,
+)
+print("Status:", resp.status_code)
+print("Headers echo:", resp.json()["headers"].get("Authorization"))
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>Which HTTP method fetches data without side effects?
+                        <ol type="a"><li>POST</li><li>GET</li><li>PUT</li><li>DELETE</li></ol></li><li>What does status 404 mean?
+                        <ol type="a"><li>Server error</li><li>Redirect</li><li>Unauthorized</li><li>Not found</li></ol></li><li>Which status means "success"?
+                        <ol type="a"><li>200</li><li>301</li><li>404</li><li>503</li></ol></li><li>Which method creates a new resource?
+                        <ol type="a"><li>GET</li><li>HEAD</li><li>POST</li><li>OPTIONS</li></ol></li><li>HTTP runs on top of which transport protocol?
+                        <ol type="a"><li>TCP</li><li>UDP (always)</li><li>IP only</li><li>DNS</li></ol></li><li>What is the default port for HTTPS?
+                        <ol type="a"><li>80</li><li>8080</li><li>443</li><li>22</li></ol></li><li>Which header carries API credentials?
+                        <ol type="a"><li>Content-Type</li><li>Authorization</li><li>Accept</li><li>Cache-Control</li></ol></li><li>What does status 429 mean?
+                        <ol type="a"><li>Bad request</li><li>Not found</li><li>Unauthorized</li><li>Too many requests</li></ol></li><li>Why is HTTP called "stateless"?
+                        <ol type="a"><li>It never remembers clients between requests</li><li>It has no state at all</li><li>It only works on static files</li><li>It can't handle cookies</li></ol></li><li>Which HTTP version runs over QUIC (UDP)?
+                        <ol type="a"><li>HTTP/1.1</li><li>HTTP/2</li><li>HTTP/3</li><li>HTTP/0.9</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(b), 2(d), 3(a), 4(c), 5(a), 6(c), 7(b), 8(d), 9(a), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Status code quiz tool</strong>: print a dictionary of common status codes and their meanings.</li>
+                    <li><strong>GET with params</strong>: send a GET to httpbin.org/get with 3 query params and verify they echo back.</li>
+                    <li><strong>POST JSON</strong>: POST a JSON body to httpbin.org/post and print the echoed JSON.</li>
+                    <li><strong>Backoff retry</strong>: implement the backoff function and test against a URL that returns 500 twice.</li>
+                    <li><strong>Header inspector</strong>: print all response headers from httpbin.org/get.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Tiny HTTP client</strong>: write a class with get/post methods and proper error handling for 4xx/5xx.</li>
+                    <li><strong>Rate limiter client</strong>: build a wrapper that respects Retry-After and never exceeds N requests/minute.</li>
+                    <li><strong>API tester</strong>: a script that pings an endpoint, records status + timing, and saves results to CSV.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the difference between GET and POST.</li>
+                    <li>What are the differences between 401 and 403?</li>
+                    <li>Explain the HTTP request/response structure.</li>
+                    <li>What is a "safe" method? What is "idempotent"?</li>
+                    <li>What is the difference between HTTP and HTTPS?</li>
+                    <li>What is HTTP/2 multiplexing?</li>
+                    <li>How does caching work with HTTP headers?</li>
+                    <li>What is a redirect and how does it work?</li>
+                    <li>What happens if a server takes too long to respond?</li>
+                    <li>What is a cookie and how is it used with HTTP?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your API returns 503 under load. What do you check and how do you handle it client-side?</li>
+                    <li>You get 429 errors. What strategies reduce them? (backoff, retry-after, caching, batching)</li>
+                    <li>A page loads slowly with 40 assets over HTTP/1.1. What's the fix?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>When calling an LLM API, why is "time to first token" a key metric?</li>
+                    <li>What does 429 mean for batch inference jobs, and how do you schedule them?</li>
+                    <li>Why do AI providers return 5xx during model loading, and how should clients retry?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using GET for destructive actions</td>
+                            <td>GET must have no side effects; crawlers call GET</td>
+                            <td>Use POST/PUT/DELETE for changes</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring status codes</td>
+                            <td>Checking only "did it not crash" misses 404/401</td>
+                            <td>Branch on resp.status_code explicitly</td>
+                        </tr>
+                        <tr>
+                            <td>Not handling 429/5xx</td>
+                            <td>Retrying instantly makes overload worse</td>
+                            <td>Exponential backoff + respect Retry-After</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting Content-Type</td>
+                            <td>Server can't parse JSON without it</td>
+                            <td>Set application/json when sending JSON</td>
+                        </tr>
+                        <tr>
+                            <td>Hardcoding API keys in code</td>
+                            <td>Keys get committed and leaked</td>
+                            <td>Use environment variables / secret managers</td>
+                        </tr>
+                        <tr>
+                            <td>Not setting timeouts</td>
+                            <td>A dead server hangs your program forever</td>
+                            <td>Always set a request timeout</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing 401 and 403</td>
+                            <td>401 = not authenticated; 403 = not authorized</td>
+                            <td>Handle each with the right user message</td>
+                        </tr>
+                        <tr>
+                            <td>Parsing HTML for data</td>
+                            <td>HTML changes and is not structured data</td>
+                            <td>Use APIs/JSON when available</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming every server is HTTPS</td>
+                            <td>Mixed content and plaintext leaks</td>
+                            <td>Require HTTPS; verify certificates</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring redirects</td>
+                            <td>Following 301s changes your URLs silently</td>
+                            <td>Track final URL; update your endpoints</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│                  HTTP — ONE-PAGER                         │
+├──────────────────────────────────────────────────────────┤
+│  HTTP = client/server protocol over TCP (80/443)         │
+│  Request: method + path + headers + (body)               │
+│  Response: status + headers + body                       │
+│  Methods: GET(read) POST(create) PUT(replace)            │
+│           PATCH(partial) DELETE(remove)                  │
+│  Status: 2xx ok | 3xx redirect | 4xx your fault          │
+│          5xx server fault | 429 = slow down              │
+│  Stateless: server forgets you; use cookies/tokens       │
+│  HTTP/1.1 → HTTP/2 (multiplex) → HTTP/3 (QUIC/UDP)       │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Request time</strong> &asymp; DNS + handshake + TLS + RTT + server + transfer</li>
+                    <li><strong>Backoff wait</strong> = base &times; 2^attempt (+ jitter)</li>
+                    <li><strong>Rate limit</strong> = limit / window</li>
+                    <li><strong>Status families</strong>: 2xx ok, 3xx redirect, 4xx client, 5xx server</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Restaurant verbs</strong>: GET=look, POST=order, PUT=remake, DELETE=cancel.</li>
+                    <li><strong>"4xx = you, 5xx = them"</strong>: 4 is your mistake, 5 is the server's.</li>
+                    <li><strong>443 is secure</strong>: "HTTPS = 443 = keep it secret" (4-4-3, two locks one key).</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Internet</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>

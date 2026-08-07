@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: Pandas - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part3">Part 3 &middot; Python Programming</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Pandas</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 3: Python Programming</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Python Basics</a></li>
+                    <li><a href="chapter2.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 2: NumPy</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Pandas</a></li>
+                    <li><a href="chapter4.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 4: Matplotlib</a></li>
+                    <li><a href="chapter5.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 5: OOP</a></li>
+                    <li><a href="chapter6.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 6: Generators</a></li>
+                    <li><a href="chapter7.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 7: Decorators</a></li>
+                    <li><a href="chapter8.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 8: Async</a></li>
+                    <li><a href="chapter9.html" class="is-planned" tabindex="-1" aria-disabled="true">Chapter 9: Virtual Environments</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Pandas</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Pandas?</h3>
+                <p>Pandas is a <strong>powerful open-source data manipulation and analysis library</strong> built on top of NumPy. It provides high-level data structures and tools designed specifically for working with tabular and time-series data, making data cleaning, transformation, and analysis intuitive and fast.</p>
+
+                <p>Core features:</p>
+                <ul>
+                    <li><strong>DataFrame:</strong> 2D table with labeled rows and columns (like a spreadsheet)</li>
+                    <li><strong>Series:</strong> 1D labeled array (single column or row)</li>
+                    <li><strong>Flexible indexing:</strong> Access data by label, position, or condition</li>
+                    <li><strong>Missing data handling:</strong> Built-in methods for NaN and null values</li>
+                    <li><strong>GroupBy operations:</strong> Split-apply-combine pattern for aggregations</li>
+                    <li><strong>Merging and joining:</strong> Combine multiple DataFrames efficiently</li>
+                    <li><strong>I/O tools:</strong> Read/write CSV, Excel, JSON, SQL, HDF5, and more</li>
+                </ul>
+
+                <h3>Why Pandas for AI?</h3>
+                <p>Machine learning requires <strong>clean, structured data</strong>. Pandas is the bridge between raw data and machine learning models:</p>
+                <ol>
+                    <li><strong>Data ingestion:</strong> Load data from any source (files, databases, APIs)</li>
+                    <li><strong>Data cleaning:</strong> Handle missing values, duplicates, and outliers</li>
+                    <li><strong>Feature engineering:</strong> Create new features from existing data</li>
+                    <li><strong>Exploratory Data Analysis:</strong> Quickly understand data distributions and patterns</li>
+                    <li><strong>Data transformation:</strong> Normalize, scale, and prepare data for models</li>
+                </ol>
+
+                <h3>The Data Science Workflow</h3>
+                <p>Pandas sits at the heart of the data science workflow: Data → Pandas → Analysis → Models → Predictions</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Series: Think of it as a Column</h3>
+                <p>A Series is like a <strong>single column in a spreadsheet</strong> — one piece of data for each row:</p>
+                <ul>
+                    <li>Index: Row labels (like 0, 1, 2, or custom labels)</li>
+                    <li>Values: The actual data (numbers, strings, dates, etc.)</li>
+                    <li>Name: Optional label for the column</li>
+                </ul>
+
+                <h3>DataFrame: Think of it as a Spreadsheet</h3>
+                <p>A DataFrame is like an <strong>entire spreadsheet with multiple columns</strong>:</p>
+                <ul>
+                    <li>Rows: Indexed by a row index (0, 1, 2, ... or custom)</li>
+                    <li>Columns: Each column is a Series with a label</li>
+                    <li>Data: Can be numbers, text, dates, mixed types</li>
+                </ul>
+
+                <div class="ascii-diagram">
+DataFrame Structure:
+┌─────────────────────────────────────────────┐
+│ Index │  Name  │  Age  │  City   │  Salary │
+├─────────────────────────────────────────────┤
+│   0   │ Alice  │  28   │ NYC     │  75000  │
+│   1   │ Bob    │  34   │ LA      │  85000  │
+│   2   │ Carol  │  29   │ Chicago │  72000  │
+│   3   │ Dave   │  45   │ NYC     │  95000  │
+└─────────────────────────────────────────────┘
+                </div>
+
+                <h3>Operations: What Makes Pandas Powerful</h3>
+                <p>Pandas lets you do things NumPy can't easily do:</p>
+                <ul>
+                    <li><strong>Select rows/columns by name:</strong> <code>df['Name']</code> or <code>df.loc[0]</code></li>
+                    <li><strong>Filter by condition:</strong> <code>df[df['Age'] > 30]</code></li>
+                    <li><strong>Group and aggregate:</strong> <code>df.groupby('City').mean()</code></li>
+                    <li><strong>Join tables:</strong> <code>pd.merge(df1, df2)</code></li>
+                    <li><strong>Handle missing data:</strong> <code>df.fillna(0)</code> or <code>df.dropna()</code></li>
+                </ul>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2008</td>
+                            <td>Wes McKinney starts Pandas at AQR Capital Management for financial data analysis</td>
+                        </tr>
+                        <tr>
+                            <td>2009</td>
+                            <td>Pandas 0.1.0 released as open-source project</td>
+                        </tr>
+                        <tr>
+                            <td>2011</td>
+                            <td>Pandas reaches 0.7.0 with DataFrame, major API stabilization</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Pandas 0.17.0 introduces categorical data type for memory efficiency</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Pandas 0.20.0 — API refinements, better indexing</td>
+                        </tr>
+                        <tr>
+                            <td>2020</td>
+                            <td>Pandas 1.0.0 released — major milestone with long-term API stability commitment</td>
+                        </tr>
+                        <tr>
+                            <td>2023</td>
+                            <td>Pandas 2.0 released with Apache Arrow backend for better performance</td>
+                        </tr>
+                        <tr>
+                            <td>2024</td>
+                            <td>Pandas 2.1+ with enhanced dtype system and PyArrow integration</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The name "Pandas" is derived from the econometric term "panel data," combining "panel" and "data." It has nothing to do with the animal, though the logo depicts a cute red panda!</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Pandas Memory Architecture</h3>
+                <p>Under the hood, Pandas uses NumPy arrays for efficient storage but adds an indexing layer for flexibility:</p>
+
+                <div class="ascii-diagram">
+Series Structure:
+┌─────────────────────────────┐
+│ Index → [0, 1, 2, 3, ...]   │
+├─────────────────────────────┤
+│ Dtype → int64               │
+├─────────────────────────────┤
+│ Data → NumPy Array (fast)   │
+├─────────────────────────────┤
+│ Name → "column_name"        │
+└─────────────────────────────┘
+
+DataFrame Structure:
+┌──────────────────────────────────┐
+│ Index → Row labels               │
+├──────────────────────────────────┤
+│ Columns → [col1, col2, col3, ...] │
+├──────────────────────────────────┤
+│ Data → Dictionary of Series      │
+│   col1 → Series (int64)          │
+│   col2 → Series (float64)        │
+│   col3 → Series (object)         │
+└──────────────────────────────────┘
+                </div>
+
+                <h3>Copy vs View (Important for Performance)</h3>
+                <p>Like NumPy, Pandas operations can return views or copies:</p>
+                <ul>
+                    <li><strong>View:</strong> No memory overhead, but changes affect original</li>
+                    <li><strong>Copy:</strong> Safe but uses memory</li>
+                    <li><strong>SettingWithCopyWarning:</strong> Pandas warns when assignment might be ambiguous</li>
+                </ul>
+
+                <h3>Data Type System (Dtypes)</h3>
+                <p>Pandas supports multiple data types for memory efficiency:</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Dtype</th>
+                            <th>Description</th>
+                            <th>Memory</th>
+                            <th>Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>int64, int32, int8</td>
+                            <td>Integer (different sizes)</td>
+                            <td>8, 4, 1 bytes</td>
+                            <td>42, -100</td>
+                        </tr>
+                        <tr>
+                            <td>float64, float32</td>
+                            <td>Floating-point</td>
+                            <td>8, 4 bytes</td>
+                            <td>3.14, -2.5</td>
+                        </tr>
+                        <tr>
+                            <td>object</td>
+                            <td>Strings, mixed types</td>
+                            <td>Variable</td>
+                            <td>"hello", 'world'</td>
+                        </tr>
+                        <tr>
+                            <td>bool</td>
+                            <td>Boolean values</td>
+                            <td>1 byte</td>
+                            <td>True, False</td>
+                        </tr>
+                        <tr>
+                            <td>datetime64</td>
+                            <td>Timestamps</td>
+                            <td>8 bytes</td>
+                            <td>2024-01-15 10:30:00</td>
+                        </tr>
+                        <tr>
+                            <td>category</td>
+                            <td>Categorical data (limited unique values)</td>
+                            <td>Optimized</td>
+                            <td>Low/Medium/High</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Indexing System</h3>
+                <p>Pandas supports three indexing types:</p>
+                <ol>
+                    <li><strong>Label-based (.loc):</strong> Access by index/column name</li>
+                    <li><strong>Position-based (.iloc):</strong> Access by row/column position (0, 1, 2, ...)</li>
+                    <li><strong>Boolean indexing:</strong> Filter by condition</li>
+                </ol>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Statistical Operations on Series/DataFrame</h3>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Operation</th>
+                            <th>Method</th>
+                            <th>Description</th>
+                            <th>Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Mean (Average)</td>
+                            <td>.mean()</td>
+                            <td>Sum of values / count</td>
+                            <td>[1, 2, 3, 4].mean() = 2.5</td>
+                        </tr>
+                        <tr>
+                            <td>Median</td>
+                            <td>.median()</td>
+                            <td>Middle value when sorted</td>
+                            <td>[1, 2, 3, 4].median() = 2.5</td>
+                        </tr>
+                        <tr>
+                            <td>Standard Deviation</td>
+                            <td>.std()</td>
+                            <td>Measure of spread: sqrt(sum((x - mean)^2) / (n-1))</td>
+                            <td>Volatility metric</td>
+                        </tr>
+                        <tr>
+                            <td>Variance</td>
+                            <td>.var()</td>
+                            <td>Square of standard deviation</td>
+                            <td>sum((x - mean)^2) / (n-1)</td>
+                        </tr>
+                        <tr>
+                            <td>Min/Max</td>
+                            <td>.min(), .max()</td>
+                            <td>Smallest/largest value</td>
+                            <td>[1, 2, 3, 4].min() = 1</td>
+                        </tr>
+                        <tr>
+                            <td>Percentile</td>
+                            <td>.quantile(q)</td>
+                            <td>Value at q-th percentile (0 to 1)</td>
+                            <td>.quantile(0.5) = median</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Common Aggregations</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aggregation</th>
+                            <th>Formula/Meaning</th>
+                            <th>Use Case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Sum</td>
+                            <td>x1 + x2 + ... + xn</td>
+                            <td>Total revenue, count of records</td>
+                        </tr>
+                        <tr>
+                            <td>Count</td>
+                            <td>Number of non-null values</td>
+                            <td>Data quality checks</td>
+                        </tr>
+                        <tr>
+                            <td>Correlation</td>
+                            <td>Covariance(X, Y) / (StdDev(X) * StdDev(Y))</td>
+                            <td>Relationship between features (-1 to 1)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>GroupBy Mathematics</h3>
+                <p>GroupBy applies mathematical operations to subsets of data:</p>
+                <ul>
+                    <li><strong>Split:</strong> Divide data by category</li>
+                    <li><strong>Apply:</strong> Compute statistic on each group</li>
+                    <li><strong>Combine:</strong> Merge results back together</li>
+                </ul>
+                <p>Example: <code>df.groupby('Category')['Sales'].sum()</code> calculates total sales per category</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Creating a DataFrame</h3>
+                <div class="ascii-diagram">
+Method 1: From Dictionary
+dict_data = {
+    'Name': ['Alice', 'Bob', 'Carol'],
+    'Age': [28, 34, 29],
+    'Salary': [75000, 85000, 72000]
+}
+df = pd.DataFrame(dict_data)
+
+Result:
+┌───┬───────┬─────┬────────┐
+│ i │ Name  │ Age │ Salary │
+├───┼───────┼─────┼────────┤
+│ 0 │ Alice │  28 │  75000 │
+│ 1 │ Bob   │  34 │  85000 │
+│ 2 │ Carol │  29 │  72000 │
+└───┴───────┴─────┴────────┘
+                </div>
+
+                <h3>Selecting Data (Multiple Methods)</h3>
+                <div class="ascii-diagram">
+Original DataFrame df:
+┌───┬───────┬─────┐
+│ i │ Name  │ Age │
+├───┼───────┼─────┤
+│ 0 │ Alice │  28 │
+│ 1 │ Bob   │  34 │
+│ 2 │ Carol │  29 │
+└───┴───────┴─────┘
+
+Selection Methods:
+
+df['Name']           → Series: [Alice, Bob, Carol]
+df[['Name', 'Age']]  → DataFrame with 2 columns
+df.loc[0]            → Series: [Alice, 28]
+df.iloc[0]           → Series: [Alice, 28]
+df[df['Age'] > 30]   → DataFrame: Only Bob's row
+                </div>
+
+                <h3>GroupBy Operation Flow</h3>
+                <div class="ascii-diagram">
+Original Data:
+┌─────────┬──────────┬─────────┐
+│ Product │ Category │ Sales   │
+├─────────┼──────────┼─────────┤
+│ A       │ Tech     │ 1000    │
+│ B       │ Tech     │ 1500    │
+│ C       │ Health   │ 2000    │
+│ D       │ Health   │ 1800    │
+└─────────┴──────────┴─────────┘
+
+GroupBy 'Category':
+
+   ─────────────────────────────
+   │     SPLIT                  │
+   │                            │
+   ├─ Tech Group ──┬─ Health Gr.│
+   │   [1000,1500] │ [2000,1800]│
+   └────────────────────────────┘
+          │              │
+     APPLY (.sum())  APPLY (.sum())
+          │              │
+      2500            3800
+          │              │
+     ─────┴──────────────┘
+            │
+        COMBINE
+            │
+   Tech  → 2500
+   Health → 3800
+                </div>
+
+                <h2>Merging Two DataFrames</h2>
+                <div class="ascii-diagram">
+df1:                    df2:
+┌───┬──────┐           ┌───┬──────────┐
+│ID │ Name │           │ID │  Salary  │
+├───┼──────┤           ├───┼──────────┤
+│1  │ Alice│           │1  │  75000   │
+│2  │ Bob  │           │2  │  85000   │
+│3  │Carol │           │3  │  72000   │
+└───┴──────┘           └───┴──────────┘
+
+pd.merge(df1, df2, on='ID'):
+
+┌───┬──────┬────────┐
+│ID │ Name │ Salary │
+├───┼──────┼────────┤
+│1  │Alice │ 75000  │
+│2  │Bob   │ 85000  │
+│3  │Carol │ 72000  │
+└───┴──────┴────────┘
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Creating and Inspecting DataFrames</h3>
+                <pre><code>import pandas as pd
+
+# Create a DataFrame from a dictionary
+data = {
+    'Product': ['Laptop', 'Phone', 'Tablet', 'Monitor'],
+    'Price': [1200, 800, 500, 350],
+    'Quantity': [5, 12, 8, 15],
+    'Category': ['Electronics', 'Electronics', 'Electronics', 'Accessories']
+}
+
+df = pd.DataFrame(data)
+
+# Basic inspection
+print(df)              # Display entire DataFrame
+print(df.shape)        # (4, 4) - 4 rows, 4 columns
+print(df.dtypes)       # Check data types
+print(df.info())       # Summary of columns and memory usage
+print(df.head())       # First 5 rows
+print(df.describe())   # Statistical summary
+</code></pre>
+
+                <h3>Example 2: Selecting and Filtering Data</h3>
+                <pre><code>import pandas as pd
+
+df = pd.DataFrame({
+    'Name': ['Alice', 'Bob', 'Carol', 'Dave'],
+    'Age': [28, 34, 29, 45],
+    'Department': ['Sales', 'Tech', 'Sales', 'Tech'],
+    'Salary': [75000, 85000, 72000, 95000]
+})
+
+# Select a single column (returns Series)
+print(df['Name'])
+
+# Select multiple columns (returns DataFrame)
+print(df[['Name', 'Salary']])
+
+# Label-based selection (.loc)
+print(df.loc[0])                    # First row by label
+print(df.loc[0, 'Name'])            # Specific cell
+
+# Position-based selection (.iloc)
+print(df.iloc[0])                   # First row by position
+print(df.iloc[0, 1])                # Row 0, Column 1
+
+# Boolean filtering
+high_earners = df[df['Salary'] > 80000]
+print(high_earners)
+
+# Multiple conditions
+tech_high_earners = df[(df['Department'] == 'Tech') & (df['Salary'] > 80000)]
+print(tech_high_earners)
+</code></pre>
+
+                <h3>Example 3: Handling Missing Data</h3>
+                <pre><code>import pandas as pd
+import numpy as np
+
+df = pd.DataFrame({
+    'Name': ['Alice', 'Bob', None, 'Dave'],
+    'Age': [28, np.nan, 29, 45],
+    'Salary': [75000, 85000, 72000, None]
+})
+
+# Check for missing values
+print(df.isnull())               # Boolean DataFrame
+print(df.isnull().sum())         # Count missing per column
+
+# Remove rows with any missing data
+df_clean1 = df.dropna()
+
+# Remove rows where specific column is missing
+df_clean2 = df.dropna(subset=['Name'])
+
+# Fill missing values
+df_filled1 = df.fillna(0)                    # Fill with 0
+df_filled2 = df.fillna(df.mean())            # Fill with column mean
+df_filled3 = df.fillna(method='ffill')       # Forward fill (last valid value)
+
+# Drop columns with too many missing values
+df_clean3 = df.dropna(axis=1, thresh=3)     # Keep cols with at least 3 non-null
+</code></pre>
+
+                <h3>Example 4: GroupBy and Aggregation</h3>
+                <pre><code>import pandas as pd
+
+df = pd.DataFrame({
+    'Department': ['Sales', 'Tech', 'Sales', 'Tech', 'HR', 'HR'],
+    'Employee': ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank'],
+    'Salary': [75000, 85000, 72000, 95000, 65000, 68000],
+    'Years': [5, 7, 3, 8, 2, 4]
+})
+
+# Average salary by department
+avg_by_dept = df.groupby('Department')['Salary'].mean()
+print(avg_by_dept)
+
+# Multiple aggregations
+summary = df.groupby('Department').agg({
+    'Salary': ['mean', 'min', 'max'],
+    'Years': 'mean'
+})
+print(summary)
+
+# Count employees per department
+dept_count = df.groupby('Department').size()
+print(dept_count)
+
+# Custom aggregation
+def salary_range(salaries):
+    return salaries.max() - salaries.min()
+
+custom_agg = df.groupby('Department')['Salary'].agg(salary_range)
+print(custom_agg)
+</code></pre>
+
+                <h3>Example 5: Merging and Joining DataFrames</h3>
+                <pre><code>import pandas as pd
+
+# Two related DataFrames
+employees = pd.DataFrame({
+    'EmpID': [1, 2, 3, 4],
+    'Name': ['Alice', 'Bob', 'Carol', 'Dave'],
+    'DeptID': [10, 20, 10, 20]
+})
+
+departments = pd.DataFrame({
+    'DeptID': [10, 20, 30],
+    'DeptName': ['Sales', 'Tech', 'HR']
+})
+
+# Inner merge (only matching records)
+merged_inner = pd.merge(employees, departments, on='DeptID')
+print(merged_inner)
+
+# Left merge (keep all from left DataFrame)
+merged_left = pd.merge(employees, departments, on='DeptID', how='left')
+print(merged_left)
+
+# Outer merge (keep all from both)
+merged_outer = pd.merge(employees, departments, on='DeptID', how='outer')
+print(merged_outer)
+
+# Concatenate DataFrames (stacking rows)
+df1 = pd.DataFrame({'A': [1, 2], 'B': [3, 4]})
+df2 = pd.DataFrame({'A': [5, 6], 'B': [7, 8]})
+result = pd.concat([df1, df2], ignore_index=True)
+print(result)
+</code></pre>
+
+                <h3>Example 6: Reading and Writing Data</h3>
+                <pre><code>import pandas as pd
+
+# Read CSV file
+df = pd.read_csv('data.csv')
+
+# Read Excel file
+df = pd.read_excel('data.xlsx', sheet_name='Sheet1')
+
+# Read JSON file
+df = pd.read_json('data.json')
+
+# Write to CSV
+df.to_csv('output.csv', index=False)
+
+# Write to Excel
+df.to_excel('output.xlsx', index=False)
+
+# Write to JSON
+df.to_json('output.json')
+
+# Read from SQL database (requires sqlalchemy)
+from sqlalchemy import create_engine
+engine = create_engine('sqlite:///database.db')
+df = pd.read_sql('SELECT * FROM table_name', con=engine)
+
+# Write to SQL database
+df.to_sql('table_name', con=engine, if_exists='append', index=False)
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Series as a Single Column in Excel</h3>
+                <p>A Pandas Series is exactly like <strong>one column in an Excel spreadsheet</strong>:</p>
+                <ul>
+                    <li>Each row has an index (like row numbers in Excel)</li>
+                    <li>Each row has a value (like cell content)</li>
+                    <li>Operations on Series are like applying a formula to all cells in a column</li>
+                </ul>
+
+                <h3>DataFrame as a Complete Spreadsheet</h3>
+                <p>A Pandas DataFrame is like <strong>an entire Excel worksheet</strong>:</p>
+                <ul>
+                    <li>Multiple columns with different data types</li>
+                    <li>Rows indexed from 0 onward</li>
+                    <li>Column headers for reference</li>
+                    <li>You can filter, sort, compute across rows and columns</li>
+                </ul>
+
+                <h3>GroupBy as Pivot Tables</h3>
+                <p>GroupBy operations work like <strong>Excel's Pivot Table feature</strong>:</p>
+                <ul>
+                    <li>You categorize data by certain columns</li>
+                    <li>You compute statistics (sum, average, count) for each category</li>
+                    <li>Results summarize large datasets into manageable summaries</li>
+                </ul>
+
+                <h3>Merge as VLOOKUP</h3>
+                <p>Merging DataFrames works like <strong>Excel's VLOOKUP or INDEX/MATCH functions</strong>:</p>
+                <ul>
+                    <li>You match rows from two tables based on a common key</li>
+                    <li>You combine data from both tables side-by-side</li>
+                    <li>Different merge types (inner, left, outer) work like different lookup options</li>
+                </ul>
+
+                <h3>Index as Labels (Not Just Numbers)</h3>
+                <p>Pandas index is like <strong>giving each row a meaningful label, not just a row number</strong>:</p>
+                <ul>
+                    <li>Default: 0, 1, 2, 3, ... (like Excel row numbers)</li>
+                    <li>Custom: Dates, names, IDs — anything unique</li>
+                    <li>Benefit: Access rows by meaningful label instead of position</li>
+                </ul>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Complete Program: Sales Data Analysis</h3>
+                <pre><code>import pandas as pd
+import numpy as np
+
+# Create sample sales data
+sales_data = {
+    'Date': pd.date_range('2024-01-01', periods=12),
+    'Product': ['Laptop', 'Phone', 'Tablet', 'Monitor'] * 3,
+    'Quantity': [5, 12, 8, 3, 6, 10, 9, 4, 7, 11, 5, 2],
+    'Price': [1200, 800, 500, 350, 1200, 800, 500, 350, 1200, 800, 500, 350],
+    'Region': ['North', 'South', 'East', 'West'] * 3
+}
+
+df = pd.DataFrame(sales_data)
+
+# Create Revenue column
+df['Revenue'] = df['Quantity'] * df['Price']
+
+# Display basic information
+print("Dataset shape:", df.shape)
+print("\nFirst 5 rows:")
+print(df.head())
+
+# Statistical summary
+print("\nRevenue Statistics:")
+print(df['Revenue'].describe())
+
+# Group by Product
+print("\nTotal Revenue by Product:")
+product_revenue = df.groupby('Product')['Revenue'].sum().sort_values(ascending=False)
+print(product_revenue)
+
+# Group by Region
+print("\nAverage Quantity by Region:")
+region_qty = df.groupby('Region')['Quantity'].mean()
+print(region_qty)
+
+# Multi-level grouping
+print("\nRevenue by Product and Region:")
+multi_group = df.groupby(['Product', 'Region'])['Revenue'].sum().unstack()
+print(multi_group)
+
+# Find top performing product per region
+print("\nTop Product per Region:")
+top_per_region = df.loc[df.groupby('Region')['Revenue'].idxmax()]
+print(top_per_region[['Date', 'Product', 'Region', 'Revenue']])
+
+# Time-based analysis
+df['Month'] = df['Date'].dt.month
+monthly_revenue = df.groupby('Month')['Revenue'].sum()
+print("\nMonthly Revenue:")
+print(monthly_revenue)
+</code></pre>
+
+                <h3>Data Cleaning Pipeline</h3>
+                <pre><code>import pandas as pd
+import numpy as np
+
+# Simulated raw data with issues
+raw_data = pd.DataFrame({
+    'Name': ['Alice', 'Bob', None, 'Dave', 'Eve', '  Frank  '],
+    'Age': [28, 34, 29, np.nan, 25, 32],
+    'Salary': [75000, 85000, 72000, 95000, np.nan, 68000],
+    'Department': ['Sales', 'Tech', 'Tech', 'Sales', 'HR', 'HR'],
+    'Email': ['alice@co.com', 'bob@co.com', 'carol@co.com',
+              'dave@co.com', 'eve@co.com', 'frank@co.com']
+})
+
+print("Original data:")
+print(raw_data)
+print("\nMissing values:")
+print(raw_data.isnull().sum())
+
+# Cleaning steps
+df_clean = raw_data.copy()
+
+# 1. Handle missing names (remove rows)
+df_clean = df_clean.dropna(subset=['Name'])
+
+# 2. Handle missing Age (fill with median)
+df_clean['Age'] = df_clean['Age'].fillna(df_clean['Age'].median())
+
+# 3. Handle missing Salary (fill with department average)
+df_clean['Salary'] = df_clean.groupby('Department')['Salary'].transform(
+    lambda x: x.fillna(x.mean())
+)
+
+# 4. Clean whitespace in Name column
+df_clean['Name'] = df_clean['Name'].str.strip()
+
+# 5. Remove duplicates (if any)
+df_clean = df_clean.drop_duplicates(subset=['Email'])
+
+# 6. Convert Age to integer
+df_clean['Age'] = df_clean['Age'].astype(int)
+
+print("\nCleaned data:")
+print(df_clean)
+print("\nData types:")
+print(df_clean.dtypes)
+</code></pre>
+
+                <h3>Feature Engineering Example</h3>
+                <pre><code>import pandas as pd
+
+# Customer purchase data
+df = pd.DataFrame({
+    'CustomerID': [1, 2, 3, 1, 2, 3, 1, 2, 3],
+    'Date': pd.date_range('2024-01-01', periods=9, freq='D'),
+    'Amount': [100, 150, 200, 120, 160, 180, 110, 155, 190],
+    'Category': ['Electronics', 'Clothing', 'Home',
+                 'Electronics', 'Clothing', 'Home',
+                 'Electronics', 'Clothing', 'Home']
+})
+
+# Feature 1: Cumulative spending per customer
+df['CumulativeSpend'] = df.groupby('CustomerID')['Amount'].cumsum()
+
+# Feature 2: Running average (rolling window)
+df['RunningAvg_3day'] = df.groupby('CustomerID')['Amount'].transform(
+    lambda x: x.rolling(window=3, min_periods=1).mean()
+)
+
+# Feature 3: Day of week
+df['DayOfWeek'] = df['Date'].dt.day_name()
+
+# Feature 4: Is weekend
+df['IsWeekend'] = df['Date'].dt.dayofweek.isin([5, 6])
+
+# Feature 5: Amount relative to customer average
+df['AmountVsAvg'] = df.groupby('CustomerID')['Amount'].transform(
+    lambda x: x - x.mean()
+)
+
+# Feature 6: Rank within category (per customer)
+df['RankInCategory'] = df.groupby(['CustomerID', 'Category']).cumcount() + 1
+
+print("Features created:")
+print(df)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the difference between Series and DataFrame in Pandas?
+                        <ol type="a">
+                            <li>Series is 1D, DataFrame is 2D</li>
+                            <li>Series is for text, DataFrame is for numbers</li>
+                            <li>Series is slower than DataFrame</li>
+                            <li>No difference; they're aliases</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>df.loc[0]</code> return?
+                        <ol type="a">
+                            <li>The value at position 0</li>
+                            <li>The row with index label 0</li>
+                            <li>The first column</li>
+                            <li>None if index is not 0-based</li>
+                        </ol>
+                    </li>
+                    <li>How do you select a column from a DataFrame?
+                        <ol type="a">
+                            <li>df.column_name</li>
+                            <li>df['column_name']</li>
+                            <li>Both (a) and (b)</li>
+                            <li>df[0]</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>df.dropna()</code> do?
+                        <ol type="a">
+                            <li>Removes rows with missing values</li>
+                            <li>Fills missing values with 0</li>
+                            <li>Removes duplicate rows</li>
+                            <li>Resets the index</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>df.groupby('Category').sum()</code> return?
+                        <ol type="a">
+                            <li>Sum of all values</li>
+                            <li>Sum of values grouped by Category</li>
+                            <li>Counts per category</li>
+                            <li>Error if Category doesn't exist</li>
+                        </ol>
+                    </li>
+                    <li>Which method is used to join two DataFrames side-by-side?
+                        <ol type="a">
+                            <li>pd.concat()</li>
+                            <li>pd.merge()</li>
+                            <li>df.combine()</li>
+                            <li>df.append()</li>
+                        </ol>
+                    </li>
+                    <li>What is the default behavior of <code>pd.merge()</code>?
+                        <ol type="a">
+                            <li>Inner join (matching rows only)</li>
+                            <li>Left join (all from left)</li>
+                            <li>Outer join (all from both)</li>
+                            <li>No join; stacks rows</li>
+                        </ol>
+                    </li>
+                    <li>How do you check for missing values in a DataFrame?
+                        <ol type="a">
+                            <li>df.isna()</li>
+                            <li>df.isnull()</li>
+                            <li>Both (a) and (b)</li>
+                            <li>df.missing()</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>df.describe()</code> return?
+                        <ol type="a">
+                            <li>First 5 rows</li>
+                            <li>Statistical summary (mean, std, min, max, quartiles)</li>
+                            <li>Data types of columns</li>
+                            <li>Column names</li>
+                        </ol>
+                    </li>
+                    <li>What is the difference between <code>df.loc</code> and <code>df.iloc</code>?
+                        <ol type="a">
+                            <li>No difference</li>
+                            <li>loc uses labels, iloc uses positions</li>
+                            <li>iloc is faster</li>
+                            <li>loc returns Series, iloc returns DataFrame</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(c), 4(a), 5(b), 6(b), 7(a), 8(c), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Create and Inspect:</strong> Create a DataFrame with 5 products, their prices, and quantities. Display shape, dtypes, and basic statistics.</li>
+                    <li><strong>Filter and Sort:</strong> Filter products with price > 100 and sort by price in descending order.</li>
+                    <li><strong>Handle Missing Data:</strong> Create a DataFrame with missing values and practice dropna() and fillna() methods.</li>
+                    <li><strong>GroupBy Analysis:</strong> Group sales data by category and calculate total sales and average price per category.</li>
+                    <li><strong>Create New Columns:</strong> Add a discount column (10% of price), calculate profit margin, and add product ratings.</li>
+                    <li><strong>Merge DataFrames:</strong> Create two DataFrames (employees and salaries) and merge them on employee ID.</li>
+                    <li><strong>Time Series:</strong> Create date-indexed data and resample to weekly/monthly aggregations.</li>
+                    <li><strong>String Operations:</strong> Clean text columns (lowercase, strip whitespace, replace values).</li>
+                    <li><strong>Conditional Selection:</strong> Select rows where price is between 50-200 OR category is 'Premium'.</li>
+                    <li><strong>Aggregate Multiple:</strong> Use agg() to calculate mean, median, and count on multiple columns at once.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Sales Dashboard Data:</strong> Load sales data, calculate KPIs (total revenue, average order value, top products), and export summary to CSV.</li>
+                    <li><strong>Customer Segmentation:</strong> Create features for customer lifetime value, purchase frequency, and average order size. Segment customers into groups.</li>
+                    <li><strong>Data Quality Report:</strong> Analyze a dataset for missing values, duplicates, outliers, and data type mismatches. Generate a report.</li>
+                    <li><strong>Time Series Forecasting:</strong> Load historical data, calculate trend and seasonality, create a simple forecast.</li>
+                    <li><strong>Multi-Table Analysis:</strong> Combine customers, orders, and products tables. Analyze revenue by region, product category, and time period.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the difference between Series and DataFrame with examples.</li>
+                    <li>What is the difference between .loc and .iloc? When would you use each?</li>
+                    <li>How does Pandas handle missing data? What are the pros and cons of different approaches?</li>
+                    <li>Explain the GroupBy operation and its use cases.</li>
+                    <li>What are the different types of joins in Pandas? When would you use each?</li>
+                    <li>What is a pivot table and how does it relate to GroupBy?</li>
+                    <li>Explain the difference between .copy() and views in Pandas.</li>
+                    <li>What are categorical data types and why are they useful?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Given a DataFrame with sales data, calculate total revenue per product and identify the top 3 products by revenue.</li>
+                    <li>Write code to fill missing values in a column with the mean for that column.</li>
+                    <li>Create a DataFrame from a dictionary, add a new column based on existing columns, and export to CSV.</li>
+                    <li>Write a function that takes a DataFrame and returns rows where a specific column value is in a given list.</li>
+                    <li>Merge two DataFrames on a common column and handle cases where keys don't match in one DataFrame.</li>
+                    <li>Group data by multiple columns and calculate multiple aggregations (sum, mean, count).</li>
+                    <li>Remove duplicate rows based on specific columns while keeping the first occurrence.</li>
+                    <li>Create a time-indexed Series and resample data to different frequencies (daily, weekly, monthly).</li>
+                </ol>
+
+                <h3>Optimization Questions</h3>
+                <ol>
+                    <li>How would you improve performance when working with a very large DataFrame?</li>
+                    <li>What are the memory advantages of using categorical dtypes?</li>
+                    <li>How does chunking help when reading large CSV files?</li>
+                    <li>When would you use Apache Arrow dtypes over standard Pandas dtypes?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing .loc and .iloc</td>
+                            <td>.loc uses labels/index; .iloc uses integer positions. Mixing them causes errors.</td>
+                            <td>Remember: loc = label, iloc = integer location. Test with explicit indices.</td>
+                        </tr>
+                        <tr>
+                            <td>Modifying original DataFrame accidentally</td>
+                            <td><code>df2 = df1</code> creates a reference, not a copy. Changes affect both.</td>
+                            <td>Use <code>df2 = df1.copy()</code> to create independent copy.</td>
+                        </tr>
+                        <tr>
+                            <td>Chaining operations without .copy()</td>
+                            <td><code>df[df['col'] > 5]['col2'] = 10</code> triggers SettingWithCopyWarning.</td>
+                            <td>Use <code>df2 = df[df['col'] > 5].copy()</code> then modify.</td>
+                        </tr>
+                        <tr>
+                            <td>Groupby without proper aggregation</td>
+                            <td><code>df.groupby('cat')</code> returns GroupBy object, not result. Need .sum(), .mean(), etc.</td>
+                            <td>Always chain with aggregation: <code>df.groupby('cat')['sales'].sum()</code></td>
+                        </tr>
+                        <tr>
+                            <td>Merge keys with different dtypes</td>
+                            <td>Merging int column with string column on same key fails silently or produces unexpected results.</td>
+                            <td>Ensure merge keys have same dtype: <code>df1['id'].astype(str) == df2['id'].astype(str)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Not specifying column in read_csv</td>
+                            <td><code>pd.read_csv('file.csv')</code> might use wrong index_col or header.</td>
+                            <td>Explicitly set: <code>pd.read_csv('file.csv', index_col=0, header=0)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Using == for NaN comparison</td>
+                            <td><code>df[df['col'] == np.nan]</code> doesn't work; NaN != NaN in IEEE floating point.</td>
+                            <td>Use <code>df[df['col'].isna()]</code> instead.</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring index when concatenating</td>
+                            <td><code>pd.concat([df1, df2])</code> keeps original indices, causing duplicates.</td>
+                            <td>Use <code>pd.concat([df1, df2], ignore_index=True)</code> for clean indices.</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting axis parameter</td>
+                            <td><code>df.sum()</code> sums columns; <code>df.sum(axis=1)</code> sums rows. Easy to confuse.</td>
+                            <td>Be explicit: use axis=0 (columns), axis=1 (rows) as needed.</td>
+                        </tr>
+                        <tr>
+                            <td>Not handling dtype conversion errors</td>
+                            <td><code>df['col'].astype(int)</code> fails if column has strings like "N/A".</td>
+                            <td>Use <code>pd.to_numeric(df['col'], errors='coerce')</code> to convert non-numeric to NaN.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+PANDAS CHEAT SHEET
+==================
+
+CREATING DATA:
+pd.Series(data)                     Create 1D array
+pd.DataFrame(dict)                  Create 2D table from dictionary
+pd.DataFrame(list_of_dicts)         Create from list of records
+pd.read_csv('file.csv')             Load from CSV
+pd.read_excel('file.xlsx')          Load from Excel
+pd.read_sql(query, engine)          Load from database
+
+SELECTING DATA:
+df['column']                        Get column (Series)
+df[['col1', 'col2']]                Get multiple columns (DataFrame)
+df.loc[row_label]                   Select by index label
+df.iloc[row_position]               Select by position
+df[df['col'] > 5]                   Boolean filtering
+df.loc[row, column]                 Get specific cell
+
+INSPECTION:
+df.shape                            Rows, columns
+df.dtypes                           Data types
+df.info()                           Summary
+df.head(), df.tail()                First/last rows
+df.describe()                       Statistics
+df.isnull().sum()                   Count missing values
+
+MANIPULATION:
+df['new_col'] = expression          Add column
+df.drop('col', axis=1)              Remove column
+df.dropna()                         Remove missing values
+df.fillna(value)                    Fill missing values
+df.drop_duplicates()                Remove duplicate rows
+df.sort_values('col')               Sort by column
+
+GROUPBY:
+df.groupby('cat').sum()             Sum per category
+df.groupby('cat').agg({'col': 'mean'}) Multiple aggregations
+df.groupby('cat').transform(func)   Apply function per group
+
+MERGING:
+pd.merge(df1, df2, on='key')        Join on column (inner)
+pd.concat([df1, df2])               Stack rows
+df1.join(df2)                       Join on index
+
+EXPORT:
+df.to_csv('file.csv')               Write CSV
+df.to_excel('file.xlsx')            Write Excel
+df.to_json('file.json')             Write JSON
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Data Selection (LIGO rule):</strong> Label (.loc) → Integer (.iloc) → Group (GroupBy) → Others (boolean)</li>
+                    <li><strong>GroupBy formula:</strong> Split → Apply → Combine</li>
+                    <li><strong>Merge types:</strong> Inner (matching only) | Left (all from left) | Right (all from right) | Outer (all from both)</li>
+                    <li><strong>Missing data strategy:</strong> Dropna (remove) | Fillna (impute) | Interpolate (fill with calculated values)</li>
+                    <li><strong>Memory optimization:</strong> Use categorical for repeated text, smaller int types (int32 vs int64), sparse arrays</li>
+                    <li><strong>Indexing performance:</strong> Set index on frequently filtered column, use MultiIndex for nested grouping</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>loc vs iloc:</strong> loc = location (label), iloc = integer location (position)</li>
+                    <li><strong>Axis direction:</strong> axis=0 is down (columns), axis=1 is right (rows)</li>
+                    <li><strong>GroupBy order:</strong> Always ends with aggregation function (.sum(), .mean(), etc.)</li>
+                    <li><strong>Copy vs view:</strong> Assignment creates reference; use .copy() for independence</li>
+                    <li><strong>NaN handling:</strong> Use .isna() or .isnull(), not ==</li>
+                    <li><strong>Merge keys:</strong> Must have same dtype; text IDs should be string, numeric IDs should be numeric</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Use .inplace=True Sparingly</h4>
+                    <p>Methods like <code>df.drop(col, inplace=True)</code> modify in place. Usually better to assign: <code>df = df.drop(col)</code> for clarity and debugging.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: SettingWithCopyWarning</h4>
+                    <p>This warning appears when modifying a filtered DataFrame. Solution: Use <code>df = df[condition].copy()</code> or assign to new variable.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>Performance Optimization Checklist</h4>
+                    <ul>
+                        <li>Use <code>dtypes</code> parameter in read_csv to specify column types upfront</li>
+                        <li>Use <code>chunksize</code> for very large files: <code>pd.read_csv('file', chunksize=10000)</code></li>
+                        <li>Use categorical dtype for repeated text values: <code>df['col'].astype('category')</code></li>
+                        <li>Set index on frequently filtered column for faster queries</li>
+                        <li>Use <code>eval()</code> for complex boolean operations: <code>df.eval('col1 > col2')</code></li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - NumPy</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - Matplotlib &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

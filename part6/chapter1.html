@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 1: Why ImageNet Changed AI - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part6">Part 6 &middot; ImageNet Story</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 1: Why ImageNet Changed AI</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 6: ImageNet Story</h3>
+                <ul>
+                    <li><a href="chapter1.html" class="active">Chapter 1: Why ImageNet Changed AI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: AlexNet</a></li>
+                    <li><a href="chapter3.html">Chapter 3: CNN Revolution</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 1: Why ImageNet Changed AI</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+                
+                <h3>What is ImageNet?</h3>
+                <p>ImageNet एक बहुत बड़ा visual database है जिसमें 14 million से अधिक labeled images हैं। ये images 20,000 से अधिक categories में organized हैं। यह AI research के लिए एक benchmark बन गया है।</p>
+                
+                <h3>ImageNet से पहले की स्थिति</h3>
+                <p>ImageNet से पहले, computer vision में datasets बहुत छोटे थे। Typical datasets में केवल कुछ हजार images होती थीं और कुछ dozen categories होती थीं। इससे models generalize नहीं कर पाते थे।</p>
+                
+                <h3>क्यों ImageNet ने AI को बदल दिया?</h3>
+                <ol>
+                    <li><strong>Scale:</strong> पहले datasets छोटे थे, ImageNet ने massive scale provide किया</li>
+                    <li><strong>Quality:</strong> High-quality human annotations</li>
+                    <li><strong>Competition:</strong> ILSVRC (ImageNet Large Scale Visual Recognition Challenge) ने progress को accelerate किया</li>
+                    <li><strong>Benchmark:</strong> Standard evaluation metric जिससे models compare किए जा सकते थे</li>
+                    <li><strong>Transfer Learning:</strong> Pre-trained models का use अन्य tasks के लिए</li>
+                </ol>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>सोचिए: एक बच्चा कैसे सीखता है?</h3>
+                <p>एक बच्चे को "बिल्ली" सिखाने के लिए, आप उसे एक ही फोटो नहीं दिखाते। आप उसे सैकड़ों अलग-अलग बिल्लियों की फोटो दिखाते हैं - अलग colors, poses, angles, lighting में। बच्चा pattern recognize करता है।</p>
+                
+                <p>ImageNet ने computers के लिए वही किया - लाखों images के साथ training करके, computers ने visual patterns सीखे जैसे edges, textures, shapes, objects।</p>
+
+                <div class="ascii-diagram">
+Before ImageNet:
+┌─────────────────────────────────────┐
+│  Small datasets (thousands images)  │
+│  Few categories (10-100)            │
+│  Hand-crafted features (SIFT, HOG)  │
+│  Shallow models                     │
+│  Poor generalization                │
+└─────────────────────────────────────┘
+
+After ImageNet:
+┌─────────────────────────────────────┐
+│  Massive dataset (14M+ images)      │
+│  Many categories (20,000+)          │
+│  Learned features (Deep Learning)   │
+│  Deep models (CNNs)                 │
+│  Strong generalization              │
+└─────────────────────────────────────┘
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+                
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2007</td>
+                            <td>Fei-Fei Li starts ImageNet project at Princeton</td>
+                        </tr>
+                        <tr>
+                            <td>2009</td>
+                            <td>ImageNet dataset released with 3.2M images</td>
+                        </tr>
+                        <tr>
+                            <td>2010</td>
+                            <td>First ILSVRC competition</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet wins ILSVRC with 15.3% top-5 error (breakthrough!)</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>ZFNet wins with 11.2% error</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>GoogLeNet (Inception) wins with 6.7% error</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>VGGNet achieves 7.3% error</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>ResNet wins with 3.6% error (human-level ~5%)</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Squeeze-and-Excitation Networks win with 2.3% error</td>
+                        </tr>
+                        <tr>
+                            <td>2017+</td>
+                            <td>Competition ends - goal achieved, focus shifts to new challenges</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Key Insight</h4>
+                    <p>2012 में AlexNet की जीत ने "AI Winter" को खत्म किया और Deep Learning revolution शुरू की। Error rate 26% से 15.3% हो गया - एक massive jump!</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>ImageNet Dataset Structure</h3>
+                <div class="ascii-diagram">
+ImageNet Hierarchy (WordNet-based):
+┌────────────────────────────────────────────────────────────┐
+│                        Entity                               │
+├────────────────────────────────────────────────────────────┤
+│  Physical Entity → Object → Whole → Living Thing           │
+│                                          ├── Animal         │
+│                                          │   ├── Mammal     │
+│                                          │   │   ├── Dog    │
+│                                          │   │   │   ├── n02084071 (Golden Retriever)
+│                                          │   │   │   ├── n02085620 (Chihuahua)
+│                                          │   │   │   └── ... (100+ dog breeds)
+│                                          │   │   └── Cat
+│                                          │   └── Bird
+│                                          └── Plant
+└────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Data Collection Pipeline</h3>
+                <ol>
+                    <li><strong>WordNet hierarchy</strong> से categories select करना</li>
+                    <li><strong>Search engines</strong> (Google, Flickr) से images download करना</li>
+                    <li><strong>Amazon Mechanical Turk</strong> workers से labeling करवाना</li>
+                    <li><strong>Quality control</strong>: Multiple workers verify each label</li>
+                    <li><strong>Cleaning</strong>: Wrong/duplicate images remove करना</li>
+                </ol>
+
+                <h3>ILSVRC Competition Format</h3>
+                <ul>
+                    <li><strong>Classification:</strong> 1000 categories, 1.2M training images</li>
+                    <li><strong>Single-object localization:</strong> Object detect + classify</li>
+                    <li><strong>Multi-object detection:</strong> 200 categories, detect multiple objects</li>
+                    <li><strong>Metrics:</strong> Top-1 accuracy, Top-5 accuracy</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Evaluation Metrics</h3>
+                
+                <h4>Top-1 Accuracy</h4>
+                <p>Model का top prediction correct है या नहीं:</p>
+                <div class="math">
+Top-1 Accuracy = (Number of correct top predictions) / (Total predictions)
+                </div>
+
+                <h4>Top-5 Accuracy</h4>
+                <p>Ground truth top-5 predictions में है या नहीं:</p>
+                <div class="math">
+Top-5 Accuracy = (Number of samples where GT in top-5) / (Total samples)
+                </div>
+
+                <h3>Error Rate</h3>
+                <p>Error rate = 1 - Accuracy</p>
+                <div class="math">
+Top-5 Error Rate = 1 - Top-5 Accuracy
+
+AlexNet 2012: Top-5 Error = 15.3% → Top-5 Accuracy = 84.7%
+ResNet 2015:  Top-5 Error = 3.6%  → Top-5 Accuracy = 96.4%
+Human-level:  Top-5 Error ≈ 5.1%  → Top-5 Accuracy ≈ 94.9%
+                </div>
+
+                <h3>Dataset Statistics</h3>
+                <div class="ascii-diagram">
+ImageNet-1K (ILSVRC subset):
+┌────────────────────┬──────────────┐
+│ Metric             │ Value        │
+├────────────────────┼──────────────┤
+│ Categories         │ 1,000        │
+│ Training images    │ 1,281,167    │
+│ Validation images  │ 50,000       │
+│ Test images        │ 100,000      │
+│ Avg images/class   │ ~1,281       │
+│ Total annotations  │ 1,431,167    │
+└────────────────────┴──────────────┘
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. ImageNet Impact Timeline</h3>
+                <div class="ascii-diagram">
+2010  2011  2012  2013  2014  2015  2016  2017
+│     │     │     │     │     │     │     │
+├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────► Time
+      │     │★    │★    │★    │★    │★    │
+      │     │Alex │ZFNet│Goog │VGG  │Res  │SENet
+      │     │Net  │     │LeNet│Net  │Net  │
+      │     ▼     ▼     ▼     ▼     ▼     ▼
+Error 28%  26%  15%  11%   7%   7%   3.6%  2.3%
+Rate       (pre-2012 traditional CV)
+                </div>
+
+                <h3>2. Transfer Learning Concept</h3>
+                <div class="ascii-diagram">
+PRE-TRAINING (ImageNet)          FINE-TUNING (Your Task)
+┌─────────────────────┐          ┌─────────────────────┐
+│   1.2M Images       │          │   Your Dataset      │
+│   1000 Classes      │   ──►    │   (e.g., 10 classes)│
+│                     │          │                     │
+│  [Conv Layers]      │          │  [Conv Layers]      │
+│  [FC Layers]        │          │  [FC Layers] NEW    │
+└─────────────────────┘          └─────────────────────┘
+      Features learned              Features adapted
+      (edges, textures,             (specific objects)
+       shapes, parts)
+                </div>
+
+                <h3>3. Why Scale Matters - Learning Curves</h3>
+                <div class="ascii-diagram">
+Accuracy
+   │
+1.0│                    ● Large Dataset (ImageNet)
+   │                   ╱
+   │                  ╱
+   │                 ╱
+0.5│       ● Medium Dataset
+   │      ╱
+   │     ╱
+   │    ╱
+0.0│___●___________●___________●________ Dataset Size
+     Small      Medium      Large
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Top-5 Accuracy Calculation</h3>
+                <p>Ground truth: "Golden Retriever"</p>
+                <p>Model predictions (top-5):</p>
+                <ol>
+                    <li>Golden Retriever ✓</li>
+                    <li>Labrador Retriever</li>
+                    <li>German Shepherd</li>
+                    <li>Flat-coated Retriever</li>
+                    <li>Chesapeake Bay Retriever</li>
+                </ol>
+                <p><strong>Top-1: Correct</strong> (1st prediction is correct)</p>
+                <p><strong>Top-5: Correct</strong> (Ground truth in top-5)</p>
+
+                <h3>Example 2: Top-5 Correct but Top-1 Wrong</h3>
+                <p>Ground truth: "Siamese Cat"</p>
+                <p>Model predictions (top-5):</p>
+                <ol>
+                    <li>Persian Cat</li>
+                    <li>Siamese Cat ✓</li>
+                    <li>Abyssinian Cat</li>
+                    <li>Ragdoll Cat</li>
+                    <li>British Shorthair</li>
+                </ol>
+                <p><strong>Top-1: Wrong</strong> (1st prediction is Persian)</p>
+                <p><strong>Top-5: Correct</strong> (Siamese is in position 2)</p>
+
+                <h3>Example 3: Transfer Learning in Practice</h3>
+                <p><strong>Scenario:</strong> You want to classify 10 types of flowers with only 500 images.</p>
+                <div class="ascii-diagram>
+Option A: Train from scratch
+├── 500 images
+├── Random initialization
+├── Result: ~60% accuracy (overfitting)
+└── Time: Hours
+
+Option B: Transfer from ImageNet
+├── Load ResNet-50 pre-trained on ImageNet
+├── Replace last layer (1000 → 10 classes)
+├── Fine-tune on 500 images
+├── Result: ~95% accuracy
+└── Time: Minutes
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Encyclopedia Analogy</h3>
+                <p>ImageNet AI के लिए एक "visual encyclopedia" की तरह है। जैसे एक डॉक्टर बनने के लिए medical encyclopedia पढ़नी पड़ती है, वैसे ही computer vision model को "देखना" सीखने के लिए ImageNet चाहिए।</p>
+
+                <h3>2. The Vocabulary Analogy</h3>
+                <p>ImageNet pre-training एक बच्चे को basic vocabulary सिखाने जैसा है - "cat", "dog", "car", "tree"। फिर specific task (जैसे "breed classification") के लिए fine-tuning करना advanced vocabulary सिखाने जैसा है - "Golden Retriever", "Siamese", "Tesla Model S"।</p>
+
+                <h3>3. The Foundation Analogy</h3>
+                <p>ImageNet एक मजबूत foundation की तरह है। आप एक गगनचुंबी इमारत (complex AI system) बिना foundation के नहीं बना सकते। ImageNet ने वह foundation provide किया जिस पर modern computer vision खड़ा है।</p>
+
+                <div class="ascii-diagram>
+Foundation (ImageNet pre-training)
+        │
+        ▼
+┌───────────────┐
+│  Features     │  ← Edges, textures, colors, shapes
+│  (Generic)    │
+└───────┬───────┘
+        │
+        ▼
+┌───────────────┐
+│  Mid-level    │  ← Parts: eyes, wheels, petals, handles
+│  Features     │
+└───────┬───────┘
+        │
+        ▼
+┌───────────────┐
+│  High-level   │  ← Objects: faces, cars, flowers, tools
+│  Features     │
+└───────┬───────┘
+        │
+        ▼
+┌───────────────┐
+│  Task-specific│  ← Your classes: 10 flower types
+│  Head         │
+└───────────────┘
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Loading and Exploring ImageNet-style Data</h3>
+                <pre><code>import os
+import json
+import requests
+from pathlib import Path
+import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+# Simulated ImageNet class structure (using a subset)
+class ImageNetExplorer:
+    """
+    ImageNet dataset structure explorer.
+    In practice, you'd download from image-net.org
+    """
+    
+    def __init__(self, data_root="data/imagenet"):
+        self.data_root = Path(data_root)
+        self.classes = {}
+        self.class_to_idx = {}
+        
+    def load_class_mapping(self, mapping_file="imagenet_class_index.json"):
+        """Load ImageNet class index mapping"""
+        # This file maps class_id -> (folder_name, class_name)
+        # Example: "n01440764": ["tench", "Tinca tinca"]
+        if os.path.exists(mapping_file):
+            with open(mapping_file, 'r') as f:
+                self.classes = json.load(f)
+            self.class_to_idx = {v[0]: k for k, v in self.classes.items()}
+            print(f"Loaded {len(self.classes)} classes")
+        else:
+            print("Class mapping file not found. Download from ImageNet website.")
+    
+    def show_dataset_stats(self):
+        """Show dataset statistics"""
+        train_dir = self.data_root / "train"
+        val_dir = self.data_root / "val"
+        
+        if train_dir.exists():
+            class_dirs = [d for d in train_dir.iterdir() if d.is_dir()]
+            total_images = sum(len(list(d.glob("*.JPEG"))) for d in class_dirs)
+            print(f"Training classes: {len(class_dirs)}")
+            print(f"Training images: {total_images}")
+            print(f"Avg images/class: {total_images / len(class_dirs):.1f}")
+        
+        if val_dir.exists():
+            val_images = len(list(val_dir.glob("*.JPEG")))
+            print(f"Validation images: {val_images}")
+
+    def visualize_samples(self, num_classes=5, samples_per_class=3):
+        """Visualize sample images from dataset"""
+        train_dir = self.data_root / "train"
+        if not train_dir.exists():
+            print("Training data not found")
+            return
+            
+        class_dirs = list(train_dir.iterdir())[:num_classes]
+        
+        fig, axes = plt.subplots(num_classes, samples_per_class, 
+                                  figsize=(12, 4*num_classes))
+        
+        for i, class_dir in enumerate(class_dirs):
+            class_name = class_dir.name
+            # Get human-readable name
+            readable_name = self.classes.get(class_name, [class_name, class_name])[1]
+            
+            images = list(class_dir.glob("*.JPEG"))[:samples_per_class]
+            
+            for j, img_path in enumerate(images):
+                img = Image.open(img_path).convert('RGB')
+                ax = axes[i, j] if num_classes > 1 else axes[j]
+                ax.imshow(img)
+                ax.set_title(f"{readable_name}\n({class_name})", fontsize=10)
+                ax.axis('off')
+        
+        plt.tight_layout()
+        plt.show()
+
+
+# Example usage with torchvision (easier for beginners)
+def explore_with_torchvision():
+    """
+    Using torchvision to access ImageNet-style data
+    """
+    import torchvision.datasets as datasets
+    import torchvision.transforms as transforms
+    from torch.utils.data import DataLoader
+    
+    # ImageNet normalization stats (standard)
+    imagenet_mean = [0.485, 0.456, 0.406]
+    imagenet_std = [0.229, 0.224, 0.225]
+    
+    transform = transforms.Compose([
+        transforms.Resize(256),
+        transforms.CenterCrop(224),
+        transforms.ToTensor(),
+        transforms.Normalize(imagenet_mean, imagenet_std)
+    ])
+    
+    # This downloads a small subset for demo (not full ImageNet)
+    # For full ImageNet, you need to download manually
+    print("ImageNet normalization:")
+    print(f"  Mean: {imagenet_mean}")
+    print(f"  Std:  {imagenet_std}")
+    print("\nThese values are computed from the 1.2M training images")
+    print("and are used to normalize input for pre-trained models.")
+    
+    return transform
+
+
+# Demonstrate transfer learning setup
+def setup_transfer_learning():
+    """
+    Shows how to use ImageNet pre-trained model for custom task
+    """
+    import torch
+    import torch.nn as nn
+    import torchvision.models as models
+    
+    # Load pre-trained ResNet-50 (trained on ImageNet)
+    model = models.resnet50(pretrained=True)
+    
+    print("Original model (ImageNet):")
+    print(f"  Final layer: {model.fc}")  # Linear(2048 -> 1000)
+    
+    # Freeze all layers (feature extractor)
+    for param in model.parameters():
+        param.requires_grad = False
+    
+    # Replace final layer for our task (e.g., 10 flower classes)
+    num_classes = 10
+    model.fc = nn.Linear(model.fc.in_features, num_classes)
+    
+    print(f"\nModified model (10 classes):")
+    print(f"  Final layer: {model.fc}")  # Linear(2048 -> 10)
+    
+    # Only final layer trains (fast!)
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total_params = sum(p.numel() for p in model.parameters())
+    print(f"\nTrainable parameters: {trainable_params:,} / {total_params:,}")
+    print(f"Percentage: {100 * trainable_params / total_params:.2f}%")
+    
+    return model
+
+
+if __name__ == "__main__":
+    print("=== ImageNet Explorer ===")
+    explorer = ImageNetExplorer()
+    explorer.load_class_mapping()
+    explorer.show_dataset_stats()
+    
+    print("\n=== TorchVision Setup ===")
+    transform = explore_with_torchvision()
+    
+    print("\n=== Transfer Learning Setup ===")
+    model = setup_transfer_learning()
+</code></pre>
+
+                <h3>Python: Computing ImageNet Statistics</h3>
+                <pre><code>import numpy as np
+from PIL import Image
+import os
+from pathlib import Path
+from tqdm import tqdm
+
+def compute_dataset_statistics(data_root, sample_size=10000):
+    """
+    Compute mean and std of dataset (like ImageNet's 0.485, 0.456, 0.406)
+    """
+    data_root = Path(data_root)
+    image_files = list(data_root.rglob("*.JPEG")) + list(data_root.rglob("*.jpg"))
+    
+    # Sample random subset for speed
+    if len(image_files) > sample_size:
+        np.random.seed(42)
+        image_files = np.random.choice(image_files, sample_size, replace=False)
+    
+    print(f"Computing statistics on {len(image_files)} images...")
+    
+    # Accumulators
+    channel_sum = np.zeros(3)
+    channel_sq_sum = np.zeros(3)
+    total_pixels = 0
+    
+    for img_path in tqdm(image_files):
+        try:
+            img = Image.open(img_path).convert('RGB')
+            img = img.resize((224, 224))  # Standard ImageNet size
+            img_array = np.array(img) / 255.0  # Normalize to [0, 1]
+            
+            # Accumulate per channel
+            for c in range(3):
+                channel_sum[c] += img_array[:, :, c].sum()
+                channel_sq_sum[c] += (img_array[:, :, c] ** 2).sum()
+            
+            total_pixels += img_array.shape[0] * img_array.shape[1]
+            
+        except Exception as e:
+            continue
+    
+    # Compute mean and std
+    mean = channel_sum / total_pixels
+    variance = (channel_sq_sum / total_pixels) - (mean ** 2)
+    std = np.sqrt(variance)
+    
+    print(f"\nDataset Statistics:")
+    print(f"  Mean (R, G, B): {mean}")
+    print(f"  Std  (R, G, B): {std}")
+    print(f"\nImageNet reference:")
+    print(f"  Mean: [0.485, 0.456, 0.406]")
+    print(f"  Std:  [0.229, 0.224, 0.225]")
+    
+    return mean, std
+
+
+# Run if you have data
+# mean, std = compute_dataset_statistics("data/imagenet/train")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What was the top-5 error rate of AlexNet in ILSVRC 2012?
+                        <ol type="a">
+                            <li>26.2%</li>
+                            <li>15.3%</li>
+                            <li>11.2%</li>
+                            <li>8.4%</li>
+                        </ol>
+                    </li>
+                    <li>How many categories are in the ILSVRC (ImageNet-1K) subset?
+                        <ol type="a">
+                            <li>100</li>
+                            <li>1,000</li>
+                            <li>10,000</li>
+                            <li>20,000</li>
+                        </ol>
+                    </li>
+                    <li>What is Top-5 accuracy?
+                        <ol type="a">
+                            <li>Model's 1st prediction is correct</li>
+                            <li>Ground truth is in model's top 5 predictions</li>
+                            <li>Model predicts 5 correct labels</li>
+                            <li>Average of top 5 predictions</li>
+                        </ol>
+                    </li>
+                    <li>Which model achieved human-level performance (~5% error) on ImageNet?
+                        <ol type="a">
+                            <li>AlexNet</li>
+                            <li>VGGNet</li>
+                            <li>GoogLeNet</li>
+                            <li>ResNet</li>
+                        </ol>
+                    </li>
+                    <li>What is the main benefit of ImageNet pre-training for transfer learning?
+                        <ol type="a">
+                            <li>Faster inference</li>
+                            <li>Less memory usage</li>
+                            <li>Learned generic visual features</li>
+                            <li>Smaller model size</li>
+                        </ol>
+                    </li>
+                    <li>How many training images in ImageNet-1K (ILSVRC)?
+                        <ol type="a">
+                            <li>100,000</li>
+                            <li>500,000</li>
+                            <li>1,281,167</li>
+                            <li>14,000,000</li>
+                        </ol>
+                    </li>
+                    <li>What does "fine-tuning" mean in transfer learning?
+                        <ol type="a">
+                            <li>Training from scratch</li>
+                            <li>Adjusting pre-trained weights on new task</li>
+                            <li>Changing model architecture</li>
+                            <li>Only changing input size</li>
+                        </ol>
+                    </li>
+                    <li>Which competition drove ImageNet progress?
+                        <ol type="a">
+                            <li>Kaggle</li>
+                            <li>ILSVRC</li>
+                            <li>COCO Challenge</li>
+                            <li>ImageNet Challenge</li>
+                        </ol>
+                    </li>
+                    <li>What year did AlexNet win ILSVRC?
+                        <ol type="a">
+                            <li>2010</li>
+                            <li>2011</li>
+                            <li>2012</li>
+                            <li>2013</li>
+                        </ol>
+                    </li>
+                    <li>Full ImageNet has how many categories?
+                        <ol type="a">
+                            <li>1,000</li>
+                            <li>10,000</li>
+                            <li>20,000+</li>
+                            <li>100,000</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(d), 5(c), 6(c), 7(b), 8(b), 9(c), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>ImageNet Class Hierarchy Explorer</strong>: Write a script that loads the WordNet hierarchy and prints the path from root to a given class (e.g., "Golden Retriever").</li>
+                    <li><strong>Top-K Accuracy Calculator</strong>: Implement a function that computes top-1 and top-5 accuracy given predictions and ground truth labels.</li>
+                    <li><strong>Dataset Statistics Computer</strong>: Write a script to compute mean and std of any image dataset (like the ImageNet stats).</li>
+                    <li><strong>Transfer Learning Setup</strong>: Create a function that takes any torchvision model and adapts it for a custom number of classes.</li>
+                    <li><strong>Class Distribution Visualizer</strong>: Plot the number of images per class in a dataset to check for balance.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Mini-ImageNet Downloader</strong>: Build a tool to download a subset of ImageNet (e.g., 100 classes) for experimentation.</li>
+                    <li><strong>Pre-trained Model Benchmark</strong>: Compare ResNet-18, ResNet-50, MobileNetV2, EfficientNet-B0 on a custom dataset with transfer learning.</li>
+                    <li><strong>Feature Visualization</strong>: Visualize what different layers of an ImageNet pre-trained CNN have learned (filters, feature maps).</li>
+                    <li><strong>Error Analysis Tool</strong>: Build a tool that shows misclassified images from a model, grouped by confusion pairs.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the significance of ImageNet in the history of computer vision.</li>
+                    <li>What was the breakthrough that AlexNet achieved in 2012?</li>
+                    <li>Explain the difference between Top-1 and Top-5 accuracy. When would you use each?</li>
+                    <li>How does ImageNet pre-training help with transfer learning on small datasets?</li>
+                    <li>What are the key components of the ImageNet dataset construction pipeline?</li>
+                    <li>Why did the ILSVRC competition end in 2017?</li>
+                    <li>Explain the concept of "feature hierarchy" learned by CNNs on ImageNet.</li>
+                    <li>How do you handle the domain gap when transferring from ImageNet to medical images?</li>
+                    <li>What is the difference between feature extraction and fine-tuning in transfer learning?</li>
+                    <li>Why are ImageNet normalization stats (mean=0.485, 0.456, 0.406; std=0.229, 0.224, 0.225) important?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You have 100 images per class for 50 classes. Design a transfer learning pipeline using ImageNet pre-trained models.</li>
+                    <li>Your model achieves 95% top-1 on ImageNet validation but only 70% on your target domain. How do you debug?</li>
+                    <li>Design an experiment to measure how much data is needed for effective fine-tuning vs training from scratch.</li>
+                    <li>How would you adapt an ImageNet model for a task with 10,000 classes?</li>
+                    <li>Implement a function that computes top-k accuracy for any k.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a system to continuously evaluate model performance on ImageNet-like streaming data.</li>
+                    <li>How would you build a dataset like ImageNet from scratch today? What would you do differently?</li>
+                    <li>Design a multi-GPU training pipeline for ImageNet-scale training.</li>
+                    <li>How would you handle label noise in a large-scale dataset like ImageNet?</li>
+                    <li>Design a feature store for ImageNet pre-trained features to enable fast transfer learning.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using ImageNet stats on non-ImageNet data without verification</td>
+                            <td>Different datasets have different pixel distributions</td>
+                            <td>Compute your own dataset statistics or verify they match</td>
+                        </tr>
+                        <tr>
+                            <td>Not freezing backbone during initial fine-tuning</td>
+                            <td>Large gradients destroy pre-trained features</td>
+                            <td>Freeze backbone, train head first, then unfreeze gradually</td>
+                        </tr>
+                        <tr>
+                            <td>Using too high learning rate for fine-tuning</td>
+                            <td>Pre-trained weights are already good; large LR ruins them</td>
+                            <td>Use 10-100x smaller LR than training from scratch (e.g., 1e-4)</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring class imbalance in target dataset</td>
+                            <td>ImageNet is roughly balanced; your data may not be</td>
+                            <td>Use weighted loss, oversampling, or focal loss</td>
+                        </tr>
+                        <tr>
+                            <td>Expecting ImageNet features to work for all domains</td>
+                            <td>Medical, satellite, microscopy images are very different</td>
+                            <td>Evaluate feature quality; consider domain-specific pre-training</td>
+                        </tr>
+                        <tr>
+                            <td>Not resizing images to 224x224 for standard models</td>
+                            <td>Models expect specific input size</td>
+                            <td>Always resize/crop to model's expected input (usually 224x224)</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to normalize with ImageNet stats</td>
+                            <td>Pre-trained models expect normalized input</td>
+                            <td>Always apply Normalize(mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225])</td>
+                        </tr>
+                        <tr>
+                            <td>Training from scratch when little data available</td>
+                            <td>Overfitting guaranteed with small data</td>
+                            <td>Always use transfer learning when data < 10k images</td>
+                        </tr>
+                        <tr>
+                            <td>Using full ImageNet (14M) instead of ILSVRC (1.2M)</td>
+                            <td>Full ImageNet has inconsistent quality, harder to download</td>
+                            <td>Use ILSVRC subset (ImageNet-1K) for benchmarking</td>
+                        </tr>
+                        <tr>
+                            <td>Not evaluating on validation set properly</td>
+                            <td>Single crop vs multi-crop evaluation gives different results</td>
+                            <td>Use standard evaluation: center crop for val, multi-crop for test</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram>
+┌─────────────────────────────────────────────────────────────┐
+│                    IMAGENET KEY POINTS                        │
+├─────────────────────────────────────────────────────────────┤
+│  • 14M+ images, 20,000+ categories (Full ImageNet)            │
+│  • ILSVRC subset: 1.2M train, 50K val, 100K test, 1K classes │
+│  • 2012: AlexNet (15.3% top-5 error) → Deep Learning era     │
+│  • 2015: ResNet (3.6% error) → Surpassed human (~5.1%)       │
+│  • Enabled Transfer Learning revolution                       │
+│  • Standard benchmark for all CV models                       │
+│  • Pre-trained features: edges → textures → parts → objects  │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Metrics</h3>
+                <div class="ascii-diagram>
+┌──────────────────┬────────────┬────────────┬────────────┐
+│ Model            │ Year       │ Top-5 Err  │ Top-1 Err  │
+├──────────────────┼────────────┼────────────┼────────────┤
+│ Traditional CV   │ Pre-2012   │ ~26%       │ ~50%+      │
+│ AlexNet          │ 2012       │ 15.3%      │ 36.7%      │
+│ ZFNet            │ 2013       │ 11.2%      │ 28.1%      │
+│ GoogLeNet        │ 2014       │ 6.7%       │ 22.4%      │
+│ VGG-16           │ 2014       │ 7.3%       │ 24.4%      │
+│ ResNet-50        │ 2015       │ 3.6%       │ 20.7%      │
+│ ResNet-152       │ 2015       │ 3.6%       │ 19.4%      │
+│ SENet            │ 2017       │ 2.3%       │ 16.4%      │
+│ Human (est.)     │ -          │ ~5.1%      │ ~20%       │
+└──────────────────┴────────────┴────────────┴────────────┘
+                </div>
+
+                <h3>Transfer Learning Checklist</h3>
+                <ol>
+                    <li>Load pre-trained model (ResNet-50, EfficientNet, etc.)</li>
+                    <li>Replace final classification layer</li>
+                    <li>Freeze backbone layers initially</li>
+                    <li>Use ImageNet normalization (mean=0.485,0.456,0.406; std=0.229,0.224,0.225)</li>
+                    <li>Resize images to 224x224 (or model's expected size)</li>
+                    <li>Train head only (few epochs, higher LR like 1e-3)</li>
+                    <li>Unfreeze and fine-tune (more epochs, lower LR like 1e-4 or 1e-5)</li>
+                    <li>Use appropriate data augmentation</li>
+                </ol>
+
+                <h3>One-Page Cheat Sheet</h3>
+                <div class="ascii-diagram>
+IMAGENET CHEAT SHEET
+====================
+
+DATASET:
+--------
+Full ImageNet:    14M images, 21K+ classes
+ILSVRC (ImageNet-1K): 1.2M train, 50K val, 100K test, 1K classes
+Hierarchy: WordNet (synsets like n02084071 = golden_retriever)
+
+MILESTONES:
+-----------
+2010: First ILSVRC
+2012: AlexNet - CNN breakthrough (15.3% top-5 error)
+2014: VGG, GoogLeNet - Deeper networks
+2015: ResNet - Skip connections, 3.6% error (human level!)
+2017: SENet - Attention, 2.3% error (competition ended)
+
+METRICS:
+--------
+Top-1 Accuracy: Correct class is #1 prediction
+Top-5 Accuracy: Correct class in top 5 predictions
+Error Rate = 1 - Accuracy
+
+TRANSFER LEARNING RECIPE:
+-------------------------
+1. model = torchvision.models.resnet50(pretrained=True)
+2. for param in model.parameters(): param.requires_grad = False
+3. model.fc = nn.Linear(2048, num_your_classes)
+4. Train head only (lr=1e-3, 5-10 epochs)
+5. Unfreeze all, fine-tune (lr=1e-4 or 1e-5, 10-20 epochs)
+
+NORMALIZATION (MEMORIZE):
+-------------------------
+mean = [0.485, 0.456, 0.406]
+std  = [0.229, 0.224, 0.225]
+transform = Normalize(mean, std)
+
+COMMON MODELS & PARAMS:
+-----------------------
+ResNet-18:   11.7M params, fast
+ResNet-50:   25.6M params, standard
+ResNet-152:  60.2M params, accurate
+EfficientNet-B0: 5.3M params, mobile-friendly
+MobileNetV2: 3.5M params, very fast
+ViT-B/16:    86M params, transformer-based
+                </div>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="../index.html" class="up">&laquo; Back to Table of Contents</a>
+                <a href="chapter2.html" class="next">Next: Chapter 2 - AlexNet &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

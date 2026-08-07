@@ -47,22 +47,489 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 7: Internet</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>How the internet works</li>
-                    <li>DNS and domain names</li>
-                    <li>IPv4 vs IPv6</li>
-                    <li>Internet infrastructure (ISP, Backbone, Data Centers)</li>
-                    <li>Packets and routing</li>
-                    <li>Internet protocols (TCP, UDP, ICMP)</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is the Internet?</h3>
+                <p>The <strong>Internet</strong> is the global network of networks. It connects billions of devices using the TCP/IP protocols (from Chapter 6). When you open a website, send a message, or call an AI API, your device reaches another device somewhere on Earth through this interconnected mesh.</p>
+
+                <h3>Key Building Blocks</h3>
+                <ul>
+                    <li><strong>Packet switching</strong>: data is chopped into packets that travel independently and are reassembled at the destination</li>
+                    <li><strong>DNS</strong> (Domain Name System): translates human names (<code>google.com</code>) into IP addresses</li>
+                    <li><strong>URLs</strong>: the address format you type — scheme + host + path</li>
+                    <li><strong>ISPs</strong>: companies that connect you to the global backbone</li>
+                    <li><strong>CDNs</strong>: copies of content placed close to users for speed</li>
+                </ul>
+
+                <h3>Clients and Servers</h3>
+                <ul>
+                    <li><strong>Client</strong>: your browser or app — makes requests</li>
+                    <li><strong>Server</strong>: a computer that stores content and answers requests 24/7</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>One giant city with many post offices</h3>
+                <p>The Internet is like a city where every building (device) has an address (IP) and a phone book (DNS). You say "I want the bakery at <code>www.bakery.com</code>" — the phone book tells you the exact street address, and the postal system (routers) delivers your letter there, even across town, using many smaller post offices.</p>
+
+                <h3>Why packets instead of one long wire?</h3>
+                <p>Imagine a highway where only one car could travel at a time. Instead, the Internet splits your data into many small cars (packets) that weave through traffic and reunite at the destination. Roads get shared by everyone — that's why it's a "network of networks" and why it scales.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1969</td>
+                            <td>ARPANET connects 4 US universities</td>
+                        </tr>
+                        <tr>
+                            <td>1983</td>
+                            <td>TCP/IP adopted — the modern Internet is born</td>
+                        </tr>
+                        <tr>
+                            <td>1989</td>
+                            <td>Tim Berners-Lee invents the World Wide Web (HTTP + HTML + URL)</td>
+                        </tr>
+                        <tr>
+                            <td>1993</td>
+                            <td>Mosaic browser makes the Web graphical</td>
+                        </tr>
+                        <tr>
+                            <td>1998</td>
+                            <td>Google founded — the Web becomes the world's library</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Broadband, social media, cloud computing</td>
+                        </tr>
+                        <tr>
+                            <td>2010s-20s</td>
+                            <td>Mobile internet, streaming, and the AI era (billions of API calls)</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The Web and the Internet are <strong>not</strong> the same thing. The Internet is the roads (network); the Web is one service that uses the roads (HTTP + HTML). Email, video calls, and gaming are other "cars" on the same roads.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>DNS — How Names Become Addresses</h3>
+                <p>When you type <code>example.com</code>, a series of lookups happens:</p>
+                <ol>
+                    <li>Ask your local DNS resolver (often your ISP)</li>
+                    <li>If not cached, ask the root servers</li>
+                    <li>Then the <code>.com</code> top-level domain servers</li>
+                    <li>Then <code>example.com</code>'s authoritative DNS server</li>
+                    <li>Get the IP address back, then connect</li>
+                </ol>
+
+                <h3>Anatomy of a URL</h3>
+                <div class="ascii-diagram">
+https://www.example.com:443/path/page.html?query=1#section
+│      │      │           │   │              │       │
+│      │      │           │   │              │       └─ fragment
+│      │      │           │   └──────────────┴── query string
+│      │      │           └────── path
+│      │      └─────────────── port (default 443 for https)
+│      └───────────────────── host (domain name)
+└──────────────────────────── scheme (protocol)
+                </div>
+
+                <h3>CDNs — Making the World Fast</h3>
+                <p>A <strong>CDN</strong> (Content Delivery Network) caches copies of content on servers around the world. You download from the nearest copy instead of the original — cutting latency dramatically.</p>
+
+                <h3>How AI Uses the Internet</h3>
+                <ul>
+                    <li>Calling model APIs (OpenAI, Anthropic, local cloud endpoints)</li>
+                    <li>Downloading datasets and pretrained weights</li>
+                    <li>Distributed training across machines in different datacenters</li>
+                    <li>Model serving behind load balancers and CDNs</li>
+                </ul>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>DNS Lookup Cost</h3>
+                <div class="math">
+DNS adds 1-2 extra RTTs before the TCP connection even starts
+if nothing is cached.
+
+total_latency ≈ dns_rtt + tcp_handshake + http_rtt + transfer
+              ≈ (20-100 ms) + (1.5 × RTT) + RTT + size/bandwidth
+                </div>
+
+                <h3>CDN Speedup</h3>
+                <div class="math">
+speedup ≈ original_latency / cdn_latency
+
+Example: origin 200 ms away, CDN 20 ms away → 10× faster first byte
+                </div>
+
+                <h3>Packet Count for a Download</h3>
+                <div class="math">
+packets = data_size / packet_payload
+
+Typical TCP packet payload ≈ 1460 bytes (MTU 1500 minus headers)
+Example: 10 MB file
+= 10×10⁶ / 1460 ≈ 6,849 packets
+                </div>
+
+                <h3>Uptime / Availability</h3>
+                <div class="math">
+availability = uptime / (uptime + downtime)
+
+"99.9%" (three nines) = ~8.8 hours of downtime per year
+"99.99%"             = ~53 minutes per year
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. How a Website Loads (end to end)</h3>
+                <div class="ascii-diagram">
+[You]  type www.example.com
+  │
+  ▼
+[DNS resolver] ──► root ──► .com ──► example.com DNS
+  │  "93.184.216.34"                        │
+  ▼                                         │
+[TCP handshake with 93.184.216.34:443]      │
+  ▼                                         │
+[HTTP GET /] ──────────────────────────────►│  (server)
+  ◄──────────── HTML + CSS + JS ────────────┘
+  │
+  ▼
+[Browser renders the page]
+                </div>
+
+                <h3>2. The Internet as a Mesh of Networks</h3>
+                <div class="ascii-diagram">
+        [ISP A]────[Backbone]────[ISP B]
+          │  \        /    \       /  │
+        [You]  [CDN]      [Data Center]
+          │                       │
+        [Phone]              [AI Server]
+ 
+   Every circle is a network; routers connect them.
+   Your packets choose a path through the mesh.
+                </div>
+
+                <h3>3. Packet Switching</h3>
+                <div class="ascii-diagram">
+File: [1][2][3][4]  →  split into packets
+
+Packet 1 ───────────► /───\
+Packet 2 ────\───────►  R  ├──► reassemble [1][2][3][4]
+Packet 3 ─────\─────► \───/
+Packet 4 ──────\────►  (may take different routes)
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Time to load a webpage</h3>
+                <div class="math">
+DNS (cached):      0 ms
+TCP handshake:     1.5 × 40 ms = 60 ms
+HTTP request+RTT:  40 ms
+HTML transfer:     200 KB at 12.5 MB/s ≈ 16 ms
+Total ≈ 116 ms (plus TLS if HTTPS — adds ~2 more RTTs)
+                </div>
+
+                <h3>Example 2: How many packets for a 1 GB model download?</h3>
+                <div class="math">
+1 GB = 10⁹ bytes
+packets = 10⁹ / 1460 ≈ 685,000 packets
+At 200,000 packets/s (TCP window permitting), ~3.4 s of transfer
+                </div>
+
+                <h3>Example 3: CDN vs origin latency</h3>
+                <div class="math">
+Origin in US, user in India: one-way ≈ 200 ms → RTT 400 ms
+CDN node in Mumbai: one-way ≈ 20 ms → RTT 40 ms
+First byte: 400 ms vs 40 ms → 10× faster perceived load
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Global Postal Service</h3>
+                <p>DNS = phone book, IP = street address, routers = post offices, packets = letters, and the backbone = the highways between cities. The Web is just one kind of letter (HTTP envelopes), while email is another.</p>
+
+                <h3>2. The Highway Network</h3>
+                <p>The Internet is the world highway system. Your data is a fleet of cars that may take different roads but all end at the same destination. A CDN is like building a local warehouse in every city so you don't have to drive to the factory.</p>
+
+                <h3>3. The Telephone Directory Analogy</h3>
+                <p>You never remember phone numbers anymore — you look up names. DNS is that directory for computers. If the directory were slow, every call would be slow — which is why DNS servers cache aggressively.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: DNS Lookup</h3>
+                <pre><code>import socket
+
+def resolve(host):
+    try:
+        results = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+        ips = sorted({r[4][0] for r in results})
+        return ips
+    except socket.gaierror:
+        return []
+
+for host in ["google.com", "github.com", "openai.com"]:
+    ips = resolve(host)
+    print(f"{host:<12} → {', '.join(ips[:3]) if ips else 'no DNS result'}")
+</code></pre>
+
+                <h3>Python: Measure the DNS + Connection Cost</h3>
+                <pre><code>import socket, time
+
+HOST, PORT = "example.com", 443
+
+start = time.perf_counter()
+ip = socket.gethostbyname(HOST)
+dns_time = time.perf_counter() - start
+
+start = time.perf_counter()
+s = socket.create_connection((HOST, PORT), timeout=10)
+conn_time = time.perf_counter() - start
+s.close()
+
+print(f"DNS lookup : {dns_time*1000:.1f} ms  → {ip}")
+print(f"TCP connect: {conn_time*1000:.1f} ms  (includes 1 RTT + TCP handshake)")
+</code></pre>
+
+                <h3>Python: Fetch a Page Over the Internet (see Chapter 8)</h3>
+                <pre><code>import urllib.request
+
+# Preview of HTTP: the Web is an Internet service
+try:
+    with urllib.request.urlopen("https://example.com", timeout=10) as resp:
+        status = resp.status
+        size = len(resp.read())
+        print(f"GET https://example.com → status {status}, {size} bytes")
+except Exception as e:
+    print("Network error (are you offline?):", e)
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>What is DNS?
+                        <ol type="a"><li>A protocol for video calls</li><li>A type of router</li><li>A system that maps domain names to IP addresses</li><li>A web browser</li></ol></li><li>Which of these is NOT part of a URL?
+                        <ol type="a"><li>Scheme</li><li>Cache</li><li>Host</li><li>Port</li></ol></li><li>What is packet switching?
+                        <ol type="a"><li>Reserving one wire per call</li><li>Compressing data</li><li>Encrypting packets</li><li>Splitting data into packets that travel independently</li></ol></li><li>What does a CDN do?
+                        <ol type="a"><li>Caches content close to users for speed</li><li>Encrypts traffic</li><li>Assigns IP addresses</li><li>Blocks websites</li></ol></li><li>Which came first, the Internet or the Web?
+                        <ol type="a"><li>The Web</li><li>Same time</li><li>The Internet</li><li>Neither</li></ol></li><li>In a URL, what is <code>https</code>?
+                        <ol type="a"><li>The scheme (protocol)</li><li>The host</li><li>The path</li><li>The query</li></ol></li><li>A "99.9%" availability means how much downtime per year?
+                        <ol type="a"><li>~53 minutes</li><li>~1 hour</li><li>~8.8 hours</li><li>~1 day</li></ol></li><li>Who provides your connection to the Internet at home?
+                        <ol type="a"><li>CDN</li><li>ISP</li><li>DNS</li><li>VPN</li></ol></li><li>How many packets roughly for a 10 MB file (1460-byte payload)?
+                        <ol type="a"><li>~685</li><li>~68,493</li><li>~10,000</li><li>~6,849</li></ol></li><li>What does a browser render after receiving HTML?
+                        <ol type="a"><li>The webpage</li><li>An IP address</li><li>A packet</li><li>A DNS record</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(c), 2(b), 3(d), 4(a), 5(c), 6(a), 7(c), 8(b), 9(d), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>DNS resolver tool</strong>: print all IPs (IPv4 and IPv6) for a list of domains.</li>
+                    <li><strong>Connection timer</strong>: measure DNS time vs TCP connect time for 5 popular domains.</li>
+                    <li><strong>Packet counter</strong>: given a file size, compute the number of TCP packets (payload 1460 B).</li>
+                    <li><strong>URL parser</strong>: write a function that splits a URL into scheme, host, port, path, query, fragment.</li>
+                    <li><strong>Availability calculator</strong>: convert a "nines" value (99.9) into downtime per year.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Page fetcher</strong>: download a webpage's HTML with <code>urllib</code> and report status, size, and time.</li>
+                    <li><strong>Simple CDN simulator</strong>: model user latency with vs without a nearby cache and print a comparison.</li>
+                    <li><strong>Host tracer</strong>: try <code>traceroute</code>/<code>tracert</code> to a domain and count the hops.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What happens when you type a URL and press Enter?</li>
+                    <li>What is the difference between the Internet and the World Wide Web?</li>
+                    <li>How does DNS work, step by step?</li>
+                    <li>What are the parts of a URL?</li>
+                    <li>What is packet switching and why is it used?</li>
+                    <li>What is a CDN and when would you use one?</li>
+                    <li>What is the difference between IPv4 and IPv6 on the Internet?</li>
+                    <li>What is HTTPS and why does it matter?</li>
+                    <li>What is an ISP?</li>
+                    <li>How do browsers know which server to talk to?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Users in India complain your API is slow. What's the fastest fix? (CDN / regional deployment)</li>
+                    <li>Your DNS lookup takes 500 ms. Where is the problem and how do you fix it?</li>
+                    <li>Estimate the RTT to a server and the total time to fetch a 5 MB page over a 50 Mbps link.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do LLM API providers serve models from multiple regions?</li>
+                    <li>How does a model download (e.g. Hugging Face weights) benefit from CDNs?</li>
+                    <li>What network factors affect "time to first token" for an inference API?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Confusing Internet with the Web</td>
+                            <td>The Web is one service over the Internet</td>
+                            <td>Internet = network; Web = HTTP service on it</td>
+                        </tr>
+                        <tr>
+                            <td>Typing IPs instead of names</td>
+                            <td>Humans use DNS names; machines use IPs</td>
+                            <td>Let DNS resolve; don't hardcode IPs</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting DNS caching</td>
+                            <td>Repeated lookups are slow without cache</td>
+                            <td>Cache DNS results client and server side</td>
+                        </tr>
+                        <tr>
+                            <td>Hardcoding <code>localhost</code> URLs</td>
+                            <td>Broken when deployed elsewhere</td>
+                            <td>Use environment variables for hosts/URLs</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring HTTPS</td>
+                            <td>Data travels unencrypted without it</td>
+                            <td>Always serve over HTTPS; verify certs</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming the Internet is one cable</td>
+                            <td>It's a mesh of many networks</td>
+                            <td>Design for path changes and failures</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting availability math</td>
+                            <td>"99.9%" sounds perfect but means hours offline</td>
+                            <td>Compute real downtime for your SLA</td>
+                        </tr>
+                        <tr>
+                            <td>Testing only on your local machine</td>
+                            <td>Latency/real-world conditions differ</td>
+                            <td>Test across regions and connections</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing domain names with hosting</td>
+                            <td>DNS points the name; hosting serves the site</td>
+                            <td>Separate DNS config from server deployment</td>
+                        </tr>
+                        <tr>
+                            <td>Believing the Internet has no outages</td>
+                            <td>Cables, DNS, and providers fail</td>
+                            <td>Build retries, fallbacks, and monitoring</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│              INTERNET — ONE-PAGER                         │
+├──────────────────────────────────────────────────────────┤
+│  Internet = global network of networks (TCP/IP)          │
+│  Web = one HTTP service on the Internet                  │
+│  DNS maps names → IPs (cached to be fast)                │
+│  URL = scheme://host:port/path?query#fragment            │
+│  Packet switching: data split, sent independently        │
+│  Clients request, servers respond (24/7)                 │
+│  CDN = content cached near users (10x latency cut)       │
+│  Availability: 99.9% ≈ 8.8 h/year down                   │
+│  Packet payload ≈ 1460 B → packets = size / 1460         │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Packets</strong> = data_size / 1460</li>
+                    <li><strong>Availability</strong> = uptime / (uptime + downtime)</li>
+                    <li><strong>Total latency</strong> &asymp; DNS + handshake + RTT + transfer</li>
+                    <li><strong>Three nines</strong> = 99.9% ≈ 8.8 h downtime/year</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Phone book</strong>: DNS = directory; IP = address; routers = post office.</li>
+                    <li><strong>"Roads vs cars"</strong>: Internet = roads, Web = one type of car (HTTP).</li>
+                    <li><strong>1460</strong>: remember one TCP payload ≈ 1460 bytes (1500 MTU − 40 headers).</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Networking</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>

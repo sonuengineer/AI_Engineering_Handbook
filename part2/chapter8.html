@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 8: Statistics - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: Statistics</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 8: Statistics</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Statistics?</h3>
+                <p>Statistics is the science of <strong>collecting, summarizing, and drawing conclusions from data</strong>. While probability predicts the future from known rules, statistics works backwards: <strong>infer the rules from observed data</strong>.</p>
+
+                <h3>Two Main Branches</h3>
+                <ul>
+                    <li><strong>Descriptive statistics</strong>: summarize what you have (mean, median, standard deviation)</li>
+                    <li><strong>Inferential statistics</strong>: use a sample to make guesses about a larger population (hypothesis tests, confidence intervals)</li>
+                </ul>
+
+                <h3>Population vs Sample</h3>
+                <div class="ascii-diagram">
+   POPULATION (everyone)              SAMPLE (we can measure)
+   ....................              ....................
+   ....................   --sample--&gt;  ..........
+   ....................              ....................
+   (all users)                        (1000 surveyed users)
+                </div>
+                <p>We almost never have the whole population. We measure a sample and <em>infer</em> about the population — with uncertainty.</p>
+
+                <div class="info-box">
+                    <h4>Why It Matters for AI</h4>
+                    <p>A training dataset is a <strong>sample</strong> of the real world. Generalization is statistics: a model that fits its sample but fails on new data has a <strong>sampling problem</strong> — we'll call it overfitting in later parts.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Statistics is "reading a crowd from a few people"</h3>
+                <p>You can't ask every voter who they'll support. So you ask 1000 people carefully chosen, and infer. Statistics tells you <em>how wrong you might be</em> — that's the margin of error.</p>
+
+                <h3>Summarize with one number, judge with spread</h3>
+                <p>The <strong>mean</strong> tells you the center. But two datasets can have the same mean with completely different shapes:</p>
+                <div class="ascii-diagram">
+Dataset A:  [5, 5, 5, 5, 5]   mean = 5, all identical
+Dataset B:  [0, 0, 10, 10, 5] mean = 5, very spread out
+
+Same mean, totally different data! That's why we also
+measure spread (variance / standard deviation).
+                </div>
+
+                <h3>In ML, statistics is your compass</h3>
+                <p>Normalizing data, evaluating accuracy, detecting data drift, understanding loss curves — all statistical reasoning. "Your model is 92% accurate" is a statistic.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1662</td>
+                            <td>Graunt publishes early "political arithmetic" on London mortality data</td>
+                        </tr>
+                        <tr>
+                            <td>1749</td>
+                            <td>First "graph" of data by Playfair (line and bar charts)</td>
+                        </tr>
+                        <tr>
+                            <td>1809</td>
+                            <td>Gauss uses least squares and the normal distribution in astronomy</td>
+                        </tr>
+                        <tr>
+                            <td>1888</td>
+                            <td>Galton introduces correlation and regression</td>
+                        </tr>
+                        <tr>
+                            <td>1908</td>
+                            <td>Gosset ("Student") publishes the t-distribution for small samples</td>
+                        </tr>
+                        <tr>
+                            <td>1930s</td>
+                            <td>Fisher builds modern experimental design and hypothesis testing</td>
+                        </tr>
+                        <tr>
+                            <td>1950s&ndash;</td>
+                            <td>Statistics merges with computing — the birth of data science</td>
+                        </tr>
+                        <tr>
+                            <td>2010s&ndash;</td>
+                            <td>Statistics powers modern ML evaluation and reliability</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Karl Pearson's son Egon, Ronald Fisher, and William Gosset ("Student") all worked at the same research lab at Rothamsted — the small farm station that effectively created modern statistics.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Statistics in Real AI Systems</h3>
+
+                <h4>1. Data normalization / standardization</h4>
+                <div class="math">
+x' = (x - mean) / std
+                </div>
+                <p>Models train far better on standardized features. This is statistics applied at the data layer.</p>
+
+                <h4>2. Evaluation metrics</h4>
+                <ul>
+                    <li><strong>Accuracy</strong>: fraction of correct predictions</li>
+                    <li><strong>Precision</strong>: of positive predictions, how many were right</li>
+                    <li><strong>Recall</strong>: of actual positives, how many were found</li>
+                    <li><strong>F1</strong>: harmonic mean of precision and recall</li>
+                </ul>
+
+                <h4>3. Detecting data drift</h4>
+                <p>Production models degrade when the input distribution shifts. Comparing statistics (mean, std) of new data vs training data flags drift early.</p>
+
+                <h4>4. Confidence intervals and A/B testing</h4>
+                <p>"Is model B really better than A?" Statistical tests answer this with uncertainty instead of guesswork.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>Always look at <strong>mean AND standard deviation</strong> of your metrics across runs. A model with the same mean but huge variance is unreliable — statistics tells you before users do.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Measures of Central Tendency</h3>
+                <div class="math">
+Mean:      x&#772; = (1/n) &Sigma; x&#8346;
+Median:    the middle value when sorted
+Mode:      the most frequent value
+
+Example [2, 3, 3, 8, 14]:
+Mean   = 30/5 = 6
+Median = 3        (middle of sorted list)
+Mode   = 3        (appears twice)
+                </div>
+                <p>Mean is sensitive to outliers; median is robust. For income data, median is usually more honest than mean.</p>
+
+                <h3>2. Measures of Spread</h3>
+                <div class="math">
+Variance:  &sigma;&sup2; = (1/n) &Sigma; (x&#8346; - x&#772;)&sup2;
+Std dev:   &sigma; = &radic;variance
+
+[2, 3, 3, 8, 14]:  deviations from mean 6:
+(-4)&#178; + (-3)&#178; + (-3)&#178; + (2)&#178; + (8)&#178; = 16+9+9+4+64 = 102
+variance = 102/5 = 20.4    std &asymp; 4.52
+                </div>
+
+                <h3>3. Quantiles</h3>
+                <div class="math">
+Q1: 25th percentile    Median: 50th    Q3: 75th
+IQR = Q3 - Q1   (robust spread measure)
+                </div>
+
+                <h3>4. Correlation</h3>
+                <p>How two variables move together, from -1 to +1:</p>
+                <div class="math">
+r = &Sigma; (x&#8346;-x&#772;)(y&#8346;-&#375;) / (n &times; &sigma;&#8346; &times; &sigma;&#8347;)
+
+r &gt; 0: both rise together
+r &lt; 0: one rises as the other falls
+r = 0: no linear relationship
+                </div>
+                <div class="info-box warning">
+                    <h4>Warning</h4>
+                    <p>Correlation &ne; causation! Ice cream sales correlate with drowning — but it's the summer heat causing both.</p>
+                </div>
+
+                <h3>5. The Normal Distribution Recap</h3>
+                <div class="math">
+68% of data within mean &plusmn; 1&sigma;
+95% within mean &plusmn; 2&sigma;
+99.7% within mean &plusmn; 3&sigma;
+                </div>
+
+                <h3>6. The Central Limit Theorem (CLT)</h3>
+                <p>The most important bridge between probability and statistics — and the reason the normal curve shows up everywhere in ML:</p>
+                <div class="math">
+Take many samples of size n from ANY distribution
+with mean &mu; and variance &sigma;&sup2;.
+
+The AVERAGE of each sample, x&#772;, is approximately normal:
+
+    x&#772;  ~  Normal(&mu;, &sigma;/&radic;n)
+
+As n grows, the average gets closer to normal AND
+closer to the true mean &mu;.
+                </div>
+                <p>Even wildly non-normal data (salaries, click counts) produces normal <em>averages</em> once n is big enough. This is why larger mini-batches give stabler gradient estimates, and why averages are so trustworthy.</p>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Histogram (frequency of values)</h3>
+                <div class="ascii-diagram">
+Data: [2,3,3,8,14]
+
+ count
+ 2 |      #
+ 1 |  #   #
+ 0 +--+--+--+--+--+-----
+      2  3  4  8  14   value
+                </div>
+
+                <h3>2. Box Plot (five-number summary)</h3>
+                <div class="ascii-diagram">
+       min   Q1 median Q3   max
+        |----[====|====]----|
+        |----[========]-----|
+   outliers are marked far away
+                </div>
+
+                <h3>3. Mean vs Median with an Outlier</h3>
+                <div class="ascii-diagram">
+Data: [1, 2, 3, 4, 100]
+
+Values:  1  2  3  4            100
+         ^        ^            ^
+       median=3  mean=22     (outlier drags mean)
+                </div>
+
+                <h3>4. The Central Limit Theorem in Action</h3>
+                <div class="ascii-diagram">
+Original data (skewed):          Averages of 30 samples:
+    ####                          .       .
+   ######                          .     .
+   ######                          .  .
+  ########                          . .
+  ##########                         .
+  ###########                     (bell-shaped!)
+  ############
+(salaries: most people low,    (sample means cluster into
+ a few very high)              a normal curve)
+                </div>
+
+                <h3>5. Correlation Examples</h3>
+                <div class="ascii-diagram">
+Strong +   (r &asymp; 0.9)      None (r &asymp; 0)      Strong - (r &asymp; -0.9)
+  /                        .  .  .            \
+ / .                      . . . . .            \ .
+/ . .                    . . . . .              \. .
+  (up-right)              (scattered)            (down-right)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Compute mean, variance, std of [4, 8, 6, 5, 2]</h3>
+                <div class="math">
+Mean: x&#772; = (4+8+6+5+2)/5 = 25/5 = 5
+
+Deviations: 4-5=-1, 8-5=3, 6-5=1, 5-5=0, 2-5=-3
+Squares:    1, 9, 1, 0, 9
+Variance:   (1+9+1+0+9)/5 = 20/5 = 4
+Std dev:    &radic;4 = 2
+                </div>
+
+                <h3>Example 2: Normalizing a feature</h3>
+                <div class="math">
+Feature values: [100, 110, 120]
+mean = 110,  std &asymp; 8.16
+
+100 &rarr; (100-110)/8.16 &asymp; -1.22
+110 &rarr; 0
+120 &rarr; +1.22
+Now centered and scaled -- better for training.
+                </div>
+
+                <h3>Example 3: Correlation of study hours and scores</h3>
+                <div class="math">
+hours: [1, 2, 3, 4]      scores: [40, 55, 70, 85]
+
+Both increase together -- strong positive correlation
+(r close to +1). But careful: this does NOT prove
+"studying causes higher scores"; maybe motivation
+causes both!
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Restaurant Review Analogy</h3>
+                <p>Mean rating tells you the average experience; standard deviation tells you how consistent it is. A restaurant with 4.8 stars but huge variance might serve both amazing and terrible meals. Always check the spread.</p>
+
+                <h3>2. The Archer Analogy</h3>
+                <p>Mean is where your arrows cluster; variance is how tightly they cluster. A good archer has both a center near the bullseye AND small spread. Same for a model: accurate and consistent.</p>
+
+                <h3>3. The City Survey Analogy</h3>
+                <p>You can't survey every resident, so you survey a sample. The sample's statistics estimate the city's — with error. This is inferential statistics: guessing the population from a piece of it.</p>
+
+                <h3>4. The Weather Reporter Analogy</h3>
+                <p>"Average temperature 30&deg;C" hides the swing from 20&deg; to 40&deg;. The standard deviation tells you how wild the weather actually is. Reports that only give averages are statistically incomplete.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Statistics From Scratch</h3>
+                <pre><code>import math
+
+data = [4, 8, 6, 5, 2]
+
+def mean(xs):
+    return sum(xs) / len(xs)
+
+def variance(xs):
+    m = mean(xs)
+    return sum((x - m) ** 2 for x in xs) / len(xs)
+
+def std_dev(xs):
+    return math.sqrt(variance(xs))
+
+def median(xs):
+    s = sorted(xs)
+    n = len(s)
+    mid = n // 2
+    if n % 2 == 0:
+        return (s[mid - 1] + s[mid]) / 2
+    return s[mid]
+
+print(mean(data))        # 5.0
+print(variance(data))    # 4.0
+print(std_dev(data))     # 2.0
+print(median([1, 2, 3, 4, 100]))  # 3
+</code></pre>
+
+                <h3>Python: NumPy Statistics</h3>
+                <pre><code>import numpy as np
+
+data = np.array([4, 8, 6, 5, 2])
+
+print(np.mean(data))      # 5.0
+print(np.median(data))    # 5.0
+print(np.var(data))       # 4.0
+print(np.std(data))       # 2.0
+print(np.percentile(data, 25))   # Q1 = 3.5
+print(np.percentile(data, 75))   # Q3 = 6.5
+
+# Standardization (z-score) -- key ML preprocessing
+z = (data - np.mean(data)) / np.std(data)
+print(z)   # mean ~0, std ~1
+</code></pre>
+
+                <h3>Python: Correlation</h3>
+                <pre><code>import numpy as np
+
+hours = np.array([1, 2, 3, 4])
+scores = np.array([40, 55, 70, 85])
+
+r = np.corrcoef(hours, scores)[0, 1]
+print(f"correlation = {r:.3f}")   # ~0.996 -- very strong
+
+# Random noise -- near zero correlation
+noise = np.random.default_rng(0).normal(size=4)
+print(np.corrcoef(hours, noise)[0, 1])  # small
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>The mean of [2, 4, 6, 8] is:
+                        <ol type="a">
+                            <li>5</li>
+                            <li>4</li>
+                            <li>6</li>
+                            <li>20</li>
+                        </ol>
+                    </li>
+                    <li>The median of [1, 2, 3, 4, 100] is:
+                        <ol type="a">
+                            <li>22</li>
+                            <li>3</li>
+                            <li>4</li>
+                            <li>100</li>
+                        </ol>
+                    </li>
+                    <li>The mode of [1, 2, 2, 3, 3, 3] is:
+                        <ol type="a">
+                            <li>1</li>
+                            <li>2</li>
+                            <li>3</li>
+                            <li>No mode</li>
+                        </ol>
+                    </li>
+                    <li>Standard deviation measures:
+                        <ol type="a">
+                            <li>Center</li>
+                            <li>Frequency</li>
+                            <li>Spread</li>
+                            <li>Skew only</li>
+                        </ol>
+                    </li>
+                    <li>If r = -0.9, the variables:
+                        <ol type="a">
+                            <li>Move together strongly</li>
+                            <li>Are unrelated</li>
+                            <li>Move oppositely strongly</li>
+                            <li>Are identical</li>
+                        </ol>
+                    </li>
+                    <li>95% of normal data lies within:
+                        <ol type="a">
+                            <li>&mu; &plusmn; 1&sigma;</li>
+                            <li>&mu; &plusmn; 2&sigma;</li>
+                            <li>&mu; &plusmn; 3&sigma;</li>
+                            <li>&mu; &plusmn; 0.5&sigma;</li>
+                        </ol>
+                    </li>
+                    <li>Which measure is most robust to outliers?
+                        <ol type="a">
+                            <li>Mean</li>
+                            <li>Range</li>
+                            <li>Median</li>
+                            <li>Variance</li>
+                        </ol>
+                    </li>
+                    <li>IQR equals:
+                        <ol type="a">
+                            <li>Q3 - Q1</li>
+                            <li>Q1 + Q3</li>
+                            <li>Max - Min</li>
+                            <li>Mean &plusmn; std</li>
+                        </ol>
+                    </li>
+                    <li>Standardization <code>(x - mean)/std</code> produces data with:
+                        <ol type="a">
+                            <li>Mean 1, std 0</li>
+                            <li>Mean 0, std 1</li>
+                            <li>Mean 0, std 0</li>
+                            <li>Mean 1, std 1</li>
+                        </ol>
+                    </li>
+                    <li>Correlation r = 0 means:
+                        <ol type="a">
+                            <li>Perfect positive relation</li>
+                            <li>Perfect negative relation</li>
+                            <li>No linear relation</li>
+                            <li>Data is zero</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(a), 2(b), 3(c), 4(c), 5(c), 6(b), 7(c), 8(a), 9(b), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement mean, median, mode, variance, and std without NumPy.</li>
+                    <li>Write a function that standardizes a list of numbers.</li>
+                    <li>Compute the five-number summary (min, Q1, median, Q3, max) for a dataset.</li>
+                    <li>Generate two correlated random datasets and measure r with <code>np.corrcoef</code>.</li>
+                    <li>Compare mean vs median on a dataset with one extreme outlier.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Data Summary Report</strong>: a CLI that reads a CSV column and prints mean, median, mode, std, and a histogram.</li>
+                    <li><strong>Drift Detector</strong>: compare statistics of a training set and a "production" set; flag features whose mean shifted &gt; 2 std.</li>
+                    <li><strong>Evaluation Suite</strong>: compute accuracy, precision, recall, and F1 from a predictions-vs-labels file.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is the difference between descriptive and inferential statistics?</li>
+                    <li>When would you prefer the median over the mean?</li>
+                    <li>What does standard deviation tell you that variance doesn't?</li>
+                    <li>Explain correlation vs causation with an example.</li>
+                    <li>What is the difference between population and sample variance?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Two employees have the same mean output but different variance. Who is more reliable?</li>
+                    <li>Given a dataset, how would you detect outliers? (z-score / IQR methods)</li>
+                    <li>Why normalize features before training? Show the math.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Explain precision vs recall. When is recall more important than precision?</li>
+                    <li>What is data drift and how would you detect it statistically?</li>
+                    <li>Why do we report mean and std of metrics across runs?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using mean for skewed data</td>
+                            <td>Income data: a few billionaires distort the mean</td>
+                            <td>Report median for skewed distributions</td>
+                        </tr>
+                        <tr>
+                            <td>Dividing by n instead of n-1 for sample variance</td>
+                            <td>Sample variance under-estimates population variance</td>
+                            <td>Use n-1 (Bessel's correction) for samples</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing variance and standard deviation</td>
+                            <td>Reporting variance in original units</td>
+                            <td>Std dev is in original units; variance is squared</td>
+                        </tr>
+                        <tr>
+                            <td>Claiming causation from correlation</td>
+                            <td>"X correlates with Y, so X causes Y"</td>
+                            <td>Correlation only shows association; find confounders</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring outliers before summarizing</td>
+                            <td>Mean dragged by a typo like 1000000</td>
+                            <td>Inspect distributions, use robust stats or clean data</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming data is normal</td>
+                            <td>Applying normal-based rules to any data</td>
+                            <td>Check with histograms; use robust methods when skewed</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting to standardize before ML</td>
+                            <td>Features with wildly different scales dominate</td>
+                            <td>Standardize: (x - mean)/std</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                   STATISTICS CHEAT SHEET                    │
+├───────────────────────────────────────────────────────────┤
+│  • Mean = &Sigma;x/n ; Median = middle ; Mode = frequent   │
+│  • Variance = &Sigma;(x-mean)&sup2;/n ; std = &radic;var      │
+│  • Sample variance uses n-1                                │
+│  • Quantiles: Q1, median, Q3 ; IQR = Q3 - Q1               │
+│  • Correlation r in [-1, 1]; r&asymp;0 = no linear link      │
+│  • Normal: 68-95-99.7 rule                                 │
+│  • CLT: sample mean ~ Normal(&mu;, &sigma;/&radic;n)            │
+│  • Standardize: (x - mean)/std                             │
+│  • Metrics: accuracy, precision, recall, F1                │
+│  • Correlation &ne; causation!                              │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Mean</strong>: <code>x&#772; = (1/n)&Sigma;x&#8346;</code></li>
+                    <li><strong>Variance</strong>: <code>&sigma;&sup2; = (1/n)&Sigma;(x&#8346;-x&#772;)&sup2;</code></li>
+                    <li><strong>Std dev</strong>: <code>&sigma; = &radic;&sigma;&sup2;</code></li>
+                    <li><strong>Correlation</strong>: <code>r = &Sigma;(x-x&#772;)(y-&#375;) / (n&sigma;&#8346;&sigma;&#8347;)</code></li>
+                    <li><strong>Z-score</strong>: <code>z = (x - &mu;)/&sigma;</code></li>
+                    <li><strong>Central Limit Theorem</strong>: <code>x&#772; ~ Normal(&mu;, &sigma;/&radic;n)</code></li>
+                    <li><strong>Precision/Recall</strong>: TP/(TP+FP), TP/(TP+FN)</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Mean is a magnet"</strong> — outliers pull it; median is a rock</li>
+                    <li><strong>"Std = same units"</strong> — always report std not just variance</li>
+                    <li><strong>"Correlation, not causation"</strong> — say it aloud every time</li>
+                    <li><strong>ML hook</strong>: standardize features, track mean+std of metrics, watch for drift</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Probability</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - Calculus &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

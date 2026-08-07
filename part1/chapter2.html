@@ -47,23 +47,536 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 2: CPU (Central Processing Unit)</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>Theory of CPU architecture</li>
-                    <li>How CPUs process instructions</li>
-                    <li>CPU components (ALU, Control Unit, Registers, Cache)</li>
-                    <li>CPU instruction cycle (Fetch, Decode, Execute, Writeback)</li>
-                    <li>Multi-core processors and parallelism</li>
-                    <li>CPU vs GPU</li>
-                    <li>Clock speed and performance metrics</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a CPU?</h3>
+                <p>The <strong>Central Processing Unit (CPU)</strong> is the "brain" of the computer. It executes the instructions of programs: it reads data, does arithmetic, makes decisions, and moves results back to memory. Everything a computer does — opening a browser, training a tiny model, running a game — ultimately becomes a stream of instructions that the CPU carries out.</p>
+
+                <h3>Main Components</h3>
+                <ul>
+                    <li><strong>ALU (Arithmetic Logic Unit)</strong>: performs math (addition, subtraction) and logic (AND, OR, comparison)</li>
+                    <li><strong>Control Unit (CU)</strong>: decodes instructions and directs the other parts</li>
+                    <li><strong>Registers</strong>: tiny, ultra-fast storage inside the CPU for the values being worked on right now</li>
+                    <li><strong>Cache</strong>: small but very fast memory layers (L1, L2, L3) that hold frequently used data</li>
+                    <li><strong>Clock</strong>: a ticker that paces every operation</li>
+                </ul>
+
+                <h3>The Instruction Cycle</h3>
+                <p>Every instruction passes through four stages:</p>
+                <ol>
+                    <li><strong>Fetch</strong> — get the next instruction from memory</li>
+                    <li><strong>Decode</strong> — figure out what the instruction means</li>
+                    <li><strong>Execute</strong> — do the work (ALU, memory read/write)</li>
+                    <li><strong>Writeback</strong> — save the result to a register</li>
+                </ol>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A chef in a kitchen</h3>
+                <p>A CPU is like one very fast chef. The <strong>registers</strong> are the ingredients on the counter (the chef's hand reach). The <strong>cache</strong> is a shelf next to the stove. The <strong>RAM</strong> is the pantry. The <strong>hard drive</strong> is the supermarket.</p>
+                <ul>
+                    <li>Reaching the counter: instant (register)</li>
+                    <li>Reaching the shelf: fast (cache)</li>
+                    <li>Walking to the pantry: slow (RAM)</li>
+                    <li>Going to the supermarket: very slow (disk)</li>
+                </ul>
+                <p>A smart chef keeps the most-used ingredients close. That is exactly what the CPU does with its cache — and it is the single biggest reason programs run fast or slow.</p>
+
+                <div class="ascii-diagram">
+Chef's speed:   counter > shelf > pantry > supermarket
+CPU analogy:    register > cache  > RAM    > disk
+Latency:        ~1ns      ~5ns     ~100ns   ~10,000,000ns (10ms)
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1945</td>
+                            <td>Von Neumann architecture described (stored-program computer)</td>
+                        </tr>
+                        <tr>
+                            <td>1971</td>
+                            <td>Intel 4004 — the first commercial microprocessor (2,300 transistors)</td>
+                        </tr>
+                        <tr>
+                            <td>1978</td>
+                            <td>Intel 8086 — the start of the x86 family</td>
+                        </tr>
+                        <tr>
+                            <td>1985</td>
+                            <td>Intel 80386 — first 32-bit x86 CPU</td>
+                        </tr>
+                        <tr>
+                            <td>2000s</td>
+                            <td>Multi-core CPUs become mainstream (dual, quad, octa-core)</td>
+                        </tr>
+                        <tr>
+                            <td>2003</td>
+                            <td>64-bit computing mainstream (AMD64 / x86-64)</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>Billions of transistors; ARM chips power phones, laptops, and Apple Silicon</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Moore's Law (1965): the number of transistors on a chip roughly <strong>doubles every two years</strong>. It held for about five decades.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Clock Speed</h3>
+                <p>Measured in <strong>Hertz (Hz)</strong> — cycles per second. A 3.0 GHz CPU ticks 3 billion times per second. Each instruction typically takes several ticks.</p>
+
+                <h3>Cores and Threads</h3>
+                <ul>
+                    <li><strong>Core</strong>: an independent processing unit inside the chip. A 4-core CPU is like 4 chefs.</li>
+                    <li><strong>Thread</strong>: a sequence of instructions a core can run. Hyper-Threading lets one core juggle two threads.</li>
+                    <li>Not all work can be parallelized — some tasks must run one step at a time (this is called <strong>sequential dependency</strong>).</li>
+                </ul>
+
+                <h3>Pipelining</h3>
+                <p>Instead of finishing one instruction completely before starting the next, the CPU overlaps stages — like an assembly line. While instruction 1 is executing, instruction 2 is being decoded.</p>
+
+                <h3>Why AI Training Mostly Uses GPUs</h3>
+                <p>A CPU has a few very powerful cores. Matrix multiplication needs <em>many simple operations at once</em> — that is GPU territory (next chapter). But the CPU still orchestrates everything: loading data, running Python, and controlling the GPU.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Throughput: Instructions Per Second (IPS)</h3>
+                <div class="math">
+IPS = clock_speed &times; instructions_per_cycle (IPC)
+
+Example: 3.0 GHz CPU with IPC = 2
+IPS = 3.0 &times; 10⁹ &times; 2 = 6 &times; 10⁹ instructions/second
+                </div>
+
+                <h3>Execution Time</h3>
+                <div class="math">
+time = instruction_count &times; cycles_per_instruction &times; cycle_time
+
+cycle_time = 1 / clock_speed
+
+Example: 2 billion instructions, CPI = 1.5, 3 GHz
+time = 2&times;10⁹ &times; 1.5 &times; (1 / 3&times;10⁹)
+     = 2 &times; 1.5 / 3  seconds
+     = 1.0 second
+                </div>
+
+                <h3>Speedup from Multiple Cores (Amdahl's Law)</h3>
+                <p>If fraction <code>p</code> of a task can be parallelized, maximum speedup with <code>n</code> cores is:</p>
+                <div class="math">
+speedup = 1 / ( (1 - p) + p/n )
+
+Example: p = 0.75 (75% parallel), n = 4 cores
+speedup = 1 / (0.25 + 0.75/4)
+        = 1 / (0.25 + 0.1875)
+        = 1 / 0.4375
+        = 2.29&times;  faster — not 4&times;!
+                </div>
+                <p>Even with infinite cores, the best speedup is <code>1/(1-p)</code>. The sequential part always limits you.</p>
+
+                <h3>Power Consumption</h3>
+                <div class="math">
+P = C &times; V² &times; f
+
+P = power, C = capacitance, V = voltage, f = clock frequency
+Doubling the clock frequency roughly doubles power.
+Raising voltage just 10% raises power by ~21% (V²).
+                </div>
+                <p>This is why CPUs cannot simply run faster forever — they would melt. Designers add cores instead of raising clock speed.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. CPU Internal Architecture</h3>
+                <div class="ascii-diagram">
+             ┌─────────────────────────────┐
+             │           CPU              │
+             │  ┌─────────┐  ┌─────────┐  │
+             │  │ Control │  │  ALU    │  │
+             │  │  Unit   │◄─┤(Math +  │  │
+             │  └────┬────┘  │ Logic)  │  │
+             │       │       └────┬────┘  │
+             │  ┌────┴────────────┴────┐  │
+             │  │      Registers       │  │
+             │  └──────────┬───────────┘  │
+             │  ┌──────────┴───────────┐  │
+             │  │  Cache (L1 L2 L3)    │  │
+             │  └──────────┬───────────┘  │
+             └─────────────┼─────────────┘
+                           ▼
+              ┌───────────────────────┐
+              │        RAM            │
+              └───────────────────────┘
+                </div>
+
+                <h3>2. The Instruction Cycle</h3>
+                <div class="ascii-diagram">
+  ┌──────┐    ┌──────┐    ┌─────────┐    ┌──────────┐
+  │Fetch │───►│Decode│───►│Execute  │───►│Writeback │
+  │next  │    │what  │    │do the   │    │save the  │
+  │inst  │    │means?│    │work     │    │result    │
+  └──────┘    └──────┘    └─────────┘    └──────────┘
+     ▲                                          │
+     └────────────── loop ─────────────────────┘
+                </div>
+
+                <h3>3. Pipeline Overlap</h3>
+                <div class="ascii-diagram">
+Clock:      1    2    3    4    5    6
+Inst 1:    F    D    E    W
+Inst 2:         F    D    E    W
+Inst 3:              F    D    E    W
+Inst 4:                   F    D    E    W
+                </div>
+                <p>Four instructions are in flight at once — 4&times; throughput (in the ideal case).</p>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Estimate execution time</h3>
+                <p>Program runs 500 million instructions. CPU: 2.5 GHz, CPI = 2.</p>
+                <div class="math">
+cycle_time = 1 / 2.5&times;10⁹ = 0.4 ns
+time = 500&times;10⁶ &times; 2 &times; 0.4&times;10⁻⁹
+     = 1000&times;10⁶ &times; 0.4&times;10⁻⁹
+     = 0.4 s
+                </div>
+
+                <h3>Example 2: Single-core vs 4-core speedup</h3>
+                <p>Task: 1 minute. 60% parallelizable. 4 cores.</p>
+                <div class="math">
+p = 0.6, n = 4
+speedup = 1 / ((1 - 0.6) + 0.6/4)
+        = 1 / (0.4 + 0.15)
+        = 1 / 0.55
+        = 1.82&times;
+new time = 60 / 1.82 &asymp; 33 seconds
+                </div>
+
+                <h3>Example 3: Is a higher clock always faster?</h3>
+                <ul>
+                    <li>CPU A: 4.0 GHz, IPC = 1.0 → IPS = 4&times;10⁹</li>
+                    <li>CPU B: 3.0 GHz, IPC = 2.0 → IPS = 6&times;10⁹</li>
+                </ul>
+                <p>CPU B is <strong>50% faster</strong> despite the lower clock! Performance = clock &times; IPC, not clock alone.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Chef Analogy</h3>
+                <p>One chef (CPU) with a few hands (cores) cooks one dish at a time but with lightning speed. Give the chef 8 hands — 8 dishes can be cooked in parallel, but only if the recipe allows it.</p>
+
+                <h3>2. The Office Manager</h3>
+                <p>The Control Unit is a manager who reads memos (instructions) and delegates: "accounting, add these two numbers! logistics, fetch this file from the archive!" The ALU is accounting; the memory bus is logistics.</p>
+
+                <h3>3. The Library Analogy</h3>
+                <p>Registers = books open on your desk. Cache = books on a nearby shelf. RAM = books in the library stacks. Disk = books in another building. The CPU (you) always wants the next book to be on the desk.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Simulating a Simple Instruction Cycle</h3>
+                <pre><code># A tiny CPU simulator: fetch-decode-execute on a mini "assembly"
+memory = [
+    ("LOAD", 5),    # register R = 5
+    ("ADD",  3),    # R = R + 3
+    ("MUL",  2),    # R = R * 2
+    ("STORE", 0),   # save R to memory slot 0
+]
+
+def run_cpu(program):
+    registers = {"R": 0, "PC": 0}   # PC = program counter
+    result = None
+    steps = []
+    while registers["PC"] < len(program):
+        op, arg = program[registers["PC"]]
+        stages = ["FETCH", "DECODE"]
+        if op == "LOAD":
+            registers["R"] = arg
+            stages.append(f"EXECUTE: R = {arg}")
+        elif op == "ADD":
+            registers["R"] += arg
+            stages.append(f"EXECUTE: R += {arg}")
+        elif op == "MUL":
+            registers["R"] *= arg
+            stages.append(f"EXECUTE: R *= {arg}")
+        elif op == "STORE":
+            result = registers["R"]
+            stages.append(f"EXECUTE: saved R={registers['R']}")
+        steps.append((op, arg, " -> ".join(stages), registers["R"]))
+        registers["PC"] += 1
+    return result, steps
+
+answer, log = run_cpu(memory)
+for op, arg, path, r in log:
+    print(f"{op} {arg:>2} : {path}  (R={r})")
+print(f"Final stored result: {answer}")
+# Expected: (5 + 3) * 2 = 16
+</code></pre>
+
+                <h3>Python: Measure Your Real CPU (multi-thread speedup)</h3>
+                <pre><code>import time
+from concurrent.futures import ThreadPoolExecutor
+
+def work(n):
+    total = 0
+    for i in range(n):
+        total += i * i
+    return total
+
+N = 3_000_000
+
+# Single "core" (one thread)
+start = time.perf_counter()
+work(N)
+single = time.perf_counter() - start
+print(f"1 thread : {single:.3f}s")
+
+# Many threads (this is CPU-bound, so real speedup depends on your core count)
+start = time.perf_counter()
+with ThreadPoolExecutor(max_workers=8) as pool:
+    list(pool.map(work, [N // 8] * 8))
+multi = time.perf_counter() - start
+print(f"8 threads: {multi:.3f}s  (speedup {single / multi:.2f}x)")
+</code></pre>
+
+                <h3>Python: Amdahl's Law Calculator</h3>
+                <pre><code>def amdahl_speedup(parallel_fraction, cores):
+    """Maximum theoretical speedup from parallelizing part of a task."""
+    return 1 / ((1 - parallel_fraction) + parallel_fraction / cores)
+
+p = 0.75
+for cores in [2, 4, 8, 16, 64]:
+    print(f"cores={cores:>3}  speedup={amdahl_speedup(p, cores):.2f}x")
+# cores=  2  speedup=1.60x
+# cores=  4  speedup=2.29x
+# cores=  8  speedup=2.91x
+# cores= 16  speedup=3.37x
+# cores= 64  speedup=3.88x   <- still not 4x; the 25% sequential part caps you
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>Which CPU component performs arithmetic and logic operations?
+                        <ol type="a"><li>ALU</li><li>Control Unit</li><li>Cache</li><li>Registers</li></ol></li><li>What is the correct order of the instruction cycle?
+                        <ol type="a"><li>Decode, Fetch, Execute, Writeback</li><li>Execute, Fetch, Decode, Writeback</li><li>Fetch, Decode, Execute, Writeback</li><li>Fetch, Execute, Decode, Writeback</li></ol></li><li>A 2.0 GHz CPU ticks how many times per second?
+                        <ol type="a"><li>2 million</li><li>2 billion</li><li>200 million</li><li>20 billion</li></ol></li><li>What is the fastest (lowest latency) memory a CPU can access?
+                        <ol type="a"><li>Hard drive</li><li>RAM</li><li>L3 cache</li><li>Registers</li></ol></li><li>According to Amdahl's Law, if 50% of a task is parallel and you use infinite cores, the max speedup is:
+                        <ol type="a"><li>2&times;</li><li>1.5&times;</li><li>4&times;</li><li>Infinite</li></ol></li><li>Which of these best describes a "core"?
+                        <ol type="a"><li>A type of RAM</li><li>A storage device</li><li>An independent processing unit inside the CPU</li><li>A measure of clock speed</li></ol></li><li>Power consumption of a CPU is proportional to:
+                        <ol type="a"><li>V &times; f</li><li>V² &times; f</li><li>V &times; f²</li><li>f only</li></ol></li><li>Which architecture is described as "stored-program computer"?
+                        <ol type="a"><li>Harvard</li><li>Turing machine</li><li>RISC</li><li>Von Neumann</li></ol></li><li>Which is NOT a CPU component?
+                        <ol type="a"><li>GPU shader core</li><li>ALU</li><li>Control Unit</li><li>Registers</li></ol></li><li>What is pipelining?
+                        <ol type="a"><li>Running instructions in a fixed order, one at a time</li><li>Storing instructions in the hard drive</li><li>Overlapping stages of consecutive instructions</li><li>Encrypting instructions</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(a), 2(c), 3(b), 4(d), 5(a), 6(c), 7(b), 8(d), 9(a), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Instruction counter</strong>: write a function that, given instruction count, CPI, and clock speed, returns execution time.</li>
+                    <li><strong>Amdahl calculator</strong>: write a function that prints a table of speedups for n = 1, 2, 4, 8, 16, 32 cores given a parallel fraction.</li>
+                    <li><strong>Mini simulator</strong>: extend the CPU simulator above with SUB and DIV instructions.</li>
+                    <li><strong>Multi-thread experiment</strong>: run a CPU-bound loop with 1, 2, 4, and 8 threads and report measured speedups.</li>
+                    <li><strong>Power model</strong>: compute power for V = 1.0..1.3 at f = 3 GHz and show how raising voltage dominates.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Program Counter Trace</strong>: simulate a program counter for a 10-instruction program with a branch (jump) instruction, showing PC values each cycle.</li>
+                    <li><strong>Cache Simulator</strong>: implement a simple direct-mapped cache and compute hit rate on a synthetic address trace.</li>
+                    <li><strong>Benchmark Tool</strong>: write a script that benchmarks a computation using different thread counts and saves a CSV of results.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the fetch-decode-execute cycle.</li>
+                    <li>What is the difference between a core and a thread?</li>
+                    <li>Why is a 3 GHz CPU not necessarily faster than a 2.5 GHz CPU?</li>
+                    <li>Explain Amdahl's Law and why it matters for parallel programming.</li>
+                    <li>What are L1, L2, and L3 caches? Why are there multiple levels?</li>
+                    <li>What is pipelining and what is a pipeline stall (hazard)?</li>
+                    <li>Why can't CPUs keep increasing clock speed forever?</li>
+                    <li>What is the difference between RISC and CISC architectures?</li>
+                    <li>What is a context switch and why does it cost performance?</li>
+                    <li>How does the CPU communicate with memory (buses, memory controller)?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>If a program takes 100s and 40% is parallel, what is the best speedup with 8 cores? (Answer: 1/(0.6+0.4/8) = 1.54&times;)</li>
+                    <li>A CPU runs at 3 GHz with CPI = 2. How long for 1.5 billion instructions?</li>
+                    <li>Which wins: CPU X at 4 GHz IPC=1 or CPU Y at 3.2 GHz IPC=1.5? Show the math.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Why do data preprocessing and Python orchestration run on the CPU while training runs on the GPU?</li>
+                    <li>What part of the AI pipeline is CPU-bound rather than GPU-bound?</li>
+                    <li>What is a CPU bottleneck in a machine learning training loop, and how do you fix it?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Comparing CPUs by clock speed alone</td>
+                            <td>IPC and cores matter just as much</td>
+                            <td>Compare IPS = clock &times; IPC, plus real benchmarks</td>
+                        </tr>
+                        <tr>
+                            <td>Believing more cores always help</td>
+                            <td>Sequential parts and overhead limit gains (Amdahl)</td>
+                            <td>Profile: measure the parallel fraction before adding cores</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking RAM is "fast"</td>
+                            <td>RAM is ~100ns — 100&times; slower than L1 cache</td>
+                            <td>Design for cache-friendly, sequential memory access</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing cache and registers</td>
+                            <td>Registers are inside the core; cache is a separate memory layer</td>
+                            <td>Registers = working values; cache = recently used data</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing bits/bytes with clock cycles</td>
+                            <td>A 64-bit CPU is about address/data width, not speed</td>
+                            <td>"64-bit" refers to register and memory-address width</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming one instruction = one cycle</td>
+                            <td>CPI is usually 1-4 and varies by instruction</td>
+                            <td>Use CPI as an average when estimating time</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring power and heat</td>
+                            <td>P = C&times;V²&times;f — voltage dominates</td>
+                            <td>Prefer more cores at lower clock for efficiency</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the memory bottleneck</td>
+                            <td>A fast CPU starves if RAM is slow (memory-bound)</td>
+                            <td>Check memory bandwidth in benchmarks, not just CPU speed</td>
+                        </tr>
+                        <tr>
+                            <td>Calling a thread a core</td>
+                            <td>Threads are software; cores are hardware</td>
+                            <td>OS threads map to cores, but not 1:1 with hyper-threading</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking the CPU does everything in AI</td>
+                            <td>Matrix-heavy training is GPU work</td>
+                            <td>CPU drives; GPU computes; both matter</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│                      CPU — ONE-PAGER                       │
+├──────────────────────────────────────────────────────────┤
+│  CPU = brain of the computer                              │
+│  Parts: ALU + Control Unit + Registers + Cache + Clock    │
+│  Cycle: Fetch → Decode → Execute → Writeback              │
+│  Latency: register ~1ns < cache ~5ns < RAM ~100ns < disk  │
+│  Performance: IPS = clock × IPC                           │
+│  time = instructions × CPI × 1/clock                     │
+│  Amdahl: speedup = 1 / ((1-p) + p/n)                      │
+│  Power: P = C·V²·f  (voltage is the killer)               │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>IPS</strong> = clock_speed &times; instructions_per_cycle</li>
+                    <li><strong>Execution time</strong> = instruction_count &times; CPI &times; cycle_time</li>
+                    <li><strong>Amdahl's Law</strong> = 1 / ((1 - p) + p/n)</li>
+                    <li><strong>Power</strong> = C &times; V² &times; f</li>
+                    <li><strong>Latency ladder</strong>: register &lt; cache &lt; RAM &lt; disk</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>FD-EW</strong>: "Fetch, Decode, Execute, Writeback" — remember <em>Fruit Deliciously Energizes Work</em>.</li>
+                    <li><strong>Chef ladder</strong>: counter → shelf → pantry → supermarket for register → cache → RAM → disk.</li>
+                    <li><strong>V² kills</strong>: whenever power is mentioned, think voltage-squared.</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Binary</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>

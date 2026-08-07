@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: Unsupervised Learning - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part4">Part 4 &middot; Machine Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Unsupervised Learning</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 4: Machine Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: History</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Supervised Learning</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Unsupervised Learning</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Reinforcement Learning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Regression</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Classification</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Decision Trees</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Random Forest</a></li>
+                    <li><a href="chapter9.html">Chapter 9: SVM</a></li>
+                    <li><a href="chapter10.html">Chapter 10: XGBoost</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Unsupervised Learning</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is Unsupervised Learning?</h3>
+                <p><strong>Unsupervised learning</strong> is the branch of machine learning that finds structure in data <strong>without labeled outputs</strong>. There is no "correct answer" supplied for each example — the algorithm receives only a feature matrix <code>X</code> and must discover patterns, groupings, or a lower-dimensional representation on its own.</p>
+
+                <p>Formally, given a dataset <code>X = {x&#8321;, x&#8322;, &hellip;, x&#8345;}</code> where each <code>x&#8305; &isin; &#8477;&#7484;</code>, unsupervised learning seeks a function or partition that reveals the underlying structure of the distribution <code>p(x)</code> — with no target variable <code>y</code> to supervise the search.</p>
+
+                <p>This contrasts sharply with supervised learning (Chapter 2), where every training example carries a label and the objective is to approximate a mapping <code>f: X &rarr; y</code>. Unsupervised learning instead asks: <em>what does the data look like on its own terms?</em></p>
+
+                <h3>The Three Families of Unsupervised Learning</h3>
+                <ul>
+                    <li><strong>Clustering:</strong> Partition data points into groups so that points in the same group are more similar to each other than to points in other groups (K-means, hierarchical clustering, DBSCAN, Gaussian Mixture Models).</li>
+                    <li><strong>Dimensionality reduction:</strong> Compress high-dimensional data into a lower-dimensional representation while preserving as much structure or variance as possible (PCA, t-SNE, UMAP, autoencoders).</li>
+                    <li><strong>Anomaly / outlier detection:</strong> Identify data points that deviate substantially from the "normal" pattern of the rest of the dataset (Isolation Forest, One-Class SVM, statistical/density-based methods).</li>
+                </ul>
+
+                <p>All three families share a common thread: they exploit the <strong>geometry and density of the data</strong> rather than an external teaching signal. This makes unsupervised learning indispensable in real engineering settings, where labeled data is expensive, delayed, or simply does not exist — customer segmentation, fraud detection, exploratory data analysis, feature engineering, and data compression all lean on these techniques.</p>
+
+                <h3>Why It Matters for AI Engineers</h3>
+                <p>Unsupervised learning is rarely the final product in production systems — it is the workhorse that makes everything else possible:</p>
+                <ul>
+                    <li><strong>Preprocessing:</strong> PCA reduces dimensionality before feeding data into a downstream supervised model, cutting training time and mitigating the curse of dimensionality.</li>
+                    <li><strong>Exploratory analysis:</strong> Clustering reveals natural segments in customer, sensor, or transaction data before anyone writes a single label.</li>
+                    <li><strong>Data quality and monitoring:</strong> Anomaly detection flags corrupted records, fraudulent transactions, or model drift in production pipelines.</li>
+                    <li><strong>Representation learning:</strong> Modern self-supervised and foundation-model pretraining (covered in later parts) is a direct descendant of unsupervised learning ideas — learn structure from unlabeled data, then fine-tune.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Definition Check</h4>
+                    <p>If you see a target column <code>y</code> in your dataset that the model is trying to predict, you are doing supervised learning. If you only have <code>X</code> and are asking "what groups exist?", "what are the important axes of variation?", or "which points don't belong?" &mdash; that's unsupervised learning.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Clustering: Finding Natural Groups</h3>
+                <p>Imagine dumping a box of mixed buttons on a table — some red, some blue, some large, some small. Without anyone telling you the categories, you would naturally start pushing similar buttons together: reds in one pile, blues in another. That instinctive grouping-by-similarity is exactly what clustering algorithms automate, except the "similarity" is measured mathematically, usually as distance in feature space.</p>
+
+                <div class="ascii-diagram">
+Raw, unlabeled points:          After clustering (3 groups found):
+
+   x    x  x                       A    A  A
+        x                               A
+ x  x                             B  B
+      x     x  x                      B     C  C
+   x            x                  B            C
+                                              C
+                </div>
+
+                <h3>Dimensionality Reduction: Finding the Shadow that Explains the Most</h3>
+                <p>Picture a wireframe 3D object under a single light source, casting a 2D shadow on the wall. Some angles of the light produce a shadow that captures the object's shape well (a long thin box casts a long thin shadow); other angles produce a shadow that looks like a meaningless blob. <strong>PCA</strong> rotates the "light" until it finds the projection angle that preserves the most information (variance) about the original object — that is the essence of dimensionality reduction.</p>
+
+                <h3>Anomaly Detection: Finding the Odd One Out</h3>
+                <p>If 999 people at a conference are wearing business suits and one is wearing a clown costume, you don't need a label saying "this is an anomaly" — the visual and statistical deviation from the crowd is obvious. Anomaly detection algorithms formalize "how far is this point from where the crowd of normal points lives" using density, distance, or isolation-based scores.</p>
+
+                <h3>The Core Intuition Tying Them Together</h3>
+                <p>All unsupervised methods answer variations of one question: <strong>"Given only the shape of the data cloud, what can I infer?"</strong> Clustering asks "where are the dense regions?" Dimensionality reduction asks "which directions carry the most information?" Anomaly detection asks "which points don't fit the dense regions or common directions at all?"</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>Year</th><th>Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1901</td><td>Karl Pearson introduces the mathematical foundation of <strong>Principal Component Analysis</strong> as a way to find lines and planes of closest fit to points in space.</td></tr>
+                        <tr><td>1933</td><td>Harold Hotelling formalizes and popularizes PCA in the context of psychometrics and statistics.</td></tr>
+                        <tr><td>1957</td><td>Stuart Lloyd (Bell Labs) devises the iterative algorithm now known as <strong>Lloyd's algorithm</strong> for k-means, originally for pulse-code modulation.</td></tr>
+                        <tr><td>1963</td><td>Joe H. Ward Jr. publishes <strong>Ward's method</strong> for hierarchical agglomerative clustering, minimizing within-cluster variance at each merge.</td></tr>
+                        <tr><td>1967</td><td>James MacQueen coins the term <strong>"k-means"</strong> and publishes a related algorithm independently.</td></tr>
+                        <tr><td>1977</td><td>Arthur Dempster, Nan Laird, and Donald Rubin publish the <strong>EM algorithm</strong>, generalizing the machinery used to fit Gaussian Mixture Models.</td></tr>
+                        <tr><td>1996</td><td>Martin Ester et al. introduce <strong>DBSCAN</strong>, a density-based clustering algorithm robust to non-convex cluster shapes and noise.</td></tr>
+                        <tr><td>1999</td><td>Bernhard Sch&ouml;lkopf et al. introduce the <strong>One-Class SVM</strong> for novelty/anomaly detection.</td></tr>
+                        <tr><td>2008</td><td>Fei Tony Liu et al. publish <strong>Isolation Forest</strong>, an efficient tree-based anomaly detector; the same year, Laurens van der Maaten and Geoffrey Hinton publish <strong>t-SNE</strong> for nonlinear visualization.</td></tr>
+                        <tr><td>2018</td><td>Leland McInnes et al. release <strong>UMAP</strong>, a faster and more structure-preserving alternative to t-SNE grounded in manifold theory.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>K-means is one of the oldest algorithms still in daily production use across the entire tech industry. Lloyd described it in an unpublished 1957 Bell Labs technical report that was not formally published until 1982 &mdash; by which point MacQueen's 1967 paper had already popularized the "k-means" name.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Feature Scaling is Not Optional</h3>
+                <p>Nearly every unsupervised algorithm relies on a <strong>distance or variance metric</strong>. If one feature is measured in dollars (range 0&ndash;100,000) and another in years (range 0&ndash;80), the dollar feature will dominate any Euclidean distance calculation or variance-based decomposition, regardless of its actual importance. Always apply <code>StandardScaler</code> (zero mean, unit variance) or <code>MinMaxScaler</code> before clustering or PCA.</p>
+
+                <h3>Choosing the Number of Clusters</h3>
+                <p>Unlike supervised learning, there is no ground-truth label to validate against. Engineers use a combination of:</p>
+                <ul>
+                    <li><strong>Elbow method:</strong> plot within-cluster sum of squares (WCSS/inertia) against <code>k</code> and look for the point of diminishing returns.</li>
+                    <li><strong>Silhouette score:</strong> a per-point measure of how well-separated clusters are, averaged over all points.</li>
+                    <li><strong>Domain knowledge:</strong> the business or scientific context often bounds a reasonable range of <code>k</code>.</li>
+                    <li><strong>Gap statistic:</strong> compares observed WCSS against WCSS under a null (uniform) reference distribution.</li>
+                </ul>
+
+                <h3>The Curse of Dimensionality</h3>
+                <p>As the number of features grows, distances between points become increasingly uniform — nearly every pair of points ends up "equally far apart," which breaks distance-based clustering and nearest-neighbor style anomaly detection. This is a primary engineering reason to run PCA (or another reduction technique) <strong>before</strong> clustering high-dimensional data such as text embeddings or sensor arrays.</p>
+
+                <h3>Scalability Considerations</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>Algorithm</th><th>Time Complexity</th><th>Scales to Large N?</th><th>Notes</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>K-means (Lloyd's)</td><td>O(n &middot; k &middot; d &middot; i)</td><td>Yes (with MiniBatchKMeans)</td><td>i = iterations; requires k specified in advance</td></tr>
+                        <tr><td>Hierarchical (agglomerative)</td><td>O(n&sup2; log n) or worse</td><td>No, beyond ~10k points</td><td>Full dendrogram is memory-hungry (O(n&sup2;) distance matrix)</td></tr>
+                        <tr><td>DBSCAN</td><td>O(n log n) with spatial index</td><td>Yes, with a k-d tree / ball tree</td><td>Degrades to O(n&sup2;) in high dimensions</td></tr>
+                        <tr><td>PCA</td><td>O(min(n&sup2;d, nd&sup2;))</td><td>Yes, via randomized SVD</td><td>Use <code>svd_solver='randomized'</code> for large d</td></tr>
+                        <tr><td>Isolation Forest</td><td>O(n log n)</td><td>Yes</td><td>Naturally parallel across trees</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Production Pipeline Pattern</h3>
+                <div class="ascii-diagram">
+Raw features
+     │
+     ▼
+Handle missing values / outlier clipping
+     │
+     ▼
+StandardScaler.fit_transform()
+     │
+     ▼
+[Optional] PCA.fit_transform()  ── reduces dimensionality, denoises
+     │
+     ▼
+Clustering / Anomaly model .fit()
+     │
+     ▼
+Persist scaler + PCA + model artifacts together (joblib/pickle)
+     │
+     ▼
+Inference: apply the SAME scaler/PCA transforms fit on training data
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Data Leakage in Unsupervised Pipelines</h4>
+                    <p>Always <code>fit</code> the scaler, PCA, and clustering model on the training split only, then <code>transform</code> (never re-<code>fit</code>) on validation/test data or new production data. Fitting PCA or a scaler on the full dataset before splitting leaks information from validation data into training statistics.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>K-means Objective Function</h3>
+                <p>K-means partitions <code>n</code> points into <code>k</code> clusters <code>C&#8321;, &hellip;, C&#8342;</code> by minimizing the <strong>within-cluster sum of squares (WCSS)</strong>, also called inertia:</p>
+
+                <div class="math">
+J(C) = &sum;&#7522;&#8319;&#8321;&#8342; &sum;&#8339;&isin;C&#7522; &Vert; x - &mu;&#7522; &Vert;&sup2;
+
+where:
+  &mu;&#7522; = (1 / |C&#7522;|) &sum;&#8339;&isin;C&#7522; x    (the centroid of cluster i)
+  &Vert; x - &mu;&#7522; &Vert;&sup2; = squared Euclidean distance from x to its cluster centroid
+                </div>
+
+                <p>K-means is NP-hard to solve exactly, so in practice <strong>Lloyd's algorithm</strong> is used as an iterative approximation:</p>
+
+                <div class="math">
+Lloyd's Algorithm:
+1. Initialize k centroids &mu;&#8321;, &hellip;, &mu;&#8342; (e.g. k-means++ seeding)
+2. Repeat until convergence:
+   a. Assignment step:
+      C&#7522; = { x : &Vert; x - &mu;&#7522; &Vert;&sup2; &le; &Vert; x - &mu;&#8309; &Vert;&sup2;  &forall; j }
+   b. Update step:
+      &mu;&#7522; &larr; (1 / |C&#7522;|) &sum;&#8339;&isin;C&#7522; x
+3. Stop when assignments no longer change (or WCSS improvement < &epsilon;)
+                </div>
+
+                <div class="info-box">
+                    <h4>Why k-means++ Matters</h4>
+                    <p>Random centroid initialization can converge to a poor local minimum. <strong>k-means++</strong> (the scikit-learn default) picks initial centroids that are probabilistically spread far apart, which provably improves both the speed of convergence and the quality of the final solution.</p>
+                </div>
+
+                <h3>Silhouette Score</h3>
+                <p>For a point <code>i</code>, let <code>a(i)</code> be the mean distance to all other points in its own cluster, and <code>b(i)</code> be the mean distance to points in the nearest other cluster:</p>
+
+                <div class="math">
+s(i) = ( b(i) - a(i) ) / max( a(i), b(i) )
+
+s(i) &isin; [-1, 1]
+  s(i) &asymp;  1  →  well clustered (tight, well separated)
+  s(i) &asymp;  0  →  on the boundary between two clusters
+  s(i) &asymp; -1  →  likely assigned to the wrong cluster
+                </div>
+
+                <h3>PCA: Eigendecomposition of the Covariance Matrix</h3>
+                <p>Given a centered data matrix <code>X &isin; &#8477;&#7501;&times;&#7484;</code> (mean-subtracted per column), PCA finds directions of maximum variance by eigendecomposing the covariance matrix:</p>
+
+                <div class="math">
+&Sigma; = (1 / (n-1)) X&#7488; X          (d &times; d covariance matrix)
+
+&Sigma; v&#7522; = &lambda;&#7522; v&#7522;          (eigenvalue equation)
+
+where:
+  v&#7522;  = the i-th principal component (eigenvector, unit length)
+  &lambda;&#7522;  = the variance explained along v&#7522; (eigenvalue)
+
+Sort eigenvalues:  &lambda;&#8321; &ge; &lambda;&#8322; &ge; &hellip; &ge; &lambda;&#7484;
+Projection:  Z = X W&#8342;    where W&#7524; = [v&#8321;, &hellip;, v&#7524;] (top-k eigenvectors)
+                </div>
+
+                <p>In practice, PCA is computed via <strong>Singular Value Decomposition (SVD)</strong> of <code>X</code> directly, which is more numerically stable than forming the covariance matrix explicitly:</p>
+
+                <div class="math">
+X = U &Sigma; V&#7488;
+
+  U    &isin; &#8477;&#7501;&times;&#7501;   (left singular vectors)
+  &Sigma;   &isin; &#8477;&#7501;&times;&#7484;   (diagonal matrix of singular values &sigma;&#7522;)
+  V&#7488;  &isin; &#8477;&#7484;&times;&#7484;   (right singular vectors = principal component directions)
+
+Relationship to eigendecomposition:  &lambda;&#7522; = &sigma;&#7522;&sup2; / (n-1)
+Principal components = columns of V (same as eigenvectors of &Sigma;)
+                </div>
+
+                <h3>Explained Variance Ratio</h3>
+                <div class="math">
+explained_variance_ratio(k) = &lambda;&#7522; / &sum;&#7527;&#8320;&#7489; &lambda;&#7527;
+
+cumulative_variance(k) = &sum;&#7522;&#8320;&#7489;&#7524; &lambda;&#7522; / &sum;&#7522;&#8320;&#7489;&#7484; &lambda;&#7522;
+                </div>
+
+                <p>A common engineering rule of thumb: choose the smallest <code>k</code> such that cumulative explained variance &ge; 0.90&ndash;0.95.</p>
+
+                <h3>Gaussian Mixture Models and the EM Algorithm</h3>
+                <p>A GMM models the data as a weighted sum of <code>k</code> Gaussian components:</p>
+
+                <div class="math">
+p(x) = &sum;&#7522;&#8320;&#7489;&#7524; &pi;&#7522; &middot; N(x | &mu;&#7522;, &Sigma;&#7522;)
+
+subject to:  &sum;&#7522; &pi;&#7522; = 1,   &pi;&#7522; &ge; 0
+
+E-step: compute responsibility of component i for point x&#8319;
+   &gamma;(z&#7522;&#8319;) = &pi;&#7522; N(x&#8319;|&mu;&#7522;,&Sigma;&#7522;) / &sum;&#7527; &pi;&#7527; N(x&#8319;|&mu;&#7527;,&Sigma;&#7527;)
+
+M-step: update parameters using the responsibilities
+   &mu;&#7522; &larr; &sum;&#8319; &gamma;(z&#7522;&#8319;) x&#8319; / &sum;&#8319; &gamma;(z&#7522;&#8319;)
+                </div>
+
+                <h3>Hierarchical Clustering Linkage Criteria</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th>Linkage</th><th>Distance Between Clusters A, B</th><th>Tendency</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Single</td><td>min over a&isin;A, b&isin;B of d(a,b)</td><td>Elongated, "chaining" clusters</td></tr>
+                        <tr><td>Complete</td><td>max over a&isin;A, b&isin;B of d(a,b)</td><td>Compact, roughly equal-sized clusters</td></tr>
+                        <tr><td>Average</td><td>mean over all pairs a&isin;A, b&isin;B of d(a,b)</td><td>Balance between single and complete</td></tr>
+                        <tr><td>Ward</td><td>Increase in total within-cluster variance from merging</td><td>Minimizes variance; similar bias to k-means</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Anomaly Detection: Mahalanobis Distance and Isolation Depth</h3>
+                <div class="math">
+Mahalanobis distance:
+   D&#7509;(x) = &radic;( (x - &mu;)&#7488; &Sigma;&#8315;&sup1; (x - &mu;) )
+
+  accounts for feature correlation & scale, unlike raw Euclidean distance.
+  A point is flagged anomalous when D&#7509;(x) exceeds a chosen threshold
+  (e.g. via the chi-squared distribution with d degrees of freedom).
+
+Isolation Forest anomaly score:
+   s(x, n) = 2^( -E[h(x)] / c(n) )
+
+  h(x)   = path length to isolate x in a random tree
+  c(n)   = average path length of unsuccessful BST search, ≈ 2H(n-1) - 2(n-1)/n
+  s → 1  strongly anomalous (isolated quickly, short path)
+  s → 0.5  no clear anomaly
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>K-means Iteration Cycle</h3>
+                <div class="ascii-diagram">
+Step 0: Random init          Step 1: Assign points          Step 2: Update centroids
+                              to nearest centroid
+
+  .  .    x1                  A  A    x1                    A  A
+   .   .                       A   B                          A    B
+  .  x2  .                    A  x2  .                       A  x2  .
+      .   .                       B   B                          B   B
+        x3   .                      x3   B                         x3  B
+
+x1,x2,x3 = centroids        Each point labeled by          Centroids move to the
+(random start)               nearest centroid (A/B/C)        mean of their assigned points
+
+                 Repeat assign → update until centroids stop moving
+                </div>
+
+                <h3>Elbow Method for Choosing k</h3>
+                <div class="ascii-diagram">
+WCSS (inertia)
+   │
+   │*
+   │  *
+   │    *
+   │      *          ← "elbow" — diminishing returns begin here
+   │        *   *   *   *   *
+   └───────────────────────────── k
+       1  2  3  4  5  6  7  8  9
+
+Choose k at the elbow (k=4 here): adding more clusters barely
+reduces inertia further, but merging fewer clusters loses structure.
+                </div>
+
+                <h3>Hierarchical Clustering Dendrogram</h3>
+                <div class="ascii-diagram">
+Distance
+  │
+  │        ┌─────────────┴─────────────┐
+  │        │                           │
+  │   ┌────┴────┐                 ┌────┴────┐
+  │   │         │                 │         │
+  │  ┌┴┐       ┌┴┐               ┌┴┐       ┌┴┐
+  │  A B       C D               E F       G H
+  └──────────────────────────────────────────────
+     Leaves = individual points. Cutting the tree
+     at a chosen height yields flat clusters.
+                </div>
+
+                <h3>PCA: Projecting onto Principal Components</h3>
+                <div class="ascii-diagram">
+Original 2D data (correlated x, y)      After PCA rotation (PC1, PC2 axes)
+
+  y                                        PC2
+  │      x  x                               │
+  │    x  x  x  x                           │  x
+  │  x  x  x  x  x                    ──────┼────────── PC1
+  │    x  x  x  x                           │x x x x x x x x
+  │      x  x                               │  x
+  └───────────────── x                      │
+
+PC1 is rotated to align with the direction of maximum
+spread; PC2 captures the (small) remaining variance.
+Dropping PC2 gives a 1D approximation that keeps most
+of the information.
+                </div>
+
+                <h3>DBSCAN: Density-Based Regions</h3>
+                <div class="ascii-diagram">
+     . .                    Core point:    has &ge; minPts neighbors
+    . . .   . .                            within radius &epsilon;
+     . .    . .
+              .              Border point: within &epsilon; of a core
+    (noise) *                point but not itself dense
+                              Noise point:  neither core nor border
+Cluster 1     Cluster 2       (marked with *, e.g. label = -1)
+
+DBSCAN grows clusters by chaining together core points
+that are density-reachable from one another — no need
+to pre-specify the number of clusters.
+                </div>
+
+                <h3>Isolation Forest: Isolating an Anomaly vs. a Normal Point</h3>
+                <div class="ascii-diagram">
+Normal point (deep in the dense region):     Anomaly (isolated quickly):
+
+split 1: x < 5.2 ──┐                         split 1: x < 5.2 ──┐
+split 2: y < 3.1 ──┤                         (already isolated  │
+split 3: x < 4.8 ──┤   many splits           after 1-2 splits — │  short path
+split 4: y < 2.9 ──┤   needed to isolate      point sits far     │  length
+split 5: x < 5.0 ──┘   (long path length)     from the crowd) ──┘
+
+Short average path length across the forest → high anomaly score.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Customer Segmentation with K-means</h3>
+                <p>A retail company has customer data with two features: annual spend and visit frequency. Running k-means with <code>k=3</code> naturally separates customers into <em>low-value</em>, <em>regular</em>, and <em>VIP</em> segments — without anyone ever labeling a single customer. Marketing then designs three different campaigns targeted at each cluster's centroid profile.</p>
+
+                <h3>Example 2: Compressing Sensor Data with PCA</h3>
+                <p>An industrial plant records 200 correlated sensor readings per second (temperature, pressure, vibration at many points on the same machine). Because these sensors are physically coupled, PCA typically finds that the first 5&ndash;10 principal components explain over 95% of the variance — engineers can monitor a 5-dimensional health signal instead of 200 raw channels.</p>
+
+                <h3>Example 3: Detecting Fraudulent Transactions</h3>
+                <p>A payment processor trains an Isolation Forest on millions of "normal" transactions (typical amount, time of day, merchant category). A transaction for an unusual amount, at an unusual hour, from a never-seen merchant category gets isolated in very few splits, producing a high anomaly score that routes it to manual review — all without a single labeled fraud example in the majority of the training data.</p>
+
+                <h3>Example 4: Worked Numeric K-means Step</h3>
+                <p>Consider 1D points <code>{1, 2, 3, 10, 11, 12}</code> with <code>k=2</code>, initial centroids <code>&mu;&#8321;=2, &mu;&#8322;=11</code>:</p>
+                <div class="math">
+Assignment: {1,2,3} → cluster 1 (closer to 2)
+            {10,11,12} → cluster 2 (closer to 11)
+
+Update: &mu;&#8321; = (1+2+3)/3 = 2.0   (unchanged)
+        &mu;&#8322; = (10+11+12)/3 = 11.0 (unchanged)
+
+Converged in 1 iteration — WCSS = (1²+0²+1²) + (1²+0²+1²) = 4
+                </div>
+
+                <h3>Example 5: Explained Variance in Practice</h3>
+                <p>For a 784-dimensional MNIST digit image dataset (28&times;28 pixels flattened), applying PCA typically shows that the first 50 components capture roughly 82% of total variance, and the first 150 capture roughly 95% — demonstrating that most of the "information" in raw pixel space is redundant.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>K-means as Assigning Seats at Wedding Tables</h3>
+                <p>Imagine seating guests at <code>k</code> round tables to minimize total "awkwardness" (distance between people who don't know each other well). You start with a rough table assignment, notice who's unhappy, move people to the table whose current occupants they're "closest" to, then recompute each table's "center of gravity" (average preferences) and repeat. Eventually, seating stabilizes — that's exactly Lloyd's algorithm.</p>
+
+                <h3>Hierarchical Clustering as a Family Tree</h3>
+                <p>A dendrogram is structurally identical to a genealogical family tree: individuals (leaves) merge into nuclear families, which merge into extended families, which merge into a single ancestral root. You can "cut" the tree at any generation to get groups at whatever granularity you need.</p>
+
+                <h3>PCA as Packing a Suitcase</h3>
+                <p>You have limited suitcase space (dimensions) but want to bring the most useful items (information). PCA is like packing the bulkiest, most-used items first (the direction of highest variance = PC1), then the next most useful non-redundant item (PC2, orthogonal to PC1), and so on — stopping once the suitcase (reduced dimensionality) is "full enough" to represent your trip (explained variance target).</p>
+
+                <h3>Anomaly Detection as Airport Security</h3>
+                <p>Most travelers pass through security following a predictable, common pattern. Someone behaving very differently from that common pattern — nervous, unusual luggage weight, erratic movement — gets flagged for extra screening not because they match a specific "known threat" label, but because they deviate from the statistical norm of ordinary travelers.</p>
+
+                <h3>DBSCAN as Identifying Crowds in a Park</h3>
+                <p>From a drone's-eye view of a park, you would identify "crowds" as regions where people are packed closely together, regardless of the crowd's shape (a circle around a busker, a long line at a food truck). A lone person sitting far from anyone else is just "noise," not a crowd of size one. This is precisely how DBSCAN forms density-based clusters and marks outliers.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. K-means Clustering from Scratch (NumPy)</h3>
+                <pre><code>import numpy as np
+
+def kmeans(X, k, n_iters=100, tol=1e-4, seed=42):
+    """A minimal Lloyd's-algorithm implementation of k-means."""
+    rng = np.random.default_rng(seed)
+    n_samples = X.shape[0]
+
+    # k-means++ style: pick first centroid randomly, rest are placeholders
+    centroid_idx = rng.choice(n_samples, size=k, replace=False)
+    centroids = X[centroid_idx].copy()
+
+    for iteration in range(n_iters):
+        # Assignment step: distance from every point to every centroid
+        distances = np.linalg.norm(X[:, None, :] - centroids[None, :, :], axis=2)
+        labels = np.argmin(distances, axis=1)
+
+        # Update step: recompute centroids as the mean of assigned points
+        new_centroids = np.array([
+            X[labels == i].mean(axis=0) if np.any(labels == i) else centroids[i]
+            for i in range(k)
+        ])
+
+        shift = np.linalg.norm(new_centroids - centroids)
+        centroids = new_centroids
+        if shift < tol:
+            print(f"Converged after {iteration + 1} iterations")
+            break
+
+    inertia = np.sum((X - centroids[labels]) ** 2)
+    return labels, centroids, inertia
+
+X = np.vstack([
+    np.random.normal([0, 0], 0.5, size=(50, 2)),
+    np.random.normal([5, 5], 0.5, size=(50, 2)),
+    np.random.normal([0, 5], 0.5, size=(50, 2)),
+])
+labels, centroids, inertia = kmeans(X, k=3)
+print("Final centroids:\n", centroids)
+print("Inertia (WCSS):", round(inertia, 2))
+</code></pre>
+
+                <h3>2. K-means with scikit-learn, Including the Elbow Method</h3>
+                <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+from sklearn.datasets import make_blobs
+
+X, y_true = make_blobs(n_samples=300, centers=4, cluster_std=0.9, random_state=42)
+
+# Always scale before clustering
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# Elbow method: try k from 1 to 10
+wcss = []
+for k in range(1, 11):
+    km = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=42)
+    km.fit(X_scaled)
+    wcss.append(km.inertia_)
+
+plt.plot(range(1, 11), wcss, marker="o")
+plt.xlabel("Number of clusters (k)")
+plt.ylabel("WCSS (inertia)")
+plt.title("Elbow Method")
+plt.savefig("elbow_plot.png")
+
+# Fit the final model with the chosen k
+best_k = 4
+kmeans = KMeans(n_clusters=best_k, init="k-means++", n_init=10, random_state=42)
+labels = kmeans.fit_predict(X_scaled)
+print("Cluster centers (scaled space):\n", kmeans.cluster_centers_)
+print("Inertia:", kmeans.inertia_)
+</code></pre>
+
+                <h3>3. Evaluating Clusters with Silhouette Score</h3>
+                <pre><code>from sklearn.metrics import silhouette_score, silhouette_samples
+from sklearn.cluster import KMeans
+
+results = {}
+for k in range(2, 8):
+    km = KMeans(n_clusters=k, n_init=10, random_state=42)
+    labels = km.fit_predict(X_scaled)
+    score = silhouette_score(X_scaled, labels)
+    results[k] = score
+    print(f"k={k}: silhouette score = {score:.3f}")
+
+best_k = max(results, key=results.get)
+print(f"\nBest k by silhouette score: {best_k}")
+
+# Per-point silhouette values (useful for silhouette plots)
+km = KMeans(n_clusters=best_k, n_init=10, random_state=42).fit(X_scaled)
+sample_scores = silhouette_samples(X_scaled, km.labels_)
+print("Min / mean / max per-point silhouette:",
+      sample_scores.min(), sample_scores.mean(), sample_scores.max())
+</code></pre>
+
+                <h3>4. Hierarchical (Agglomerative) Clustering + Dendrogram</h3>
+                <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+from scipy.cluster.hierarchy import dendrogram, linkage
+from sklearn.cluster import AgglomerativeClustering
+
+# Build linkage matrix using Ward's method (scipy, for visualization)
+Z = linkage(X_scaled, method="ward")
+
+plt.figure(figsize=(10, 5))
+dendrogram(Z, truncate_mode="lastp", p=15)
+plt.title("Hierarchical Clustering Dendrogram (Ward linkage)")
+plt.xlabel("Sample index or (cluster size)")
+plt.ylabel("Distance")
+plt.savefig("dendrogram.png")
+
+# Fit scikit-learn's agglomerative model directly
+agg = AgglomerativeClustering(n_clusters=4, linkage="ward")
+labels = agg.fit_predict(X_scaled)
+print("Cluster sizes:", np.bincount(labels))
+</code></pre>
+
+                <h3>5. DBSCAN for Density-Based Clustering with Noise</h3>
+                <pre><code>from sklearn.cluster import DBSCAN
+from sklearn.neighbors import NearestNeighbors
+import numpy as np
+
+# Heuristic: pick eps via the "knee" of the k-distance graph (k = min_samples)
+min_samples = 5
+neighbors = NearestNeighbors(n_neighbors=min_samples).fit(X_scaled)
+distances, _ = neighbors.kneighbors(X_scaled)
+k_distances = np.sort(distances[:, -1])
+# Inspect k_distances visually (plot) to choose eps at the elbow
+
+eps_value = np.percentile(k_distances, 90)  # simple heuristic
+
+db = DBSCAN(eps=eps_value, min_samples=min_samples)
+labels = db.fit_predict(X_scaled)
+
+n_clusters = len(set(labels)) - (1 if -1 in labels else 0)
+n_noise = list(labels).count(-1)
+print(f"Estimated clusters: {n_clusters}")
+print(f"Noise points: {n_noise}")
+</code></pre>
+
+                <h3>6. Dimensionality Reduction with PCA</h3>
+                <pre><code>import numpy as np
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+X = digits.data          # 1797 samples x 64 features (8x8 pixel images)
+y = digits.target
+
+X_scaled = StandardScaler().fit_transform(X)
+
+# Fit PCA keeping enough components to explain 95% of variance
+pca = PCA(n_components=0.95, svd_solver="full", random_state=42)
+X_reduced = pca.fit_transform(X_scaled)
+
+print("Original dimensions:", X_scaled.shape[1])
+print("Reduced dimensions:", X_reduced.shape[1])
+print("Explained variance ratio (first 5 PCs):",
+      np.round(pca.explained_variance_ratio_[:5], 3))
+print("Cumulative variance explained:",
+      round(np.sum(pca.explained_variance_ratio_), 3))
+
+# Reconstruct approximate original data from reduced representation
+X_reconstructed = pca.inverse_transform(X_reduced)
+reconstruction_error = np.mean((X_scaled - X_reconstructed) ** 2)
+print("Mean squared reconstruction error:", round(reconstruction_error, 4))
+</code></pre>
+
+                <h3>7. Anomaly Detection with Isolation Forest</h3>
+                <pre><code>import numpy as np
+from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import StandardScaler
+
+# Simulate transaction data: 995 normal + 5 anomalous transactions
+rng = np.random.default_rng(42)
+normal = rng.normal(loc=[50, 14], scale=[15, 4], size=(995, 2))   # amount, hour
+anomalies = rng.uniform(low=[400, 1], high=[900, 4], size=(5, 2))
+X = np.vstack([normal, anomalies])
+
+X_scaled = StandardScaler().fit_transform(X)
+
+iso_forest = IsolationForest(
+    n_estimators=200,
+    contamination=0.01,   # expected proportion of anomalies
+    random_state=42,
+)
+iso_forest.fit(X_scaled)
+
+predictions = iso_forest.predict(X_scaled)      # 1 = normal, -1 = anomaly
+scores = iso_forest.decision_function(X_scaled)  # higher = more normal
+
+flagged = np.where(predictions == -1)[0]
+print(f"Flagged {len(flagged)} anomalies out of {len(X)} transactions")
+print("Anomaly score range:", round(scores.min(), 3), "to", round(scores.max(), 3))
+</code></pre>
+
+                <h3>8. End-to-End Pipeline: Scale &rarr; PCA &rarr; Cluster &rarr; Evaluate</h3>
+                <pre><code>from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+import joblib
+
+# Build a reusable pipeline covering the full unsupervised workflow
+pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("pca", PCA(n_components=10, random_state=42)),
+    ("kmeans", KMeans(n_clusters=5, n_init=10, random_state=42)),
+])
+
+pipeline.fit(X)  # X is the raw, unscaled feature matrix
+labels = pipeline.named_steps["kmeans"].labels_
+
+# Evaluate on the PCA-reduced space (consistent with what kmeans saw)
+X_pca = pipeline.named_steps["pca"].transform(
+    pipeline.named_steps["scaler"].transform(X)
+)
+score = silhouette_score(X_pca, labels)
+print(f"Silhouette score: {score:.3f}")
+
+# Persist the full pipeline (scaler + PCA + model) as one artifact
+joblib.dump(pipeline, "unsupervised_pipeline.joblib")
+
+# --- At inference time ---
+loaded_pipeline = joblib.load("unsupervised_pipeline.joblib")
+new_data_labels = loaded_pipeline.predict(new_data)  # new_data: raw features
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the primary characteristic that distinguishes unsupervised learning from supervised learning?
+                        <ol type="a">
+                            <li>Unsupervised learning uses neural networks exclusively</li>
+                            <li>Unsupervised learning has no labeled target variable during training</li>
+                            <li>Unsupervised learning always requires more data</li>
+                            <li>Unsupervised learning cannot be evaluated at all</li>
+                        </ol>
+                    </li>
+                    <li>What does K-means minimize?
+                        <ol type="a">
+                            <li>Cross-entropy loss</li>
+                            <li>Within-cluster sum of squares (WCSS)</li>
+                            <li>Mean absolute error against labels</li>
+                            <li>The number of clusters</li>
+                        </ol>
+                    </li>
+                    <li>Why is feature scaling important before running K-means or PCA?
+                        <ol type="a">
+                            <li>It is not important; scaling only matters for neural networks</li>
+                            <li>Features with larger numeric ranges would otherwise dominate distance/variance calculations</li>
+                            <li>Scaling reduces the number of clusters needed</li>
+                            <li>Scaling converts categorical features into numeric ones</li>
+                        </ol>
+                    </li>
+                    <li>Which clustering algorithm does NOT require you to pre-specify the number of clusters?
+                        <ol type="a">
+                            <li>K-means</li>
+                            <li>Gaussian Mixture Model with fixed k</li>
+                            <li>DBSCAN</li>
+                            <li>K-medoids</li>
+                        </ol>
+                    </li>
+                    <li>In PCA, what does the first principal component represent?
+                        <ol type="a">
+                            <li>The feature with the highest raw value</li>
+                            <li>A randomly chosen direction in feature space</li>
+                            <li>The direction of maximum variance in the data</li>
+                            <li>The mean of all data points</li>
+                        </ol>
+                    </li>
+                    <li>A silhouette score close to -1 for a point most likely indicates:
+                        <ol type="a">
+                            <li>Perfect clustering</li>
+                            <li>The point is likely assigned to the wrong cluster</li>
+                            <li>The point is an outlier that should be removed before scaling</li>
+                            <li>The dataset has too few features</li>
+                        </ol>
+                    </li>
+                    <li>What linkage method in hierarchical clustering tends to minimize within-cluster variance, behaving similarly to K-means?
+                        <ol type="a">
+                            <li>Single linkage</li>
+                            <li>Complete linkage</li>
+                            <li>Ward linkage</li>
+                            <li>Centroid linkage only</li>
+                        </ol>
+                    </li>
+                    <li>What is the "curse of dimensionality" in the context of clustering and anomaly detection?
+                        <ol type="a">
+                            <li>Having too few dimensions to represent the data accurately</li>
+                            <li>As dimensions increase, distances between points become increasingly uniform, breaking distance-based methods</li>
+                            <li>High-dimensional data cannot be stored in memory</li>
+                            <li>Categorical features cannot be used in high dimensions</li>
+                        </ol>
+                    </li>
+                    <li>Isolation Forest identifies anomalies primarily by:
+                        <ol type="a">
+                            <li>Measuring Euclidean distance to the nearest cluster centroid</li>
+                            <li>Fitting a Gaussian distribution and thresholding tail probability</li>
+                            <li>Measuring how few random splits are needed to isolate a point</li>
+                            <li>Counting how many labels disagree with a majority vote</li>
+                        </ol>
+                    </li>
+                    <li>Which of the following is a valid use of the "elbow method"?
+                        <ol type="a">
+                            <li>Choosing the learning rate for gradient descent</li>
+                            <li>Selecting the number of clusters k by inspecting the WCSS vs. k curve</li>
+                            <li>Determining the optimal train/test split ratio</li>
+                            <li>Selecting the kernel for an SVM</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(c), 5(c), 6(b), 7(c), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual K-means:</strong> Implement k-means from scratch using only NumPy (no scikit-learn) and verify your cluster assignments match <code>sklearn.cluster.KMeans</code> on the same synthetic dataset.</li>
+                    <li><strong>Elbow + Silhouette Comparison:</strong> On the Iris dataset (drop the species label), compute both the elbow curve and silhouette scores for k=2 through k=8, and report whether they agree on the best k.</li>
+                    <li><strong>PCA Variance Explorer:</strong> Load the digits dataset, fit PCA with all components, and plot cumulative explained variance vs. number of components. Find the minimum number of components needed for 90% variance.</li>
+                    <li><strong>Image Compression with PCA:</strong> Apply PCA to a grayscale image (treated as a 2D matrix) at several component counts (5, 20, 50, 100) and visually compare reconstruction quality.</li>
+                    <li><strong>DBSCAN Parameter Sweep:</strong> Generate a "two moons" synthetic dataset (<code>sklearn.datasets.make_moons</code>) and show that K-means fails to separate it correctly while DBSCAN succeeds. Sweep <code>eps</code> and <code>min_samples</code> to find good parameters.</li>
+                    <li><strong>Hierarchical Clustering Cut Heights:</strong> Build a dendrogram on a small dataset and demonstrate how cutting at different heights produces different numbers of flat clusters.</li>
+                    <li><strong>Gaussian Mixture vs. K-means:</strong> Generate elliptical (non-spherical) clusters and compare how <code>GaussianMixture</code> and <code>KMeans</code> handle the non-spherical shapes differently.</li>
+                    <li><strong>Anomaly Detection Comparison:</strong> On a dataset with injected outliers, compare Isolation Forest, One-Class SVM, and a simple Mahalanobis-distance threshold. Report precision/recall against the known injected outliers.</li>
+                    <li><strong>Customer Segmentation Mini-Project:</strong> Using a synthetic "annual spend" and "visit frequency" dataset, cluster customers into segments, then compute descriptive statistics (mean spend, mean frequency) per cluster to build customer personas.</li>
+                    <li><strong>Pipeline Persistence:</strong> Build a scikit-learn <code>Pipeline</code> combining <code>StandardScaler</code>, <code>PCA</code>, and <code>KMeans</code>; save it with <code>joblib</code>, reload it in a fresh script, and confirm it produces identical cluster assignments on held-out data.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Customer Segmentation Dashboard:</strong> Build an end-to-end pipeline that ingests raw customer transaction data, scales features, runs K-means with an automatically selected k (via silhouette score), and outputs a labeled CSV plus summary statistics per segment.</li>
+                    <li><strong>Credit Card Fraud Detector:</strong> Using a public credit-card-fraud dataset, train an Isolation Forest and a One-Class SVM on the (mostly non-fraud) transactions, then evaluate both against the small set of known fraud labels using precision, recall, and ROC-AUC.</li>
+                    <li><strong>Document Clustering:</strong> Convert a corpus of text documents into TF-IDF vectors, reduce dimensionality with PCA or Truncated SVD, cluster with K-means, and manually inspect the top terms per cluster to interpret the topics discovered.</li>
+                    <li><strong>Image Dataset Visualizer:</strong> Take a labeled image dataset (e.g., digits or fashion items), apply PCA to reduce to 2 dimensions, and build a scatter plot colored by the true label to visually assess how well unsupervised structure aligns with known categories.</li>
+                    <li><strong>Sensor Anomaly Monitor:</strong> Simulate a stream of multivariate sensor readings with occasional injected faults, build a rolling anomaly detection system using Isolation Forest retrained on a sliding window, and plot anomaly scores over time with flagged fault windows highlighted.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Explain the difference between supervised and unsupervised learning with a concrete example of each.</li>
+                    <li>Why does K-means always converge, and why might it converge to a suboptimal local minimum?</li>
+                    <li>What is the difference between K-means and hierarchical clustering in terms of assumptions, output, and scalability?</li>
+                    <li>How does PCA differ from feature selection? When would you prefer one over the other?</li>
+                    <li>Explain why PCA components are always orthogonal to one another, and why that matters.</li>
+                    <li>What are the strengths and weaknesses of DBSCAN compared to K-means, particularly regarding cluster shape and noise handling?</li>
+                    <li>How would you decide between using Isolation Forest and a statistical (e.g., z-score or Mahalanobis distance) approach for anomaly detection?</li>
+                    <li>Why is the silhouette score not always a reliable metric for choosing the number of clusters, and what alternatives exist?</li>
+                    <li>Explain how a Gaussian Mixture Model generalizes K-means, and under what circumstances GMM would produce noticeably different clusters than K-means.</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement the assignment step of K-means (given points and current centroids, return cluster labels) using only NumPy vectorized operations, without explicit Python loops over data points.</li>
+                    <li>Write a function that computes the WCSS (inertia) for a given set of cluster assignments and centroids.</li>
+                    <li>Implement PCA from scratch using NumPy's <code>eigh</code> or <code>svd</code>, and verify your output matches <code>sklearn.decomposition.PCA</code> on a small dataset.</li>
+                    <li>Given a distance matrix between n points, write a function that performs single-linkage agglomerative clustering and returns the final merge order.</li>
+                    <li>Write a function to compute the silhouette score for a single point given its cluster assignment and the full dataset (without using scikit-learn's built-in function).</li>
+                    <li>Implement a simple Mahalanobis-distance-based anomaly detector: fit a mean and covariance on "normal" data, then flag new points above a chi-squared threshold.</li>
+                    <li>Given streaming (online) data, adapt K-means into a MiniBatchKMeans-style update that updates centroids incrementally on small batches rather than the full dataset at once.</li>
+                    <li>Write code to determine the optimal number of principal components needed to preserve at least 95% of variance, given only the array of eigenvalues (or singular values).</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A colleague runs K-means directly on raw features that include "annual income in dollars" and "age in years" without scaling. The resulting clusters seem to depend almost entirely on income. What's wrong, and how would you fix it?
+                        <pre><code>from sklearn.cluster import KMeans
+km = KMeans(n_clusters=3)
+km.fit(df[["income", "age"]])   # no scaling applied</code></pre>
+                    </li>
+                    <li>This PCA pipeline leaks information between train and test sets. Identify the bug.
+                        <pre><code>from sklearn.decomposition import PCA
+pca = PCA(n_components=10)
+X_all_reduced = pca.fit_transform(X_all)   # fit on train+test combined
+X_train, X_test = train_test_split(X_all_reduced)</code></pre>
+                    </li>
+                    <li>A silhouette score computation is failing with a <code>ValueError</code>. What is the likely cause given this code?
+                        <pre><code>from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+km = KMeans(n_clusters=1)
+labels = km.fit_predict(X)
+score = silhouette_score(X, labels)</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Skipping feature scaling</td>
+                            <td>Distance/variance-based algorithms (K-means, PCA, DBSCAN) let large-magnitude features dominate</td>
+                            <td>Apply <code>StandardScaler</code> (or <code>MinMaxScaler</code>) before fitting any distance-based unsupervised model</td>
+                        </tr>
+                        <tr>
+                            <td>Choosing k arbitrarily</td>
+                            <td>Picking k=3 "because it looked round" produces meaningless clusters with no statistical support</td>
+                            <td>Use the elbow method, silhouette score, or domain knowledge to justify k</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming K-means finds arbitrary-shaped clusters</td>
+                            <td>K-means assumes roughly spherical, equally-sized clusters and will badly misfit elongated or nested shapes</td>
+                            <td>Use DBSCAN or Gaussian Mixture Models for non-convex or unevenly sized clusters</td>
+                        </tr>
+                        <tr>
+                            <td>Fitting PCA/scaler on the full dataset before splitting</td>
+                            <td>Leaks test-set statistics (mean, variance, principal directions) into training, inflating apparent performance</td>
+                            <td>Fit scaler and PCA on the training split only; <code>transform</code> (never re-fit) validation/test data</td>
+                        </tr>
+                        <tr>
+                            <td>Interpreting PCA components as directly meaningful features</td>
+                            <td>A principal component is a linear combination of many original features and rarely has an intuitive single-word meaning</td>
+                            <td>Inspect the loading vector (weights) of each component before assigning it a business interpretation</td>
+                        </tr>
+                        <tr>
+                            <td>Using Euclidean distance for high-cardinality categorical data</td>
+                            <td>One-hot encoded categorical features distort Euclidean distance and break cluster quality</td>
+                            <td>Use Gower distance, K-modes/K-prototypes, or embed categoricals before clustering</td>
+                        </tr>
+                        <tr>
+                            <td>Treating DBSCAN noise points as errors to discard silently</td>
+                            <td>Noise (label = -1) often carries valuable signal, e.g. genuine anomalies or edge cases</td>
+                            <td>Inspect noise points explicitly; they may be the most interesting records in the dataset</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring random initialization sensitivity</td>
+                            <td>K-means results can vary run to run due to different centroid initializations landing in different local minima</td>
+                            <td>Use <code>init="k-means++"</code> and set <code>n_init</code> &gt; 1 (scikit-learn runs multiple inits and keeps the best)</td>
+                        </tr>
+                        <tr>
+                            <td>Using accuracy-style metrics for unsupervised evaluation</td>
+                            <td>There are no ground-truth labels, so accuracy/F1 cannot be computed directly against clusters</td>
+                            <td>Use internal metrics (silhouette, Davies-Bouldin) or external metrics (ARI, NMI) only when true labels exist for validation</td>
+                        </tr>
+                        <tr>
+                            <td>Applying PCA before scaling (or scaling after PCA)</td>
+                            <td>Doing PCA on unscaled data biases principal components toward high-variance raw features rather than true structure</td>
+                            <td>Always scale first, then apply PCA, as consecutive pipeline steps</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+UNSUPERVISED LEARNING CHEAT SHEET
+==================================
+
+THREE FAMILIES:
+• Clustering            → group similar points (K-means, hierarchical, DBSCAN, GMM)
+• Dimensionality reduction → compress features (PCA, t-SNE, UMAP, autoencoders)
+• Anomaly detection      → find outliers (Isolation Forest, One-Class SVM, Mahalanobis)
+
+K-MEANS:
+  Objective: minimize WCSS = &sum; &Vert;x - &mu;&#7522;&Vert;&sup2;
+  Algorithm: assign → update → repeat until convergence
+  Choose k: elbow method, silhouette score
+  Init: k-means++ (avoids bad local minima)
+
+PCA:
+  Finds orthogonal directions of maximum variance
+  Computed via eigendecomposition of covariance, or SVD of X directly
+  explained_variance_ratio tells you how much info each PC keeps
+  ALWAYS scale features before PCA
+
+DBSCAN:
+  Density-based; no need to specify k
+  Params: eps (radius), min_samples (density threshold)
+  Labels: cluster id (0,1,2,...) or -1 for noise
+
+ANOMALY DETECTION:
+  Isolation Forest: short path to isolate = anomaly
+  Mahalanobis distance: accounts for feature correlation
+  One-Class SVM: learns a boundary around "normal" data
+
+PIPELINE ORDER:
+  Scale → (PCA) → Cluster/Detect → Evaluate → Persist artifacts
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>K-means objective:</strong> <code>J = &sum;&#7522; &sum;&#8339;&isin;C&#7522; &Vert;x-&mu;&#7522;&Vert;&sup2;</code></li>
+                    <li><strong>Silhouette score:</strong> <code>s(i) = (b(i)-a(i)) / max(a(i),b(i))</code>, range [-1, 1]</li>
+                    <li><strong>PCA eigenvalue equation:</strong> <code>&Sigma;v&#7522; = &lambda;&#7522;v&#7522;</code>; components ranked by descending &lambda;</li>
+                    <li><strong>Explained variance ratio:</strong> <code>&lambda;&#7522; / &sum;&lambda;&#7527;</code></li>
+                    <li><strong>Mahalanobis distance:</strong> <code>D&#7509;(x) = &radic;((x-&mu;)&#7488;&Sigma;&#8315;&sup1;(x-&mu;))</code></li>
+                    <li><strong>Isolation Forest score:</strong> <code>s(x,n) = 2^(-E[h(x)]/c(n))</code>, near 1 means anomalous</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"K-means minimizes, PCA maximizes":</strong> K-means minimizes within-cluster distance; PCA maximizes explained variance.</li>
+                    <li><strong>"Scale before you cluster or compress":</strong> Nearly every unsupervised method depends on distance or variance being comparable across features.</li>
+                    <li><strong>"Elbow for count, silhouette for quality":</strong> The elbow method suggests how many clusters; the silhouette score judges how good the clustering actually is.</li>
+                    <li><strong>"DBSCAN doesn't guess k, it discovers it":</strong> Density-reachability determines cluster count automatically, and -1 always means noise.</li>
+                    <li><strong>"Short path = odd one out":</strong> In Isolation Forest, points that take fewer random splits to isolate are the most anomalous.</li>
+                </ol>
+
+                <h3>Common Gotchas and Tips</h3>
+                <div class="info-box tip">
+                    <h4>Pro Tip: Always Set a Random Seed</h4>
+                    <p>K-means and PCA (via randomized SVD) both use randomness internally. Set <code>random_state</code> explicitly in every constructor call so your clustering results are reproducible across runs and across teammates.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Cluster Labels Are Arbitrary</h4>
+                    <p>K-means cluster label "0" in one run may correspond to cluster label "2" in the next run — the numeric labels themselves carry no inherent meaning or ordering. Never assume label 0 means "low" and label 1 means "high" without inspecting the centroids directly.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Clustering algorithms:</strong> K-means (spherical, needs k), Hierarchical (dendrogram, no k needed upfront), DBSCAN (density-based, handles noise), GMM (soft/probabilistic assignment)</li>
+                        <li><strong>Dimensionality reduction:</strong> PCA (linear, fast, interpretable via variance), t-SNE/UMAP (nonlinear, best for visualization, not for downstream modeling)</li>
+                        <li><strong>Anomaly detection:</strong> Isolation Forest (tree-based, scalable), One-Class SVM (boundary-based), Mahalanobis distance (statistical, assumes Gaussian data)</li>
+                        <li><strong>Evaluation without labels:</strong> Silhouette score, Davies-Bouldin index, explained variance ratio</li>
+                        <li><strong>Evaluation with labels (for validation only):</strong> Adjusted Rand Index (ARI), Normalized Mutual Information (NMI)</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Supervised Learning</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - Reinforcement Learning &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

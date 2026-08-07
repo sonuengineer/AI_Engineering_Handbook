@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 10: Derivatives - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part2">Part 2 &middot; Mathematics</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 10: Derivatives</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 2: Mathematics</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Algebra</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Linear Algebra</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Vectors</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Matrices</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Matrix Multiplication</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Eigenvalues</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Probability</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Statistics</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Calculus</a></li>
+                    <li><a href="chapter10.html" class="active">Chapter 10: Derivatives</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Gradients</a></li>
+                    <li><a href="chapter12.html">Chapter 12: Chain Rule</a></li>
+                    <li><a href="chapter13.html">Chapter 13: Optimization</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="main">
+            <h1>Chapter 10: Derivatives</h1>
+
+            <!-- Chapter TOC -->
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a Derivative?</h3>
+                <p>The derivative <code>f'(x)</code> measures <strong>how fast f changes when x changes</strong> — the instantaneous rate of change, or the slope of the tangent line at x.</p>
+
+                <div class="math">
+f'(x) = lim (h &rarr; 0) [f(x+h) - f(x)] / h
+                </div>
+
+                <h3>Notation</h3>
+                <div class="math">
+f'(x)          Lagrange notation
+df/dx          Leibniz notation
+d/dx [f(x)]    operator notation
+&#375;            Newton's "dot" notation (for time)
+                </div>
+                <p>They all mean the same thing. ML papers and PyTorch docs use all of them.</p>
+
+                <h3>Derivatives Are the Language of Training</h3>
+                <p>Every weight in a neural network gets updated using its derivative with respect to the loss:</p>
+                <div class="math">
+w &larr; w - &eta; &times; dL/dw
+
+&eta; (eta) = learning rate
+dL/dw     = how much loss changes per unit change in w
+                </div>
+                <p>This one line is the core of nearly all deep learning.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The derivative answers "if I nudge x, how much does f move?"</h3>
+                <div class="math">
+If f'(x) = 3 at x = 5, then a tiny nudge of x
+moves f about 3 times as much.
+                </div>
+
+                <h3>Slope as "responsiveness"</h3>
+                <div class="ascii-diagram">
+Steep (high slope):        Flat (zero slope):
+    /                       _____
+   /                        (changes almost nothing)
+  /
+"very responsive"           "not responsive"
+                </div>
+
+                <h3>Your car speedometer again</h3>
+                <p>Your distance function is <code>d(t)</code>. The derivative <code>d'(t)</code> is the speed — the rate of change of distance with respect to time. One value at one instant. That's all a derivative is.</p>
+
+                <div class="info-box">
+                    <h4>Key Intuition</h4>
+                    <p>Derivative = <strong>"sensitivity"</strong>: how sensitive is the output to a small change in the input? In training, we move weights in the direction that reduces loss — using this sensitivity.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>~300 BC</td>
+                            <td>Greek tangent problems (proto-derivatives) in geometry</td>
+                        </tr>
+                        <tr>
+                            <td>1629</td>
+                            <td>Fermat finds maxima/minima using tangent slopes</td>
+                        </tr>
+                        <tr>
+                            <td>1665</td>
+                            <td>Newton develops fluxions — derivatives as "flowing quantities"</td>
+                        </tr>
+                        <tr>
+                            <td>1675</td>
+                            <td>Leibniz introduces dy/dx notation</td>
+                        </tr>
+                        <tr>
+                            <td>1696</td>
+                            <td>L'H&ocirc;pital's rule for tricky limits published</td>
+                        </tr>
+                        <tr>
+                            <td>1820s</td>
+                            <td>Cauchy formalizes derivatives via limits</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Backpropagation makes derivatives the engine of learning</td>
+                        </tr>
+                        <tr>
+                            <td>2018&ndash;</td>
+                            <td>Automatic differentiation (autograd) is built into PyTorch/TensorFlow</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p><strong>Autograd</strong> — the automatic differentiation inside PyTorch — computes derivatives for networks with billions of parameters. You write <code>loss.backward()</code> and calculus happens instantly.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Derivatives in Real AI Systems</h3>
+
+                <h4>1. Gradient descent step</h4>
+                <div class="math">
+for each weight w:
+    w &larr; w - learning_rate &times; dLoss/dw
+                </div>
+
+                <h4>2. Activation function derivatives</h4>
+                <p>Backprop needs derivatives of every activation. Memorize these:</p>
+                <div class="math">
+sigmoid'(x) = sigmoid(x) &times; (1 - sigmoid(x))
+tanh'(x)    = 1 - tanh&sup2;(x)
+ReLU'(x)    = 1 if x &gt; 0 else 0
+softmax:    special (derivative is a matrix)
+                </div>
+
+                <h4>3. Automatic differentiation</h4>
+                <p>Frameworks build a <strong>computational graph</strong> of your forward pass, then apply derivative rules backward. Understanding derivatives helps you read and debug autograd.</p>
+
+                <h4>4. Sensitivity analysis</h4>
+                <p>Derivatives show which input features most affect the output — the basis of saliency maps and feature attribution in explainable AI.</p>
+
+                <div class="info-box tip">
+                    <h4>Engineer's Note</h4>
+                    <p>A derivative that vanishes (near 0) or explodes (huge) breaks training. Vanishing gradients in sigmoid nets led to ReLU — one derivative property changed the industry.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Power Rule</h3>
+                <div class="math">
+d/dx (x&#8319;) = n &times; x&#8319;&#8315;&sup1;
+
+d/dx(x&sup2;) = 2x
+d/dx(x&sup3;) = 3x&sup2;
+d/dx(x)     = 1
+d/dx(5)     = 0      (constant)
+                </div>
+
+                <h3>2. The Constant Multiple Rule</h3>
+                <div class="math">
+d/dx [c &times; f(x)] = c &times; f'(x)
+
+d/dx [5x&sup2;] = 5 &times; 2x = 10x
+                </div>
+
+                <h3>3. The Sum Rule</h3>
+                <div class="math">
+d/dx [f(x) + g(x)] = f'(x) + g'(x)
+
+d/dx [x&sup3; + x&sup2;] = 3x&sup2; + 2x
+                </div>
+
+                <h3>4. The Product Rule</h3>
+                <div class="math">
+d/dx [f(x) &times; g(x)] = f'(x)g(x) + f(x)g'(x)
+
+"first times derivative of second, plus
+ derivative of first times second"
+
+Example: d/dx [x&sup2; &times; sin(x)] = 2x&middot;sin(x) + x&sup2;&middot;cos(x)
+                </div>
+
+                <h3>5. The Quotient Rule</h3>
+                <p>For a fraction of two functions, <em>"low d-high minus high d-low, over low squared"</em>:</p>
+                <div class="math">
+d/dx [ f(x) / g(x) ] = ( f'(x)g(x) - f(x)g'(x) ) / g(x)&sup2;
+
+Example: f(x) = x&sup2; / sin(x)
+= ( 2x&middot;sin(x) - x&sup2;&middot;cos(x) ) / sin&sup2;(x)
+                </div>
+                <p>When the numerator is a constant (like <code>1/x</code>), the quotient rule reduces to the power rule: <code>d/dx(1/x) = d/dx(x&#8315;&sup1;) = -x&#8315;&sup2;</code>.</p>
+
+                <h3>6. Derivatives of Common Functions (the ML table)</h3>
+                <div class="math">
+d/dx (x&#8319;)   = nx&#8319;&#8315;&sup1;
+d/dx (e^x)    = e^x
+d/dx (ln x)   = 1/x
+d/dx (sin x)  = cos x
+d/dx (cos x)  = -sin x
+
+d/dx sigmoid(x) = sigmoid(x)(1 - sigmoid(x))
+d/dx tanh(x)    = 1 - tanh&sup2;(x)
+d/dx ReLU(x)    = 1 (x&gt;0), 0 (x&le;0)
+                </div>
+
+                <h3>7. Partial Derivatives (a preview for gradients)</h3>
+                <div class="math">
+f(x, y) = x&sup2;y
+
+&part;f/&part;x = 2xy      (treat y as constant)
+&part;f/&part;y = x&sup2;      (treat x as constant)
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Tangent Line and Slope Sign</h3>
+                <div class="ascii-diagram">
+   f(x) = x&sup2; at x = 3 (slope = 6)
+     |
+     |      .
+     |    .  \
+     |  .     \  slope = +6
+     | .       \     (rising)
+     |/---------\-----------
+     0           3     x
+                </div>
+
+                <h3>2. Where the Derivative is Zero (minimum)</h3>
+                <div class="ascii-diagram">
+f(x) = (x-1)&sup2; + 1
+
+    |   .
+    |  / \         slope -2 left, +2 right
+    | /   \        slope exactly 0 at x=1
+    |/     \       &lt;-- minimum
+    +-----------
+        x=1
+                </div>
+
+                <h3>3. ReLU and Its Derivative</h3>
+                <div class="ascii-diagram">
+ReLU(x) = max(0, x)          ReLU'(x):
+    |          /             |__________
+    |         /              |    _______
+    |        /               |   /
+    |_______/                |  /
+    +--------                | /
+                             +--------
+  slope 0 for x&lt;0,           derivative is 0 or 1
+  slope 1 for x&gt;0            (jump at 0)
+                </div>
+
+                <h3>4. Sigmoid and Its Derivative</h3>
+                <div class="ascii-diagram">
+sigmoid (S-curve):          sigmoid' (bell):
+    |         ___                |     ___
+    |      __/                   |   /   \
+    |   __/                      |  /     \
+    |__/                         |_/       \__
+    +--------                    +------------
+  derivative = s(1-s), max 0.25 at 0
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Derivative of a polynomial</h3>
+                <div class="math">
+f(x) = 3x&sup4; - 2x&sup3; + x - 7
+
+f'(x) = 3&times;4x&sup3; - 2&times;3x&sup2; + 1 - 0
+      = 12x&sup3; - 6x&sup2; + 1
+                </div>
+
+                <h3>Example 2: Product rule with e^x</h3>
+                <div class="math">
+f(x) = x&sup2;e^x
+
+f'(x) = (2x)(e^x) + (x&sup2;)(e^x)
+      = e^x (2x + x&sup2;)
+                </div>
+
+                <h3>Example 3: Sigmoid derivative (ML favorite)</h3>
+                <div class="math">
+s(x) = 1/(1 + e^(-x))
+
+s'(x) = s(x)(1 - s(x))
+
+If s(0) = 0.5:  s'(0) = 0.5 &times; 0.5 = 0.25
+
+If s(3) &asymp; 0.95: s'(3) &asymp; 0.95 &times; 0.05 &asymp; 0.048
+
+The derivative is small where the sigmoid saturates --
+this is WHY sigmoid causes vanishing gradients.
+                </div>
+
+                <h3>Example 4: Partial derivative</h3>
+                <div class="math">
+L(w, b) = (w &times; 2 + b - 5)&sup2;     (a tiny loss function)
+
+&part;L/&part;w = 2(2w + b - 5) &times; 2  = 4(2w + b - 5)
+&part;L/&part;b = 2(2w + b - 5)
+
+At w=1, b=1:  &part;L/&part;w = 4(2+1-5) = -8
+              &part;L/&part;b = 2(2+1-5) = -4
+Both negative -- increasing w and b reduces loss.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Volume Knob Analogy</h3>
+                <p>The derivative is the "volume knob sensitivity": turning the knob by a tiny amount changes the volume by how much? A derivative of 2 means a nudge of 1 unit changes the sound by about 2 units.</p>
+
+                <h3>2. The Temperature Analogy</h3>
+                <p>As you heat a metal rod, its length changes. The derivative dL/dT tells you how much the rod expands per degree. Different metals have different derivatives — that's their expansion coefficient.</p>
+
+                <h3>3. The Slope of a Mountain Trail Analogy</h3>
+                <p>On a hiking trail, the steepness (slope) under your feet changes every step. The derivative is the steepness at the exact point you're standing. Where it's zero, you're at a summit or a valley.</p>
+
+                <h3>4. The Savings Account Analogy</h3>
+                <p>Your bank balance B(t) changes daily. The derivative dB/dt is the daily interest rate — how fast the balance grows at that moment. A self-consistent growth like this is the derivative of e^t.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: Derivative Rules in Code</h3>
+                <pre><code># Power rule: d/dx(x**n) = n * x**(n-1)
+def power_rule_derivative(x, n):
+    return n * x ** (n - 1)
+
+print(power_rule_derivative(3, 2))   # 2*3 = 6  (derivative of x^2 at 3)
+print(power_rule_derivative(2, 3))   # 3*4 = 12 (derivative of x^3 at 2)
+</code></pre>
+
+                <h3>Python: Sigmoid and Its Derivative</h3>
+                <pre><code>import math
+
+def sigmoid(x):
+    return 1 / (1 + math.exp(-x))
+
+def sigmoid_derivative(x):
+    s = sigmoid(x)
+    return s * (1 - s)
+
+for x in [-3, 0, 3]:
+    print(f"x={x}: sigmoid={sigmoid(x):.3f}, "
+          f"derivative={sigmoid_derivative(x):.4f}")
+
+# x=-3: derivative tiny (saturated) -- vanishing gradients
+</code></pre>
+
+                <h3>Python: Manual Gradient Step (mini training loop)</h3>
+                <pre><code>def loss(w, b):
+    """MSE loss for data point (x=2, y=5)."""
+    pred = w * 2 + b
+    return (pred - 5) ** 2
+
+def dL_dw(w, b):
+    return 4 * (2 * w + b - 5)
+
+def dL_db(w, b):
+    return 2 * (2 * w + b - 5)
+
+w, b = 0.0, 0.0          # start at random guess
+lr = 0.1                 # learning rate
+
+for step in range(20):
+    # Update each parameter against its derivative
+    w -= lr * dL_dw(w, b)
+    b -= lr * dL_db(w, b)
+    if step % 5 == 0:
+        print(f"step {step:2d}: loss = {loss(w, b):.6f}, w = {w:.3f}, b = {b:.3f}")
+
+# Loss shrinks toward 0 -- the model is "learning"!
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>The derivative of x&sup3; is:
+                        <ol type="a">
+                            <li>x&sup2;</li>
+                            <li>3x&sup2;</li>
+                            <li>3x</li>
+                            <li>6x</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of a constant (like 5) is:
+                        <ol type="a">
+                            <li>5</li>
+                            <li>1</li>
+                            <li>0</li>
+                            <li>Undefined</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of e^x is:
+                        <ol type="a">
+                            <li>x e^x</li>
+                            <li>e^x</li>
+                            <li>ln x</li>
+                            <li>1/x</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of ln(x) is:
+                        <ol type="a">
+                            <li>1/x</li>
+                            <li>x</li>
+                            <li>ln(x)</li>
+                            <li>e^x</li>
+                        </ol>
+                    </li>
+                    <li>d/dx [5x&sup2;] equals:
+                        <ol type="a">
+                            <li>5x</li>
+                            <li>10x&sup2;</li>
+                            <li>10x</li>
+                            <li>2x</li>
+                        </ol>
+                    </li>
+                    <li>The product rule says d/dx[fg] =:
+                        <ol type="a">
+                            <li>f'g'</li>
+                            <li>f'g + fg'</li>
+                            <li>fg + f'g'</li>
+                            <li>f'g - fg'</li>
+                        </ol>
+                    </li>
+                    <li>The derivative of sigmoid at x=0 is:
+                        <ol type="a">
+                            <li>1</li>
+                            <li>0.5</li>
+                            <li>0.25</li>
+                            <li>0</li>
+                        </ol>
+                    </li>
+                    <li>ReLU'(x) for x &lt; 0 equals:
+                        <ol type="a">
+                            <li>1</li>
+                            <li>0</li>
+                            <li>x</li>
+                            <li>-1</li>
+                        </ol>
+                    </li>
+                    <li>&part;/&part;x of f(x,y) = x&sup2;y treats y as:
+                        <ol type="a">
+                            <li>A variable to differentiate</li>
+                            <li>Zero</li>
+                            <li>A constant</li>
+                            <li>Equal to x</li>
+                        </ol>
+                    </li>
+                    <li>In <code>w &larr; w - &eta;dL/dw</code>, &eta; is the:
+                        <ol type="a">
+                            <li>Derivative</li>
+                            <li>Loss</li>
+                            <li>Learning rate</li>
+                            <li>Weight</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(a), 5(c), 6(b), 7(c), 8(b), 9(c), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Write functions for the derivative of x^n, e^x, ln(x) using the rules; compare with numerical derivative.</li>
+                    <li>Verify the product rule numerically for f=x&sup2;, g=sin(x).</li>
+                    <li>Implement sigmoid and tanh derivatives; find where each is maximum.</li>
+                    <li>Extend the mini training loop to two data points and print how the loss changes.</li>
+                    <li>Write a function that computes partial derivatives of L(w,b) = (wx + b - y)&sup2; for any x, y.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Derivative Library</strong>: a small Python module with power/product/sum rules and a numeric fallback.</li>
+                    <li><strong>Activation Zoo</strong>: plot (ASCII) sigmoid, tanh, ReLU and their derivatives — see the vanishing gradient problem.</li>
+                    <li><strong>Manual Linear Regression</strong>: fit y = wx + b to 10 points using hand-computed derivatives, no ML libraries.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Define the derivative. What does f'(x) mean physically?</li>
+                    <li>State the power, product, and sum rules with examples.</li>
+                    <li>What is the derivative of sigmoid, and why does it matter for vanishing gradients?</li>
+                    <li>What is a partial derivative?</li>
+                    <li>How do PyTorch autograd systems compute derivatives?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Differentiate f(x) = x&sup2;sin(x) using the product rule.</li>
+                    <li>Find the derivative of the loss L = (w&middot;2 + b - 5)&sup2; w.r.t. w and b.</li>
+                    <li>Explain why sigmoid saturates and how ReLU fixes it.</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>Write the parameter update rule and explain each symbol.</li>
+                    <li>What happens to training if all derivatives are near zero?</li>
+                    <li>How would you compute a derivative for a model with a billion parameters?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Derivative of x&sup2; written as x</td>
+                            <td>Forgetting to multiply by the exponent</td>
+                            <td>Power rule: n x^(n-1) &rarr; 2x</td>
+                        </tr>
+                        <tr>
+                            <td>Derivative of a constant written as itself</td>
+                            <td>Writing d/dx(5) = 5</td>
+                            <td>Constants don't change: derivative = 0</td>
+                        </tr>
+                        <tr>
+                            <td>Product rule: f'g' instead of f'g + fg'</td>
+                            <td>Multiplying derivatives directly</td>
+                            <td>Sum of two terms: f'g + fg'</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the chain rule inside functions</td>
+                            <td>Derivative of (2x+1)&sup2; as 2(2x+1)</td>
+                            <td>Multiply by inner derivative: 4(2x+1)</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing e^x and x^e</td>
+                            <td>Applying the power rule to e^x</td>
+                            <td>d/dx(e^x) = e^x (special); power rule is for x^n</td>
+                        </tr>
+                        <tr>
+                            <td>Sigmoid derivative sign error</td>
+                            <td>Writing s'(x) = -s(x)(1-s(x))</td>
+                            <td>s'(x) = +s(x)(1-s(x)), always positive</td>
+                        </tr>
+                        <tr>
+                            <td>Dropping the learning rate in updates</td>
+                            <td><code>w -= dL/dw</code> (huge steps)</td>
+                            <td>Always scale: w -= &eta;&middot;dL/dw</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                   DERIVATIVES CHEAT SHEET                   │
+├───────────────────────────────────────────────────────────┤
+│  • f'(x) = lim [f(x+h)-f(x)]/h  (instantaneous slope)     │
+│  • Power:  d/dx x^n = n&middot;x^(n-1)                        │
+│  • Constant: d/dx c = 0                                    │
+│  • Sum: (f+g)' = f'+g'                                     │
+│  • Product: (fg)' = f'g + fg'                              │
+│  • Quotient: (f/g)' = (f'g - fg')/g&sup2;                    │
+│  • e^x &rarr; e^x ;  ln x &rarr; 1/x ;  sin &rarr; cos          │
+│  • sigmoid' = s(1-s) ; tanh' = 1-tanh&sup2; ; ReLU' = 0/1  │
+│  • Partial derivative: differentiate one variable only     │
+│  • Update: w &larr; w - &eta;&middot;dL/dw                        │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>Definition</strong>: <code>f'(x) = lim&#8340;&#8594;&#8320;[f(x+h)-f(x)]/h</code></li>
+                    <li><strong>Power rule</strong>: <code>d/dx(x&#8319;) = nx&#8319;&#8315;&sup1;</code></li>
+                    <li><strong>Product rule</strong>: <code>(fg)' = f'g + fg'</code></li>
+                    <li><strong>Quotient rule</strong>: <code>(f/g)' = (f'g - fg')/g&sup2;</code></li>
+                    <li><strong>Activation derivatives</strong>: <code>s'=s(1-s)</code>, <code>tanh'=1-tanh&sup2;</code></li>
+                    <li><strong>Gradient update</strong>: <code>w &larr; w - &eta;dL/dw</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Multiply by n, drop by one"</strong> — power rule in 5 words</li>
+                    <li><strong>"First d-second plus second d-first"</strong> — product rule</li>
+                    <li><strong>"e never changes"</strong> — d/dx e^x = e^x</li>
+                    <li><strong>ML hook</strong>: sigmoid's tiny derivative = vanishing gradients; that's why ReLU won</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter9.html" class="prev">&laquo; Previous: Chapter 9 - Calculus</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter11.html" class="next">Next: Chapter 11 - Gradients &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

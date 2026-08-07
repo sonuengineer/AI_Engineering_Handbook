@@ -47,22 +47,501 @@
                 </ul>
             </nav>
         </aside>
-        
+
         <main class="main-content" id="main">
             <h1>Chapter 3: GPU (Graphics Processing Unit)</h1>
-            <div class="info-box">
-                <h4>Coming Soon</h4>
-                <p>This chapter will cover:</p>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
                 <ul>
-                    <li>GPU architecture and parallel processing</li>
-                    <li>CUDA cores and streaming multiprocessors</li>
-                    <li>GPU vs CPU for AI/ML workloads</li>
-                    <li>How GPUs accelerate deep learning</li>
-                    <li>Tensor cores and AI-specific hardware</li>
-                    <li>GPU memory hierarchy</li>
-                    <li>And much more...</li>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
                 </ul>
             </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What is a GPU?</h3>
+                <p>A <strong>Graphics Processing Unit (GPU)</strong> is a processor built for <strong>massive parallelism</strong>. Where a CPU has a few very powerful cores (4-16), a GPU has thousands of simpler cores (thousands to tens of thousands) that all work at once. Originally designed to draw millions of pixels on a screen, GPUs turned out to be perfect for the math that AI training needs: matrix multiplication.</p>
+
+                <h3>SIMD and SIMT</h3>
+                <ul>
+                    <li><strong>SIMD</strong> (Single Instruction, Multiple Data): one instruction applied to many numbers at once — like "add 1 to every pixel".</li>
+                    <li><strong>SIMT</strong> (Single Instruction, Multiple Threads): Nvidia's model where thousands of threads run the same instruction on different data.</li>
+                </ul>
+
+                <h3>Key GPU Terms</h3>
+                <ul>
+                    <li><strong>CUDA core</strong> (Nvidia) / <strong>Stream Processor</strong> (AMD): the smallest compute unit</li>
+                    <li><strong>Warp</strong>: a group of 32 threads that execute together (Nvidia)</li>
+                    <li><strong>VRAM</strong>: the GPU's own fast memory (e.g. 8 GB, 16 GB, 80 GB)</li>
+                    <li><strong>Tensor Core</strong>: specialized hardware that does 4&times;4 matrix multiply-accumulate extremely fast</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>1000 calculators instead of 1 genius</h3>
+                <p>A CPU is one genius chef who can cook any complex dish. A GPU is 5,000 line cooks, each only able to follow simple recipes — but they all cook at the same time. If the dish is "make 10,000 identical samosas", the line cooks win easily. If the dish is "invent a brand-new recipe", the genius wins.</p>
+                <p>AI training is mostly "make 10,000 identical samosas" — the same matrix math repeated billions of times. That is why GPUs dominate AI.</p>
+
+                <div class="ascii-diagram">
+CPU:   [Super-chef]      few cores, each very smart
+GPU:   [cook][cook][cook][cook][cook][cook][cook][cook]
+       [cook][cook][cook][cook][cook][cook][cook][cook]
+       ... thousands of simple cores running in parallel
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1999</td>
+                            <td>Nvidia GeForce 256 — first "GPU" (marketing term)</td>
+                        </tr>
+                        <tr>
+                            <td>2003</td>
+                            <td>Researchers realize GPUs can do general math (GPGPU)</td>
+                        </tr>
+                        <tr>
+                            <td>2006</td>
+                            <td>Nvidia CUDA — programming GPUs with C-like code</td>
+                        </tr>
+                        <tr>
+                            <td>2007</td>
+                            <td>Alex Krizhevsky uses CUDA on a GTX 280 for early deep learning</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet wins ImageNet using 2 GPUs — the deep learning revolution begins</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Nvidia V100 introduces Tensor Cores for AI</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>H100/A100, then B200 — datacenter GPUs with hundreds of billions of transistors power ChatGPT-era models</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>AlexNet (2012) trained on 2 GPUs for ~6 days. Modern models train on tens of thousands of GPUs — the same idea, scaled ~10,000&times;.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How a GPU Accelerates Neural Networks</h3>
+                <p>The core operation of a neural network layer is:</p>
+                <div class="math">
+output = activation( input &times; weight_matrix + bias )
+                </div>
+                <p>That is one big <strong>matrix multiply</strong> followed by an element-wise add. A matrix multiply is pure parallel work: every output element can be computed independently. GPUs chop the matrices into tiles and have thousands of cores crunch tiles simultaneously.</p>
+
+                <h3>Host vs Device</h3>
+                <ul>
+                    <li><strong>Host</strong>: the CPU and its RAM — controls the show</li>
+                    <li><strong>Device</strong>: the GPU and its VRAM — does the heavy math</li>
+                    <li>Data must be copied from RAM to VRAM (a <strong>transfer</strong>), computed on, then copied back</li>
+                    <li>Transfers are the bottleneck — good code minimizes host-device copies</li>
+                </ul>
+
+                <h3>How AI Engineers Use GPUs</h3>
+                <ul>
+                    <li><strong>PyTorch / TensorFlow</strong>: move tensors to GPU with <code>.to('cuda')</code></li>
+                    <li><strong>Batch size</strong>: larger batches fill the GPU better (higher utilization)</li>
+                    <li><strong>Mixed precision</strong>: use float16 to halve memory and double throughput</li>
+                    <li><strong>CUDA / cuDNN</strong>: Nvidia libraries that implement fast matrix multiply (GEMM)</li>
+                </ul>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>FLOPS — Floating Point Operations Per Second</h3>
+                <div class="math">
+FLOPS = cores &times; frequency &times; operations_per_cycle_per_core
+
+Example: 5120 CUDA cores &times; 1.5 GHz &times; 2 ops = 15.36 TFLOPS
+(1 TFLOPS = 10¹² operations per second)
+                </div>
+
+                <h3>Matrix Multiply Cost</h3>
+                <p>Multiplying matrices A(m&times;k) and B(k&times;n) takes:</p>
+                <div class="math">
+total_ops &asymp; 2 &times; m &times; k &times; n  (multiply + add per output)
+
+Example: A(1024&times;1024) &times; B(1024&times;1024)
+= 2 &times; 1024³ &asymp; 2.1 &times; 10⁹ operations
+                </div>
+
+                <h3>Time to Train a Layer</h3>
+                <div class="math">
+time = total_ops / FLOPS
+
+Example: 2.1&times;10⁹ ops at 15.36&times;10¹² FLOPS
+= 2.1&times;10⁹ / 1.536&times;10¹³ &asymp; 0.14 ms
+                </div>
+
+                <h3>Memory Bandwidth vs Compute</h3>
+                <p>A GPU can compute far faster than it can move data. The ratio is called the <strong>arithmetic intensity</strong>:</p>
+                <div class="math">
+arithmetic_intensity = FLOPS / bytes_moved   (ops per byte)
+
+If intensity is low, the GPU is memory-bound — it waits for data.
+If intensity is high, it is compute-bound — it crunches.
+                </div>
+                <p>This is why batching matters: reusing the same weights across a batch of inputs raises arithmetic intensity.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. CPU vs GPU Architecture</h3>
+                <div class="ascii-diagram">
+CPU:                        GPU:
+┌────────────┐              ┌───────────────────────────┐
+│ 4 big cores│              │ SM  SM  SM  SM  SM  SM  SM │
+│ each:      │              │ SM  SM  SM  SM  SM  SM  SM │
+│ ┌────────┐ │              │ SM  SM  SM  SM  SM  SM  SM │
+│ │ALU+ctrl│ │              │ SM  SM  SM  SM  SM  SM  SM │
+│ │ cache  │ │              │ (SM = Streaming Multi-    │
+│ └────────┘ │              │  processor, 128 cores each)│
+└────────────┘              └───────────────────────────┘
+  Few, smart cores            Thousands of simple cores
+                </div>
+
+                <h3>2. Neural Network Layer on a GPU</h3>
+                <div class="ascii-diagram">
+Input (1024)          Weights (1024x1024)        Output (1024)
+   [x0] ──────────────► [w00 w01 ... w1023] ────► [y0]
+   [x1] ──────────────► [w10 w11 ...      ] ────► [y1]
+   [x2] ──────────────► [ ...            ] ────► [y2]
+   ...                 all output rows are      ...
+   [x1023]             computed IN PARALLEL     [y1023]
+    GPU: 1024 cores each computing one y in one shot
+                </div>
+
+                <h3>3. Host → Device Data Flow</h3>
+                <div class="ascii-diagram">
+┌──────────┐   copy   ┌──────────┐  compute  ┌──────────┐
+│  CPU/RAM │ ───────► │  GPU/VRAM│ ────────► │  GPU     │
+│ data     │          │  tensors │           │  kernels │
+└──────────┘          └──────────┘           └────┬─────┘
+                                                  │ copy
+                                                  ▼
+                                           ┌──────────┐
+                                           │ CPU/RAM  │
+                                           │ results  │
+                                           └──────────┘
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: How much faster is a GPU at matrix math?</h3>
+                <p>Matrix multiply 4096&times;4096.</p>
+                <div class="math">
+ops = 2 &times; 4096³ &asymp; 1.37 &times; 10¹¹
+
+CPU:   100 GFLOPS  → 1.37&times;10¹¹ / 10¹¹ = 1.37 s
+GPU:  15000 GFLOPS → 1.37&times;10¹¹ / 1.5&times;10¹³ = 9.1 ms
+
+Speedup: ~150&times;
+                </div>
+
+                <h3>Example 2: Will a bigger batch help?</h3>
+                <p>Layer with 1M weights, 16 GB VRAM, weights stored in float32 (4 bytes each).</p>
+                <div class="math">
+weights memory = 1&times;10⁶ &times; 4 bytes = 4 MB
+
+Batch of 64:  need 64 &times; (activation memory) + 4 MB weights
+Batch of 512: need 512 &times; ... → more reuse of weights,
+              higher arithmetic intensity, better utilization
+                </div>
+
+                <h3>Example 3: Can a GPU fit this model?</h3>
+                <p>Model with 7 billion parameters in float32.</p>
+                <div class="math">
+memory = 7&times;10⁹ &times; 4 bytes = 28 GB  → needs a 32 GB+ GPU
+in float16: 14 GB → fits on 16 GB GPU (half the memory!)
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Army of Soldiers</h3>
+                <p>A CPU is a single genius general solving one problem with deep strategy. A GPU is an army of 10,000 soldiers all following one simple order: "everyone, add these two columns of numbers." For repetitive work, the army crushes the general. For novel strategy, the general wins.</p>
+
+                <h3>2. The Movie Theater Checker</h3>
+                <p>One person checking 10,000 tickets one by one (CPU) vs 100 people each checking 100 tickets (GPU). Same total work, but the parallel version finishes 100&times; faster.</p>
+
+                <h3>3. The Copy Shop</h3>
+                <p>Making one custom poster: CPU (fast, flexible). Making 10,000 identical copies: GPU (thousands of photocopiers at once). Training a model = making copies of the same math over and over.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: CPU vs GPU Matrix Multiply Timing (PyTorch)</h3>
+                <pre><code># Requires: pip install torch
+import torch
+import time
+
+# Same operation on CPU and GPU, timed
+N = 2048
+a_cpu = torch.randn(N, N)
+b_cpu = torch.randn(N, N)
+
+start = time.perf_counter()
+c_cpu = a_cpu @ b_cpu
+cpu_time = time.perf_counter() - start
+
+if torch.cuda.is_available():
+    a_gpu = a_cpu.to('cuda')
+    b_gpu = b_cpu.to('cuda')
+    torch.cuda.synchronize()
+    start = time.perf_counter()
+    c_gpu = a_gpu @ b_gpu
+    torch.cuda.synchronize()
+    gpu_time = time.perf_counter() - start
+    print(f"CPU: {cpu_time*1000:.1f} ms")
+    print(f"GPU: {gpu_time*1000:.1f} ms")
+    print(f"Speedup: {cpu_time/gpu_time:.1f}x")
+else:
+    print(f"CPU only: {cpu_time*1000:.1f} ms (no GPU detected)")
+</code></pre>
+
+                <h3>Python: Model Memory Calculator</h3>
+                <pre><code>def param_memory_mb(num_params, bytes_per_param=4):
+    """Estimate how much GPU memory weights take."""
+    return num_params * bytes_per_param / (1024 ** 2)
+
+for model, params in [("GPT-2 small", 124_000_000),
+                      ("Llama-7B",    7_000_000_000),
+                      ("Llama-70B",  70_000_000_000)]:
+    f32 = param_memory_mb(params, 4)
+    f16 = param_memory_mb(params, 2)
+    print(f"{model:<12} params={params/1e9:.1f}B  "
+          f"float32={f32:>7.0f} MB  float16={f16:>7.0f} MB")
+# Llama-7B: float32≈26700 MB (needs 32GB+ GPU), float16≈13400 MB (fits 16GB)
+</code></pre>
+
+                <h3>Python: Simulate the Warp (32 threads, one instruction)</h3>
+                <pre><code>def warp_add_vector(data):
+    """Idea of SIMT: one 'add 1' instruction applied to 32 lanes."""
+    results = [x + 1 for x in data]   # same op, different data
+    return results
+
+# A GPU would do this in one instruction on 32 lanes
+vector = list(range(32))
+print("before:", vector[:5], "...")
+after = warp_add_vector(vector)
+print("after :", after[:5], "...")
+print("lanes processed in one 'warp':", len(after))
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol><li>What does GPU stand for?
+                        <ol type="a"><li>General Processing Unit</li><li>Graphical Parallel Unit</li><li>Graphics Processing Unit</li><li>Global Processing Unit</li></ol></li><li>Why are GPUs good for AI training?
+                        <ol type="a"><li>They have very high clock speeds</li><li>They are great at massive parallel matrix math</li><li>They have huge hard drives</li><li>They run Python faster per core</li></ol></li><li>Which unit is used to measure GPU computing speed?
+                        <ol type="a"><li>Gigabytes</li><li>Hertz only</li><li>Amperes</li><li>FLOPS</li></ol></li><li>What is a typical GPU vs CPU core count comparison?
+                        <ol type="a"><li>GPU has thousands, CPU has a few to dozens</li><li>CPU more, GPU fewer</li><li>Similar</li><li>GPU has 2, CPU has 64</li></ol></li><li>Which Nvidia feature enables general-purpose GPU programming?
+                        <ol type="a"><li>DirectX</li><li>OpenGL</li><li>CUDA</li><li>Vulkan</li></ol></li><li>What is VRAM?
+                        <ol type="a"><li>Virtual RAM on the motherboard</li><li>The GPU's own high-speed memory</li><li>A type of SSD</li><li>Video RAM used only for streaming</li></ol></li><li>Which network architecture introduced deep learning's big breakthrough in 2012?
+                        <ol type="a"><li>ResNet</li><li>Transformers</li><li>LSTM</li><li>AlexNet</li></ol></li><li>If a GPU has 5120 cores at 1.5 GHz doing 2 ops/cycle, its peak is:
+                        <ol type="a"><li>15.36 TFLOPS</li><li>1.54 TFLOPS</li><li>153.6 GFLOPS</li><li>153.6 TFLOPS</li></ol></li><li>What does mixed precision (float16) help with?
+                        <ol type="a"><li>Better CPU caching</li><li>Faster disk writes</li><li>Bigger models on the same VRAM and faster math</li><li>Higher accuracy always</li></ol></li><li>What is the main bottleneck when moving data between CPU and GPU?
+                        <ol type="a"><li>Transfer time over the PCIe bus</li><li>Cache misses</li><li>Register pressure</li><li>Clock frequency</li></ol></li></ol>
+                <p><strong>Answers</strong>: 1(c), 2(b), 3(d), 4(a), 5(c), 6(b), 7(d), 8(a), 9(c), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>FLOPS estimator</strong>: write a function that computes peak TFLOPS given cores, GHz, and ops/cycle.</li>
+                    <li><strong>Matrix multiply cost</strong>: compute total ops and estimated time for m=k=n=2048 at 10 TFLOPS.</li>
+                    <li><strong>Model memory</strong>: given a parameter count, print memory in float32 vs float16 and which of [8, 16, 24, 40, 80] GB GPUs fit.</li>
+                    <li><strong>Batch math</strong>: show how arithmetic intensity changes for batch sizes 1, 32, 256 for a fixed weight matrix.</li>
+                    <li><strong>Speedup table</strong>: for a 4096&times;4096 multiply, print a table of times for FLOPS from 1 to 50 TFLOPS.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>PyTorch comparison</strong>: if you have a GPU, benchmark matmul at sizes 512, 1024, 2048, 4096 on CPU vs GPU and plot the speedups.</li>
+                    <li><strong>Memory budget tool</strong>: build a small CLI that takes a model spec (layers, sizes) and reports total parameters and VRAM needed.</li>
+                    <li><strong>Training-time estimator</strong>: given FLOPS, batch size, and dataset size, estimate training time for a simple model.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Why are GPUs better than CPUs for deep learning?</li>
+                    <li>Explain the difference between a CPU core and a CUDA core.</li>
+                    <li>What is a warp in CUDA? Why is it 32 threads?</li>
+                    <li>What is SIMD and how does it relate to GPUs?</li>
+                    <li>What is arithmetic intensity and when is a kernel memory-bound?</li>
+                    <li>What is mixed precision training? What are its risks?</li>
+                    <li>Explain the host/device model in CUDA or PyTorch.</li>
+                    <li>What is a tensor core?</li>
+                    <li>Why do you use a large batch size on a GPU?</li>
+                    <li>What limits how large a model you can train? (VRAM)</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A 7B-parameter model needs how much VRAM in float32 and float16? Show the math.</li>
+                    <li>Matrix multiply 8192&times;8192 on a 20 TFLOPS GPU — estimate time.</li>
+                    <li>Your GPU util is 20%. Your training is slow. What do you check and fix?</li>
+                </ol>
+
+                <h3>ML-Focused Questions</h3>
+                <ol>
+                    <li>When would you choose a smaller model over a bigger one for the same GPU?</li>
+                    <li>What happens if your batch size does not fit in VRAM?</li>
+                    <li>Why are Transformer models so GPU-hungry? (attention is matrix ops)</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Comparing GPUs by clock speed</td>
+                            <td>Clock speed is not the GPU performance metric</td>
+                            <td>Compare FLOPS, memory bandwidth, and VRAM</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting VRAM limits</td>
+                            <td>Model must fit in GPU memory</td>
+                            <td>Estimate memory before training; use float16 if needed</td>
+                        </tr>
+                        <tr>
+                            <td>Moving data every step</td>
+                            <td>Host↔device copies are very slow</td>
+                            <td>Keep tensors on GPU; minimize .cpu()/.cuda() round-trips</td>
+                        </tr>
+                        <tr>
+                            <td>Using a tiny batch on a big GPU</td>
+                            <td>Underutilizes thousands of cores</td>
+                            <td>Raise batch size until VRAM is reasonably full</td>
+                        </tr>
+                        <tr>
+                            <td>Expecting all code to speed up</td>
+                            <td>Only parallel-friendly code benefits</td>
+                            <td>GPU for matrix math; keep sequential logic on CPU</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring memory bandwidth</td>
+                            <td>Many kernels are memory-bound, not compute-bound</td>
+                            <td>Measure with profilers (Nsight, PyTorch profiler)</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming bigger GPU = always better</td>
+                            <td>Cost and utilization matter</td>
+                            <td>Match GPU to workload; 2 GPUs with high util &gt; 1 idle monster</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing VRAM with RAM</td>
+                            <td>They are separate memories on separate devices</td>
+                            <td>torch.cuda.memory_summary() to see VRAM usage</td>
+                        </tr>
+                        <tr>
+                            <td>Not synchronizing before timing</td>
+                            <td>GPU work is async; timers may measure launch only</td>
+                            <td>Call torch.cuda.synchronize() before reading the clock</td>
+                        </tr>
+                        <tr>
+                            <td>Thinking GPUs run Python faster</td>
+                            <td>Python overhead is CPU-side; GPU executes kernels</td>
+                            <td>Vectorize with PyTorch; avoid per-element Python loops</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌──────────────────────────────────────────────────────────┐
+│                      GPU — ONE-PAGER                       │
+├──────────────────────────────────────────────────────────┤
+│  GPU = thousands of simple cores for parallel math        │
+│  CPU = few powerful cores for general logic               │
+│  Why AI: neural nets = giant matrix multiplies (parallel) │
+│  FLOPS = cores × frequency × ops/cycle                    │
+│  Matrix ops ≈ 2·m·k·n                                      │
+│  Memory: model must fit VRAM (float16 halves it)          │
+│  Key idea: batch → reuse weights → higher intensity       │
+│  Transfer CPU↔GPU is slow — minimize copies               │
+└──────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Key Formulas</h3>
+                <ol>
+                    <li><strong>FLOPS</strong> = cores &times; frequency &times; ops/cycle</li>
+                    <li><strong>Matmul ops</strong> &asymp; 2 &times; m &times; k &times; n</li>
+                    <li><strong>Time</strong> = total_ops / FLOPS</li>
+                    <li><strong>Memory</strong> = params &times; bytes_per_param (float32=4, float16=2)</li>
+                    <li><strong>Arithmetic intensity</strong> = FLOPS / bytes_moved</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>Cook analogy</strong>: 1 genius chef (CPU) vs 5000 line cooks (GPU) — repetitive math loves the crowd.</li>
+                    <li><strong>float16 halves</strong>: mixed precision = half the VRAM, ~2&times; throughput.</li>
+                    <li><strong>FLOPS memory</strong>: "FLOPS are FLOPS" — TFLOPS = 10¹².</li>
+                </ol>
+            </section>
+
             <div class="nav-links">
                 <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - CPU</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>
