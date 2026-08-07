@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 7: Optimizers - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Optimizers</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Optimizers</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What an Optimizer Does</h3>
+                <p>Backpropagation (Chapter 5) computes the gradient of the loss function (Chapter 6) with respect to every weight in a network. That gradient tells you the direction of steepest <em>increase</em> in loss at the current point in parameter space — nothing more. An <strong>optimizer</strong> is the algorithm that consumes this gradient and decides how to actually update each parameter: how far to step, in what direction, and how that direction should be shaped by the history of previous gradients. Two networks with identical architectures, identical losses, and identical data can converge to wildly different final performance purely because of the optimizer choice and its hyperparameters.</p>
+
+                <p>Formally, training a network with parameters <code>&theta;</code> is the unconstrained minimization problem <code>min_&theta; L(&theta;)</code>, where <code>L</code> is typically the average loss over a mini-batch. An optimizer defines an update rule of the general form:</p>
+
+                <div class="math">
+&theta;_(t+1) = &theta;_t + &Delta;&theta;_t
+
+where &Delta;&theta;_t is some function of:
+  - the current gradient  g_t = &nabla;_&theta; L(&theta;_t)
+  - accumulated statistics of past gradients (momentum, variance estimates)
+  - a learning rate &eta; (eta), which scales the step size
+                </div>
+
+                <h3>The Optimizer Families Covered in This Chapter</h3>
+                <ul>
+                    <li><strong>Batch / Stochastic / Mini-batch Gradient Descent:</strong> the baseline family, differing only in how many examples are used to estimate the gradient before each update</li>
+                    <li><strong>Momentum (Classical &amp; Nesterov):</strong> accumulates a velocity vector from past gradients to smooth the trajectory and accelerate progress along consistent directions</li>
+                    <li><strong>Adagrad:</strong> adapts the learning rate per-parameter based on the sum of squared historical gradients</li>
+                    <li><strong>RMSprop:</strong> fixes Adagrad's vanishing-learning-rate problem with an exponential moving average of squared gradients</li>
+                    <li><strong>Adam:</strong> combines momentum (first moment) and RMSprop-style adaptive scaling (second moment) with bias correction — the de facto default for deep learning today</li>
+                    <li><strong>AdamW:</strong> decouples weight decay from the gradient-based update, fixing a subtle interaction between Adam and L2 regularization</li>
+                    <li><strong>Learning rate schedules:</strong> step decay, cosine annealing, warmup, and one-cycle policies that vary <code>&eta;</code> over training rather than holding it fixed</li>
+                </ul>
+
+                <h3>Optimizers at a Glance</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Optimizer</th>
+                            <th>Per-parameter LR?</th>
+                            <th>Uses Momentum?</th>
+                            <th>Typical Use Case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>SGD</td>
+                            <td>No</td>
+                            <td>No (plain form)</td>
+                            <td>Simple baselines, well-understood convergence theory</td>
+                        </tr>
+                        <tr>
+                            <td>SGD + Momentum</td>
+                            <td>No</td>
+                            <td>Yes</td>
+                            <td>Computer vision, large-batch training, with LR schedule</td>
+                        </tr>
+                        <tr>
+                            <td>Adagrad</td>
+                            <td>Yes (monotonically shrinking)</td>
+                            <td>No</td>
+                            <td>Sparse features (e.g., NLP bag-of-words), short training runs</td>
+                        </tr>
+                        <tr>
+                            <td>RMSprop</td>
+                            <td>Yes (adaptive, non-shrinking)</td>
+                            <td>No (in its original form)</td>
+                            <td>RNNs, non-stationary objectives</td>
+                        </tr>
+                        <tr>
+                            <td>Adam</td>
+                            <td>Yes</td>
+                            <td>Yes</td>
+                            <td>Default choice for most deep learning tasks</td>
+                        </tr>
+                        <tr>
+                            <td>AdamW</td>
+                            <td>Yes</td>
+                            <td>Yes</td>
+                            <td>Transformers, anywhere weight decay regularization matters</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Optimizer vs. Loss Function</h4>
+                    <p>The loss function defines <em>what</em> "good" means for a given prediction. The optimizer defines <em>how</em> the network searches the space of parameters to get there. Changing the loss changes the destination; changing the optimizer changes the path taken (and how fast, and whether you arrive at all).</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The Loss Surface as Terrain</h3>
+                <p>Picture the loss <code>L(&theta;)</code> as a landscape, with the value of the loss as elevation and the (millions of) parameters as horizontal coordinates. Training is the process of walking downhill on this terrain until you reach a low point. Plain gradient descent looks only at the slope directly under your feet and takes a step proportional to that slope. This works, but it is slow on terrain shaped like a long, narrow valley: it zig-zags across the narrow direction while making painfully slow progress along the long, gently-sloped direction.</p>
+
+                <div class="ascii-diagram">
+Narrow valley (elongated bowl) -- SGD without momentum zig-zags:
+
+  &theta;2
+   ^
+   |     start
+   |       *
+   |      / \
+   |     *   \
+   |    / \   *
+   |   *   \ / \
+   |        *   \
+   |       / \   *
+   |      *   \ /
+   |           *  <- slow crawl toward minimum
+   |          /
+   +---------*----------------------------&gt; &theta;1
+                    minimum is far to the right;
+                    each step overshoots across
+                    the narrow (steep) direction
+                </div>
+
+                <h3>Momentum as a Rolling Ball</h3>
+                <p>Momentum fixes the zig-zag by treating the update as a ball rolling downhill with mass, not a memoryless step. The ball accumulates velocity in directions that are consistently downhill (the long axis of the valley) and cancels out oscillation in directions that keep flipping sign (the narrow axis), because opposing gradients partially cancel when averaged over time.</p>
+
+                <h3>Adaptive Methods as Per-Parameter Speed Limits</h3>
+                <p>Adagrad, RMSprop, and Adam ask a different question: instead of "which direction has the biggest average gradient," they ask "which parameters have historically seen large gradients, and which have seen small ones?" Parameters with large, volatile gradients get their effective learning rate shrunk (to avoid overshooting); parameters with small, infrequent gradients get their effective learning rate boosted (to avoid crawling). This is invaluable when features have very different scales or update frequencies — common in NLP, where common words get frequent gradient signal and rare words get almost none.</p>
+
+                <h3>Adam as Momentum + Adaptive Scaling, Together</h3>
+                <p>Adam is popular because it combines both ideas: a first-moment estimate (the momentum-style running average of gradients, giving direction and smoothing) divided by a second-moment estimate (the RMSprop-style running average of squared gradients, giving per-parameter scaling). The result adapts both the direction and the step size simultaneously, which is why it tends to work reasonably well "out of the box" across a very wide range of architectures with minimal tuning.</p>
+
+                <h3>Learning Rate as the Master Dial</h3>
+                <p>No optimizer overcomes a badly chosen learning rate. Too small and training crawls, possibly never escaping a plateau within a practical training budget. Too large and updates overshoot the minimum, causing the loss to oscillate or diverge outright. Learning rate schedules exist because the ideal step size typically shrinks as training progresses — large steps are useful early to cross wide regions of the loss surface quickly, but small steps are needed near the end to settle precisely into a minimum.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1847</td>
+                            <td>Augustin-Louis Cauchy describes the method of steepest descent for solving systems of equations, the mathematical ancestor of gradient descent</td>
+                        </tr>
+                        <tr>
+                            <td>1951</td>
+                            <td>Herbert Robbins and Sutton Monro publish the Robbins-Monro stochastic approximation algorithm, the theoretical foundation of stochastic gradient descent (SGD)</td>
+                        </tr>
+                        <tr>
+                            <td>1964</td>
+                            <td>Boris Polyak introduces the "heavy ball" method, the first formal treatment of momentum in optimization</td>
+                        </tr>
+                        <tr>
+                            <td>1983</td>
+                            <td>Yurii Nesterov develops Nesterov Accelerated Gradient (NAG), which "looks ahead" before computing the gradient, improving on classical momentum's convergence rate</td>
+                        </tr>
+                        <tr>
+                            <td>2011</td>
+                            <td>John Duchi, Elad Hazan, and Yoram Singer publish Adagrad, the first widely adopted per-parameter adaptive learning rate method</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>Geoffrey Hinton introduces RMSprop in an unpublished Coursera lecture, fixing Adagrad's monotonically shrinking learning rate with an exponential moving average</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>Matthew Zeiler publishes Adadelta, an independent fix to the same Adagrad problem, requiring no manually set learning rate</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>Diederik Kingma and Jimmy Ba publish Adam ("Adaptive Moment Estimation"), combining momentum and RMSprop-style scaling with bias correction terms</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>Ilya Loshchilov and Frank Hutter propose SGDR (warm restarts) and cosine annealing schedules for cyclical learning rates</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Loshchilov and Hutter publish "Decoupled Weight Decay Regularization," introducing AdamW and showing that Adam's L2 penalty and true weight decay are not equivalent</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Leslie Smith popularizes the one-cycle learning rate policy and the LR range test, enabling "superconvergence" in far fewer epochs</td>
+                        </tr>
+                        <tr>
+                            <td>2019</td>
+                            <td>Liu et al. publish RAdam (Rectified Adam), addressing Adam's unstable variance estimate during early "warmup" iterations</td>
+                        </tr>
+                        <tr>
+                            <td>2020s</td>
+                            <td>AdamW plus cosine/warmup schedules becomes the near-universal default for training large transformer-based language and vision models</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>RMSprop has no formal publication — Geoffrey Hinton introduced it verbally in Lecture 6e of his 2012 Coursera course "Neural Networks for Machine Learning." Despite (or perhaps because of) never appearing in a peer-reviewed paper, it became one of the most cited unpublished algorithms in deep learning history, and directly inspired Adam two years later.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Standard Training Loop with an Optimizer</h3>
+                <div class="ascii-diagram">
+1. Forward pass: compute predictions and loss L(&theta;)
+   |
+   v
+2. Backward pass: compute gradients g_t = &nabla;_&theta; L(&theta;)
+   (autograd / backpropagation)
+   |
+   v
+3. optimizer.step():
+     update internal state (momentum buffers,
+     squared-gradient averages) using g_t
+     compute &Delta;&theta;_t from state + learning rate
+     &theta;_(t+1) = &theta;_t + &Delta;&theta;_t
+   |
+   v
+4. optimizer.zero_grad(): clear gradients before next batch
+   |
+   v
+5. scheduler.step(): adjust learning rate &eta; per schedule
+   |
+   v
+6. Repeat for next mini-batch / epoch
+                </div>
+
+                <h3>Choosing an Optimizer in Practice</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Scenario</th>
+                            <th>Common Default</th>
+                            <th>Why</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Image classification (CNNs) from scratch</td>
+                            <td>SGD + momentum + step/cosine schedule</td>
+                            <td>Often generalizes better than Adam at convergence, at the cost of more tuning</td>
+                        </tr>
+                        <tr>
+                            <td>Transformers / large language models</td>
+                            <td>AdamW + warmup + cosine decay</td>
+                            <td>Handles sparse, noisy gradients and huge parameter counts robustly</td>
+                        </tr>
+                        <tr>
+                            <td>RNNs / sequence models</td>
+                            <td>RMSprop or Adam</td>
+                            <td>Adaptive scaling handles the non-stationary gradient statistics typical of recurrent unrolling</td>
+                        </tr>
+                        <tr>
+                            <td>GANs</td>
+                            <td>Adam with low &beta;1 (e.g., 0.5) or RMSprop</td>
+                            <td>High momentum (&beta;1 near 0.9) can destabilize the adversarial min-max dynamics</td>
+                        </tr>
+                        <tr>
+                            <td>Fine-tuning a pretrained model</td>
+                            <td>AdamW with a small, often layer-wise decayed learning rate</td>
+                            <td>Large steps risk catastrophically overwriting pretrained representations</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Learning Rate Schedules in Production</h3>
+                <ul>
+                    <li><strong>Step decay:</strong> multiply <code>&eta;</code> by a fixed factor (e.g., 0.1) every <code>N</code> epochs — simple, still common for CNNs</li>
+                    <li><strong>Cosine annealing:</strong> <code>&eta;</code> follows a smooth half-cosine curve down to (near) zero — the current default for most modern training recipes</li>
+                    <li><strong>Warmup:</strong> linearly ramp <code>&eta;</code> up from ~0 over the first few hundred/thousand steps before applying the main schedule — critical for Adam/AdamW at large batch sizes and for transformers, where large early updates on unstable statistics can derail training</li>
+                    <li><strong>One-cycle policy:</strong> <code>&eta;</code> rises then falls within a single cycle spanning the whole run, often paired with an inverse cycle on momentum, enabling faster convergence ("superconvergence")</li>
+                    <li><strong>Reduce-on-plateau:</strong> monitor a validation metric and cut <code>&eta;</code> when it stops improving for a patience window — reactive rather than a fixed schedule</li>
+                </ul>
+
+                <h3>Batch Size and the Optimizer Interact</h3>
+                <p>Larger mini-batches produce lower-variance gradient estimates, which generally justifies a larger learning rate (the "linear scaling rule": scale <code>&eta;</code> roughly proportionally to batch size, within limits). But very large batches also reduce the beneficial regularizing noise that small-batch SGD injects, which is one reason plain large-batch training can generalize worse unless compensated with warmup, careful LR scaling, or techniques like LARS/LAMB layer-wise adaptive rate scaling.</p>
+
+                <h3>Production Concerns</h3>
+                <ul>
+                    <li><strong>Gradient clipping</strong> (clip by norm or value) is standard alongside adaptive optimizers in RNNs and transformers, preventing rare exploding-gradient steps from derailing training</li>
+                    <li><strong>Mixed precision training</strong> interacts with optimizer state: Adam's moment estimates are usually kept in FP32 even when activations/gradients are FP16/BF16, to avoid numerical underflow</li>
+                    <li><strong>Checkpointing optimizer state</strong> (not just weights) is required to resume training exactly — momentum buffers and second-moment estimates are part of the "state" of an in-progress run</li>
+                    <li><strong>Weight decay vs. L2 regularization</strong> are not the same thing once you use Adam — see the AdamW discussion in Mathematics</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Warning: Forgetting <code>zero_grad()</code></h4>
+                    <p>PyTorch accumulates gradients into <code>.grad</code> by default across calls to <code>backward()</code>. Forgetting <code>optimizer.zero_grad()</code> before the next backward pass silently sums gradients across mini-batches, producing update magnitudes that grow every step — a bug that often masquerades as "training is unstable" rather than an obvious crash.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Vanilla Gradient Descent</h3>
+                <p>The most basic update rule moves the parameter vector in the direction opposite the gradient, scaled by the learning rate <code>&eta;</code>:</p>
+                <div class="math">
+&theta;_(t+1) = &theta;_t - &eta; &middot; &nabla;_&theta; L(&theta;_t)
+             = &theta;_t - &eta; &middot; g_t
+
+Batch GD:      g_t computed over the ENTIRE training set (accurate, slow per step)
+Stochastic GD: g_t computed over a SINGLE example (noisy, fast per step)
+Mini-batch GD: g_t computed over a batch of size B (the practical middle ground)
+                </div>
+
+                <h3>Why Mini-Batch Gradients Are Unbiased Estimates</h3>
+                <p>Let the true (full-dataset) gradient be <code>g = (1/N)&Sigma;(i=1 to N) &nabla;L_i</code>. For a mini-batch of size <code>B</code> sampled uniformly without replacement:</p>
+                <div class="math">
+E[g_batch] = E[ (1/B) &Sigma;(i in batch) &nabla;L_i ]
+           = (1/B) &Sigma;(i in batch) E[&nabla;L_i]
+           = (1/B) &middot; B &middot; g      (each term's expectation is g by symmetry)
+           = g
+
+The mini-batch gradient is an UNBIASED estimator of the true gradient.
+Its variance decreases as O(1/B) -- larger batches give a less noisy,
+but not more "correct," estimate of the direction to move.
+                </div>
+
+                <h3>Classical (Polyak) Momentum</h3>
+                <p>Momentum introduces a velocity vector <code>v_t</code> that accumulates an exponentially weighted moving average of past gradients:</p>
+                <div class="math">
+v_t = &beta; &middot; v_(t-1) + g_t
+&theta;_(t+1) = &theta;_t - &eta; &middot; v_t
+
+where &beta; (beta) &isin; [0, 1) is the momentum coefficient, typically 0.9.
+
+Unrolling the recurrence shows v_t is a weighted sum of ALL past
+gradients, with exponentially decaying weight on older ones:
+
+v_t = g_t + &beta;g_(t-1) + &beta;&sup2;g_(t-2) + &beta;&sup3;g_(t-3) + ...
+    = &Sigma;(k=0 to t) &beta;^k &middot; g_(t-k)
+
+Consistent gradients (same sign, step after step) ADD CONSTRUCTIVELY,
+accelerating movement. Oscillating gradients (alternating sign) PARTIALLY
+CANCEL, damping the zig-zag seen in plain SGD on elongated bowls.
+                </div>
+
+                <h3>Nesterov Accelerated Gradient (NAG)</h3>
+                <p>Nesterov's variant evaluates the gradient not at the current position but at a "look-ahead" point along the current velocity — a correction that provably improves the convergence rate for convex functions from <code>O(1/t)</code> to <code>O(1/t&sup2;)</code>:</p>
+                <div class="math">
+Classical momentum:
+    v_t = &beta;v_(t-1) + &nabla;L(&theta;_t)
+    &theta;_(t+1) = &theta;_t - &eta;v_t
+
+Nesterov momentum (gradient evaluated AFTER the momentum jump):
+    v_t = &beta;v_(t-1) + &nabla;L(&theta;_t - &eta;&beta;v_(t-1))
+    &theta;_(t+1) = &theta;_t - &eta;v_t
+
+Intuition: "look before you leap" -- compute the gradient at the point
+you would land at if you just followed momentum, and correct course
+using that anticipated gradient rather than the gradient at the
+starting point.
+                </div>
+
+                <h3>Adagrad — Per-Parameter Adaptive Rates</h3>
+                <p>Adagrad divides the learning rate for each parameter by the square root of the sum of all its squared historical gradients:</p>
+                <div class="math">
+G_t = G_(t-1) + g_t &odot; g_t     (element-wise square, accumulated forever)
+
+&theta;_(t+1) = &theta;_t - [ &eta; / (&radic;G_t + &epsilon;) ] &odot; g_t
+
+where &odot; is element-wise multiplication/division, and &epsilon; (e.g. 1e-8)
+prevents division by zero.
+
+PROBLEM: G_t only grows, never shrinks, so the effective learning rate
+&eta;/&radic;G_t monotonically decreases toward zero -- training can
+grind to a halt long before convergence, especially on long runs.
+                </div>
+
+                <h3>RMSprop — Fixing Adagrad's Vanishing Rate</h3>
+                <p>RMSprop replaces Adagrad's ever-growing sum with an exponential moving average, so old gradients are eventually "forgotten" instead of accumulating forever:</p>
+                <div class="math">
+E[g&sup2;]_t = &gamma; &middot; E[g&sup2;]_(t-1) + (1 - &gamma;) &middot; g_t&sup2;
+
+&theta;_(t+1) = &theta;_t - [ &eta; / (&radic;E[g&sup2;]_t + &epsilon;) ] &middot; g_t
+
+&gamma; (gamma) is the decay rate, typically 0.9 -- 0.99.
+Because it's a MOVING average (not a running sum), the effective
+learning rate can grow back up if recent gradients shrink, avoiding
+Adagrad's permanent decay.
+                </div>
+
+                <h3>Adam — Deriving the Full Update</h3>
+                <p>Adam maintains exponential moving averages of both the gradient (first moment, like momentum) and the squared gradient (second moment, like RMSprop), then bias-corrects both before the update:</p>
+                <div class="math">
+Step 1 -- Update biased first-moment estimate (mean of gradients):
+    m_t = &beta;1 &middot; m_(t-1) + (1 - &beta;1) &middot; g_t
+
+Step 2 -- Update biased second-moment estimate (uncentered variance):
+    v_t = &beta;2 &middot; v_(t-1) + (1 - &beta;2) &middot; g_t&sup2;
+
+Step 3 -- Bias correction.
+    m_0 = v_0 = 0, so early estimates are biased toward zero,
+    especially with &beta;1, &beta;2 close to 1. Correct by dividing
+    out the expected shrinkage factor (1 - &beta;^t):
+
+    m&#770;_t = m_t / (1 - &beta;1^t)
+    v&#770;_t = v_t / (1 - &beta;2^t)
+
+Step 4 -- Parameter update:
+    &theta;_(t+1) = &theta;_t - &eta; &middot; m&#770;_t / (&radic;v&#770;_t + &epsilon;)
+
+Typical defaults: &beta;1 = 0.9, &beta;2 = 0.999, &epsilon; = 1e-8, &eta; = 1e-3
+                </div>
+
+                <h3>Why Bias Correction Is Needed — A Worked Derivation</h3>
+                <p>Take the expectation of <code>m_t</code> assuming the true gradient mean <code>E[g_t] &asymp; E[g]</code> is roughly constant near step <code>t</code>:</p>
+                <div class="math">
+m_t = (1-&beta;1) &Sigma;(i=1 to t) &beta;1^(t-i) g_i
+
+E[m_t] = (1-&beta;1) &Sigma;(i=1 to t) &beta;1^(t-i) E[g_i]
+       &asymp; E[g] &middot; (1-&beta;1) &Sigma;(i=1 to t) &beta;1^(t-i)
+       = E[g] &middot; (1-&beta;1) &middot; [ (1-&beta;1^t) / (1-&beta;1) ]
+       = E[g] &middot; (1 - &beta;1^t)
+
+So E[m_t] = E[g] &middot; (1 - &beta;1^t), meaning m_t systematically
+UNDERESTIMATES E[g] by the factor (1 - &beta;1^t) -- severe when t is
+small (early training) since &beta;1^t &asymp; 1. Dividing by
+(1 - &beta;1^t) exactly cancels this bias, giving E[m&#770;_t] = E[g].
+The same derivation applies to v_t with &beta;2.
+                </div>
+
+                <h3>AdamW — Decoupling Weight Decay</h3>
+                <p>L2 regularization adds <code>(&lambda;/2)||&theta;||&sup2;</code> to the loss, which contributes an extra term <code>&lambda;&theta;</code> to the gradient. In plain Adam, that extra term gets divided by <code>&radic;v&#770;_t</code> along with the "real" gradient — parameters with large historical gradients end up with their weight decay <em>suppressed</em>, which is not the intended, uniform shrinkage of true weight decay. AdamW separates the two:</p>
+                <div class="math">
+Adam with L2 regularization added to the gradient (the flawed approach):
+    g_t := g_t + &lambda;&theta;_t                    (mixed into gradient)
+    &theta;_(t+1) = &theta;_t - &eta; &middot; m&#770;_t/(&radic;v&#770;_t+&epsilon;)
+    -- the &lambda;&theta;_t term gets divided by &radic;v&#770;_t too, distorting decay
+
+AdamW -- weight decay applied directly, decoupled from the adaptive step:
+    &theta;_(t+1) = &theta;_t - &eta; &middot; m&#770;_t/(&radic;v&#770;_t+&epsilon;)  -  &eta;&lambda;&theta;_t
+
+Every weight now decays by the SAME proportional amount &eta;&lambda;,
+regardless of its gradient history -- matching the original intent
+of weight decay as a uniform pull toward zero.
+                </div>
+
+                <h3>Cosine Annealing Schedule</h3>
+                <div class="math">
+&eta;_t = &eta;_min + 0.5(&eta;_max - &eta;_min)(1 + cos(t&pi;/T))
+
+t = current step, T = total steps in the cycle.
+At t=0:  &eta;_t = &eta;_max  (full learning rate)
+At t=T:  &eta;_t = &eta;_min  (learning rate has decayed smoothly to its floor)
+The cosine shape spends more time at high and low &eta;
+than a linear schedule, and less time in the middle.
+                </div>
+
+                <div class="info-box">
+                    <h4>Convergence Rates (Convex Case)</h4>
+                    <p>For convex, L-smooth objectives, plain gradient descent with a fixed learning rate converges at rate <code>O(1/t)</code>; Nesterov momentum improves this to the optimal first-order rate <code>O(1/t&sup2;)</code>. These guarantees weaken substantially in the non-convex setting of deep networks, where "convergence" typically means reaching a stationary point (<code>||&nabla;L|| &rarr; 0</code>), not a global minimum — the loss surface has many local minima and saddle points, and adaptive methods are chosen for practical robustness on this terrain more than for theoretical guarantees.</p>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>SGD vs. Momentum on an Elongated Bowl</h3>
+                <div class="ascii-diagram">
+Plain SGD: zig-zags              SGD + Momentum: smoothed path
+
+&theta;2                            &theta;2
+ ^  *                              ^  *
+ |   \   *                        |    \___
+ |    \ /  \                      |        \___
+ |     X    \   *                 |            \___
+ |    / \    \ /  \                |               \___
+ |   *   \    X    \   *          |                   \___  *
+ |        \  / \    \ /            |                       \_/
+ |         \/   \    X             +----------------------------&gt; &theta;1
+ |              \   / \
+ +----------------X----*----&gt; &theta;1     Momentum dampens the oscillation
+      many wasted oscillations       across the steep axis while still
+      across the narrow axis          accelerating along the shallow one
+                </div>
+
+                <h3>Effect of &beta; (Momentum Coefficient) on Trajectory</h3>
+                <div class="ascii-diagram">
+&beta; = 0 (no momentum)   &beta; = 0.9 (typical)     &beta; = 0.99 (too high)
+
+  many small,               smooth, fast              overshoots,
+  jittery steps              convergence               oscillates past
+                                                          the minimum
+
+  o o o o o                 o                          o
+     o   o  o                \                          \
+    o  o   o o                 o                          \  overshoot
+   o    o  o                    \                           o------.
+  toward minimum                  o (min)                          \
+                                                                      o (bounces
+                                                                       back)
+                </div>
+
+                <h3>Contour Plot: Adaptive Methods vs. SGD</h3>
+                <div class="ascii-diagram">
+Loss contours (concentric ovals), minimum at center *
+
+SGD: straight-ish but slow          Adam: curves toward center faster
+along the flat direction            by boosting the flat direction's
+                                     effective step and damping the
+     ____________                   steep one
+    /            \                       ____________
+   /   start o    \                     /            \
+  |     \          |                   /   start o    \
+  |      \         |                  |       \        |
+  |       \        |                  |        \___    |
+  |        \       |                  |            \   |
+  |         \      |                  |             \  |
+   \         o-----* min               \             o-* min
+    \____________/                      \____________/
+                </div>
+
+                <h3>Learning Rate Schedules Over Training</h3>
+                <div class="ascii-diagram">
+&eta;
+|
+|  Step decay          Cosine annealing        Warmup + cosine
+|  ______                  __                       __
+|        |___             /  \___                  / \___
+|            |___        /       \___              /      \___
+|                |___   /             \___        /            \___
++---------------------&gt; step        +------------&gt; step  ^warmup  +--&gt; step
+      drops at fixed          smooth decay              linear ramp
+      milestones              to near zero               then cosine decay
+                </div>
+
+                <h3>Adagrad's Vanishing Learning Rate vs. RMSprop</h3>
+                <div class="ascii-diagram">
+Effective step size (&eta; / &radic;accumulated_g&sup2;) over training
+
+Adagrad: monotonically shrinks    RMSprop: stabilizes / can recover
+                                   (exponential average "forgets")
+
+step                               step
+size                               size
+ |\                                 |\
+ | \                                | \___
+ |  \                               |     \_______
+ |   \___                           |             \____/\____ <- can rise
+ |       \______________            |                         again if
+ |                      \___        |                         recent grads
+ +--------------------------&gt; t     +------------------------&gt; t   shrink
+    can reach ~0, halting              stays adaptive throughout
+    learning long before done          training, no permanent decay
+                </div>
+
+                <h3>Bias Correction's Effect on Adam's Early Steps</h3>
+                <div class="ascii-diagram">
+m_t (uncorrected)              m&#770;_t (bias-corrected)
+
+value                          value
+ |                              |______________ true E[g]
+ |          ___________         |  /
+ |      ___/     true E[g]      | /
+ |   __/                        |/
+ |__/                           +--------------------&gt; t
+ +--------------------------&gt; t    correction removes the
+    starts near 0, slowly          near-zero start, matching
+    ramps up to true value         the true gradient mean
+    (biased low early on)          from the first few steps
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: One Step of Vanilla SGD</h3>
+                <p>A single scalar parameter <code>&theta; = 5.0</code>, learning rate <code>&eta; = 0.1</code>, and computed gradient <code>g = 2.0</code>:</p>
+                <div class="math">
+&theta;_new = &theta; - &eta; &middot; g = 5.0 - 0.1(2.0) = 5.0 - 0.2 = 4.8
+                </div>
+
+                <h3>Example 2: Three Steps of Momentum, by Hand</h3>
+                <p>Same starting point <code>&theta;_0 = 5.0</code>, <code>&eta; = 0.1</code>, <code>&beta; = 0.9</code>, gradient constant at <code>g = 2.0</code> each step (a simplification to show accumulation):</p>
+                <div class="math">
+Step 1: v_1 = 0.9(0) + 2.0 = 2.0        &theta;_1 = 5.0 - 0.1(2.0) = 4.80
+Step 2: v_2 = 0.9(2.0) + 2.0 = 3.80     &theta;_2 = 4.80 - 0.1(3.80) = 4.42
+Step 3: v_3 = 0.9(3.80) + 2.0 = 5.42    &theta;_3 = 4.42 - 0.1(5.42) = 3.878
+
+Compare to plain SGD after 3 steps with the same constant gradient:
+&theta;_3(SGD) = 5.0 - 3(0.1)(2.0) = 4.40
+
+Momentum has moved FURTHER (3.878 vs 4.40) because velocity
+accumulated across steps under a consistently-signed gradient --
+exactly the acceleration effect momentum is designed to produce.
+                </div>
+
+                <h3>Example 3: Adam's First Update Step, in Full</h3>
+                <p><code>&theta;_0 = 1.0</code>, <code>g_1 = 0.4</code>, <code>&beta;1 = 0.9</code>, <code>&beta;2 = 0.999</code>, <code>&eta; = 0.001</code>, <code>&epsilon; = 1e-8</code>:</p>
+                <div class="math">
+m_1 = 0.9(0) + 0.1(0.4)  = 0.04
+v_1 = 0.999(0) + 0.001(0.4)&sup2; = 0.001(0.16) = 0.00016
+
+Bias correction (t=1):
+m&#770;_1 = 0.04 / (1 - 0.9^1)   = 0.04 / 0.1    = 0.400
+v&#770;_1 = 0.00016 / (1 - 0.999^1) = 0.00016 / 0.001 = 0.160
+
+Update:
+&theta;_1 = 1.0 - 0.001 &middot; 0.400 / (&radic;0.160 + 1e-8)
+         = 1.0 - 0.001 &middot; 0.400 / 0.4000
+         = 1.0 - 0.001 &middot; 1.0000
+         = 0.999
+
+Notice m&#770;_1 exactly equals g_1 after correction on step 1 --
+a useful sanity check, since with only one observation the
+"moving average" IS the single gradient it has seen.
+                </div>
+
+                <h3>Example 4: Learning Rate Too High Causes Divergence</h3>
+                <p>Minimizing <code>L(&theta;) = &theta;&sup2;</code> (gradient <code>g = 2&theta;</code>) starting at <code>&theta;_0 = 1.0</code> with <code>&eta; = 1.1</code>:</p>
+                <div class="math">
+&theta;_1 = 1.0 - 1.1(2 &middot; 1.0)   = 1.0 - 2.2  = -1.2
+&theta;_2 = -1.2 - 1.1(2 &middot; -1.2) = -1.2 + 2.64 =  1.44
+&theta;_3 = 1.44 - 1.1(2 &middot; 1.44) = 1.44 - 3.168 = -1.728
+
+|&theta;| is GROWING each step (1.0 -&gt; 1.2 -&gt; 1.44 -&gt; 1.728, a
+factor of 1.2 each time) instead of shrinking toward the true
+minimum at &theta;=0 -- textbook divergence from an oversized
+learning rate on this simple quadratic.
+                </div>
+
+                <h3>Example 5: Cosine Annealing Schedule Values</h3>
+                <p><code>&eta;_max = 0.1</code>, <code>&eta;_min = 0.0</code>, <code>T = 100</code> steps total; computing <code>&eta;</code> at a few checkpoints:</p>
+                <div class="math">
+t=0:   &eta; = 0.5(0.1)(1 + cos(0))       = 0.5(0.1)(2)     = 0.100
+t=25:  &eta; = 0.5(0.1)(1 + cos(&pi;/4))    &asymp; 0.5(0.1)(1.707) &asymp; 0.0854
+t=50:  &eta; = 0.5(0.1)(1 + cos(&pi;/2))    = 0.5(0.1)(1)     = 0.050
+t=75:  &eta; = 0.5(0.1)(1 + cos(3&pi;/4))   &asymp; 0.5(0.1)(0.293) &asymp; 0.0146
+t=100: &eta; = 0.5(0.1)(1 + cos(&pi;))      = 0.5(0.1)(0)     = 0.000
+
+The learning rate falls smoothly and symmetrically, spending
+proportionally more time near &eta;_max and &eta;_min than in the middle.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>SGD as a Nearsighted Hiker</h3>
+                <p>Plain SGD is a hiker in thick fog who can feel only the slope directly underfoot and takes a step of fixed length in the steepest downhill direction, every single time, with no memory of where they've been. Effective, but easily fooled into zig-zagging back and forth across a narrow ravine instead of walking efficiently along its length.</p>
+
+                <h3>Momentum as a Bowling Ball, Not a Feather</h3>
+                <p>A feather dropped into a valley falls straight down and stops the instant the slope evens out. A heavy bowling ball released at the same spot keeps rolling because of its accumulated momentum — it smooths over small bumps and dips, carries through short flat stretches, and settles into the true bottom of the valley rather than getting stuck in the first shallow dip it meets. That's exactly what the velocity term in momentum does to noisy, bumpy loss surfaces.</p>
+
+                <h3>Adaptive Methods as Adjustable Suspension</h3>
+                <p>Think of a car's suspension that stiffens or softens per-wheel based on how much that wheel has been jolted recently. A wheel driving over consistently rough terrain (parameters with large, volatile gradients) gets softer, more cautious suspension (a smaller effective learning rate); a wheel on consistently smooth terrain (parameters with small, rare gradients) gets stiffer, more responsive suspension (a larger effective learning rate). Each wheel adapts independently — exactly what Adagrad, RMSprop, and Adam do per-parameter.</p>
+
+                <h3>Adam as a Hiker with Both Momentum and a Smart Altimeter</h3>
+                <p>Adam is the hiker from the SGD analogy, but now equipped with two extra tools: a sense of recent travel direction (the first moment, smoothing the path like momentum) and a personal terrain-roughness gauge for every direction they might step (the second moment, shrinking steps in directions that have recently been wild and unpredictable). Together, these let the hiker move confidently and quickly even across mixed terrain, without needing to manually study a map in advance.</p>
+
+                <h3>Learning Rate Schedules as Braking Into a Parking Spot</h3>
+                <p>Driving into a parking spot, you don't maintain full speed and then slam the brakes at the last instant — you gradually slow down as you approach the target, so you settle precisely rather than overshooting into the car ahead. A learning rate schedule does the same for training: large steps early to cover ground quickly, and progressively smaller steps as the model approaches a good minimum, to settle in precisely instead of oscillating around it forever.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Vanilla Gradient Descent from Scratch with NumPy</h3>
+                <pre><code>import numpy as np
+
+def gradient_descent(grad_fn, theta0, lr=0.1, n_steps=50):
+    """
+    Minimizes an arbitrary differentiable function via plain GD.
+    grad_fn: callable, returns the gradient at a given theta
+    theta0:  initial parameter vector (numpy array)
+    """
+    theta = theta0.copy()
+    history = [theta.copy()]
+    for _ in range(n_steps):
+        g = grad_fn(theta)
+        theta = theta - lr * g
+        history.append(theta.copy())
+    return theta, history
+
+# Minimize L(theta) = theta[0]^2 + 10*theta[1]^2 (an elongated bowl)
+grad = lambda t: np.array([2 * t[0], 20 * t[1]])
+theta_final, hist = gradient_descent(grad, np.array([5.0, 5.0]), lr=0.05, n_steps=60)
+print(f"Final theta: {theta_final}")
+print(f"Steps taken: {len(hist) - 1}")
+</code></pre>
+
+                <h3>SGD with Momentum, Implemented from Scratch</h3>
+                <pre><code>import numpy as np
+
+def sgd_momentum(grad_fn, theta0, lr=0.05, beta=0.9, n_steps=60):
+    """
+    Classical (Polyak) momentum.
+    v accumulates an exponential moving average of past gradients.
+    """
+    theta = theta0.copy()
+    v = np.zeros_like(theta)
+    history = [theta.copy()]
+    for _ in range(n_steps):
+        g = grad_fn(theta)
+        v = beta * v + g            # accumulate velocity
+        theta = theta - lr * v      # step using velocity, not raw gradient
+        history.append(theta.copy())
+    return theta, history
+
+grad = lambda t: np.array([2 * t[0], 20 * t[1]])
+theta_final, hist = sgd_momentum(grad, np.array([5.0, 5.0]), lr=0.05, beta=0.9, n_steps=60)
+print(f"Final theta (momentum): {theta_final}")
+
+# Momentum reaches a much smaller residual in the same number of
+# steps versus plain gradient descent on the same elongated bowl.
+</code></pre>
+
+                <h3>Adam, Implemented from Scratch (Matches the Derivation Exactly)</h3>
+                <pre><code>import numpy as np
+
+class AdamFromScratch:
+    def __init__(self, params_shape, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8):
+        self.lr, self.beta1, self.beta2, self.eps = lr, beta1, beta2, eps
+        self.m = np.zeros(params_shape)   # first-moment estimate
+        self.v = np.zeros(params_shape)   # second-moment estimate
+        self.t = 0                        # step counter, for bias correction
+
+    def step(self, theta, grad):
+        self.t += 1
+        self.m = self.beta1 * self.m + (1 - self.beta1) * grad
+        self.v = self.beta2 * self.v + (1 - self.beta2) * (grad ** 2)
+
+        m_hat = self.m / (1 - self.beta1 ** self.t)   # bias correction
+        v_hat = self.v / (1 - self.beta2 ** self.t)
+
+        theta = theta - self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
+        return theta
+
+# Minimize the same elongated bowl
+grad_fn = lambda t: np.array([2 * t[0], 20 * t[1]])
+theta = np.array([5.0, 5.0])
+optimizer = AdamFromScratch(theta.shape, lr=0.1)
+
+for step in range(60):
+    g = grad_fn(theta)
+    theta = optimizer.step(theta, g)
+
+print(f"Final theta (Adam): {theta}")
+</code></pre>
+
+                <h3>PyTorch: Comparing Optimizers on the Same Toy Problem</h3>
+                <pre><code>import torch
+
+def build_param():
+    # Elongated-bowl minimum at (0, 0); start far away on both axes
+    return torch.tensor([5.0, 5.0], requires_grad=True)
+
+def loss_fn(theta):
+    return theta[0] ** 2 + 10 * theta[1] ** 2
+
+optimizers = {
+    "SGD":          lambda p: torch.optim.SGD([p], lr=0.05),
+    "SGD+Momentum": lambda p: torch.optim.SGD([p], lr=0.05, momentum=0.9),
+    "RMSprop":      lambda p: torch.optim.RMSprop([p], lr=0.05),
+    "Adam":         lambda p: torch.optim.Adam([p], lr=0.1),
+    "AdamW":        lambda p: torch.optim.AdamW([p], lr=0.1, weight_decay=0.01),
+}
+
+for name, make_opt in optimizers.items():
+    theta = build_param()
+    opt = make_opt(theta)
+    for _ in range(60):
+        opt.zero_grad()
+        loss = loss_fn(theta)
+        loss.backward()
+        opt.step()
+    print(f"{name:14s} -> final theta = {theta.detach().numpy()}, "
+          f"final loss = {loss.item():.6f}")
+</code></pre>
+
+                <h3>Full Training Loop with a Learning Rate Scheduler</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+model = nn.Sequential(
+    nn.Linear(20, 64), nn.ReLU(),
+    nn.Linear(64, 64), nn.ReLU(),
+    nn.Linear(64, 1),
+)
+
+optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-2)
+
+# Cosine annealing across the whole training run
+n_epochs = 30
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+    optimizer, T_max=n_epochs, eta_min=1e-6
+)
+
+criterion = nn.MSELoss()
+X = torch.randn(256, 20)
+y = torch.randn(256, 1)
+
+for epoch in range(n_epochs):
+    model.train()
+    optimizer.zero_grad()
+
+    preds = model(X)
+    loss = criterion(preds, y)
+    loss.backward()
+
+    # Gradient clipping is common alongside adaptive optimizers
+    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+
+    optimizer.step()
+    scheduler.step()
+
+    current_lr = scheduler.get_last_lr()[0]
+    if epoch % 5 == 0:
+        print(f"Epoch {epoch:2d}  loss={loss.item():.4f}  lr={current_lr:.6f}")
+</code></pre>
+
+                <h3>Linear Warmup Followed by Cosine Decay (Common for Transformers)</h3>
+                <pre><code>import math
+import torch
+
+def make_warmup_cosine_scheduler(optimizer, warmup_steps, total_steps, min_lr_ratio=0.0):
+    """
+    Returns a LambdaLR that:
+      - linearly ramps the LR from 0 to base_lr over warmup_steps
+      - then follows a cosine decay down to min_lr_ratio * base_lr
+    """
+    def lr_lambda(step):
+        if step < warmup_steps:
+            return step / max(1, warmup_steps)
+        progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+        progress = min(progress, 1.0)
+        cosine = 0.5 * (1 + math.cos(math.pi * progress))
+        return min_lr_ratio + (1 - min_lr_ratio) * cosine
+
+    return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+
+model = torch.nn.Linear(10, 1)
+optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)
+scheduler = make_warmup_cosine_scheduler(optimizer, warmup_steps=100, total_steps=1000)
+
+for step in range(1000):
+    optimizer.zero_grad()
+    x = torch.randn(32, 10)
+    y = torch.randn(32, 1)
+    loss = torch.nn.functional.mse_loss(model(x), y)
+    loss.backward()
+    optimizer.step()
+    scheduler.step()
+    if step % 200 == 0:
+        print(f"step={step:4d}  lr={scheduler.get_last_lr()[0]:.6f}")
+</code></pre>
+
+                <h3>Diagnosing a Diverging Run: Learning Rate Range Test</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+def lr_range_test(model_fn, X, y, min_lr=1e-6, max_lr=1.0, n_steps=100):
+    """
+    Exponentially ramps the LR from min_lr to max_lr over n_steps and
+    records the loss at each step -- the classic Leslie Smith LR range test.
+    The chosen LR is typically just before the loss starts climbing sharply.
+    """
+    model = model_fn()
+    optimizer = torch.optim.SGD(model.parameters(), lr=min_lr)
+    criterion = nn.MSELoss()
+
+    gamma = (max_lr / min_lr) ** (1 / n_steps)
+    lrs, losses = [], []
+
+    for step in range(n_steps):
+        optimizer.zero_grad()
+        loss = criterion(model(X), y)
+        loss.backward()
+        optimizer.step()
+
+        lrs.append(optimizer.param_groups[0]["lr"])
+        losses.append(loss.item())
+
+        for group in optimizer.param_groups:
+            group["lr"] *= gamma   # exponentially increase LR each step
+
+    return lrs, losses
+
+X, y = torch.randn(128, 10), torch.randn(128, 1)
+model_fn = lambda: nn.Linear(10, 1)
+lrs, losses = lr_range_test(model_fn, X, y)
+
+# Find the LR just before the minimum loss (a common heuristic:
+# pick the point where the loss is still decreasing fastest)
+best_idx = losses.index(min(losses))
+print(f"Loss minimized near lr={lrs[best_idx]:.5f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does the momentum term in SGD with momentum primarily fix?
+                        <ol type="a">
+                            <li>The vanishing gradient problem in deep networks</li>
+                            <li>Zig-zagging and slow progress along elongated loss surfaces</li>
+                            <li>Overfitting on the training set</li>
+                            <li>The need to choose a learning rate</li>
+                        </ol>
+                    </li>
+                    <li>Why does Adagrad's effective learning rate shrink toward zero over long training runs?
+                        <ol type="a">
+                            <li>It uses an exponential moving average that decays too fast</li>
+                            <li>It accumulates the sum of ALL past squared gradients, which only grows</li>
+                            <li>The learning rate is manually decayed every epoch</li>
+                            <li>Gradients themselves shrink as loss decreases</li>
+                        </ol>
+                    </li>
+                    <li>What two moving averages does Adam maintain?
+                        <ol type="a">
+                            <li>The mean and median of the loss</li>
+                            <li>An exponential moving average of the gradient and of the squared gradient</li>
+                            <li>The maximum and minimum gradient seen so far</li>
+                            <li>The training and validation loss</li>
+                        </ol>
+                    </li>
+                    <li>Why does Adam apply bias correction to its moment estimates?
+                        <ol type="a">
+                            <li>To prevent gradient explosion</li>
+                            <li>Because m_0 and v_0 are initialized at zero, biasing early estimates toward zero</li>
+                            <li>To make the learning rate schedule cosine-shaped</li>
+                            <li>To enable mixed-precision training</li>
+                        </ol>
+                    </li>
+                    <li>What is the key difference between Adam and AdamW?
+                        <ol type="a">
+                            <li>AdamW does not use momentum</li>
+                            <li>AdamW decouples weight decay from the adaptive gradient-based update</li>
+                            <li>AdamW does not require a learning rate</li>
+                            <li>AdamW only works with convolutional networks</li>
+                        </ol>
+                    </li>
+                    <li>In Nesterov Accelerated Gradient, where is the gradient evaluated?
+                        <ol type="a">
+                            <li>At the current parameter position</li>
+                            <li>At a "look-ahead" position obtained by applying the current momentum first</li>
+                            <li>At the average of the last 10 positions</li>
+                            <li>At a randomly perturbed position</li>
+                        </ol>
+                    </li>
+                    <li>What is the purpose of a learning rate warmup period?
+                        <ol type="a">
+                            <li>To make training run faster overall</li>
+                            <li>To avoid large, destabilizing updates early on when gradient/moment statistics are still unreliable</li>
+                            <li>To increase the batch size gradually</li>
+                            <li>To replace the need for a loss function</li>
+                        </ol>
+                    </li>
+                    <li>A mini-batch gradient is described as an "unbiased estimator" of the true gradient. What does this mean?
+                        <ol type="a">
+                            <li>It always equals the true gradient exactly</li>
+                            <li>Its expected value equals the true full-dataset gradient, though any single estimate is noisy</li>
+                            <li>It has zero variance</li>
+                            <li>It ignores outlier examples</li>
+                        </ol>
+                    </li>
+                    <li>If the learning rate is set far too high, what is the most likely symptom during training?
+                        <ol type="a">
+                            <li>Training loss decreases very slowly but steadily</li>
+                            <li>Training loss oscillates wildly or diverges to very large / NaN values</li>
+                            <li>Training loss becomes exactly zero after one step</li>
+                            <li>The optimizer automatically corrects the learning rate</li>
+                        </ol>
+                    </li>
+                    <li>Which optimizer choice is generally most appropriate as a strong, low-tuning-effort default for training a transformer from scratch?
+                        <ol type="a">
+                            <li>Plain vanilla SGD with no momentum or schedule</li>
+                            <li>AdamW with a warmup-then-decay learning rate schedule</li>
+                            <li>Adagrad with a fixed learning rate</li>
+                            <li>Batch gradient descent using the full dataset each step</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Implement RMSprop from Scratch:</strong> Write an RMSprop class in pure NumPy that matches the derivation in this chapter, and verify its trajectory on the elongated-bowl toy problem qualitatively matches PyTorch's <code>torch.optim.RMSprop</code>.</li>
+                    <li><strong>Optimizer Race:</strong> On the same elongated-bowl loss surface, run SGD, SGD+momentum, RMSprop, and Adam for a fixed number of steps and plot each trajectory's distance-to-minimum over time on one chart.</li>
+                    <li><strong>Bias Correction Ablation:</strong> Implement Adam both with and without the bias-correction step, and empirically show the difference in early-step behavior on a toy problem with few steps.</li>
+                    <li><strong>Learning Rate Range Test:</strong> Implement the LR range test from this chapter on a small feedforward network trained on synthetic data, and plot loss vs. learning rate on a log-x axis to visually identify a good learning rate.</li>
+                    <li><strong>Cosine Schedule from Scratch:</strong> Implement the cosine annealing formula manually (no scheduler class) and verify it produces the same learning rate sequence as <code>torch.optim.lr_scheduler.CosineAnnealingLR</code>.</li>
+                    <li><strong>Gradient Clipping Demo:</strong> Construct a scenario (e.g., a recurrent computation over many steps) that produces exploding gradients, then show that <code>clip_grad_norm_</code> stabilizes training while removing it causes divergence.</li>
+                    <li><strong>Adam vs. AdamW on Regularization:</strong> Train two identical models — one with Adam plus L2 penalty added to the loss, one with AdamW plus equivalent <code>weight_decay</code> — and compare the resulting weight norms after training.</li>
+                    <li><strong>Momentum Coefficient Sweep:</strong> Train the same model with <code>beta=[0.0, 0.5, 0.9, 0.99]</code> in SGD with momentum and plot the loss curves to observe under-damped vs. over-damped behavior.</li>
+                    <li><strong>Batch Size vs. Learning Rate:</strong> Train a small classifier at batch sizes 16, 128, and 1024, scaling the learning rate linearly with batch size, and compare final validation accuracy across the three runs.</li>
+                    <li><strong>Custom Warmup Scheduler:</strong> Implement the linear-warmup-then-cosine-decay scheduler from this chapter as a <code>torch.optim.lr_scheduler.LambdaLR</code> and confirm the learning rate curve visually matches the "Warmup + cosine" ASCII diagram.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Optimizer Benchmark Suite:</strong> Build a script that trains the same CNN architecture on a small image dataset (e.g., a subset of CIFAR-10) under SGD+momentum, RMSprop, Adam, and AdamW, each with its own tuned learning rate, and produce a comparison report of convergence speed and final test accuracy.</li>
+                    <li><strong>Learning Rate Scheduler Visualizer:</strong> Build a small tool that plots step decay, cosine annealing, one-cycle, and warmup+cosine schedules side by side for user-specified hyperparameters (total steps, warmup length, min/max LR).</li>
+                    <li><strong>From-Scratch Optimizer Library:</strong> Implement SGD, Momentum, Nesterov, Adagrad, RMSprop, and Adam as a small NumPy-only library with a common interface (<code>step(theta, grad)</code>), then validate each against its PyTorch counterpart on several toy loss surfaces.</li>
+                    <li><strong>Divergence Detector:</strong> Build a training-loop wrapper that monitors gradient norms and loss values in real time, automatically reducing the learning rate (or halting) when it detects signs of divergence (NaN loss, exploding gradient norm, or sustained loss increase).</li>
+                    <li><strong>Fine-Tuning Pipeline with Layer-Wise LR Decay:</strong> Build a fine-tuning script for a pretrained model that assigns progressively smaller learning rates to earlier layers (layer-wise LR decay) using AdamW, and compare against a single global learning rate.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Derive the momentum update rule and explain, mathematically, why it dampens oscillations on an elongated loss surface.</li>
+                    <li>Walk through the derivation of why Adam's raw moment estimates are biased toward zero early in training, and how the bias-correction terms fix this.</li>
+                    <li>Explain the practical difference between Adam with L2 regularization added to the gradient versus AdamW's decoupled weight decay. Why do they behave differently?</li>
+                    <li>Why does Adagrad's learning rate monotonically shrink, and how does RMSprop's exponential moving average avoid the same problem?</li>
+                    <li>What is the "linear scaling rule" for learning rate and batch size, and why does increasing batch size typically justify a larger learning rate?</li>
+                    <li>Why is a learning rate warmup period often necessary when training transformers with Adam or AdamW, but less critical for plain SGD on small CNNs?</li>
+                    <li>Compare the convergence guarantees of gradient descent versus Nesterov momentum on convex functions. What rate does each achieve?</li>
+                    <li>Explain why an unbiased gradient estimator (mini-batch SGD) is still useful for optimization even though any single mini-batch gradient is noisy.</li>
+                    <li>How does gradient clipping interact with adaptive optimizers like Adam, and why is it still commonly used even though Adam already scales per-parameter?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement the Adam optimizer from scratch in NumPy, including bias correction, and validate it against <code>torch.optim.Adam</code> on a toy quadratic loss.</li>
+                    <li>Write a function that implements cosine annealing with warmup as a raw Python function of the current step, without using any scheduler library.</li>
+                    <li>Given a PyTorch model and optimizer, write code to log the gradient norm at every step and detect the first step at which it exceeds a given threshold (a simple exploding-gradient detector).</li>
+                    <li>Implement gradient clipping by global norm from scratch (without <code>torch.nn.utils.clip_grad_norm_</code>) given a list of parameter gradients.</li>
+                    <li>Write code to save and later restore full optimizer state (not just model weights) so that training can resume with momentum/moment buffers intact.</li>
+                    <li>Implement a simple learning-rate-range-test function that returns the learning rate at which loss is decreasing most steeply, given a model and a small batch of data.</li>
+                    <li>Given a training loop using Adam, modify it to implement layer-wise learning rate decay, applying a smaller learning rate to earlier layers of a multi-layer network.</li>
+                    <li>Write code that reproduces the bias-correction derivation numerically: simulate <code>m_t</code> for a constant gradient over many steps and confirm <code>E[m_t] = E[g](1 - &beta;1^t)</code> empirically.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A training run's loss becomes NaN after a few hundred steps with Adam at <code>lr=0.01</code>. What are the first three things you would check, and what would you try first?
+                        <pre><code>optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+for epoch in range(100):
+    for x, y in dataloader:
+        optimizer.zero_grad()
+        loss = criterion(model(x), y)
+        loss.backward()
+        optimizer.step()</code></pre>
+                    </li>
+                    <li>Why does this training loop never actually update the learning rate, despite the scheduler being created correctly?
+                        <pre><code>scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=50)
+for epoch in range(50):
+    train_one_epoch(model, optimizer)
+    # scheduler.step() is missing here</code></pre>
+                    </li>
+                    <li>This model trains fine for a few epochs, then loss suddenly spikes and never recovers. What optimizer-related cause would you investigate first, and what fix would you try?
+                        <pre><code>optimizer = torch.optim.Adam(model.parameters(), lr=3e-3)
+# no gradient clipping, sequence length grows over training</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Forgetting <code>optimizer.zero_grad()</code></td>
+                            <td>PyTorch accumulates gradients into <code>.grad</code> across backward calls by default, so gradients silently sum across batches</td>
+                            <td>Call <code>zero_grad()</code> before every <code>backward()</code>, or use <code>set_to_none=True</code> for a minor speedup</td>
+                        </tr>
+                        <tr>
+                            <td>Using the same learning rate for SGD and Adam</td>
+                            <td>Adam's per-parameter scaling means it typically needs a much smaller learning rate (often 1e-3 to 1e-4) than SGD (often 1e-1 to 1e-2)</td>
+                            <td>Tune learning rate per-optimizer; do not copy an SGD learning rate directly into Adam or vice versa</td>
+                        </tr>
+                        <tr>
+                            <td>Adding L2 regularization to the loss when using Adam and expecting it to behave like weight decay</td>
+                            <td>Adam divides the L2 gradient term by the adaptive second-moment estimate, distorting the intended uniform shrinkage</td>
+                            <td>Use AdamW with its dedicated <code>weight_decay</code> parameter, which applies decoupled decay correctly</td>
+                        </tr>
+                        <tr>
+                            <td>Skipping learning rate warmup when fine-tuning or training transformers with Adam</td>
+                            <td>Early updates use unreliable moment estimates; large unwarmed-up steps can destabilize or even diverge training</td>
+                            <td>Ramp the learning rate linearly from ~0 over the first few hundred/thousand steps before applying the main schedule</td>
+                        </tr>
+                        <tr>
+                            <td>Not calling <code>scheduler.step()</code> after <code>optimizer.step()</code></td>
+                            <td>The learning rate schedule never advances, silently training at a constant (often wrong) learning rate the whole run</td>
+                            <td>Always pair each training step with the corresponding scheduler step, in the correct order (optimizer first, then scheduler)</td>
+                        </tr>
+                        <tr>
+                            <td>Choosing an arbitrarily high learning rate "to train faster"</td>
+                            <td>Oversized steps overshoot minima, causing loss to oscillate or diverge outright — the opposite of faster training</td>
+                            <td>Run a learning rate range test, or start conservative and increase gradually while monitoring the loss curve</td>
+                        </tr>
+                        <tr>
+                            <td>Never clipping gradients in RNNs or deep transformers</td>
+                            <td>Occasional very large gradients (exploding gradients) can produce a single catastrophic update that derails an otherwise stable run</td>
+                            <td>Apply <code>clip_grad_norm_</code> (typically max_norm 1.0&ndash;5.0) as standard practice for recurrent and very deep models</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming Adam always outperforms SGD+momentum</td>
+                            <td>SGD with momentum and a well-tuned schedule frequently generalizes better than Adam for large-scale CNN image classification, despite Adam converging faster initially</td>
+                            <td>Benchmark both when compute allows, especially for vision tasks trained from scratch</td>
+                        </tr>
+                        <tr>
+                            <td>Only saving model weights, not optimizer state, when checkpointing</td>
+                            <td>Resuming training without momentum/moment buffers restarts optimizer "memory" from zero, causing a visible loss spike at resume</td>
+                            <td>Save and restore <code>optimizer.state_dict()</code> (and scheduler state) alongside model weights</td>
+                        </tr>
+                        <tr>
+                            <td>Interpreting a fast initial loss drop as evidence of a good learning rate</td>
+                            <td>An overly large learning rate can produce a fast initial drop followed by oscillation or divergence later in training</td>
+                            <td>Judge learning rate quality over the full training curve, not just the first few steps</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+OPTIMIZERS CHEAT SHEET
+=======================
+
+VANILLA SGD:
+theta = theta - lr * g
+
+MOMENTUM:
+v = beta*v + g
+theta = theta - lr*v
+
+ADAGRAD:
+G += g^2
+theta = theta - lr/(sqrt(G)+eps) * g        (LR shrinks forever)
+
+RMSPROP:
+E[g^2] = gamma*E[g^2] + (1-gamma)*g^2
+theta = theta - lr/(sqrt(E[g^2])+eps) * g   (LR adapts, doesn't vanish)
+
+ADAM:
+m = beta1*m + (1-beta1)*g                   (1st moment)
+v = beta2*v + (1-beta2)*g^2                 (2nd moment)
+m_hat = m / (1 - beta1^t)                   (bias correction)
+v_hat = v / (1 - beta2^t)
+theta = theta - lr * m_hat / (sqrt(v_hat)+eps)
+
+ADAMW:
+theta = theta - lr*m_hat/(sqrt(v_hat)+eps) - lr*weight_decay*theta
+   (weight decay decoupled from the adaptive gradient step)
+
+DEFAULTS: beta1=0.9  beta2=0.999  eps=1e-8  lr(Adam)~1e-3  lr(SGD)~1e-1
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Gradient descent:</strong> <code>&theta; := &theta; - &eta;g</code> — the baseline every other optimizer refines</li>
+                    <li><strong>Momentum:</strong> exponentially weighted sum of past gradients, <code>v_t = &Sigma;&beta;^k g_(t-k)</code>, accelerates consistent directions</li>
+                    <li><strong>Adagrad's flaw:</strong> accumulates squared gradients forever, so effective LR &rarr; 0 monotonically</li>
+                    <li><strong>RMSprop's fix:</strong> exponential moving average instead of a running sum, so old gradients are "forgotten"</li>
+                    <li><strong>Adam:</strong> first moment (direction) &divide; second moment (per-parameter scale), both bias-corrected</li>
+                    <li><strong>AdamW:</strong> weight decay applied directly to &theta;, not mixed into the gradient before adaptive scaling</li>
+                    <li><strong>Cosine annealing:</strong> <code>&eta;_t = &eta;_min + 0.5(&eta;_max-&eta;_min)(1+cos(t&pi;/T))</code></li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Momentum remembers direction, adaptive methods remember magnitude"</strong> — the first moment (mean of gradients) gives you where to go; the second moment (mean of squared gradients) tells you how confidently/quickly to go there per-parameter.</li>
+                    <li><strong>"Adagrad only adds, RMSprop also forgets"</strong> — the single-word distinction between a permanently shrinking learning rate and an adaptive, recoverable one.</li>
+                    <li><strong>Adam = Momentum + RMSprop + bias correction</strong> — literally the two prior ideas combined, plus a fix for their shared zero-initialization bias.</li>
+                    <li><strong>"AdamW decouples what Adam accidentally coupled"</strong> — weight decay should shrink every weight by the same proportion; mixing it into the gradient before dividing by &radic;v&#770; breaks that uniformity.</li>
+                    <li><strong>Warmup exists because early statistics lie</strong> — moment estimates need a few steps of real data before they're trustworthy enough to drive a full-sized update.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Tune the Learning Rate Before Anything Else</h4>
+                    <p>Across nearly every practical deep learning project, the learning rate (and its schedule) matters more than the choice between reasonable optimizer variants. Before experimenting with exotic optimizers, run a learning rate range test and confirm you are training on a well-behaved LR for your current setup.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Adam's Fast Early Progress Can Mask Poor Generalization</h4>
+                    <p>Adam often drives training loss down faster than SGD+momentum, which can be mistaken for a "better" run. Always compare optimizers on held-out validation/test performance at convergence, not just on how quickly training loss initially drops.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Basic SGD:</strong> <code>torch.optim.SGD(params, lr=0.01)</code></li>
+                        <li><strong>SGD + momentum:</strong> <code>torch.optim.SGD(params, lr=0.01, momentum=0.9)</code></li>
+                        <li><strong>Adam:</strong> <code>torch.optim.Adam(params, lr=1e-3, betas=(0.9, 0.999))</code></li>
+                        <li><strong>AdamW (preferred with weight decay):</strong> <code>torch.optim.AdamW(params, lr=1e-3, weight_decay=1e-2)</code></li>
+                        <li><strong>Cosine schedule:</strong> <code>torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=n_epochs)</code></li>
+                        <li><strong>Always:</strong> <code>zero_grad()</code> before <code>backward()</code>, clip gradients on RNNs/transformers, checkpoint optimizer state, warm up before large-batch or transformer training</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Loss Functions</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - CNN &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 8: CNN - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: CNN</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 8: CNN</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is a Convolutional Neural Network?</h3>
+                <p>A <strong>Convolutional Neural Network (CNN)</strong> is a class of neural network architecture built around a single core operation — the <strong>convolution</strong> — applied to grid-structured data such as images, audio spectrograms, or time series. Where a fully-connected layer treats every input pixel as an independent feature with its own weight, a convolutional layer slides a small, learnable filter (kernel) across the input, reusing the same weights at every spatial location. This one design choice — <strong>weight sharing</strong> — is what makes CNNs practical for images and is the central idea of this chapter.</p>
+
+                <p>A CNN is typically a stack of three kinds of layers, repeated and composed: <strong>convolutional layers</strong> that extract local features, <strong>pooling layers</strong> that downsample and add translation robustness, and <strong>fully-connected layers</strong> at the end that combine the extracted features into a final prediction (classification logits, bounding boxes, segmentation masks, and so on).</p>
+
+                <h3>Why Not Just Use a Fully-Connected Network on Images?</h3>
+                <p>Consider a modest 224&times;224 RGB image. Flattened, that is 224 &times; 224 &times; 3 = 150,528 input values. A single fully-connected layer with just 1,000 hidden units would need over 150 million weights — for one layer, before the network has learned anything about the structure of images at all. Two problems follow directly:</p>
+                <ul>
+                    <li><strong>Parameter explosion.</strong> That many parameters need enormous amounts of data to fit without overfitting, and are expensive to store and compute.</li>
+                    <li><strong>No structural prior.</strong> A fully-connected layer treats pixel (0,0) and pixel (223,223) as unrelated variables. It has no built-in notion that nearby pixels are correlated, or that a cat's ear looks like a cat's ear whether it appears in the top-left or bottom-right of the frame.</li>
+                </ul>
+                <p>CNNs bake in two assumptions that are true of almost all natural images: (1) <strong>locality</strong> — a pixel's relevant context is nearby pixels, not the whole image, and (2) <strong>translation invariance</strong> — a useful pattern (an edge, a texture, an eye) is useful wherever it appears in the image. Encoding these assumptions structurally, rather than hoping the network discovers them from data, is what makes CNNs so much more sample-efficient than dense networks for vision tasks.</p>
+
+                <h3>Core Building Blocks</h3>
+                <ul>
+                    <li><strong>Filter / kernel:</strong> a small learnable weight tensor (e.g. 3&times;3&times;C) convolved across the input to produce one output channel</li>
+                    <li><strong>Feature map (activation map):</strong> the output of applying one filter across the entire input</li>
+                    <li><strong>Stride:</strong> the step size the filter moves between applications</li>
+                    <li><strong>Padding:</strong> zeros (or other values) added around the input border to control output size</li>
+                    <li><strong>Pooling:</strong> a fixed (non-learned), downsampling operation — typically max or average — over small spatial windows</li>
+                    <li><strong>Receptive field:</strong> the region of the original input that influences a given output unit</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>The Two Priors CNNs Encode</h4>
+                    <p><strong>Locality:</strong> each output unit only looks at a small neighborhood of the input (the kernel size), not the whole image. <strong>Weight sharing:</strong> the same kernel weights are reused at every spatial position, so a pattern learned in one part of the image is automatically detected everywhere else. Together these cut parameter count by orders of magnitude relative to a dense layer while <em>improving</em> generalization on image data.</p>
+                </div>
+
+                <h3>CNN Layer Types at a Glance</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Layer</th>
+                            <th>Learnable Parameters?</th>
+                            <th>Primary Role</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Convolutional (Conv2d)</td>
+                            <td>Yes (kernel weights + bias)</td>
+                            <td>Extract local spatial features via learned filters</td>
+                        </tr>
+                        <tr>
+                            <td>Activation (ReLU, etc.)</td>
+                            <td>No</td>
+                            <td>Introduce non-linearity between linear operations</td>
+                        </tr>
+                        <tr>
+                            <td>Pooling (Max/Avg)</td>
+                            <td>No</td>
+                            <td>Downsample spatially, add local translation robustness</td>
+                        </tr>
+                        <tr>
+                            <td>Batch Normalization</td>
+                            <td>Yes (scale &#947;, shift &#946;)</td>
+                            <td>Stabilize and accelerate training</td>
+                        </tr>
+                        <tr>
+                            <td>Fully-Connected (Linear)</td>
+                            <td>Yes</td>
+                            <td>Combine global features into final output</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Filter as a Pattern Detector</h3>
+                <p>Think of a 3&times;3 kernel as a tiny template for a shape — say, a vertical edge. Sliding it across the image, the convolution computes, at every location, "how much does the patch of image under the kernel resemble this template?" The result is a <strong>feature map</strong> where bright regions mark where that pattern occurred strongly. A CNN layer typically learns dozens of such filters in parallel, each specializing in a different pattern — one for vertical edges, one for horizontal edges, one for a particular color transition, and so on.</p>
+
+                <h3>Hierarchical Feature Composition</h3>
+                <p>Early convolutional layers, operating directly on pixels, tend to learn low-level features: edges, color blobs, simple textures. Because each subsequent layer's receptive field covers a larger patch of the original image (it operates on the outputs of the previous layer, which are themselves summaries of a neighborhood), deeper layers can compose these primitives into increasingly abstract concepts — corners and curves in the middle layers, then object parts (an eye, a wheel), and finally, near the top of the network, whole-object representations.</p>
+
+                <div class="ascii-diagram">
+Layer depth  ->  1            2              3               4
+Feature type ->  edges    ->  textures   ->  object parts -> whole objects
+Receptive
+field size   ->  3x3      ->  7x7        ->  15x15         -> 32x32+
+                (small)                                        (large,
+                                                             covers most
+                                                             of the image)
+                </div>
+
+                <h3>Pooling as "Zooming Out"</h3>
+                <p>Max pooling asks, within each small window, "was this pattern present <em>anywhere</em> in this neighborhood?" and discards exactly where within the window it fired. This deliberate loss of precise position is what buys <strong>local translation invariance</strong> — shifting the input by a pixel or two barely changes the pooled output, which is exactly the robustness you want for recognizing "there is a cat" regardless of exactly which pixels the cat's whiskers land on.</p>
+
+                <h3>Why Weight Sharing Is the Whole Trick</h3>
+                <p>Imagine training a detector for "vertical edge" using one set of weights at the top-left of the image and a completely separate, independently-learned set of weights at the bottom-right. Not only would this need far more data and parameters, it would also fail to generalize a pattern learned in one location to the same pattern appearing elsewhere. Convolution instead insists: <em>it's the same detector, just re-applied everywhere.</em> That constraint is a strong, useful piece of prior knowledge about images, not a limitation.</p>
+
+                <div class="info-box tip">
+                    <h4>Intuition Check</h4>
+                    <p>If you shifted every pixel in a photo two positions to the right, a well-trained CNN's predicted class should barely change. A fully-connected network with no such structural prior has no such guarantee — it must relearn the pattern for every possible position from scratch, at massive parameter cost.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1959</td>
+                            <td>Hubel and Wiesel discover simple and complex cells in the cat visual cortex, showing that biological vision is organized hierarchically with local receptive fields — the biological inspiration for convolutional architectures</td>
+                        </tr>
+                        <tr>
+                            <td>1980</td>
+                            <td>Kunihiko Fukushima proposes the <strong>Neocognitron</strong>, an early hierarchical, convolution-like architecture for pattern recognition with alternating simple/complex layers</td>
+                        </tr>
+                        <tr>
+                            <td>1989</td>
+                            <td>Yann LeCun applies backpropagation to a convolutional architecture for handwritten digit recognition (the precursor to LeNet), trained end-to-end</td>
+                        </tr>
+                        <tr>
+                            <td>1998</td>
+                            <td>LeCun et al. publish <strong>LeNet-5</strong>, a 7-layer CNN that reads handwritten digits and is deployed commercially for reading checks in the United States</td>
+                        </tr>
+                        <tr>
+                            <td>2009</td>
+                            <td>Fei-Fei Li and collaborators release <strong>ImageNet</strong>, a 14-million-image labeled dataset that becomes the standard benchmark driving the next decade of vision research</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>Krizhevsky, Sutskever, and Hinton's <strong>AlexNet</strong> wins the ImageNet competition by a huge margin, trained on GPUs with ReLU activations and dropout — the moment deep CNNs became the dominant approach in computer vision</td>
+                        </tr>
+                        <tr>
+                            <td>2014</td>
+                            <td>Simonyan and Zisserman's <strong>VGGNet</strong> shows that stacking many small 3&times;3 filters outperforms fewer large filters; Szegedy et al. release <strong>GoogLeNet/Inception</strong> with multi-branch modules</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>He et al. introduce <strong>ResNet</strong> with residual (skip) connections, enabling training of networks over 100 layers deep by letting gradients flow around blocks</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Ioffe and Szegedy introduce <strong>Batch Normalization</strong>, dramatically stabilizing and accelerating CNN training</td>
+                        </tr>
+                        <tr>
+                            <td>2017</td>
+                            <td>Howard et al. release <strong>MobileNet</strong>, using depthwise separable convolutions to bring CNNs to mobile and embedded devices</td>
+                        </tr>
+                        <tr>
+                            <td>2020</td>
+                            <td>Dosovitskiy et al. introduce the <strong>Vision Transformer (ViT)</strong>, showing that attention-based architectures can match or exceed CNNs at scale — beginning an ongoing coexistence rather than a wholesale replacement of convolution</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>LeCun's LeNet-5 was reading roughly 10&ndash;20% of all checks deposited in the United States by the late 1990s — one of the earliest large-scale commercial deployments of a deep neural network, more than a decade before "deep learning" became a household phrase.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>A Typical CNN Pipeline</h3>
+                <div class="ascii-diagram">
+1. Collect &amp; label image dataset
+   |
+   v
+2. Split: train / validation / test
+   |
+   v
+3. Preprocessing &amp; augmentation
+   (resize, normalize, random crop/flip)
+   |
+   v
+4. Build architecture
+   (conv -&gt; norm -&gt; activation -&gt; pool, repeated)
+   |
+   v
+5. Choose loss + optimizer
+   (cross-entropy + Adam/SGD)
+   |
+   v
+6. Train with mini-batches, monitor val loss
+   |
+   v
+7. Tune: learning rate, augmentation, regularization
+   |
+   v
+8. Evaluate on held-out test set
+   (accuracy, precision/recall, confusion matrix)
+   |
+   v
+9. Export (ONNX/TorchScript), optimize for inference
+   |
+   v
+10. Deploy + monitor for input distribution drift
+                </div>
+
+                <h3>Computing Output Spatial Size</h3>
+                <p>Given an input of spatial size <code>W</code>, a kernel of size <code>K</code>, padding <code>P</code>, and stride <code>S</code>, the output size along that dimension is:</p>
+                <div class="math">
+W_out = floor( (W - K + 2P) / S ) + 1
+                </div>
+                <p>This formula (derived fully in Mathematics) is the workhorse every CNN engineer uses to make sure tensor shapes line up between layers before ever running the code.</p>
+
+                <h3>"Same" vs. "Valid" Padding</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Padding Mode</th>
+                            <th>Effect on Output Size</th>
+                            <th>When to Use</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Valid (P = 0)</td>
+                            <td>Output shrinks each layer: <code>W - K + 1</code></td>
+                            <td>When controlled shrinkage is desired, or at the network's final layers</td>
+                        </tr>
+                        <tr>
+                            <td>Same (P chosen so output = input, stride 1)</td>
+                            <td>Output spatial size matches input</td>
+                            <td>Deep stacks of conv layers where you want size to change only via pooling/stride, not convolution</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Parameter and FLOP Accounting</h3>
+                <p>For a Conv2d layer with <code>C_in</code> input channels, <code>C_out</code> output channels, and kernel size <code>K &times; K</code>, the parameter count (including one bias per output channel) is:</p>
+                <div class="math">
+params = (K &times; K &times; C_in + 1) &times; C_out
+                </div>
+                <p>This is independent of the spatial size of the input — a direct consequence of weight sharing, and the reason CNNs scale so much better than dense layers to large images.</p>
+
+                <h3>Production Concerns</h3>
+                <ul>
+                    <li><strong>Freeze BatchNorm statistics at inference:</strong> switch the model to <code>eval()</code> mode so running mean/variance (not batch statistics) are used — a very common source of train/inference mismatch bugs</li>
+                    <li><strong>Match preprocessing exactly:</strong> resize, normalization constants (mean/std), and channel order (RGB vs BGR) must be identical between training and serving</li>
+                    <li><strong>Export for inference:</strong> convert to TorchScript or ONNX and fuse Conv+BatchNorm where possible for latency-sensitive deployment</li>
+                    <li><strong>Monitor input distribution drift:</strong> a model trained on daytime photos silently degrades on night-time or synthetic inputs without obvious errors</li>
+                    <li><strong>Batch inference where latency budgets allow</strong> — GPU throughput on convolutions scales favorably with batch size</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Warning: Forgetting model.eval()</h4>
+                    <p>A model left in <code>train()</code> mode at inference time will keep updating BatchNorm running statistics and applying Dropout — producing inconsistent, often visibly worse predictions on a single image or small batch. Always call <code>model.eval()</code> (and wrap inference in <code>torch.no_grad()</code>) before serving.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The 2D Convolution (Cross-Correlation) Operation</h3>
+                <p>Deep learning frameworks implement what is technically <strong>cross-correlation</strong> (no kernel flipping) but universally call it "convolution." For a single-channel input <code>X</code> and kernel <code>W</code> of size <code>K &times; K</code>, the output at position <code>(i, j)</code> is:</p>
+                <div class="math">
+Y[i, j] = &#8721;(m=0 to K-1) &#8721;(n=0 to K-1) X[i+m, j+n] &middot; W[m, n]  +  b
+
+That is: overlay the kernel on the input starting at (i, j),
+multiply element-wise, sum every product, add the bias.
+Slide the kernel by the stride and repeat for every valid (i, j).
+                </div>
+
+                <h3>Multi-Channel Convolution</h3>
+                <p>Real inputs have multiple channels (e.g. 3 for RGB). A kernel for a multi-channel input has matching depth <code>C_in</code>, and the sums extend over channels too — each output channel is produced by its own full <code>K &times; K &times; C_in</code> filter:</p>
+                <div class="math">
+Y[i, j, c_out] = &#8721;(m=0 to K-1) &#8721;(n=0 to K-1) &#8721;(c=0 to C_in-1)
+                     X[i+m, j+n, c] &middot; W[m, n, c, c_out]  +  b[c_out]
+
+C_out independent filters run in parallel, producing
+C_out output channels (feature maps) from C_in input channels.
+                </div>
+
+                <h3>Deriving the Output Spatial Size Formula</h3>
+                <p>Consider one spatial dimension of length <code>W</code>, padded symmetrically by <code>P</code> on each side, giving an effective length <code>W + 2P</code>. A kernel of size <code>K</code> can be placed starting at position 0, and its rightmost valid starting position is where it still fits entirely within the padded input: <code>start + K &le; W + 2P</code>, i.e. <code>start &le; W + 2P - K</code>. With stride <code>S</code>, the valid starting positions are <code>0, S, 2S, ...</code>, so the count of positions is:</p>
+                <div class="math">
+number of valid starts = floor( (W + 2P - K) / S ) + 1
+
+=&gt;  W_out = floor( (W - K + 2P) / S ) + 1
+
+Sanity check: K=3, P=1, S=1, W=32 (classic "same" 3x3 conv)
+  W_out = floor((32 - 3 + 2)/1) + 1 = floor(31) + 1 = 31 + 1 = 32  (unchanged, as expected)
+                </div>
+
+                <h3>Number of Parameters in a Convolutional Layer</h3>
+                <p>Each of the <code>C_out</code> filters has <code>K &times; K &times; C_in</code> learnable weights plus one bias:</p>
+                <div class="math">
+params_per_filter = K &times; K &times; C_in
+total_params       = C_out &times; (K &times; K &times; C_in + 1)
+
+Example: C_in=64, C_out=128, K=3
+  total_params = 128 &times; (3&times;3&times;64 + 1) = 128 &times; 577 = 73,856
+                </div>
+
+                <h3>Max Pooling and Its Gradient</h3>
+                <p>Max pooling over a window <code>R</code> selects the largest activation:</p>
+                <div class="math">
+y = max( x_1, x_2, ..., x_n )   for x_i in window R
+
+Forward: y = max(R)
+Backward (subgradient):
+  &#8706;L/&#8706;x_i = &#8706;L/&#8706;y   if x_i is the argmax of R
+             = 0            otherwise
+
+Only the "winning" input in each window receives gradient;
+the rest are locally flat with respect to this max, so
+gradient does not flow through them for this operation.
+                </div>
+
+                <h3>Average Pooling and Its Gradient</h3>
+                <div class="math">
+y = (1/n) &#8721;(i=1 to n) x_i
+
+Backward:
+  &#8706;L/&#8706;x_i = (1/n) &middot; &#8706;L/&#8706;y     for every x_i in the window
+
+Unlike max pooling, gradient is distributed EQUALLY to every
+input in the window, since every input contributed equally
+to the average.
+                </div>
+
+                <h3>Receptive Field Growth Across Layers</h3>
+                <p>Let <code>r_l</code> be the receptive field size (in input pixels) of a unit at layer <code>l</code>, <code>k_l</code> the kernel size of layer <code>l</code>, and <code>s_i</code> the stride of layer <code>i</code>. The receptive field grows recursively:</p>
+                <div class="math">
+r_l = r_(l-1) + (k_l - 1) &middot; &#8719;(i=1 to l-1) s_i
+
+Base case: r_0 = 1 (a single input pixel)
+
+Example: three stacked 3x3 conv layers, stride 1 throughout
+  r_1 = 1 + (3-1)&middot;1        = 3
+  r_2 = 3 + (3-1)&middot;(1)     = 5
+  r_3 = 5 + (3-1)&middot;(1&middot;1)  = 7
+
+Three 3x3 convolutions give the SAME 7x7 receptive field as one
+7x7 convolution, but with fewer parameters:
+  3&times;(3&times;3) = 27 weights per channel  vs.  7&times;7 = 49 weights per channel
+and with three ReLU non-linearities instead of one -- the
+key argument VGGNet made for stacking small filters.
+                </div>
+
+                <h3>Backpropagation Through a Convolutional Layer</h3>
+                <p>Given the loss gradient with respect to the output feature map, <code>&#8706;L/&#8706;Y</code>, the gradient with respect to the kernel weights is itself a convolution of the input with the output gradient:</p>
+                <div class="math">
+&#8706;L/&#8706;W[m,n] = &#8721;(i,j) &#8706;L/&#8706;Y[i,j] &middot; X[i+m, j+n]
+             = correlate( X, &#8706;L/&#8706;Y )
+
+&#8706;L/&#8706;X[i,j] = &#8721;(m,n) &#8706;L/&#8706;Y[i-m, j-n] &middot; W[m,n]
+             = "full" convolution of &#8706;L/&#8706;Y with the
+               180-degree-rotated kernel W
+
+This is why PyTorch's autograd can differentiate Conv2d
+automatically: the backward pass of a convolution is itself
+expressible as another convolution.
+                </div>
+
+                <h3>Convolution Arithmetic Summary Table</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Meaning</th>
+                            <th>Typical Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>W</td>
+                            <td>Input spatial size (height or width)</td>
+                            <td>224, 32, 28</td>
+                        </tr>
+                        <tr>
+                            <td>K</td>
+                            <td>Kernel (filter) size</td>
+                            <td>3, 5, 7, 11</td>
+                        </tr>
+                        <tr>
+                            <td>P</td>
+                            <td>Padding (per side)</td>
+                            <td>0, 1, 2</td>
+                        </tr>
+                        <tr>
+                            <td>S</td>
+                            <td>Stride</td>
+                            <td>1, 2</td>
+                        </tr>
+                        <tr>
+                            <td>C_in / C_out</td>
+                            <td>Input / output channels</td>
+                            <td>3 (RGB) -&gt; 64 -&gt; 128 -&gt; ...</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Sliding a 3x3 Kernel Over a 5x5 Input (Valid Padding, Stride 1)</h3>
+                <div class="ascii-diagram">
+Input (5x5)                  Kernel (3x3)         Output (3x3)
++---+---+---+---+---+        +---+---+---+        +---+---+---+
+| 1 | 2 | 3 | 0 | 1 |        | 1 | 0 |-1 |         |   |   |   |
++---+---+---+---+---+        +---+---+---+         +---+---+---+
+| 0 | 1 | 2 | 3 | 1 |        | 1 | 0 |-1 |         |   |   |   |
++---+---+---+---+---+        +---+---+---+         +---+---+---+
+| 1 | 0 | 1 | 2 | 0 |        | 1 | 0 |-1 |          +---+---+---+
++---+---+---+---+---+
+| 0 | 1 | 3 | 1 | 2 |        Sobel-like vertical
++---+---+---+---+---+        edge detector
+| 2 | 1 | 0 | 1 | 1 |
++---+---+---+---+---+
+
+W_out = floor((5 - 3 + 0)/1) + 1 = 3  -&gt;  3x3 output, as shown
+                </div>
+
+                <h3>Effect of Stride 2 vs Stride 1</h3>
+                <div class="ascii-diagram">
+Stride 1: kernel moves one column at a time
+[X][X][X].....           [.][X][X][X]...
+ ^--window 1               ^--window 2 (overlaps window 1)
+
+Stride 2: kernel skips a column each move
+[X][X][X].....           [.][.][X][X][X]
+ ^--window 1                  ^--window 2 (less overlap,
+                                            smaller output,
+                                            fewer computations)
+                </div>
+
+                <h3>Padding Visualized ("Same" Padding)</h3>
+                <div class="ascii-diagram">
+Original 5x5 input              Zero-padded to 7x7 (P=1)
++---+---+---+---+---+           +---+---+---+---+---+---+---+
+| a | b | c | d | e |           | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
++---+---+---+---+---+           +---+---+---+---+---+---+---+
+| f | g | h | i | j |           | 0 | a | b | c | d | e | 0 |
++---+---+---+---+---+           +---+---+---+---+---+---+---+
+| k | l | m | n | o |    -->    | 0 | f | g | h | i | j | 0 |
++---+---+---+---+---+           +---+---+---+---+---+---+---+
+| p | q | r | s | t |           | 0 | k | l | m | n | o | 0 |
++---+---+---+---+---+           +---+---+---+---+---+---+---+
+| u | v | w | x | y |           | 0 | p | q | r | s | t | 0 |
++---+---+---+---+---+           +---+---+---+---+---+---+---+
+                                 | 0 | u | v | w | x | y | 0 |
+A 3x3 kernel, stride 1,          +---+---+---+---+---+---+---+
+now produces a 5x5 output       | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+(same size as the original)     +---+---+---+---+---+---+---+
+                </div>
+
+                <h3>Max Pooling (2x2, Stride 2)</h3>
+                <div class="ascii-diagram">
+Input feature map (4x4)              Output (2x2)
++---+---+---+---+                    +----+----+
+| 1 | 3 | 2 | 4 |                    |  6 |  4 |
++---+---+---+---+       max pool     +----+----+
+| 5 | 6 | 1 | 2 |       2x2 / s=2    |  8 |  9 |
++---+---+---+---+       ========&gt;    +----+----+
+| 7 | 8 | 0 | 1 |
++---+---+---+---+
+| 3 | 4 | 9 | 2 |
++---+---+---+---+
+
+Per 2x2 block (top-left origin, non-overlapping):
+  block(0:2,0:2) = {1,3,5,6} -&gt; max = 6
+  block(0:2,2:4) = {2,4,1,2} -&gt; max = 4
+  block(2:4,0:2) = {7,8,3,4} -&gt; max = 8
+  block(2:4,2:4) = {0,1,9,2} -&gt; max = 9
+
+Each output cell keeps only the strongest activation in its
+window -- exact position within the window is discarded.
+                </div>
+
+                <h3>Receptive Field Growing Through Stacked Layers</h3>
+                <div class="ascii-diagram">
+Input pixels influencing ONE output unit, layer by layer
+(each layer: 3x3 conv, stride 1)
+
+Layer 1 output unit sees:     Layer 2 output unit sees:      Layer 3 output unit sees:
+   . . . . .                     . . . . .                      # # # # #
+   . # # # .                     . # # # .                      # # # # #
+   . # # # .   (3x3)             # # # # #   (5x5, since        # # # # #
+   . # # # .                     # # # # #    it looks at a     # # # # #
+   . . . . .                     # # # # #    3x3 patch of      # # # # #
+                                                layer-1 outputs)  (7x7 -- the
+                                                                   3x3 patch of
+                                                                   layer-2 outputs,
+                                                                   each already
+                                                                   covering 5x5)
+                </div>
+
+                <h3>Full CNN Architecture Flow (LeNet-style)</h3>
+                <div class="ascii-diagram">
+Input          Conv+ReLU        Pool        Conv+ReLU        Pool       FC layers      Output
+28x28x1  -&gt;   5x5, 6 filters -&gt; 2x2/s2  -&gt;  5x5,16 filters -&gt; 2x2/s2 -&gt; Flatten     -&gt; 10-way
+             24x24x6           12x12x6      8x8x16           4x4x16     -&gt; 120 -&gt; 84    softmax
+                                                                            (dense)
++-------+   +---------+       +------+    +---------+       +------+   +-----+       +-------+
+| image | -&gt;| feature |  -&gt;   | pool | -&gt;| feature |  -&gt;   | pool | -&gt;| MLP | -&gt;   | class |
++-------+   | maps    |       +------+    | maps    |       +------+   +-----+       | probs |
+            +---------+                   +---------+                                +-------+
+   spatial size shrinks, channel depth grows, as you move left to right
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Manual Convolution Arithmetic</h3>
+                <p>3x3 input, 2x2 kernel, valid padding (P=0), stride 1:</p>
+                <div class="math">
+Input:            Kernel:
+1  2  3           1  0
+4  5  6           0  1
+7  8  9
+
+Output size: floor((3-2+0)/1)+1 = 2  -&gt; 2x2 output
+
+Y[0,0] = 1*1 + 2*0 + 4*0 + 5*1 = 1 + 5 = 6
+Y[0,1] = 2*1 + 3*0 + 5*0 + 6*1 = 2 + 6 = 8
+Y[1,0] = 4*1 + 5*0 + 7*0 + 8*1 = 4 + 8 = 12
+Y[1,1] = 5*1 + 6*0 + 8*0 + 9*1 = 5 + 9 = 14
+
+Output:
+ 6   8
+12  14
+                </div>
+
+                <h3>Example 2: Computing Output Shape Through a Small Network</h3>
+                <div class="math">
+Input: 32x32x3 (e.g. CIFAR-10 image)
+
+Conv1: K=3, P=1, S=1, C_out=32
+  W_out = floor((32-3+2)/1)+1 = 32  -&gt;  32x32x32
+
+Pool1: 2x2, S=2
+  W_out = floor((32-2+0)/2)+1 = 16  -&gt;  16x16x32
+
+Conv2: K=3, P=1, S=1, C_out=64
+  W_out = floor((16-3+2)/1)+1 = 16  -&gt;  16x16x64
+
+Pool2: 2x2, S=2
+  W_out = floor((16-2+0)/2)+1 = 8   -&gt;  8x8x64
+
+Flatten: 8*8*64 = 4096 features fed into the classifier head
+                </div>
+
+                <h3>Example 3: Parameter Count Comparison — Dense vs Conv</h3>
+                <p>Same 32x32x3 input, mapping to 64 output channels at full resolution:</p>
+                <div class="math">
+Fully-connected equivalent (32*32*3 inputs -&gt; 32*32*64 outputs):
+  params = (32*32*3) * (32*32*64) = 3,072 * 65,536 = 201,326,592
+
+3x3 Conv2d (3 -&gt; 64 channels):
+  params = 64 * (3*3*3 + 1) = 64 * 28 = 1,792
+
+Ratio: the dense layer needs over 112,000x more parameters
+for a comparable mapping -- and still has no translation
+invariance built in.
+                </div>
+
+                <h3>Example 4: Receptive Field of a 3-Layer Stack</h3>
+                <p>Three conv layers, kernel size 5, stride 1 each, no pooling:</p>
+                <div class="math">
+r_0 = 1
+r_1 = 1 + (5-1)*1 = 5
+r_2 = 5 + (5-1)*1 = 9
+r_3 = 9 + (5-1)*1 = 13
+
+A single output unit at the top of this 3-layer stack is
+influenced by a 13x13 patch of the original input image.
+                </div>
+
+                <h3>Example 5: Effect of Stride on Downsampling</h3>
+                <p>224x224 input through four stride-2 conv layers (K=3, P=1):</p>
+                <div class="math">
+Layer 1: floor((224-3+2)/2)+1 = 112
+Layer 2: floor((112-3+2)/2)+1 = 56
+Layer 3: floor((56-3+2)/2)+1  = 28
+Layer 4: floor((28-3+2)/2)+1  = 14
+
+Each stride-2 layer roughly halves spatial resolution --
+the same downsampling effect pooling gives, but learned
+jointly with feature extraction rather than as a fixed
+non-learned operation. Many modern architectures (e.g.
+ResNet) use strided convolutions instead of pooling for
+some or all of their downsampling stages.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>A Kernel as a Cookie Cutter with Memory</h3>
+                <p>Imagine pressing the same small stencil over every position of a large sheet of dough, and at each position recording a number describing how well the dough under the stencil matches a particular shape. Slide the stencil across the whole sheet and you get a map of "how strongly does this shape appear here" — that map is the feature map, and the stencil's pattern is what the network learns during training.</p>
+
+                <h3>Pooling as Skimming a Report</h3>
+                <p>Max pooling is like reading a long report but only remembering the single most important sentence from each paragraph. You lose the exact wording and its position within the paragraph, but you keep the strongest signal, and the summary becomes robust to minor rewording of the original text — analogous to robustness against small pixel shifts.</p>
+
+                <h3>Receptive Field as a Zoom Lens</h3>
+                <p>A unit early in the network is like looking through a lens focused on a single square inch of a photograph — it can only "see" a tiny patch. A unit deep in the network is like the same lens zoomed out: it still occupies one spot on the final feature map, but that spot is now an aggregate summary of a much larger region of the original photograph, built up by looking at overlapping smaller patches at every layer in between.</p>
+
+                <h3>Weight Sharing as a Rubber Stamp</h3>
+                <p>A fully-connected layer is like hand-drawing the same symbol independently at a thousand different spots on a page — every drawing might come out slightly different, and you have to practice each one separately. A convolutional layer is like carving one rubber stamp and stamping it a thousand times — every impression is guaranteed identical, and you only had to design the stamp once (learn one set of weights) no matter how many times you use it.</p>
+
+                <h3>Feature Hierarchy as Assembling a Sentence</h3>
+                <p>Early conv layers detect "letters" (edges, colors). Middle layers combine letters into "words" (textures, simple shapes). Late layers combine words into "sentences" (object parts, then whole objects). No single layer understands the full picture — meaning only emerges from composing many small, local detections layer after layer.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>2D Convolution From Scratch with NumPy</h3>
+                <pre><code>import numpy as np
+
+def conv2d_single_channel(x, kernel, stride=1, padding=0):
+    """
+    Naive 2D convolution (cross-correlation) for a single channel.
+    x:      (H, W) input
+    kernel: (K, K) filter
+    """
+    if padding &gt; 0:
+        x = np.pad(x, ((padding, padding), (padding, padding)), mode="constant")
+
+    H, W = x.shape
+    K = kernel.shape[0]
+    H_out = (H - K) // stride + 1
+    W_out = (W - K) // stride + 1
+
+    out = np.zeros((H_out, W_out))
+    for i in range(H_out):
+        for j in range(W_out):
+            row, col = i * stride, j * stride
+            patch = x[row:row + K, col:col + K]
+            out[i, j] = np.sum(patch * kernel)
+    return out
+
+# Vertical edge detector
+x = np.array([
+    [1, 2, 3, 0, 1],
+    [0, 1, 2, 3, 1],
+    [1, 0, 1, 2, 0],
+    [0, 1, 3, 1, 2],
+    [2, 1, 0, 1, 1],
+], dtype=float)
+
+sobel_x = np.array([
+    [1, 0, -1],
+    [1, 0, -1],
+    [1, 0, -1],
+], dtype=float)
+
+result = conv2d_single_channel(x, sobel_x, stride=1, padding=0)
+print("Output shape:", result.shape)
+print(result)
+</code></pre>
+
+                <h3>Verifying the Output-Size Formula</h3>
+                <pre><code>def conv_output_size(W, K, P, S):
+    """Standard convolution output-size formula."""
+    return (W - K + 2 * P) // S + 1
+
+configs = [
+    dict(W=32, K=3, P=1, S=1),   # "same" padding
+    dict(W=32, K=3, P=0, S=1),   # "valid" padding
+    dict(W=224, K=7, P=3, S=2),  # ResNet stem conv
+    dict(W=28,  K=5, P=0, S=1),  # LeNet conv1
+]
+for cfg in configs:
+    out = conv_output_size(**cfg)
+    print(f"{cfg} -&gt; output size {out}")
+</code></pre>
+
+                <h3>A Small CNN in PyTorch (CIFAR-10 style)</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class SimpleCNN(nn.Module):
+    def __init__(self, num_classes=10):
+        super().__init__()
+        # Block 1: 3 -&gt; 32 channels, 32x32 -&gt; 16x16
+        self.conv1 = nn.Conv2d(3, 32, kernel_size=3, padding=1)
+        self.bn1 = nn.BatchNorm2d(32)
+        self.pool1 = nn.MaxPool2d(2, 2)
+
+        # Block 2: 32 -&gt; 64 channels, 16x16 -&gt; 8x8
+        self.conv2 = nn.Conv2d(32, 64, kernel_size=3, padding=1)
+        self.bn2 = nn.BatchNorm2d(64)
+        self.pool2 = nn.MaxPool2d(2, 2)
+
+        # Block 3: 64 -&gt; 128 channels, 8x8 -&gt; 4x4
+        self.conv3 = nn.Conv2d(64, 128, kernel_size=3, padding=1)
+        self.bn3 = nn.BatchNorm2d(128)
+        self.pool3 = nn.MaxPool2d(2, 2)
+
+        self.fc1 = nn.Linear(128 * 4 * 4, 256)
+        self.dropout = nn.Dropout(0.5)
+        self.fc2 = nn.Linear(256, num_classes)
+
+    def forward(self, x):
+        x = self.pool1(F.relu(self.bn1(self.conv1(x))))
+        x = self.pool2(F.relu(self.bn2(self.conv2(x))))
+        x = self.pool3(F.relu(self.bn3(self.conv3(x))))
+        x = torch.flatten(x, start_dim=1)
+        x = F.relu(self.fc1(x))
+        x = self.dropout(x)
+        return self.fc2(x)  # logits, apply softmax/CE loss outside
+
+model = SimpleCNN(num_classes=10)
+dummy = torch.randn(4, 3, 32, 32)  # batch of 4 CIFAR-10-sized images
+out = model(dummy)
+print("Output shape:", out.shape)  # torch.Size([4, 10])
+print("Total parameters:", sum(p.numel() for p in model.parameters()))
+</code></pre>
+
+                <h3>Full Training Loop</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+from torch.utils.data import DataLoader, TensorDataset
+
+# Synthetic stand-in for a real dataset (e.g. torchvision.datasets.CIFAR10)
+X_train = torch.randn(1000, 3, 32, 32)
+y_train = torch.randint(0, 10, (1000,))
+X_val = torch.randn(200, 3, 32, 32)
+y_val = torch.randint(0, 10, (200,))
+
+train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=64, shuffle=True)
+val_loader = DataLoader(TensorDataset(X_val, y_val), batch_size=64)
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+model = SimpleCNN(num_classes=10).to(device)
+criterion = nn.CrossEntropyLoss()
+optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
+
+def evaluate(loader):
+    model.eval()
+    correct, total, loss_sum = 0, 0, 0.0
+    with torch.no_grad():
+        for xb, yb in loader:
+            xb, yb = xb.to(device), yb.to(device)
+            logits = model(xb)
+            loss_sum += criterion(logits, yb).item() * xb.size(0)
+            correct += (logits.argmax(dim=1) == yb).sum().item()
+            total += xb.size(0)
+    return loss_sum / total, correct / total
+
+for epoch in range(5):
+    model.train()
+    running_loss = 0.0
+    for xb, yb in train_loader:
+        xb, yb = xb.to(device), yb.to(device)
+
+        optimizer.zero_grad()
+        logits = model(xb)
+        loss = criterion(logits, yb)
+        loss.backward()
+        optimizer.step()
+
+        running_loss += loss.item() * xb.size(0)
+
+    train_loss = running_loss / len(train_loader.dataset)
+    val_loss, val_acc = evaluate(val_loader)
+    print(f"Epoch {epoch+1}: train_loss={train_loss:.4f} "
+          f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}")
+</code></pre>
+
+                <h3>Data Augmentation Pipeline</h3>
+                <pre><code>import torchvision.transforms as T
+
+train_transform = T.Compose([
+    T.RandomCrop(32, padding=4),
+    T.RandomHorizontalFlip(p=0.5),
+    T.ColorJitter(brightness=0.2, contrast=0.2),
+    T.ToTensor(),
+    T.Normalize(mean=[0.4914, 0.4822, 0.4465],
+                std=[0.2470, 0.2435, 0.2616]),  # CIFAR-10 channel stats
+])
+
+eval_transform = T.Compose([
+    T.ToTensor(),
+    T.Normalize(mean=[0.4914, 0.4822, 0.4465],
+                std=[0.2470, 0.2435, 0.2616]),
+])
+
+# Usage with torchvision.datasets.CIFAR10:
+# train_ds = CIFAR10(root="./data", train=True, download=True, transform=train_transform)
+# test_ds  = CIFAR10(root="./data", train=False, download=True, transform=eval_transform)
+</code></pre>
+
+                <h3>Transfer Learning with a Pretrained Backbone</h3>
+                <pre><code>import torch
+import torch.nn as nn
+from torchvision.models import resnet18, ResNet18_Weights
+
+def build_transfer_model(num_classes, freeze_backbone=True):
+    weights = ResNet18_Weights.IMAGENET1K_V1
+    model = resnet18(weights=weights)
+
+    if freeze_backbone:
+        for param in model.parameters():
+            param.requires_grad = False
+
+    # Replace the final classification head for the new task
+    in_features = model.fc.in_features
+    model.fc = nn.Linear(in_features, num_classes)
+    # model.fc is created fresh, so requires_grad=True by default
+    return model
+
+model = build_transfer_model(num_classes=5, freeze_backbone=True)
+trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+total = sum(p.numel() for p in model.parameters())
+print(f"Trainable params: {trainable:,} / {total:,}")
+
+# Only the new head's parameters need an optimizer when backbone is frozen
+optimizer = torch.optim.Adam(model.fc.parameters(), lr=1e-3)
+</code></pre>
+
+                <h3>Visualizing Feature Maps</h3>
+                <pre><code>import torch
+
+def get_feature_maps(model, layer_name, x):
+    """Register a forward hook to capture an intermediate layer's output."""
+    activations = {}
+
+    def hook(module, inp, out):
+        activations["value"] = out.detach()
+
+    layer = dict(model.named_modules())[layer_name]
+    handle = layer.register_forward_hook(hook)
+
+    model.eval()
+    with torch.no_grad():
+        model(x)
+    handle.remove()
+
+    return activations["value"]  # shape: (batch, channels, H, W)
+
+model = SimpleCNN(num_classes=10)
+dummy_input = torch.randn(1, 3, 32, 32)
+maps = get_feature_maps(model, "conv1", dummy_input)
+print("conv1 feature maps shape:", maps.shape)  # (1, 32, 32, 32)
+print("Activation stats: mean=%.4f std=%.4f" % (maps.mean().item(), maps.std().item()))
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the primary benefit of weight sharing in a convolutional layer?
+                        <ol type="a">
+                            <li>It increases the number of learnable parameters</li>
+                            <li>The same filter detects a pattern anywhere in the input, drastically reducing parameters</li>
+                            <li>It removes the need for an activation function</li>
+                            <li>It guarantees zero training error</li>
+                        </ol>
+                    </li>
+                    <li>Given input size 28, kernel size 5, padding 0, stride 1, what is the output size?
+                        <ol type="a">
+                            <li>28</li>
+                            <li>24</li>
+                            <li>23</li>
+                            <li>22</li>
+                        </ol>
+                    </li>
+                    <li>What does max pooling primarily provide that average pooling provides less strongly?
+                        <ol type="a">
+                            <li>Smoother gradients everywhere</li>
+                            <li>Robustness to small translations by retaining only the strongest local activation</li>
+                            <li>Increased parameter count</li>
+                            <li>Guaranteed convergence</li>
+                        </ol>
+                    </li>
+                    <li>During backpropagation through a max pooling layer, gradient flows to:
+                        <ol type="a">
+                            <li>Every element in the pooling window equally</li>
+                            <li>Only the element(s) that were the argmax during the forward pass</li>
+                            <li>No elements — max pooling blocks all gradient</li>
+                            <li>A randomly chosen element each time</li>
+                        </ol>
+                    </li>
+                    <li>Why do CNNs typically use several stacked small (e.g. 3x3) kernels rather than one large kernel?
+                        <ol type="a">
+                            <li>Small kernels are always faster regardless of stacking</li>
+                            <li>Stacking achieves the same receptive field with fewer parameters and more non-linearities</li>
+                            <li>Large kernels cannot be implemented in PyTorch</li>
+                            <li>Small kernels eliminate the need for padding</li>
+                        </ol>
+                    </li>
+                    <li>What is the receptive field of a unit in a CNN?
+                        <ol type="a">
+                            <li>The number of channels in that layer</li>
+                            <li>The region of the original input that can influence that unit's activation</li>
+                            <li>The learning rate used to train that layer</li>
+                            <li>The batch size used during training</li>
+                        </ol>
+                    </li>
+                    <li>What does "same" padding attempt to achieve (with stride 1)?
+                        <ol type="a">
+                            <li>Output spatial size equal to the input spatial size</li>
+                            <li>Output size always shrinks by exactly one</li>
+                            <li>Zero learnable parameters in the layer</li>
+                            <li>Doubling the number of channels</li>
+                        </ol>
+                    </li>
+                    <li>Why must a model be switched to <code>eval()</code> mode before inference in PyTorch?
+                        <ol type="a">
+                            <li>It has no effect; it's purely stylistic</li>
+                            <li>It disables Dropout and switches BatchNorm to use running statistics instead of batch statistics</li>
+                            <li>It reduces the number of model parameters</li>
+                            <li>It forces the model to run on CPU</li>
+                        </ol>
+                    </li>
+                    <li>How does the number of parameters in a Conv2d layer scale with the input's spatial resolution (H, W)?
+                        <ol type="a">
+                            <li>Quadratically with H and W</li>
+                            <li>Linearly with H and W</li>
+                            <li>It does not depend on H and W at all</li>
+                            <li>Exponentially with H and W</li>
+                        </ol>
+                    </li>
+                    <li>What is the main purpose of using a pretrained backbone in transfer learning for a new image classification task?
+                        <ol type="a">
+                            <li>To guarantee 100% accuracy on the new task</li>
+                            <li>To reuse already-learned low- and mid-level features, reducing the data and compute needed for the new task</li>
+                            <li>To avoid using an activation function</li>
+                            <li>To remove the need for a loss function</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(a), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual Convolution:</strong> Extend the NumPy <code>conv2d_single_channel</code> function in this chapter to support multi-channel inputs and multiple output filters, then verify it matches <code>torch.nn.functional.conv2d</code> on the same random input.</li>
+                    <li><strong>Output Shape Calculator:</strong> Write a function that, given a list of layer configs (kernel, padding, stride, type), prints the output tensor shape after each layer for a given input shape.</li>
+                    <li><strong>Max vs Average Pooling:</strong> Implement both max pooling and average pooling from scratch with NumPy, apply both to the same feature map, and visually compare the outputs.</li>
+                    <li><strong>Receptive Field Calculator:</strong> Write a function that takes a list of (kernel_size, stride) pairs for a stack of conv layers and computes the final receptive field size using the recursive formula from this chapter.</li>
+                    <li><strong>Parameter Counter:</strong> Given an <code>nn.Sequential</code> CNN, write code that prints the parameter count of each Conv2d and Linear layer individually, plus the running total.</li>
+                    <li><strong>Build LeNet-5:</strong> Implement the original LeNet-5 architecture in PyTorch from its published layer specification and train it on MNIST (or synthetic data shaped like MNIST) for a few epochs.</li>
+                    <li><strong>Feature Map Visualizer:</strong> Using the forward-hook technique in this chapter, extract and save (or plot) the feature maps from the first two convolutional layers of a small trained CNN for a sample input image.</li>
+                    <li><strong>Data Augmentation Ablation:</strong> Train the same CNN with and without random crop/flip augmentation on a small image dataset, and compare validation accuracy and the train/val loss gap.</li>
+                    <li><strong>Strided Conv vs Pooling:</strong> Build two versions of the same CNN — one that downsamples with MaxPool2d, one that downsamples with stride-2 Conv2d instead — and compare parameter count, accuracy, and training speed.</li>
+                    <li><strong>Transfer Learning Fine-Tune:</strong> Starting from the frozen-backbone transfer example in this chapter, unfreeze the last residual block only, retrain, and compare validation accuracy against the fully-frozen version.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Image Classifier from Scratch:</strong> Build, train, and evaluate a CNN on a real dataset (e.g. CIFAR-10) achieving a target validation accuracy, including a full data pipeline with augmentation and a training curve plot.</li>
+                    <li><strong>Custom Dataset Fine-Tuning:</strong> Collect or source a small custom image dataset (5+ classes), fine-tune a pretrained backbone (ResNet or MobileNet) on it, and report a confusion matrix and per-class precision/recall.</li>
+                    <li><strong>Feature Map Explorer Tool:</strong> Build a small script or notebook that lets a user upload an image and visualize the feature maps at every convolutional layer of a chosen pretrained model.</li>
+                    <li><strong>Receptive Field Visualizer:</strong> Build a tool that, given an architecture definition, draws an ASCII or matplotlib diagram of how the receptive field grows layer by layer, annotated with sizes.</li>
+                    <li><strong>Model Compression Study:</strong> Take a trained CNN, apply channel pruning or convert selected layers to depthwise separable convolutions, and report the resulting change in parameter count, inference latency, and accuracy.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Derive the output spatial size formula for a convolutional layer given input size, kernel size, padding, and stride.</li>
+                    <li>Explain weight sharing and why it reduces both parameter count and the risk of overfitting compared to a fully-connected layer on the same input.</li>
+                    <li>What is a receptive field, and why does stacking small kernels grow it more parameter-efficiently than using one large kernel?</li>
+                    <li>Contrast max pooling and average pooling, both in terms of forward behavior and how gradients flow backward through each.</li>
+                    <li>Why is batch normalization commonly placed between the convolution and activation in a CNN block, and what problem does it solve during training?</li>
+                    <li>Explain the difference between "valid" and "same" padding and when you would choose one over the other.</li>
+                    <li>Why do modern architectures like ResNet sometimes replace pooling layers with strided convolutions for downsampling?</li>
+                    <li>What is transfer learning in the context of CNNs, and when would you freeze versus fine-tune a pretrained backbone?</li>
+                    <li>How does the backward pass of a convolutional layer relate mathematically to the forward pass?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement 2D convolution from scratch using only NumPy, supporting arbitrary stride and padding.</li>
+                    <li>Given a PyTorch <code>Conv2d</code> layer's weight tensor, write code to manually reproduce its output on a small input using NumPy, and verify the two match numerically.</li>
+                    <li>Write a function that computes the total number of parameters in an arbitrary <code>nn.Sequential</code> CNN without using <code>model.parameters()</code> directly — by inspecting each layer's shape attributes.</li>
+                    <li>Implement max pooling and its backward pass (gradient routing to the argmax) entirely from scratch with NumPy.</li>
+                    <li>Given an architecture description as a list of layer configs, write code that computes and prints the receptive field size of the final layer.</li>
+                    <li>Write a PyTorch training loop that logs training and validation accuracy per epoch and stops early if validation loss has not improved for N epochs.</li>
+                    <li>Given a trained CNN, write code using forward hooks to extract intermediate activations from two named layers simultaneously in a single forward pass.</li>
+                    <li>Write code to freeze all layers of a pretrained model except the last two, and confirm via <code>requires_grad</code> inspection that the freezing was applied correctly.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A model trained with high training accuracy performs far worse when served in production for single-image requests. What is the first thing you would check, given this code?
+                        <pre><code>model.load_state_dict(torch.load("model.pt"))
+# model is NOT put in eval() mode
+with torch.no_grad():
+    output = model(single_image_batch)</code></pre>
+                    </li>
+                    <li>This Conv2d layer raises a shape mismatch error when connected to the next layer. What is the bug?
+                        <pre><code>self.conv1 = nn.Conv2d(3, 16, kernel_size=5, padding=0)  # 32x32 -&gt; 28x28
+self.fc1 = nn.Linear(16 * 32 * 32, 10)  # assumes size unchanged</code></pre>
+                    </li>
+                    <li>Validation loss is much higher than training loss, and augmentation was applied identically to both training and validation sets. What is likely wrong, and how would you fix it?
+                        <pre><code>train_transform = T.Compose([T.RandomCrop(32, padding=4), T.RandomHorizontalFlip(), T.ToTensor()])
+val_dataset = CIFAR10(root="./data", train=False, transform=train_transform)</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Forgetting <code>model.eval()</code> before inference</td>
+                            <td>Dropout stays active and BatchNorm keeps using batch statistics instead of running statistics, producing inconsistent predictions, especially on batch size 1</td>
+                            <td>Always call <code>model.eval()</code> and wrap inference in <code>torch.no_grad()</code> before serving predictions</td>
+                        </tr>
+                        <tr>
+                            <td>Hardcoding flattened feature sizes without recomputing them</td>
+                            <td>Changing kernel size, padding, or input resolution shifts every downstream spatial size, breaking the first <code>Linear</code> layer's expected input size</td>
+                            <td>Compute output shapes with the formula (or a dry-run forward pass) whenever architecture or input size changes</td>
+                        </tr>
+                        <tr>
+                            <td>Applying training-time augmentation (random crop/flip) to the validation or test set</td>
+                            <td>Injects randomness into evaluation, making metrics noisy and non-reproducible, and can make training accuracy look artificially worse than validation accuracy</td>
+                            <td>Use a separate, deterministic transform (resize + normalize only) for validation and test data</td>
+                        </tr>
+                        <tr>
+                            <td>Mismatched normalization constants between training and inference</td>
+                            <td>A model trained on data normalized with dataset-specific mean/std performs poorly if served with different (e.g. default ImageNet) constants</td>
+                            <td>Store and version the exact preprocessing pipeline alongside the model weights</td>
+                        </tr>
+                        <tr>
+                            <td>Using too large a learning rate with BatchNorm freshly initialized</td>
+                            <td>Early training can diverge or oscillate before BatchNorm statistics stabilize, especially with large batch sizes</td>
+                            <td>Use a learning-rate warmup phase for the first few hundred/thousand steps</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming more convolutional layers always improves accuracy</td>
+                            <td>Very deep plain (non-residual) stacks suffer from vanishing gradients and degrade in accuracy, not just speed</td>
+                            <td>Use residual/skip connections (or careful normalization/initialization) once depth grows beyond roughly 10&ndash;20 layers</td>
+                        </tr>
+                        <tr>
+                            <td>Not freezing the backbone (or freezing it incorrectly) during transfer learning</td>
+                            <td>Fine-tuning a randomly-initialized new head jointly with an unfrozen, well-trained backbone from step one can destroy the pretrained features with large early gradients</td>
+                            <td>Freeze the backbone first, train the new head to convergence, then optionally unfreeze and fine-tune with a small learning rate</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing "valid" and "same" padding conventions between frameworks</td>
+                            <td>Different libraries define padding differently; assuming shapes without checking documentation causes silent shape mismatches</td>
+                            <td>Always verify actual output shape with a dummy forward pass, rather than assuming a padding convention</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring channel order (RGB vs BGR) when loading images with different libraries</td>
+                            <td>OpenCV loads images as BGR by default while PIL/torchvision expect RGB; silently swapping channels degrades accuracy without raising an error</td>
+                            <td>Standardize on one channel order throughout the pipeline and explicitly convert at data-loading boundaries</td>
+                        </tr>
+                        <tr>
+                            <td>Treating max pooling gradient as if it were distributed like average pooling</td>
+                            <td>Leads to incorrect manual gradient derivations or debugging assumptions when implementing custom layers</td>
+                            <td>Remember max pooling routes gradient only to the argmax location; average pooling splits gradient equally across the window</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+CNN CHEAT SHEET
+================
+
+OUTPUT SIZE:
+  W_out = floor((W - K + 2P) / S) + 1
+
+PARAMETER COUNT (Conv2d):
+  params = C_out * (K * K * C_in + 1)
+
+RECEPTIVE FIELD (recursive):
+  r_l = r_(l-1) + (k_l - 1) * product(strides of layers 1..l-1)
+
+MAX POOLING BACKWARD:
+  gradient flows ONLY to the argmax element in each window
+
+AVERAGE POOLING BACKWARD:
+  gradient splits EQUALLY across every element in the window
+
+TYPICAL BLOCK ORDER:
+  Conv2d -> BatchNorm -> ReLU -> (optional Pool)
+
+WHEN TO USE WHAT:
+  "same" padding   -> keep spatial size constant across conv layers
+  "valid" padding   -> intentional shrinkage, or final layers
+  MaxPool           -> emphasize strongest local activation
+  AvgPool           -> smoother summary, common at the very end (GAP)
+  Strided conv       -> learned downsampling instead of fixed pooling
+  Transfer learning  -> small dataset, similar domain to a pretrained model
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Convolution:</strong> <code>Y[i,j] = &#8721;&#8721; X[i+m,j+n]&middot;W[m,n] + b</code> — a learned local template matched at every spatial position</li>
+                    <li><strong>Output size:</strong> <code>W_out = floor((W-K+2P)/S) + 1</code> — always compute before wiring up the next layer</li>
+                    <li><strong>Weight sharing</strong> keeps parameter count independent of input spatial size — the single biggest reason CNNs beat dense layers on images</li>
+                    <li><strong>Receptive field grows with depth and stride</strong> — deeper units see progressively larger regions of the original input</li>
+                    <li><strong>Max pool gradient:</strong> flows only to the argmax; <strong>Avg pool gradient:</strong> splits evenly across the window</li>
+                    <li><strong>Stacking small kernels</strong> (e.g. three 3x3) matches a large kernel's (7x7) receptive field with fewer parameters and more non-linearities</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Same S same size"</strong> — "same" padding with stride 1 keeps output spatial size equal to input size.</li>
+                    <li><strong>"Max picks, average splits"</strong> — the one-line summary of how gradient routes through each pooling type.</li>
+                    <li><strong>Parameter count formula has no W or H in it</strong> — that is the mathematical proof that convolution scales to any image size for free.</li>
+                    <li><strong>Three 3x3 beats one 7x7</strong> — same receptive field, fewer parameters, more ReLUs (the VGGNet insight).</li>
+                    <li><strong>Always <code>model.eval()</code> before <code>model.predict</code>-style calls</strong> — the single most common CNN deployment bug.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Dry-Run Your Shapes</h4>
+                    <p>Before writing a full training loop, pass a single dummy batch (<code>torch.randn(1, C, H, W)</code>) through the model and print <code>.shape</code> after each layer. Catching a shape mismatch this way takes seconds; catching it after a failed multi-hour training run does not.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Depth Without Skip Connections Can Hurt</h4>
+                    <p>Beyond roughly a dozen or two plain stacked convolutional layers, accuracy can start to <em>degrade</em>, not just plateau — a symptom of vanishing/exploding gradients and optimization difficulty, not overfitting. This is precisely the problem residual connections (Chapter reference: ResNet-style architectures) were designed to solve.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Define:</strong> <code>nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0)</code></li>
+                        <li><strong>Pool:</strong> <code>nn.MaxPool2d(kernel_size, stride)</code> or <code>nn.AvgPool2d(...)</code></li>
+                        <li><strong>Normalize:</strong> <code>nn.BatchNorm2d(num_features)</code> right after the conv, before the activation</li>
+                        <li><strong>Flatten before FC:</strong> <code>torch.flatten(x, start_dim=1)</code></li>
+                        <li><strong>Eval mode:</strong> <code>model.eval()</code> + <code>torch.no_grad()</code> for inference</li>
+                        <li><strong>Transfer learning:</strong> freeze backbone, replace and train the head, then optionally fine-tune with a low learning rate</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Optimizers</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - RNN &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>
