@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 4: Neural Networks - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: Neural Networks</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: Neural Networks</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>From a Single Neuron to a Network</h3>
+                <p>Chapter 2 built a single artificial neuron: a weighted sum of inputs passed through a non-linear activation. On its own, one neuron can only carve a single hyperplane (or, with a non-linear activation, a single soft boundary) through input space. A <strong>neural network</strong> — more precisely, a <strong>feedforward neural network</strong> or <strong>multilayer perceptron (MLP)</strong> — arranges many such neurons into <strong>layers</strong> and stacks the layers so that the output of one becomes the input of the next. This composition is what lets the network approximate functions of arbitrary complexity rather than just a single linear (or mildly curved) decision surface.</p>
+
+                <h3>Layers</h3>
+                <p>A feedforward network is organized into three kinds of layers:</p>
+                <ul>
+                    <li><strong>Input layer:</strong> not a computational layer at all — just the raw feature vector <code>x &#8712; &#8477;&#8319;</code> presented to the network. It has no weights of its own.</li>
+                    <li><strong>Hidden layers:</strong> one or more intermediate layers, each a bank of neurons that takes the previous layer's output as input, applies an affine transform (<code>Wx + b</code>), then a non-linear activation <code>&#963;</code>. "Hidden" simply means the values these neurons produce are internal to the network — not directly observed as inputs or final outputs.</li>
+                    <li><strong>Output layer:</strong> the final layer, whose size and activation are dictated by the task: a single linear unit for scalar regression, a sigmoid unit for binary classification, or a softmax bank for multi-class classification.</li>
+                </ul>
+
+                <h3>Feedforward Architecture</h3>
+                <p>"Feedforward" describes the flow of computation: information moves strictly in one direction, from input to output, through a directed acyclic graph of layers. There are no cycles and no connections that skip backward — every neuron's output feeds only into neurons in <em>later</em> layers (this is what distinguishes an MLP from a recurrent network, covered in Chapter 9, where outputs can feed back into earlier computation at the next time step). A network with <code>L</code> layers computes a composition of <code>L</code> functions:</p>
+                <div class="math">
+f(x) = f&#7509;( f&#7508;&#8321;( ... f&#8322;( f&#8321;(x) ) ... ) )
+
+where each f&#8317;(z) = &#963;&#8317;(W&#8317;z + b&#8317;)
+                </div>
+
+                <h3>The Universal Approximation Theorem</h3>
+                <p>The theorem (Cybenko, 1989, for sigmoid activations; Hornik, 1991, generalized to a broad class of squashing functions) states, informally: <strong>a feedforward network with a single hidden layer containing a finite (but possibly very large) number of neurons, using a non-constant, bounded, continuous activation function, can approximate any continuous function on a compact subset of &#8477;&#8319; to arbitrary accuracy.</strong></p>
+                <p>This is a statement about <em>representational capacity</em>, not about <em>learnability</em>. It guarantees that a network wide enough exists that can represent the target function to any desired precision &#949; &gt; 0 — it says nothing about whether gradient descent will actually find that network's weights, how many neurons "wide enough" requires (which can be exponential in the worst case), or whether the resulting network will generalize to unseen data. In practice, deep (many-layer) networks with moderate width are far more parameter-efficient at representing the compositional, hierarchical functions found in real data than a single very wide hidden layer.</p>
+
+                <div class="info-box">
+                    <h4>Universal Approximation Is Not a Training Guarantee</h4>
+                    <p>Existence of a good network does not imply we can find it. Optimization difficulty, finite data, and the risk of overfitting are entirely separate concerns from the theorem's guarantee of representational power. Treat the theorem as "depth/width is not the bottleneck in principle" — not as "any architecture will train well in practice."</p>
+                </div>
+
+                <h3>Depth vs. Width</h3>
+                <p>Two independent knobs control a network's capacity: <strong>depth</strong> (the number of layers) and <strong>width</strong> (the number of neurons per layer). Both increase the number of representable functions, but they do so differently:</p>
+                <ul>
+                    <li><strong>Width</strong> increases the number of features computed in parallel at a given level of abstraction. A wider layer can represent more distinct patterns at that one level, but each additional neuron in a single layer contributes only a linear increase to representational capacity.</li>
+                    <li><strong>Depth</strong> lets the network build hierarchical, reusable features: early layers learn simple patterns (edges, in a vision network), and later layers compose those into increasingly abstract ones (shapes, then object parts, then objects). This compositional reuse is why depth tends to be exponentially more parameter-efficient than width for functions with hierarchical structure — a shallow network matching a deep network's expressiveness can require exponentially more neurons in its single hidden layer.</li>
+                </ul>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Aspect</th>
+                            <th>Increasing Width</th>
+                            <th>Increasing Depth</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Parameter growth per unit added</td>
+                            <td>Linear in neurons added to one layer</td>
+                            <td>Linear in layers added, but capacity can grow much faster</td>
+                        </tr>
+                        <tr>
+                            <td>Feature reuse / hierarchy</td>
+                            <td>None &mdash; all features at the same level</td>
+                            <td>High &mdash; later layers compose earlier features</td>
+                        </tr>
+                        <tr>
+                            <td>Optimization difficulty</td>
+                            <td>Relatively easy, smoother loss landscape</td>
+                            <td>Harder &mdash; vanishing/exploding gradients, needs care</td>
+                        </tr>
+                        <tr>
+                            <td>Parallelism at inference</td>
+                            <td>High &mdash; independent neurons compute in parallel</td>
+                            <td>Lower &mdash; sequential dependency between layers</td>
+                        </tr>
+                        <tr>
+                            <td>Typical remedy for training difficulty</td>
+                            <td>Rarely needed</td>
+                            <td>Residual connections, normalization, careful init</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Layers as a Feature-Transformation Pipeline</h3>
+                <p>Think of each layer as re-expressing the data in a new coordinate system chosen to make the next layer's job easier. The input layer hands over raw pixels or raw measurements. The first hidden layer might learn to detect simple local patterns. The next hidden layer combines those into more complex patterns. By the time the data reaches the output layer, it has been transformed into a representation where the final task — classifying, predicting a number — is nearly a linear operation, because all of the hard, non-linear disentangling was done by the layers before it.</p>
+
+                <h3>Why Non-Linearity Between Layers Is Non-Negotiable</h3>
+                <p>If every layer applied only an affine transform with no activation function in between, the entire network — no matter how deep — would collapse algebraically into a single affine transform, because the composition of affine functions is itself affine: <code>W&#8322;(W&#8321;x + b&#8321;) + b&#8322; = (W&#8322;W&#8321;)x + (W&#8322;b&#8321; + b&#8322;)</code>, which has exactly the same form as one linear layer. Depth buys you nothing without a non-linear activation between layers — this is the single most important intuition about why activation functions exist at all.</p>
+
+                <div class="ascii-diagram">
+Without non-linearity:              With non-linearity (ReLU/sigmoid/tanh):
+
+x -> W1 -> W2 -> W3 -> y             x -> W1 -> sigma -> W2 -> sigma -> W3 -> y
+
+collapses to:  x -> (W3 W2 W1) -> y  cannot collapse -- each sigma bends
+               (just ONE linear      the space, so composing many layers
+                layer in disguise)   reaches functions no single affine
+                                     map could ever represent
+                </div>
+
+                <h3>Universal Approximation as "Enough LEGO Bricks"</h3>
+                <p>Each hidden neuron with a sigmoid or ReLU activation contributes one soft "step" or "bump" to the output. With enough of these bumps, added together with the right weights, you can approximate essentially any smooth curve or surface — the same way enough small LEGO bricks, stacked and combined, can approximate almost any shape, even though each individual brick is simple and rigid. The theorem's promise is about how many bricks exist in principle; it says nothing about how hard it is to find the right arrangement.</p>
+
+                <h3>Depth as Composing Simple Ideas into Complex Ones</h3>
+                <p>Consider learning to recognize a face. A one-layer model must express "face" directly in terms of raw pixel intensities — an enormously complicated, brittle function. A deep network instead learns "edges" in layer 1, "textures and simple shapes" from edges in layer 2, "eyes, noses, mouths" from shapes in layer 3, and "face" from parts in layer 4. Each layer's job is dramatically simpler than the end-to-end mapping, and layers can share and reuse sub-computations — which is exactly why depth is so much more parameter-efficient than brute-force width.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1958</td>
+                            <td>Frank Rosenblatt builds the Perceptron, a single-layer network with no hidden units, sparking early optimism</td>
+                        </tr>
+                        <tr>
+                            <td>1969</td>
+                            <td>Minsky and Papert's <em>Perceptrons</em> proves single-layer perceptrons cannot represent XOR, triggering the first "AI winter" for neural networks</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Rumelhart, Hinton, and Williams popularize backpropagation for training multilayer networks, showing hidden layers with non-linear activations solve XOR and far harder problems</td>
+                        </tr>
+                        <tr>
+                            <td>1989</td>
+                            <td>George Cybenko proves the Universal Approximation Theorem for networks with a single hidden layer and sigmoid activations</td>
+                        </tr>
+                        <tr>
+                            <td>1991</td>
+                            <td>Kurt Hornik generalizes the theorem to a broad class of activation functions and shows the multilayer feedforward architecture itself &mdash; not the specific activation &mdash; is the source of universal approximation</td>
+                        </tr>
+                        <tr>
+                            <td>1991</td>
+                            <td>Sepp Hochreiter's diploma thesis identifies the vanishing gradient problem, explaining why naively deep networks were hard to train</td>
+                        </tr>
+                        <tr>
+                            <td>1998</td>
+                            <td>Yann LeCun's LeNet-5 demonstrates a deep, multilayer architecture (with convolutions) successfully trained end-to-end on handwritten digit recognition</td>
+                        </tr>
+                        <tr>
+                            <td>2006</td>
+                            <td>Hinton, Osindero, and Teh introduce layer-wise pretraining for deep belief networks, reviving interest in training genuinely deep architectures</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet, an 8-layer network trained on GPUs, wins ImageNet by a huge margin, igniting the modern deep learning era</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>He et al. introduce residual connections (ResNet), enabling stable training of networks with over 100 layers by letting gradients flow around layers</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>The XOR problem that stumped single-layer perceptrons in 1969 is trivially solvable by a network with just <strong>one hidden layer of two neurons</strong>. It became the canonical minimal example for demonstrating why hidden layers with non-linear activations matter — a two-input, one-hidden-layer, one-output network is still the textbook "hello world" of multilayer neural networks.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Designing a Network: Practical Choices</h3>
+                <div class="ascii-diagram">
+1. Choose input representation
+   (raw features, embeddings, normalized pixels)
+   |
+   v
+2. Choose depth &amp; width per layer
+   (start shallow/narrow, grow only if underfitting)
+   |
+   v
+3. Choose activation functions per layer
+   (ReLU family for hidden layers; task-specific for output)
+   |
+   v
+4. Choose output layer + loss to match the task
+   (linear+MSE, sigmoid+BCE, softmax+cross-entropy)
+   |
+   v
+5. Initialize weights
+   (He init for ReLU, Xavier/Glorot for tanh/sigmoid)
+   |
+   v
+6. Add regularization as needed
+   (dropout, weight decay, batch/layer normalization)
+   |
+   v
+7. Train, monitor train/val loss curves
+   |
+   v
+8. Diagnose: underfitting -> add capacity
+              overfitting  -> add regularization / more data
+                </div>
+
+                <h3>Matching the Output Layer to the Task</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Task</th>
+                            <th>Output Layer Size</th>
+                            <th>Output Activation</th>
+                            <th>Typical Loss</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Scalar regression</td>
+                            <td>1</td>
+                            <td>None (linear/identity)</td>
+                            <td>MSE</td>
+                        </tr>
+                        <tr>
+                            <td>Binary classification</td>
+                            <td>1</td>
+                            <td>Sigmoid</td>
+                            <td>Binary cross-entropy</td>
+                        </tr>
+                        <tr>
+                            <td>Multi-class (single label)</td>
+                            <td>K classes</td>
+                            <td>Softmax</td>
+                            <td>Categorical cross-entropy</td>
+                        </tr>
+                        <tr>
+                            <td>Multi-label classification</td>
+                            <td>K labels</td>
+                            <td>Sigmoid per output</td>
+                            <td>Binary cross-entropy per output</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Why Depth Is Added Cautiously</h3>
+                <p>Naively stacking many layers does not automatically improve performance. Deeper networks are harder to optimize: gradients computed via the chain rule (Chapter 5) are products of many terms, and if those terms are consistently less than 1 in magnitude, the product shrinks exponentially with depth (vanishing gradients); if consistently greater than 1, it explodes. Production practice mitigates this with careful weight initialization, normalization layers (batch/layer norm), residual/skip connections, and activation functions (like ReLU) whose gradient does not saturate over most of their range.</p>
+
+                <h3>Parameter Counting</h3>
+                <p>For a fully connected layer mapping an input of size <code>n_in</code> to <code>n_out</code>, the weight matrix has <code>n_in &times; n_out</code> entries and the bias vector has <code>n_out</code> entries, so the layer contributes <code>n_out(n_in + 1)</code> parameters. This grows fast: a network with layers of sizes <code>[784, 256, 128, 10]</code> (a typical MNIST MLP) has <code>256(785) + 128(257) + 10(129) = 200,960 + 32,896 + 1,290 = 235,146</code> trainable parameters — already a quarter million for a "small" network.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: More Layers Is Not Automatically Better</h4>
+                    <p>Adding depth without matching mitigations (normalization, residual connections, appropriate initialization) frequently makes training <em>worse</em>, not better — a phenomenon explicitly documented by the ResNet paper, where deeper plain networks had <em>higher</em> training error than shallower ones, not just worse test error. Depth is a tool, not a free upgrade.</p>
+                </div>
+
+                <h3>Batching and Vectorization</h3>
+                <p>Production forward passes are almost never computed one example at a time. Instead, a <strong>batch</strong> of <code>B</code> examples is stacked into a matrix <code>X &#8712; &#8477;^(B&times;n_in)</code>, and the entire layer computation becomes a single matrix multiplication <code>XW&#7488; + b</code>, exploiting highly optimized BLAS/GPU kernels. This is why frameworks like PyTorch express layers as matrix operations rather than explicit loops over neurons.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Notation</h3>
+                <div class="math">
+L        = number of layers (not counting the input)
+n&#8317;       = number of neurons in layer l   (n&#8320; = input dimension)
+W&#8317; &#8712; &#8477;^(n&#8317; &times; n&#8317;&#8315;&#8321;)  = weight matrix of layer l
+b&#8317; &#8712; &#8477;^(n&#8317;)          = bias vector of layer l
+&#963;&#8317;                       = activation function of layer l
+a&#8320; = x                     = the input itself
+a&#8317; = &#963;&#8317;(z&#8317;)              = activation (output) of layer l
+z&#8317; = W&#8317;a&#8317;&#8315;&#8321; + b&#8317;         = pre-activation ("logit") of layer l
+                </div>
+
+                <h3>The Forward Pass, Layer by Layer</h3>
+                <p>Computing the network's output for a single input <code>x</code> means repeating two steps at each layer: an affine transform, then a non-linear activation.</p>
+                <div class="math">
+For l = 1, 2, ..., L:
+    z&#8317; = W&#8317; a&#8317;&#8315;&#8321; + b&#8317;      (affine / "pre-activation")
+    a&#8317; = &#963;&#8317;(z&#8317;)              (non-linear activation)
+
+The network's prediction is the final layer's activation:
+    &#375; = a&#7517;
+                </div>
+
+                <h3>Deriving the Forward Pass for a Concrete 2-Layer Network</h3>
+                <p>Consider a network with one hidden layer (ReLU) and a linear output, mapping <code>x &#8712; &#8477;&#179;</code> to a scalar. Let the hidden layer have 4 neurons.</p>
+                <div class="math">
+Shapes:
+    x  &#8712; &#8477;&#179;
+    W&#8321; &#8712; &#8477;&#8308;&#787;&#179;,  b&#8321; &#8712; &#8477;&#8308;
+    W&#8322; &#8712; &#8477;&#185;&#787;&#8308;,  b&#8322; &#8712; &#8477;&#185;
+
+Forward pass:
+    z&#8321; = W&#8321;x + b&#8321;                     (&#8477;&#179; -> &#8477;&#8308;)
+    a&#8321; = ReLU(z&#8321;) = max(0, z&#8321;)        (elementwise)
+    z&#8322; = W&#8322;a&#8321; + b&#8322;                     (&#8477;&#8308; -> &#8477;&#185;)
+    &#375;  = z&#8322;                                (linear output, no activation)
+
+Total parameters: (4&#215;3 + 4) + (1&#215;4 + 1) = 16 + 5 = 21
+                </div>
+
+                <h3>Universal Approximation: The Sketch of Cybenko's Argument</h3>
+                <p>The single-hidden-layer network computes a sum of "ridge functions" &mdash; each hidden unit contributes one shifted, scaled sigmoid bump along a direction determined by its weight vector:</p>
+                <div class="math">
+f(x) = &#8721;(i=1 to N) v&#8305; &middot; &#963;(w&#8305;&#7488;x + b&#8305;)   +  c
+
+Intuition for why this is dense in the space of continuous functions:
+1. Each term v&#8305;&#183;&#963;(w&#8305;&#7488;x + b&#8305;) is a smooth "step" whose location,
+   steepness, and height are each independently controllable via
+   b&#8305; (location), w&#8305; (steepness/orientation), v&#8305; (height).
+2. A finite sum of such steps, placed and scaled correctly, can
+   approximate any continuous function on a compact domain to
+   within any epsilon &gt; 0, the same way a Riemann sum of narrow
+   rectangles approximates the area under a curve.
+3. Cybenko's actual proof uses the Hahn-Banach theorem and shows
+   that if no such approximation existed, there would be a nonzero
+   signed measure orthogonal to every sigmoid ridge function --
+   which contradicts properties of the sigmoid's Fourier structure.
+                </div>
+
+                <h3>Why an Affine Stack Without Activations Collapses</h3>
+                <div class="math">
+Claim: a stack of L affine layers with no non-linearity in between
+       is equivalent to a single affine layer.
+
+Proof by induction on L:
+  Base case (L=1): a&#8321; = W&#8321;x + b&#8321; is affine. True trivially.
+
+  Inductive step: assume a&#8317;&#8315;&#8321; = W'x + b' for some W', b' (affine).
+  Then:
+    a&#8317; = W&#8317; a&#8317;&#8315;&#8321; + b&#8317;
+        = W&#8317;(W'x + b') + b&#8317;
+        = (W&#8317;W') x + (W&#8317;b' + b&#8317;)
+        = W''x + b''          where W'' = W&#8317;W', b'' = W&#8317;b' + b&#8317;
+
+  a&#8317; has the same affine form. By induction, the entire L-layer
+  stack reduces to one affine map, regardless of L, W&#8321;...W&#7517;,
+  and b&#8321;...b&#7517; -- QED.
+
+Consequence: at least one non-linear &#963; between layers is
+necessary for depth to add any representational power at all.
+                </div>
+
+                <h3>Counting Parameters in a General MLP</h3>
+                <div class="math">
+Total parameters = &#8721;(l=1 to L) [ n&#8317;&#183;n&#8317;&#8315;&#8321;  +  n&#8317; ]
+                                (weights)   (biases)
+
+Example: layer sizes [784, 256, 128, 10]  (classic MNIST MLP)
+  Layer 1: 256&#183;784 + 256 = 200,704 + 256 = 200,960
+  Layer 2: 128&#183;256 + 128 =  32,768 + 128 =  32,896
+  Layer 3:  10&#183;128 +  10 =   1,280 +  10 =   1,290
+  Total = 200,960 + 32,896 + 1,290 = 235,146 parameters
+                </div>
+
+                <h3>Effective Capacity: Depth vs. Width, Informally</h3>
+                <p>A classic result (Telgarsky, 2016, and related work) shows that certain functions computable exactly by a ReLU network of depth <code>k</code> and constant width require a network of depth <code>O(1)</code> (i.e., shallow) to have <strong>exponentially</strong> many neurons in <code>k</code> to approximate to fixed accuracy. This formalizes the intuition that depth is not merely "more of the same" as width — it is a qualitatively more efficient way to represent compositional functions.</p>
+                <div class="math">
+Shallow network needed width:  W_shallow = &#937;(2^k)
+Deep network needed width:      W_deep    = O(k)   (constant per layer)
+
+For k = 20 layers of hierarchical composition, a shallow
+network may require on the order of 2^20 &#8776; 1,000,000
+neurons in its single hidden layer to match what 20 layers
+of a few dozen neurons each can represent exactly.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>A Fully Connected Feedforward Network</h3>
+                <div class="ascii-diagram">
+   INPUT LAYER      HIDDEN LAYER 1    HIDDEN LAYER 2      OUTPUT LAYER
+   (n0 = 3)          (n1 = 4)          (n2 = 4)            (n3 = 2)
+
+    x1 ---o              o                  o
+           \\ \\  \\  \\  /|\\               / | \\
+    x2 ---o--\\-\\--\\--\\-o-+-\\----------o--+--\\----o  y1
+           / \\ \\  \\  \\ | \\ \\          | \\  \\
+    x3 ---o    \\  \\  \\ o  \\  \\        o   \\  o
+                \\  \\  \\| \\  \\        |\\   \\
+                 \\  \\  o  \\  \\       | \\   o------o  y2
+                  \\  \\ |\\  \\  \\      |  \\ /|
+                   \\  \\| \\  \\  \\     | / \\ |
+                    \\  o  \\  o-------o/   \\|
+                     \\/ \\  \\/               /
+                      o   \\o                /
+                       \\  /\\               /
+                        \\/  \\             /
+                        /\\   o-----------o
+                       /  \\
+                      o    o
+
+   Every neuron in layer l connects to every neuron in layer l+1
+   ("fully connected" / "dense"). Signal flows strictly left to
+   right -- no cycles, no backward connections (feedforward).
+                </div>
+
+                <h3>The Two-Step Computation Inside One Layer</h3>
+                <div class="ascii-diagram">
+a(l-1) --+                                            +--> a(l)
+         |                                            |
+         v                                            |
+   +-----------+       +----------------+             |
+   | z = Wa+b  | ----> | a = sigma(z)   | ------------>+
+   +-----------+       +----------------+
+   affine (linear)      non-linear activation
+   transform             (ReLU, sigmoid, tanh, ...)
+
+   Skip the non-linearity and stacking layers buys nothing --
+   see the "affine stack collapses" proof in Mathematics.
+                </div>
+
+                <h3>XOR: The Canonical Reason Hidden Layers Exist</h3>
+                <div class="ascii-diagram">
+Input space (x1, x2), label in parentheses:
+
+  x2
+   ^
+ 1 | (0,1)=1        (1,1)=0
+   |
+   |
+ 0 | (0,0)=0        (1,0)=1
+   +------------------------> x1
+     0                1
+
+No single straight line separates the 1s from the 0s --
+XOR is NOT linearly separable, so one neuron (one hyperplane)
+can never solve it, no matter how it's trained.
+
+A hidden layer of 2 ReLU/sigmoid units creates TWO lines;
+combining their outputs in the next layer carves out the
+correct non-convex decision region. This is literally why
+multilayer networks with non-linear hidden units were needed.
+                </div>
+
+                <h3>Universal Approximation: Summing Sigmoid "Bumps"</h3>
+                <div class="ascii-diagram">
+Target function f(x)              Approximation: sum of N sigmoid steps
+
+  y                                  y
+  |      ___                        |      _--
+  |    _/   \\_                      |    _/  ‾\\_. .
+  |   /       \\                     |  ._/      \\. .
+  |__/         \\__          ~~      |_/            \\__
+  +----------------> x               +----------------> x
+                                     each hidden unit contributes
+                                     one shifted/scaled step;
+                                     summed with output weights v_i,
+                                     they approximate the curve
+
+  More hidden units (N) => finer steps => closer approximation.
+  This is the constructive intuition behind Cybenko's theorem.
+                </div>
+
+                <h3>Depth Builds Hierarchical Features</h3>
+                <div class="ascii-diagram">
+Layer 1        Layer 2            Layer 3           Layer 4
+(edges)        (textures/shapes)  (parts)           (objects)
+
+ /  \\   -\\      corner, curve      eye, ear   \\
+ |    -  /   ->  simple blob   ->  nose, mouth -> "face"
+ \\  /   \\        oriented edge     wheel, door -> "car"
+
+Each layer re-uses the previous layer's outputs as building
+blocks -- this compositional reuse is why depth is far more
+parameter-efficient than a single very wide hidden layer for
+functions with hierarchical structure (images, language, etc).
+                </div>
+
+                <h3>Vanishing Gradient Intuition Across Depth</h3>
+                <div class="ascii-diagram">
+Gradient magnitude flowing backward through L layers,
+when each layer's local gradient has magnitude ~0.25 (sigmoid-like):
+
+Layer:        L        L-1       L-2       L-3      ...     1
+Gradient:    1.0  ->  0.25  ->  0.0625  -> 0.0156  -> ... -> ~0
+
+After just a few layers the gradient reaching early layers
+is nearly zero -- those layers barely update. This motivates
+ReLU (local gradient = 1 for z&gt;0), residual connections, and
+normalization, all covered in Chapters 5-8.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Forward Pass Through a Tiny Network by Hand</h3>
+                <p>Network: 2 inputs &rarr; 1 hidden layer of 2 ReLU neurons &rarr; 1 linear output.</p>
+                <div class="math">
+Given:
+  x = [1, 2]
+  W1 = [[0.5, -0.3],     b1 = [0.1, 0.0]
+        [0.2,  0.8]]
+  W2 = [[1.0, -1.0]]     b2 = [0.0]
+
+Hidden layer pre-activation:
+  z1_1 = 0.5(1) + (-0.3)(2) + 0.1 = 0.5 - 0.6 + 0.1 = 0.0
+  z1_2 = 0.2(1) +  0.8(2) + 0.0  = 0.2 + 1.6       = 1.8
+  z1 = [0.0, 1.8]
+
+ReLU activation:
+  a1 = [max(0, 0.0), max(0, 1.8)] = [0.0, 1.8]
+
+Output layer:
+  z2 = 1.0(0.0) + (-1.0)(1.8) + 0.0 = -1.8
+  y_hat = z2 = -1.8   (linear output, no activation)
+                </div>
+
+                <h3>Example 2: Solving XOR with a 2-2-1 Network</h3>
+                <p>One valid set of hand-crafted weights (using step-like sigmoid units, threshold ~0.5) that solves XOR:</p>
+                <div class="math">
+Hidden unit h1 detects "OR": h1 = sigma(1&#183;x1 + 1&#183;x2 - 0.5)
+Hidden unit h2 detects "AND": h2 = sigma(1&#183;x1 + 1&#183;x2 - 1.5)
+Output:  y = sigma(1&#183;h1 - 2&#183;h2 - 0.5)     ("OR minus AND" = XOR)
+
+Check all 4 inputs (using hard thresholds for clarity):
+  (0,0): h1=0, h2=0 -> y = sigma(-0.5) -> 0   correct
+  (0,1): h1=1, h2=0 -> y = sigma( 0.5) -> 1   correct
+  (1,0): h1=1, h2=0 -> y = sigma( 0.5) -> 1   correct
+  (1,1): h1=1, h2=1 -> y = sigma(-1.5) -> 0   correct
+
+This is the concrete, fully worked demonstration that hidden
+layers give a network representational power a single neuron
+provably cannot have.
+                </div>
+
+                <h3>Example 3: Parameter Count for a Realistic Classifier</h3>
+                <p>A network for classifying 28&times;28 grayscale digit images (MNIST) into 10 classes, with layer sizes <code>[784, 128, 64, 10]</code>:</p>
+                <div class="math">
+Layer 1 (784 -> 128): 128 &#183; 784 + 128 = 100,352 + 128 = 100,480
+Layer 2 (128 -> 64):   64 &#183; 128 +  64 =   8,192 +  64 =   8,256
+Layer 3 (64  -> 10):   10 &#183; 64  +  10 =     640 +  10 =     650
+Total: 100,480 + 8,256 + 650 = 109,386 trainable parameters
+                </div>
+
+                <h3>Example 4: Depth Reduces Parameters for a Hierarchical Target</h3>
+                <p>Suppose the true function is a composition of <code>k = 8</code> simple two-input functions chained together (a common stand-in for hierarchical structure). A network matching this structure needs roughly <code>8 &times; (small constant)</code> neurons — tens of neurons total. A single-hidden-layer network approximating the same composed function to comparable accuracy may need on the order of hundreds to thousands of hidden units, because it must re-derive the hierarchy's effect "flat," losing the reuse depth provides.</p>
+
+                <h3>Example 5: Width Alone Cannot Fix a Depth Problem</h3>
+                <p>Widening a single hidden layer from 100 to 10,000 neurons increases the number of "bumps" available to approximate a function, and by the universal approximation theorem it will eventually get arbitrarily close — but for functions with genuine hierarchical/compositional structure (most real-world data), the required width can be so large that the network becomes impractical to train or deploy, while a modestly-sized deep network handles the same function comfortably. This is why practitioners default to "go deeper" rather than "go much wider" once a shallow network plateaus.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>A Network as an Assembly Line</h3>
+                <p>Each layer is a workstation on an assembly line. Raw materials (input features) enter at station 1, which performs a specific transformation and passes its output to station 2, and so on, until a finished product (the prediction) emerges at the final station. No station needs to understand the whole process — it only needs to do its local transformation well, given whatever the previous station handed it.</p>
+
+                <h3>Depth as a Game of Telephone, Done Right</h3>
+                <p>In a game of telephone, each person (layer) hears a message and passes on a transformed version. Unlike the party game, where the goal is accidental distortion, each "layer" in a trained network deliberately transforms the message into a more useful form for the next listener — early layers translate raw signal into simple concepts, later layers translate simple concepts into task-relevant ones.</p>
+
+                <h3>Universal Approximation as an Orchestra of Simple Instruments</h3>
+                <p>A single instrument (one neuron) can only produce a limited range of sounds. An orchestra (many hidden neurons) combining many simple instruments, each contributing its own note at its own volume and timing, can in principle recreate any sound — that is the promise of the universal approximation theorem. But writing sheet music (finding the weights) that actually recreates a specific target sound from scratch is the hard part left to the optimizer.</p>
+
+                <h3>Width vs. Depth as Breadth vs. Specialization in a Company</h3>
+                <p>A wide, shallow organization (one large team, no management layers) has many people working in parallel but no structure for combining their work into increasingly refined output. A deep organization (many reporting layers, each refining the previous layer's output) can produce far more sophisticated end results from the same total headcount, precisely because each layer builds on — rather than duplicates — the work of the layer before it.</p>
+
+                <h3>Feedforward as a One-Way Street</h3>
+                <p>A feedforward network is a city with only one-way streets, all pointing from the input side of town to the output side. Traffic (activations) can never loop back to an earlier intersection during a single trip. This constraint is precisely what makes the forward pass simple to compute and, as Chapter 5 shows, what makes the reverse pass (backpropagation) well-defined as a single, unambiguous chain-rule computation.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Feedforward Network from Scratch with NumPy</h3>
+                <pre><code>import numpy as np
+
+def relu(z):
+    return np.maximum(0, z)
+
+def forward_pass(x, weights, biases, activations):
+    """
+    x: (n_in,) input vector
+    weights: list of weight matrices, weights[l] has shape (n_out_l, n_in_l)
+    biases: list of bias vectors, biases[l] has shape (n_out_l,)
+    activations: list of callables, one per layer
+    Returns: final output, plus cached (z, a) per layer for later use
+    """
+    a = x
+    cache = [("input", None, a)]
+    for W, b, sigma in zip(weights, biases, activations):
+        z = W @ a + b
+        a = sigma(z)
+        cache.append(("layer", z, a))
+    return a, cache
+
+# 2 -> 4 (ReLU) -> 1 (linear) network
+rng = np.random.RandomState(0)
+W1 = rng.normal(0, 0.5, size=(4, 2))
+b1 = np.zeros(4)
+W2 = rng.normal(0, 0.5, size=(1, 4))
+b2 = np.zeros(1)
+
+x = np.array([1.0, 2.0])
+identity = lambda z: z
+y_hat, cache = forward_pass(
+    x, [W1, W2], [b1, b2], [relu, identity]
+)
+print(f"Prediction: {y_hat}")
+</code></pre>
+
+                <h3>The Same Network in PyTorch with nn.Module</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class SimpleMLP(nn.Module):
+    def __init__(self, n_in, n_hidden, n_out):
+        super().__init__()
+        self.hidden = nn.Linear(n_in, n_hidden)
+        self.output = nn.Linear(n_hidden, n_out)
+        self.activation = nn.ReLU()
+
+    def forward(self, x):
+        z1 = self.hidden(x)      # affine: W1 x + b1
+        a1 = self.activation(z1) # non-linear
+        z2 = self.output(a1)     # affine: W2 a1 + b2
+        return z2                # linear output (regression)
+
+model = SimpleMLP(n_in=2, n_hidden=4, n_out=1)
+x = torch.tensor([[1.0, 2.0]])
+y_hat = model(x)
+print(f"Prediction: {y_hat.item():.4f}")
+print(f"Total parameters: {sum(p.numel() for p in model.parameters())}")
+</code></pre>
+
+                <h3>Building a Deep MLP with nn.Sequential</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+def build_mlp(layer_sizes, output_activation=None):
+    """
+    layer_sizes: e.g. [784, 256, 128, 10] -> 3 layers total
+    Hidden layers use ReLU; output layer activation is optional
+    (leave None for raw logits, e.g. when using CrossEntropyLoss).
+    """
+    layers = []
+    for i in range(len(layer_sizes) - 2):
+        layers.append(nn.Linear(layer_sizes[i], layer_sizes[i + 1]))
+        layers.append(nn.ReLU())
+    layers.append(nn.Linear(layer_sizes[-2], layer_sizes[-1]))
+    if output_activation is not None:
+        layers.append(output_activation)
+    return nn.Sequential(*layers)
+
+# Classic MNIST-style classifier: 784 -> 256 -> 128 -> 10
+model = build_mlp([784, 256, 128, 10])
+print(model)
+
+n_params = sum(p.numel() for p in model.parameters())
+print(f"Total trainable parameters: {n_params:,}")
+
+x = torch.randn(32, 784)          # batch of 32 flattened images
+logits = model(x)                 # (32, 10) raw scores per class
+print(f"Output shape: {tuple(logits.shape)}")
+</code></pre>
+
+                <h3>Verifying Universal Approximation Empirically</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+
+torch.manual_seed(0)
+
+# Target function: a wiggly curve a linear model cannot fit
+def target_fn(x):
+    return torch.sin(3 * x) + 0.5 * torch.cos(7 * x)
+
+x_train = torch.linspace(-2, 2, 200).unsqueeze(1)
+y_train = target_fn(x_train)
+
+# A single hidden layer, but WIDE -- per the universal
+# approximation theorem, this alone suffices in principle.
+model = nn.Sequential(
+    nn.Linear(1, 128),
+    nn.ReLU(),
+    nn.Linear(128, 1),
+)
+
+optimizer = optim.Adam(model.parameters(), lr=0.01)
+loss_fn = nn.MSELoss()
+
+for epoch in range(2000):
+    optimizer.zero_grad()
+    y_pred = model(x_train)
+    loss = loss_fn(y_pred, y_train)
+    loss.backward()
+    optimizer.step()
+    if epoch % 500 == 0:
+        print(f"Epoch {epoch:4d} | MSE: {loss.item():.5f}")
+
+print(f"Final MSE: {loss.item():.5f}")
+</code></pre>
+
+                <h3>Comparing Depth vs. Width Under a Fixed Parameter Budget</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+
+torch.manual_seed(0)
+
+def make_wide_shallow(n_in, n_out, hidden_width):
+    return nn.Sequential(
+        nn.Linear(n_in, hidden_width), nn.ReLU(),
+        nn.Linear(hidden_width, n_out),
+    )
+
+def make_narrow_deep(n_in, n_out, hidden_width, n_hidden_layers):
+    layers = [nn.Linear(n_in, hidden_width), nn.ReLU()]
+    for _ in range(n_hidden_layers - 1):
+        layers += [nn.Linear(hidden_width, hidden_width), nn.ReLU()]
+    layers.append(nn.Linear(hidden_width, n_out))
+    return nn.Sequential(*layers)
+
+def count_params(model):
+    return sum(p.numel() for p in model.parameters())
+
+wide_shallow = make_wide_shallow(n_in=20, n_out=1, hidden_width=512)
+narrow_deep = make_narrow_deep(n_in=20, n_out=1, hidden_width=64, n_hidden_layers=8)
+
+print(f"Wide/shallow params:  {count_params(wide_shallow):,}")
+print(f"Narrow/deep params:   {count_params(narrow_deep):,}")
+
+# Synthetic hierarchical target: nested non-linear compositions
+x = torch.randn(2000, 20)
+y = torch.tanh(x[:, :10].sum(1, keepdim=True)) * torch.sigmoid(x[:, 10:].sum(1, keepdim=True))
+
+for name, model in [("wide_shallow", wide_shallow), ("narrow_deep", narrow_deep)]:
+    optimizer = optim.Adam(model.parameters(), lr=0.005)
+    loss_fn = nn.MSELoss()
+    for epoch in range(300):
+        optimizer.zero_grad()
+        loss = loss_fn(model(x), y)
+        loss.backward()
+        optimizer.step()
+    print(f"{name}: final train MSE = {loss.item():.5f}")
+</code></pre>
+
+                <h3>Inspecting Layer Shapes and the Forward Pass Step by Step</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class InspectableMLP(nn.Module):
+    def __init__(self, layer_sizes):
+        super().__init__()
+        self.linears = nn.ModuleList([
+            nn.Linear(layer_sizes[i], layer_sizes[i + 1])
+            for i in range(len(layer_sizes) - 1)
+        ])
+
+    def forward(self, x, verbose=False):
+        a = x
+        for i, linear in enumerate(self.linears):
+            z = linear(a)                       # affine: W_l a + b_l
+            is_last = (i == len(self.linears) - 1)
+            a = z if is_last else torch.relu(z)  # linear output, ReLU hidden
+            if verbose:
+                print(f"Layer {i+1}: z.shape={tuple(z.shape)}, "
+                      f"a.shape={tuple(a.shape)}")
+        return a
+
+model = InspectableMLP([10, 32, 16, 3])
+x = torch.randn(4, 10)   # batch of 4 examples
+out = model(x, verbose=True)
+print(f"Final output shape: {tuple(out.shape)}")
+</code></pre>
+
+                <h3>Training Loop with Manual Depth/Width Hyperparameter Sweep</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.optim as optim
+from itertools import product
+
+torch.manual_seed(0)
+
+X = torch.randn(500, 8)
+y = ((X[:, 0] * X[:, 1] - X[:, 2] ** 2 + 0.1 * torch.randn(500)) > 0).float().unsqueeze(1)
+
+def build(depth, width):
+    layers = [nn.Linear(8, width), nn.ReLU()]
+    for _ in range(depth - 1):
+        layers += [nn.Linear(width, width), nn.ReLU()]
+    layers += [nn.Linear(width, 1)]   # logits, use BCEWithLogitsLoss
+    return nn.Sequential(*layers)
+
+results = {}
+for depth, width in product([1, 2, 4], [8, 32]):
+    model = build(depth, width)
+    optimizer = optim.Adam(model.parameters(), lr=0.01)
+    loss_fn = nn.BCEWithLogitsLoss()
+
+    for _ in range(200):
+        optimizer.zero_grad()
+        loss = loss_fn(model(X), y)
+        loss.backward()
+        optimizer.step()
+
+    with torch.no_grad():
+        preds = (torch.sigmoid(model(X)) > 0.5).float()
+        acc = (preds == y).float().mean().item()
+    results[(depth, width)] = acc
+    print(f"depth={depth}, width={width:3d} -> train acc={acc:.3f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What distinguishes a feedforward network from a recurrent network?
+                        <ol type="a">
+                            <li>Feedforward networks have no hidden layers</li>
+                            <li>Feedforward networks form a directed acyclic graph with no cycles or backward connections</li>
+                            <li>Feedforward networks cannot be trained with gradient descent</li>
+                            <li>Feedforward networks only work on image data</li>
+                        </ol>
+                    </li>
+                    <li>What does the Universal Approximation Theorem guarantee?
+                        <ol type="a">
+                            <li>That gradient descent will find the optimal weights for any network</li>
+                            <li>That a sufficiently wide single-hidden-layer network can approximate any continuous function on a compact domain to arbitrary accuracy</li>
+                            <li>That deep networks always outperform shallow ones</li>
+                            <li>That any network architecture generalizes well to unseen data</li>
+                        </ol>
+                    </li>
+                    <li>Why does a stack of purely affine (linear) layers with no activation function collapse to a single affine layer?
+                        <ol type="a">
+                            <li>Because weight matrices are always square</li>
+                            <li>Because the composition of affine functions is itself affine</li>
+                            <li>Because biases cancel out during backpropagation</li>
+                            <li>Because affine layers cannot have more than one output</li>
+                        </ol>
+                    </li>
+                    <li>Which best describes why depth is often more parameter-efficient than width for hierarchical data?
+                        <ol type="a">
+                            <li>Deep networks always have fewer total parameters than wide ones</li>
+                            <li>Deep layers can reuse and compose features learned by earlier layers, avoiding redundant representation</li>
+                            <li>Width has no effect on representational capacity</li>
+                            <li>Depth removes the need for non-linear activations</li>
+                        </ol>
+                    </li>
+                    <li>In a feedforward network with layer sizes [10, 20, 5], how many parameters does the first (10-to-20) layer contribute?
+                        <ol type="a">
+                            <li>200</li>
+                            <li>210</li>
+                            <li>220</li>
+                            <li>30</li>
+                        </ol>
+                    </li>
+                    <li>The classic XOR problem demonstrates:
+                        <ol type="a">
+                            <li>That neural networks cannot learn logical functions</li>
+                            <li>That a single-layer perceptron cannot represent a non-linearly-separable function, but a hidden layer can</li>
+                            <li>That XOR requires a recurrent network</li>
+                            <li>That activation functions are unnecessary for classification</li>
+                        </ol>
+                    </li>
+                    <li>What is the role of the "pre-activation" z in a layer's computation?
+                        <ol type="a">
+                            <li>It is the final output of the layer after the non-linearity</li>
+                            <li>It is the affine transform Wa+b, computed before the activation function is applied</li>
+                            <li>It is always equal to zero at initialization</li>
+                            <li>It only exists in the output layer</li>
+                        </ol>
+                    </li>
+                    <li>Why does the vanishing gradient problem tend to worsen as network depth increases?
+                        <ol type="a">
+                            <li>Deeper networks have fewer parameters</li>
+                            <li>The gradient is a product of many per-layer terms; if each is less than 1 in magnitude, the product shrinks exponentially with depth</li>
+                            <li>Deeper networks cannot use backpropagation</li>
+                            <li>Biases grow uncontrollably in deep networks</li>
+                        </ol>
+                    </li>
+                    <li>Which output layer configuration is correct for multi-class, single-label classification with 5 classes?
+                        <ol type="a">
+                            <li>5 output units, sigmoid activation, mean squared error loss</li>
+                            <li>1 output unit, linear activation, cross-entropy loss</li>
+                            <li>5 output units, softmax activation, categorical cross-entropy loss</li>
+                            <li>5 output units, ReLU activation, hinge loss</li>
+                        </ol>
+                    </li>
+                    <li>What does the Universal Approximation Theorem explicitly NOT guarantee?
+                        <ol type="a">
+                            <li>That the function class is representable in principle</li>
+                            <li>That gradient descent will find good weights, or that the network will generalize to unseen data</li>
+                            <li>That the approximation error can be made arbitrarily small in theory</li>
+                            <li>That a finite number of hidden units suffices</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual Forward Pass:</strong> Implement a 3-layer feedforward network's forward pass using only NumPy matrix operations (no loops over individual neurons), and verify the output shape matches expectations for a batch of inputs.</li>
+                    <li><strong>XOR from Scratch:</strong> Build and train a 2-2-1 network (using PyTorch) on the XOR dataset and confirm it reaches near-zero loss, then visualize the learned decision boundary.</li>
+                    <li><strong>Affine Collapse Demo:</strong> Build a 3-layer network with no activation functions (pure `nn.Linear` layers stacked), fit it to data, then show its learned function is identical (up to numerical precision) to a single `nn.Linear` layer fit on the same data.</li>
+                    <li><strong>Parameter Counter:</strong> Write a function that takes a list of layer sizes and returns the total number of trainable parameters, then verify it against `sum(p.numel() for p in model.parameters())` for a real PyTorch model.</li>
+                    <li><strong>Width Sweep:</strong> Train single-hidden-layer networks of widths [4, 16, 64, 256, 1024] on a fixed noisy sine-wave regression task and plot training MSE vs. width to observe the universal approximation theorem in action.</li>
+                    <li><strong>Depth Sweep:</strong> Train networks of depths [1, 2, 4, 8] with a fixed narrow width on a hierarchical synthetic target and plot training accuracy vs. depth, holding total parameter count roughly constant across configurations.</li>
+                    <li><strong>Layer Shape Debugger:</strong> Write a PyTorch hook (using `register_forward_hook`) that prints the input and output shape of every layer in a `nn.Sequential` model during a single forward pass.</li>
+                    <li><strong>Custom Dense Layer:</strong> Implement your own `nn.Module` subclass that replicates `nn.Linear` from scratch (manually creating and registering weight and bias parameters), and verify it produces identical outputs to `nn.Linear` given the same weights.</li>
+                    <li><strong>Vanishing Gradient Visualizer:</strong> Build a deep (20-layer) network using sigmoid activations, run one backward pass, and plot the gradient norm at each layer to observe vanishing gradients empirically.</li>
+                    <li><strong>Task-Matched Output Heads:</strong> Given a shared trunk network, implement three separate output heads (regression, binary classification, multi-class classification) attached to the same trunk, each with the correct activation and loss function.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>MNIST Digit Classifier:</strong> Build, train, and evaluate a feedforward network on MNIST, systematically comparing at least three different depth/width configurations under a similar parameter budget and reporting test accuracy for each.</li>
+                    <li><strong>Universal Approximation Explorer:</strong> Build an interactive script (matplotlib slider or simple loop) that fits single-hidden-layer networks of increasing width to a user-chosen target function and visualizes how the approximation improves.</li>
+                    <li><strong>Architecture Search Tool:</strong> Write a small grid-search harness that trains feedforward networks across a grid of depths and widths on a fixed dataset, logging train/validation loss for each configuration into a results table.</li>
+                    <li><strong>From-Scratch Autograd-Free MLP:</strong> Implement a fully connected network's forward pass (and, as a stretch goal, a hand-derived backward pass) using only NumPy, and match its predictions against an equivalent PyTorch model with identical weights.</li>
+                    <li><strong>Depth vs. Width Report:</strong> Design and run an experiment comparing a wide-shallow and narrow-deep network with matched parameter counts on a real tabular dataset, writing a short report on training stability, convergence speed, and final accuracy.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>State the Universal Approximation Theorem precisely, and explain what it does and does not guarantee about training a network in practice.</li>
+                    <li>Prove (informally or formally) why a feedforward network with no non-linear activations between layers is equivalent to a single linear layer, no matter how many layers it has.</li>
+                    <li>Explain the difference between depth and width as ways of increasing a network's capacity, and why depth is often more parameter-efficient for real-world data.</li>
+                    <li>Why does XOR require a hidden layer, and how does a 2-2-1 network solve it geometrically?</li>
+                    <li>What is a "pre-activation" and how does it differ from an "activation"? Why does this distinction matter for backpropagation (covered in the next chapter)?</li>
+                    <li>Explain how the choice of output layer activation and loss function should be matched to the task (regression vs. binary vs. multi-class classification).</li>
+                    <li>What is the vanishing gradient problem, and how does network depth make it worse?</li>
+                    <li>Why is batching (processing multiple examples at once as a matrix) important for the efficiency of the forward pass?</li>
+                    <li>How would you decide whether to add depth or width when a feedforward network is underfitting a dataset?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement the forward pass of an L-layer feedforward network from scratch using only NumPy, given a list of weight matrices, bias vectors, and activation functions.</li>
+                    <li>Given a PyTorch `nn.Sequential` model, write code to count the total number of trainable parameters without using any built-in parameter-counting utility beyond `.numel()`.</li>
+                    <li>Write a function that constructs a feedforward network of arbitrary depth and width given a list of layer sizes, using `nn.ModuleList`.</li>
+                    <li>Implement a minimal proof-by-example: build a 3-layer network with linear activations only, and a single-layer network, and show their outputs are numerically equivalent after fitting to the same data.</li>
+                    <li>Write code that computes the shape of the output at every layer of a feedforward network given only the input shape and layer size list, without running a forward pass (i.e., purely by matrix-shape arithmetic).</li>
+                    <li>Implement a custom `nn.Module` that lets the user choose a different activation function per hidden layer (e.g., ReLU, tanh, sigmoid), specified by a list.</li>
+                    <li>Given a trained multi-output regression network, write code to isolate and inspect just the hidden-layer activations for a batch of inputs (i.e., extract intermediate representations).</li>
+                    <li>Write a script that trains a single-hidden-layer network on progressively wider hidden sizes until it fits a fixed noisy target function to within a specified MSE tolerance, and report the smallest width that succeeds.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A colleague built a "deep" network but training loss never drops below random-guessing level. Inspecting the model reveals no activation functions between any `nn.Linear` layers. Explain exactly why this fails and what minimal fix resolves it.
+                        <pre><code>model = nn.Sequential(
+    nn.Linear(20, 64),
+    nn.Linear(64, 64),
+    nn.Linear(64, 1),
+)</code></pre>
+                    </li>
+                    <li>This network's forward pass raises a shape mismatch error. Identify the bug.
+                        <pre><code>class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.l1 = nn.Linear(10, 32)
+        self.l2 = nn.Linear(16, 1)   # bug is here
+
+    def forward(self, x):
+        a = torch.relu(self.l1(x))
+        return self.l2(a)</code></pre>
+                    </li>
+                    <li>A binary classifier's loss stays at exactly <code>ln(2) &#8776; 0.693</code> and never improves, even after many epochs. What architectural or loss-function mismatch would you check first?
+                        <pre><code>model = nn.Sequential(nn.Linear(10, 32), nn.ReLU(), nn.Linear(32, 1))
+loss_fn = nn.BCELoss()   # expects probabilities in [0,1]
+logits = model(x)
+loss = loss_fn(logits, y)   # no sigmoid applied before BCELoss</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Stacking `nn.Linear` layers with no activation function between them</td>
+                            <td>The composition of affine layers is itself affine &mdash; the "deep" network is mathematically no more expressive than one linear layer</td>
+                            <td>Insert a non-linear activation (ReLU, GELU, tanh) after every hidden layer's affine transform</td>
+                        </tr>
+                        <tr>
+                            <td>Applying an activation function after the output layer regardless of task</td>
+                            <td>Softmax + CrossEntropyLoss double-applies softmax in PyTorch; sigmoid before BCEWithLogitsLoss double-applies sigmoid, both distorting gradients</td>
+                            <td>Match output activation to both the task and the loss function's expectations (e.g., raw logits into `CrossEntropyLoss`/`BCEWithLogitsLoss`)</td>
+                        </tr>
+                        <tr>
+                            <td>Treating the Universal Approximation Theorem as a guarantee the network will train well</td>
+                            <td>The theorem is a statement about representational capacity, not learnability or generalization</td>
+                            <td>Combine sufficient capacity with proper optimization (initialization, learning rate, regularization) and evaluate on held-out data</td>
+                        </tr>
+                        <tr>
+                            <td>Blindly adding depth to fix underfitting without normalization or residual connections</td>
+                            <td>Naive deep networks can suffer vanishing/exploding gradients and train worse than shallower ones</td>
+                            <td>Add depth incrementally, pair with batch/layer normalization, and consider residual connections beyond ~10 layers</td>
+                        </tr>
+                        <tr>
+                            <td>Mismatched layer dimensions between consecutive `nn.Linear` layers</td>
+                            <td>PyTorch raises a runtime shape-mismatch error, or silently broadcasts incorrectly in rare cases</td>
+                            <td>Ensure each layer's `in_features` equals the previous layer's `out_features`; print shapes during development</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming wider is always better than deeper (or vice versa) without testing</td>
+                            <td>The right depth/width tradeoff depends on the data's structure; there is no universally correct default</td>
+                            <td>Empirically compare configurations under a matched parameter budget on a validation set</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the input layer has no weights of its own</td>
+                            <td>Miscounting parameters or misunderstanding the network's structure by treating the input as a computational layer</td>
+                            <td>Count only layers that perform an affine transform (hidden and output layers) as "layers" with parameters</td>
+                        </tr>
+                        <tr>
+                            <td>Using a single neuron (no hidden layer) for a non-linearly-separable problem</td>
+                            <td>A single-layer perceptron can only represent linearly separable functions, provably failing on tasks like XOR</td>
+                            <td>Add at least one hidden layer with a non-linear activation whenever the decision boundary is not linear</td>
+                        </tr>
+                        <tr>
+                            <td>Not vectorizing the forward pass across a batch</td>
+                            <td>Looping over examples one at a time in Python is orders of magnitude slower than batched matrix multiplication</td>
+                            <td>Stack inputs into a batch matrix and let the framework's matrix operations (and GPU) handle parallelism</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring parameter count growth when adding layers or width</td>
+                            <td>A network can silently balloon to millions of parameters, risking overfitting on limited data and slow training</td>
+                            <td>Compute expected parameter counts before training and monitor for overfitting via train/validation gap</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+NEURAL NETWORKS CHEAT SHEET
+============================
+
+LAYERS:
+Input layer   -> raw features, no weights
+Hidden layer  -> z = W a_prev + b ; a = sigma(z)
+Output layer  -> matched to task (linear/sigmoid/softmax)
+
+FORWARD PASS (L layers):
+For l = 1..L:
+    z_l = W_l a_(l-1) + b_l
+    a_l = sigma_l(z_l)
+y_hat = a_L
+
+WHY NON-LINEARITY IS REQUIRED:
+Affine stack collapses:  W2(W1 x + b1) + b2 = (W2W1)x + (W2b1+b2)
+                          -- still just ONE affine map
+
+UNIVERSAL APPROXIMATION THEOREM:
+A single wide-enough hidden layer + non-linear activation
+can approximate any continuous function on a compact domain
+to arbitrary precision -- a capacity guarantee, NOT a
+training or generalization guarantee.
+
+DEPTH vs WIDTH:
+Width  -> more parallel features at one level of abstraction
+Depth  -> hierarchical reuse of features across levels
+          (exponentially more parameter-efficient for
+           compositional/hierarchical data)
+
+PARAMETER COUNT PER LAYER:
+params_l = n_out * n_in + n_out    (weights + biases)
+
+OUTPUT LAYER BY TASK:
+Regression          -> linear, MSE loss
+Binary classify      -> sigmoid, BCE loss
+Multi-class classify -> softmax, cross-entropy loss
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Forward pass recurrence:</strong> <code>z&#8317; = W&#8317;a&#8317;&#8315;&#8321; + b&#8317;</code>, <code>a&#8317; = &#963;&#8317;(z&#8317;)</code>, with <code>a&#8320; = x</code> and <code>&#375; = a&#7517;</code></li>
+                    <li><strong>Affine-stack-collapse proof:</strong> without non-linear activations, any depth reduces algebraically to one affine layer</li>
+                    <li><strong>Universal Approximation Theorem:</strong> guarantees representational capacity exists, not that training finds it, nor that it generalizes</li>
+                    <li><strong>Depth's advantage:</strong> hierarchical feature reuse can be exponentially more parameter-efficient than a single wide layer for compositional functions</li>
+                    <li><strong>Parameter count formula:</strong> <code>&#8721;&#8317; [n&#8317;&#183;n&#8317;&#8315;&#8321; + n&#8317;]</code> across all weighted layers</li>
+                    <li><strong>XOR needs a hidden layer</strong> &mdash; the canonical proof that single-layer perceptrons are strictly less powerful than multilayer networks</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"No sigma, no depth"</strong> &mdash; without a non-linear activation between layers, stacking more layers is purely cosmetic.</li>
+                    <li><strong>"Universal existence, not universal training"</strong> &mdash; the theorem promises a network exists, never that gradient descent will find it easily.</li>
+                    <li><strong>"Width parallels, depth composes"</strong> &mdash; width adds more features side by side; depth builds new features out of old ones.</li>
+                    <li><strong>Match the output layer to the loss</strong>: linear+MSE, sigmoid+BCE, softmax+cross-entropy &mdash; mixing these up is the single most common architecture bug.</li>
+                    <li><strong>Count layers by weights, not by "boxes drawn"</strong> &mdash; the input layer contributes zero parameters and is not counted as one of the L weighted layers.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Start Narrow, Then Grow</h4>
+                    <p>When designing a new architecture, start with a small, fast-to-train network (few layers, modest width). Only add depth or width once you've confirmed the small network underfits — this keeps iteration fast and avoids wasting compute on unnecessary capacity.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Depth Without Mitigation Can Hurt</h4>
+                    <p>Simply adding layers to a plain feedforward network, without normalization, careful initialization, or residual connections, frequently makes optimization harder and training error <em>worse</em> — not just a generalization problem. Depth is a capability that must be paired with the training techniques covered in Chapters 5&ndash;8.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Define a layer:</strong> <code>nn.Linear(n_in, n_out)</code> followed by an activation like <code>nn.ReLU()</code></li>
+                        <li><strong>Stack layers:</strong> <code>nn.Sequential(...)</code> or a custom <code>nn.Module</code> with explicit <code>forward()</code></li>
+                        <li><strong>Match output to task:</strong> linear (regression), sigmoid (binary), softmax (multi-class) &mdash; usually folded into the loss function in PyTorch</li>
+                        <li><strong>Count parameters:</strong> <code>sum(p.numel() for p in model.parameters())</code></li>
+                        <li><strong>Always:</strong> include at least one non-linear activation between every pair of weighted layers</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Activation Functions</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Backpropagation &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 2: Neuron - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: Neuron</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: Neuron</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Biological Neuron</h3>
+                <p>A biological neuron receives electrochemical signals through branching input fibers called <strong>dendrites</strong>, integrates them in the cell body (<strong>soma</strong>), and — if the accumulated signal crosses a threshold — fires an electrical pulse down its <strong>axon</strong>, which is passed to downstream neurons through junctions called <strong>synapses</strong>. Crucially, not every incoming connection carries equal weight: synapses vary in strength, so a signal from one neighboring neuron can influence the receiving cell far more than a signal from another. This asymmetric, threshold-based integration of many weak signals into one decision is the entire biological insight that Warren McCulloch and Walter Pitts distilled into a mathematical model in 1943 — decades before anyone spoke of "deep learning."</p>
+
+                <div class="ascii-diagram">
+        dendrites            soma (cell body)          axon            synapse
+   (many inputs)         (sums &amp; integrates)   (single output)   (to next neuron)
+
+      x1 ----\                                                    ,--&gt; neuron B
+      x2 -----\      ______________                              /
+      x3 ------&gt;----(  integrate &amp; )----&gt;=========================&gt;---&gt; neuron C
+      x4 -----/      (  threshold   )                              \
+      ...  --/       ~~~~~~~~~~~~~~~                                `--&gt; neuron D
+
+   each incoming line has its own "strength" (synaptic weight);
+   strong synapses influence the soma more than weak ones
+                </div>
+
+                <h3>From Biology to Mathematics: the Artificial Neuron</h3>
+                <p>The artificial neuron keeps the shape of that story and replaces every biological mechanism with an arithmetic operation. Each input <code>x&#8305;</code> arrives already weighted by a learnable number <code>w&#8305;</code> that plays the role of synaptic strength. The soma's integration becomes a simple weighted sum. The firing threshold becomes an <strong>activation function</strong> applied to that sum. The axon's single output becomes a single scalar <code>y</code> that can, in turn, feed the next layer of neurons. Nothing here is a literal simulation of a biological cell — it is a deliberately simplified computational abstraction that happens to be extremely effective at learning functions from data.</p>
+
+                <h3>The Three Ingredients: Weights, Bias, Summation</h3>
+                <ul>
+                    <li><strong>Weights (<code>w&#8305;</code>):</strong> one learnable scalar per input feature, controlling how strongly — and in which direction, positive or negative — that feature influences the neuron's output. Learning a neuron largely <em>is</em> learning its weights.</li>
+                    <li><strong>Bias (<code>b</code>):</strong> a single learnable scalar, independent of any input, that shifts the neuron's decision threshold. Without a bias term, every neuron's decision boundary would be forced to pass through the origin — a needless restriction.</li>
+                    <li><strong>Summation:</strong> the weighted inputs and the bias are combined by simple addition into one number, the <strong>net input</strong> or <strong>pre-activation</strong>, conventionally written <code>z</code>.</li>
+                    <li><strong>Activation function (<code>f</code>):</strong> a (usually non-linear) function applied to <code>z</code> to produce the neuron's final output <code>y = f(z)</code>. Chapter 3 covers activation functions in depth; this chapter treats <code>f</code> as a given ingredient of the neuron.</li>
+                </ul>
+
+                <h3>From Perceptron to Neuron</h3>
+                <p>Chapter 1 introduced the <strong>perceptron</strong>: a linear threshold unit whose activation is the Heaviside step function, producing a hard binary output and learning via the perceptron rule. The modern <strong>neuron</strong> used throughout deep learning keeps the perceptron's weighted-sum-plus-bias structure but swaps the discontinuous step function for a <strong>smooth, differentiable</strong> activation — sigmoid, tanh, ReLU, and their many variants. That single change is what makes the neuron trainable by gradient descent and backpropagation (Chapter 5): a step function has a derivative of zero almost everywhere, so it gives an optimizer nothing to work with, while a smooth activation has a well-defined, usable gradient at (almost) every point.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Biological Structure</th>
+                            <th>Artificial Analogue</th>
+                            <th>Role</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Dendrites</td>
+                            <td>Inputs <code>x&#8305;</code></td>
+                            <td>Carry incoming signal values</td>
+                        </tr>
+                        <tr>
+                            <td>Synaptic strength</td>
+                            <td>Weights <code>w&#8305;</code></td>
+                            <td>Scale each input's influence</td>
+                        </tr>
+                        <tr>
+                            <td>Resting potential / bias current</td>
+                            <td>Bias <code>b</code></td>
+                            <td>Shifts the firing threshold</td>
+                        </tr>
+                        <tr>
+                            <td>Soma integration</td>
+                            <td>Weighted sum <code>z = &#8721;w&#8305;x&#8305; + b</code></td>
+                            <td>Combines all inputs into one signal</td>
+                        </tr>
+                        <tr>
+                            <td>Firing threshold</td>
+                            <td>Activation function <code>f(z)</code></td>
+                            <td>Decides / shapes the output response</td>
+                        </tr>
+                        <tr>
+                            <td>Axon output</td>
+                            <td>Output <code>y = f(z)</code></td>
+                            <td>Passed on to downstream neurons</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Neuron vs. Perceptron: What Actually Changed</h4>
+                    <p>Only one ingredient changed between the perceptron (Chapter 1) and the modern neuron: the activation function. Everything else — a weighted sum of inputs plus a bias — is identical. Yet that one change (step &rarr; smooth, differentiable function) is the hinge on which all of deep learning turns, because it is what makes gradient-based learning possible at all.</p>
+                </div>
+
+                <h3>Perceptron vs. Modern Neuron at a Glance</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Property</th>
+                            <th>Perceptron (Chapter 1)</th>
+                            <th>Modern Neuron</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Activation function</td>
+                            <td>Heaviside step</td>
+                            <td>Sigmoid, tanh, ReLU, and variants</td>
+                        </tr>
+                        <tr>
+                            <td>Output type</td>
+                            <td>Hard binary (0 or 1)</td>
+                            <td>Continuous, real-valued</td>
+                        </tr>
+                        <tr>
+                            <td>Differentiable</td>
+                            <td>No (derivative is 0 or undefined)</td>
+                            <td>Yes (almost everywhere)</td>
+                        </tr>
+                        <tr>
+                            <td>Learning rule</td>
+                            <td>Perceptron update rule</td>
+                            <td>Gradient descent / backpropagation</td>
+                        </tr>
+                        <tr>
+                            <td>Decision boundary (single unit)</td>
+                            <td>Linear hyperplane</td>
+                            <td>Still a linear hyperplane</td>
+                        </tr>
+                        <tr>
+                            <td>Can solve XOR alone</td>
+                            <td>No</td>
+                            <td>No &mdash; needs multiple neurons</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>That last row is easy to overlook: swapping the step function for a sigmoid does <em>not</em>, by itself, make a single unit capable of non-linear classification. The decision boundary of a single neuron is still defined by <code>w&#8226;x + b = 0</code>, which is a straight line (or hyperplane) regardless of which monotonic squashing function sits on top of it. Non-linear decision boundaries only emerge once multiple neurons are stacked into layers — the subject of Chapter 4.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Neuron as a Weighted Vote</h3>
+                <p>Think of a neuron as casting a decision by collecting weighted opinions. Each input feature gets to "vote," but not all votes count equally: a large positive weight means "strongly agree with this feature," a large negative weight means "strongly disagree," and a weight near zero means "I mostly ignore this feature." The neuron adds up every weighted vote, adds a fixed lean (the bias), and passes the tally through an activation function that turns the raw tally into a usable output.</p>
+
+                <div class="ascii-diagram">
+             x1 --*w1--\
+                        \
+             x2 --*w2----\
+                          \        ______        ______
+             x3 --*w3------&gt;-----(  sum  )------(  f   )------&gt; y
+                          /        ------        ------
+             x4 --*w4----/            ^
+                        /              |
+             ...  ----/              bias b
+                                    (added in)
+
+   z = w1*x1 + w2*x2 + w3*x3 + w4*x4 + ... + b        y = f(z)
+                </div>
+
+                <h3>The Weighted Sum as a Dot Product</h3>
+                <p>Writing out <code>w&#8321;x&#8321; + w&#8322;x&#8322; + ... + w&#8345;x&#8345;</code> term by term is exactly what the dot product <code>w&#8226;x</code> computes. Thinking of weights and inputs as vectors rather than lists of numbers is not just notational convenience — it is what lets a single neuron generalize instantly from 3 inputs to 3,000, and it is what lets frameworks like PyTorch replace the explicit loop with one fast matrix multiplication (see Engineering, below).</p>
+
+                <h3>Bias as an Adjustable Threshold</h3>
+                <p>Without a bias term, a neuron's weighted sum is forced to equal zero whenever every input is zero — the decision boundary is pinned through the origin no matter what the weights are. The bias is a free parameter that lets the neuron slide that boundary anywhere it needs to be, independent of the inputs. It plays the same conceptual role as the threshold <code>&theta;</code> in the classical perceptron, just written as <code>+b</code> instead of "fire if sum &gt; &theta;."</p>
+
+                <h3>Why Smoothness Matters: Descending a Hill vs. Jumping a Cliff</h3>
+                <p>A step function's output jumps instantly from 0 to 1 at the threshold and is flat (zero slope) everywhere else. If you are trying to nudge a parameter to improve the output, a flat slope tells you nothing about which direction to move — it is like standing on a plateau in fog with no hint of which way is downhill, except for one infinitely steep cliff edge you cannot use safely. A smooth activation function like the sigmoid has a gentle, continuously changing slope everywhere, so at any point a small change in a weight produces a small, predictable change in the output. That predictable local slope is exactly what gradient descent needs to do its job — it is the mathematical reason the neuron, not the perceptron, became the building block of deep learning.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1943</td>
+                            <td>Warren McCulloch and Walter Pitts publish "A Logical Calculus of the Ideas Immanent in Nervous Activity," modeling a neuron as a binary threshold unit &mdash; the first formal artificial neuron</td>
+                        </tr>
+                        <tr>
+                            <td>1949</td>
+                            <td>Donald Hebb proposes Hebbian learning ("cells that fire together wire together"), the first learning rule tying synaptic strength change to correlated activity</td>
+                        </tr>
+                        <tr>
+                            <td>1958</td>
+                            <td>Frank Rosenblatt builds the Perceptron, adding a trainable weight-update rule on top of the McCulloch-Pitts threshold neuron</td>
+                        </tr>
+                        <tr>
+                            <td>1960</td>
+                            <td>Bernard Widrow and Ted Hoff introduce Adaline (ADAptive LInear NEuron), the first widely used unit trained by minimizing a continuous error (the Least Mean Squares rule) rather than a discrete mistake count</td>
+                        </tr>
+                        <tr>
+                            <td>1969</td>
+                            <td>Marvin Minsky and Seymour Papert publish <em>Perceptrons</em>, proving single-layer threshold units cannot represent XOR, contributing to the first "AI winter" for neural research</td>
+                        </tr>
+                        <tr>
+                            <td>1974&ndash;1986</td>
+                            <td>Paul Werbos, then David Rumelhart, Geoffrey Hinton, and Ronald Williams, develop and popularize backpropagation &mdash; which requires differentiable neurons, driving the shift from step functions to sigmoid and tanh units</td>
+                        </tr>
+                        <tr>
+                            <td>1989</td>
+                            <td>George Cybenko proves the Universal Approximation Theorem: a network of sigmoid neurons with a single hidden layer can approximate any continuous function arbitrarily well, given enough units</td>
+                        </tr>
+                        <tr>
+                            <td>1990s</td>
+                            <td>Sigmoid and tanh become the default activations for the neuron in feedforward and early recurrent networks</td>
+                        </tr>
+                        <tr>
+                            <td>2010&ndash;2011</td>
+                            <td>Xavier Glorot, Antoine Bordes, and Yoshua Bengio, followed by Vinod Nair and Geoffrey Hinton, show that ReLU-activated neurons train faster and avoid saturation better than sigmoid/tanh in deep networks</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>Kaiming He and colleagues introduce He initialization, tailored specifically to keep ReLU-neuron activations well-scaled through very deep networks</td>
+                        </tr>
+                        <tr>
+                            <td>Present</td>
+                            <td>The neuron's weighted-sum-plus-activation abstraction remains the atomic unit inside fully connected layers, convolutional filters, and even the linear projections inside Transformer attention blocks</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>McCulloch and Pitts published their neuron model in 1943 &mdash; five years before Norbert Wiener coined the term "cybernetics" (1948) and a full twelve years before the phrase "artificial intelligence" was proposed at the 1956 Dartmouth workshop. The neuron, as a mathematical idea, is older than the field's own name.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Scalar Loop, Vectorized Neuron, Batched Layer</h3>
+                <p>A single neuron can be implemented as a Python <code>for</code> loop over inputs, but no production system does this. Real code moves through three levels of abstraction, each faster than the last:</p>
+
+                <div class="ascii-diagram">
+LEVEL 1: scalar loop (teaching only)
+  z = 0
+  for i in range(n): z += w[i] * x[i]
+  z += b
+
+LEVEL 2: one neuron, vectorized
+  z = np.dot(w, x) + b               # single BLAS call, no Python loop
+
+LEVEL 3: a whole layer, batched across many examples at once
+  Z = X @ W.T + b                    # X: (batch, n)  W: (k, n)  Z: (batch, k)
+  Y = f(Z)                           # k neurons, computed together
+
+   scalar loop  --&gt;  vectorized dot  --&gt;  batched matrix multiply
+   (slowest)          (fast)               (fastest -- GPU-friendly)
+                </div>
+
+                <h3>The Weighted Sum Is Just a Matrix Multiply</h3>
+                <p>Every framework used in production deep learning &mdash; PyTorch, TensorFlow, JAX &mdash; represents a layer of neurons as a single matrix multiplication plus a broadcast addition, because dedicated linear-algebra libraries (BLAS, cuBLAS on GPU) execute that operation orders of magnitude faster than an equivalent Python loop, and because it parallelizes trivially across both the neurons in a layer and the examples in a batch. A pure Python loop over individual weights is <code>O(m &middot; n &middot; k)</code> in Python-interpreter time for <code>m</code> examples, <code>n</code> inputs, and <code>k</code> neurons; the batched matrix multiply performs the identical arithmetic inside a single optimized kernel call, which is why <code>nn.Linear</code> and not a hand-rolled loop is the production default.</p>
+
+                <h3>Choosing an Activation (Preview of Chapter 3)</h3>
+                <p>The engineering choice of activation function has real consequences for training speed and stability, previewed here and covered fully in the next chapter.</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Activation</th>
+                            <th>Formula</th>
+                            <th>Output range</th>
+                            <th>Differentiable everywhere</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Step (perceptron)</td>
+                            <td>1 if z &ge; 0 else 0</td>
+                            <td>{0, 1}</td>
+                            <td>No</td>
+                        </tr>
+                        <tr>
+                            <td>Sigmoid</td>
+                            <td>1 / (1 + e^(-z))</td>
+                            <td>(0, 1)</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>Tanh</td>
+                            <td>(e^z - e^(-z)) / (e^z + e^(-z))</td>
+                            <td>(-1, 1)</td>
+                            <td>Yes</td>
+                        </tr>
+                        <tr>
+                            <td>ReLU</td>
+                            <td>max(0, z)</td>
+                            <td>[0, &infin;)</td>
+                            <td>No &mdash; one kink at z = 0</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Weight Initialization Matters</h3>
+                <p>How a neuron's weights are set <em>before</em> training begins strongly affects whether learning gets off the ground at all.</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Scheme</th>
+                            <th>Rule</th>
+                            <th>Problem it solves</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>All-zero init</td>
+                            <td>w&#8305; = 0 for all i</td>
+                            <td>None &mdash; every neuron in a layer computes identically and stays identical (the symmetry problem)</td>
+                        </tr>
+                        <tr>
+                            <td>Small random init</td>
+                            <td>w&#8305; ~ N(0, 0.01&sup2;)</td>
+                            <td>Breaks symmetry, but can vanish or explode in deep stacks</td>
+                        </tr>
+                        <tr>
+                            <td>Xavier / Glorot</td>
+                            <td>w&#8305; ~ U(-&radic;(6/(n+k)), &radic;(6/(n+k)))</td>
+                            <td>Keeps activation variance stable across layers for sigmoid/tanh neurons</td>
+                        </tr>
+                        <tr>
+                            <td>He initialization</td>
+                            <td>w&#8305; ~ N(0, 2/n)</td>
+                            <td>Same goal, tuned for ReLU neurons which zero out half their inputs on average</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Saturating Activations and Vanishing Gradients</h4>
+                    <p>Sigmoid and tanh flatten out for large positive or negative <code>z</code> &mdash; their gradient approaches zero in those "saturated" regions. If weights are initialized too large, or inputs are not scaled, most neurons in a layer can saturate immediately, and their near-zero local gradient stalls learning through the chain rule (Chapter 5) before it even starts. Proper initialization and input scaling exist specifically to keep the pre-activation <code>z</code> in the region where the activation function's slope is actually usable.</p>
+                </div>
+
+                <h3>Numerical Stability</h3>
+                <p>A naive sigmoid implementation, <code>1 / (1 + math.exp(-z))</code>, overflows for very negative <code>z</code> because <code>exp</code> of a large positive number exceeds floating-point range. Production frameworks use numerically stable formulations internally (e.g. computing sigmoid via <code>torch.sigmoid</code>, which branches on the sign of <code>z</code>) so engineers rarely need to hand-roll this, but it is worth knowing why <code>torch.sigmoid(z)</code> is preferred over a hand-written formula in performance- and stability-sensitive code.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Net Input (Pre-Activation)</h3>
+                <p>For a neuron with <code>n</code> inputs <code>x&#8321;, x&#8322;, ..., x&#8345;</code>, learnable weights <code>w&#8321;, w&#8322;, ..., w&#8345;</code>, and a learnable bias <code>b</code>, the net input is the weighted sum of inputs plus the bias:</p>
+                <div class="math">
+z = w&#8321;x&#8321; + w&#8322;x&#8322; + ... + w&#8345;x&#8345; + b
+  = &#8721;(i=1 to n) w&#8305;x&#8305;  +  b
+                </div>
+
+                <h3>Vector Form</h3>
+                <p>Collecting weights into a vector <code>w &isin; &#8477;&#8345;</code> and inputs into <code>x &isin; &#8477;&#8345;</code>, the sum above is exactly the dot product:</p>
+                <div class="math">
+z = w&#7488;x + b        (w&#7488;x means the dot product w&middot;x)
+                </div>
+
+                <h3>The Neuron's Output</h3>
+                <p>The final output applies the activation function <code>f</code> to the net input:</p>
+                <div class="math">
+y = f(z) = f(w&#7488;x + b)
+                </div>
+
+                <h3>Absorbing the Bias (the x&#8320; = 1 Trick)</h3>
+                <p>It is often convenient to fold the bias into the weight vector by prepending a constant input <code>x&#8320; = 1</code> and a matching weight <code>w&#8320; = b</code>:</p>
+                <div class="math">
+z = w&#8320;x&#8320; + w&#8321;x&#8321; + ... + w&#8345;x&#8345;    where x&#8320; = 1, w&#8320; = b
+
+  = &#8721;(i=0 to n) w&#8305;x&#8305;
+
+This is algebraically identical to z = w&#7488;x + b -- it just lets every
+term be written uniformly as w&#8305;x&#8305;, which simplifies code and notation.
+                </div>
+
+                <h3>Decision Boundary of a Single Neuron</h3>
+                <p>For any activation <code>f</code> that is monotonically increasing (sigmoid, tanh, ReLU all qualify), the sign and ranking of <code>y</code> is entirely determined by the sign and ranking of <code>z</code>. In particular, the set of inputs for which <code>f(z) = 0.5</code> (the sigmoid's natural decision threshold) is exactly the set of inputs for which:</p>
+                <div class="math">
+w&#7488;x + b = 0
+
+This is the equation of a hyperplane in &#8477;&#8345; (a line when n=2,
+a plane when n=3, and so on).
+
+Regardless of which smooth activation sits on top, a single neuron's
+decision boundary is ALWAYS linear -- the activation reshapes the
+*confidence* of the output, not the *shape* of the boundary.
+                </div>
+
+                <h3>Gradient of a Neuron's Output With Respect to Its Parameters</h3>
+                <p>To train a neuron we need to know how its output changes as each weight and the bias change. Applying the chain rule to <code>y = f(z)</code> with <code>z = w&#7488;x + b</code>:</p>
+                <div class="math">
+&#8706;z/&#8706;w&#8305; = x&#8305;                (z is linear in each w&#8305;)
+&#8706;z/&#8706;b  = 1
+
+&#8706;y/&#8706;z  = f'(z)              (derivative of the activation function)
+
+By the chain rule:
+&#8706;y/&#8706;w&#8305; = &#8706;y/&#8706;z &middot; &#8706;z/&#8706;w&#8305; = f'(z) &middot; x&#8305;
+&#8706;y/&#8706;b  = &#8706;y/&#8706;z &middot; &#8706;z/&#8706;b  = f'(z) &middot; 1 = f'(z)
+                </div>
+                <p>This single result &mdash; that a change in output caused by a change in a weight equals the activation's local slope times that input &mdash; is the seed from which the full backpropagation algorithm (Chapter 5) grows once neurons are stacked into layers.</p>
+
+                <h3>Derivative of the Sigmoid Activation</h3>
+                <p>The sigmoid, <code>f(z) = 1 / (1 + e^(-z))</code>, has a derivative worth deriving explicitly because of how compactly it simplifies:</p>
+                <div class="math">
+f(z) = 1 / (1 + e^(-z)) = (1 + e^(-z))&#8315;&sup1;
+
+Let u = 1 + e^(-z), so f = u&#8315;&sup1;.
+
+df/dz = df/du &middot; du/dz
+      = -u&#8315;&sup2; &middot; (-e^(-z))          [du/dz = -e^(-z)]
+      = e^(-z) / (1 + e^(-z))&sup2;
+
+Rewrite e^(-z) as (1 + e^(-z)) - 1 :
+
+f'(z) = [(1 + e^(-z)) - 1] / (1 + e^(-z))&sup2;
+      = 1/(1 + e^(-z))  -  1/(1 + e^(-z))&sup2;
+      = f(z) - f(z)&sup2;
+      = f(z) &middot; (1 - f(z))
+
+Result:  f'(z) = f(z)(1 - f(z))
+The derivative is expressible purely in terms of the forward output --
+no need to recompute the exponential during backpropagation.
+                </div>
+
+                <h3>Gradient Descent Update for a Single Neuron</h3>
+                <p>Consider training one neuron on a single example <code>(x, y)</code> with a squared-error loss, using output <code>&#375; = f(z)</code>:</p>
+                <div class="math">
+J = (1/2)(&#375; - y)&sup2;
+
+&#8706;J/&#8706;&#375; = (&#375; - y)                          [derivative of the square]
+&#8706;&#375;/&#8706;z  = f'(z)                          [from above]
+&#8706;z/&#8706;w&#8305;  = x&#8305;
+&#8706;z/&#8706;b   = 1
+
+Chain rule gives the gradient with respect to each parameter:
+
+&#8706;J/&#8706;w&#8305; = (&#375; - y) &middot; f'(z) &middot; x&#8305;
+&#8706;J/&#8706;b  = (&#375; - y) &middot; f'(z)
+
+Gradient descent update (learning rate &#945;):
+
+w&#8305; := w&#8305; - &#945; &middot; (&#375; - y) &middot; f'(z) &middot; x&#8305;
+b  := b  - &#945; &middot; (&#375; - y) &middot; f'(z)
+                </div>
+                <p>For a batch of <code>m</code> examples, the same expression is simply averaged over the batch:</p>
+                <div class="math">
+&#8706;J/&#8706;w&#8305; = (1/m) &#8721;(k=1 to m) (&#375;&#8342; - y&#8342;) &middot; f'(z&#8342;) &middot; x&#8342;,&#8305;
+                </div>
+
+                <h3>Vectorized Forward Pass for a Layer of Neurons</h3>
+                <p>A layer of <code>k</code> neurons, each with its own weight vector, can be represented as a weight matrix <code>W &isin; &#8477;&#8342;&#215;&#8345;</code> (one row per neuron) and a bias vector <code>b &isin; &#8477;&#8342;</code>. For a single input <code>x &isin; &#8477;&#8345;</code>:</p>
+                <div class="math">
+z = Wx + b                (z &isin; &#8477;&#8342;, one net input per neuron)
+y = f(z)                  (activation applied element-wise)
+
+For a whole batch of m examples stacked as rows of a matrix
+X &isin; &#8477;&#8342;&#215;&#8345;  (m examples, n features):
+
+Z = XW&#7488; + b            (Z &isin; &#8477;&#8342;&#215;&#8342;, b broadcast across rows)
+Y = f(Z)                  (applied element-wise, Y &isin; &#8477;&#8342;&#215;&#8342;)
+
+This is exactly the computation performed by nn.Linear followed
+by an activation function in PyTorch.
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Step Function vs. Smooth Activation</h3>
+                <div class="ascii-diagram">
+PERCEPTRON: step function            NEURON: sigmoid activation
+
+f(z)                                 f(z)
+ 1 |        ________                 1 |             ________
+   |       |                           |         ..-''
+   |       |                           |      ..-'
+   |       |   slope = 0                    ..-'   gentle, usable
+   |       |   almost everywhere            '        slope everywhere
+ 0 |_______|                          0 |__..-'
+   +-----------------&gt; z                +-----------------&gt; z
+          0                                      0
+
+  gradient is 0 (or undefined) --      gradient f'(z)=f(z)(1-f(z))
+  gradient descent has nothing         is nonzero almost everywhere --
+  usable to follow                     gradient descent can follow it
+                </div>
+
+                <h3>Bias Shifts the Activation Curve Along the z-Axis</h3>
+                <div class="ascii-diagram">
+b = 0 (curve centered at z=0)      b = +2 (curve shifted left)      b = -2 (shifted right)
+
+f(z)                               f(z)                             f(z)
+ 1 |        ..-''''                 1 |      ..-''''                  1 |              ..-''''
+   |     ..-'                         |   ..-'                          |           ..-'
+   |  ..-'                            |..-'                              |        ..-'
+ 0 |-'                              0 |'                                0 |     .-'
+   +----------&gt; z                    +----------&gt; z                     +----------&gt; z
+       0                                 -2  0                                 0    2
+
+The neuron reaches output 0.5 wherever z=0, i.e. wherever w.x = -b.
+A larger positive bias makes the neuron "easier to fire" (fires at more
+negative net inputs); a larger negative bias makes it harder to fire.
+                </div>
+
+                <h3>A Layer of Neurons as a Matrix Multiply</h3>
+                <p>Stacking <code>k</code> neurons' weight vectors as rows of a matrix <code>W</code> turns the whole layer's forward pass into one matrix-vector product: <code>z = Wx + b</code> produces all <code>k</code> net inputs at once, and <code>y = f(z)</code> applies the activation element-wise &mdash; neuron 1's row of <code>W</code> dotted with <code>x</code> (plus <code>b&#8321;</code>) gives <code>z&#8321;</code>, neuron 2's row gives <code>z&#8322;</code>, and so on, all inside the single batched operation shown in the Engineering pipeline diagram above.</p>
+
+                <h3>Decision Boundary of a Single Neuron in 2D</h3>
+                <div class="ascii-diagram">
+x2
+ ^
+ |    class B (y &gt; 0.5)         w.x + b = 0  is the boundary line;
+ |   o   o                      moving perpendicular to w increases
+ |  o  o    \                   or decreases z fastest
+ | o    o    \  boundary line
+ |------------\------------&gt; x1
+ |             \   *   *
+ |              \ *  *   *      class A (y &lt; 0.5)
+ |               \  *  *
+ |
+
+ The neuron's weight vector w is always perpendicular to this
+ boundary line; the bias b controls how far the line sits from
+ the origin.
+                </div>
+
+                <h3>Forward and Backward Pass Through a Single Neuron</h3>
+                <div class="ascii-diagram">
+FORWARD PASS (compute the output)
+
+  x, w, b --&gt; [ z = w.x + b ] --&gt; [ y = f(z) ] --&gt; [ J = loss(y, target) ]
+
+BACKWARD PASS (compute gradients, right to left, via the chain rule)
+
+  dJ/dw &lt;-- [ dz/dw = x ] &lt;-- [ dy/dz = f'(z) ] &lt;-- [ dJ/dy = (y - target) ]
+
+  dJ/dw&#8305; = dJ/dy &middot; dy/dz &middot; dz/dw&#8305;   -- each arrow above is one
+                                        factor in this chain-rule product
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Computing a Neuron's Output by Hand</h3>
+                <p>A neuron has three inputs, weights <code>w = [0.5, -0.3, 0.8]</code>, bias <code>b = 0.1</code>, and a sigmoid activation. Given input <code>x = [2.0, 1.0, -1.0]</code>:</p>
+                <div class="math">
+z = w&#8321;x&#8321; + w&#8322;x&#8322; + w&#8323;x&#8323; + b
+  = (0.5)(2.0) + (-0.3)(1.0) + (0.8)(-1.0) + 0.1
+  = 1.0 - 0.3 - 0.8 + 0.1
+  = 0.0
+
+y = sigmoid(0.0) = 1 / (1 + e^0) = 1/2 = 0.5
+
+Net input of exactly zero always maps to sigmoid output 0.5,
+regardless of how the inputs individually combined to reach it.
+                </div>
+
+                <h3>Example 2: One Gradient Descent Step</h3>
+                <p>Continuing Example 1, suppose the true target is <code>y = 1</code> and the learning rate is <code>&#945; = 0.1</code>.</p>
+                <div class="math">
+f'(z) = f(z)(1 - f(z)) = 0.5 &middot; 0.5 = 0.25
+
+Error term: (&#375; - y) = 0.5 - 1 = -0.5
+
+dJ/dw&#8305; = (&#375; - y) &middot; f'(z) &middot; x&#8305; = -0.5 &middot; 0.25 &middot; x&#8305; = -0.125 &middot; x&#8305;
+
+dJ/dw&#8321; = -0.125 &middot; 2.0  = -0.25
+dJ/dw&#8322; = -0.125 &middot; 1.0  = -0.125
+dJ/dw&#8323; = -0.125 &middot; -1.0 =  0.125
+dJ/db  = -0.125 &middot; 1        = -0.125
+
+Updated parameters (w := w - &#945; &middot; dJ/dw):
+
+w&#8321; := 0.5   - 0.1(-0.25)  = 0.525
+w&#8322; := -0.3  - 0.1(-0.125) = -0.2875
+w&#8323; := 0.8   - 0.1(0.125)  = 0.7875
+b  := 0.1   - 0.1(-0.125) = 0.1125
+
+Every weight moved slightly toward reducing the error --
+notice w&#8323; DECREASED because x&#8323; was negative and the error
+was negative, so their product flips the update's sign.
+                </div>
+
+                <h3>Example 3: A Neuron That Approximates a Smooth AND Gate</h3>
+                <p>Chapter 1 showed a perceptron computing a hard AND gate with step-function weights <code>w = [1, 1]</code>, <code>b = -1.5</code>. A modern neuron with a sigmoid activation and the same weights produces a <em>soft</em> version of the same logic:</p>
+                <div class="math">
+Inputs (0,0): z = 1(0)+1(0)-1.5 = -1.5  -&gt;  sigmoid(-1.5) &asymp; 0.18   (near 0)
+Inputs (0,1): z = 1(0)+1(1)-1.5 = -0.5  -&gt;  sigmoid(-0.5) &asymp; 0.38   (near 0)
+Inputs (1,0): z = 1(1)+1(0)-1.5 = -0.5  -&gt;  sigmoid(-0.5) &asymp; 0.38   (near 0)
+Inputs (1,1): z = 1(1)+1(1)-1.5 =  0.5  -&gt;  sigmoid(0.5)  &asymp; 0.62   (near 1)
+
+The sigmoid neuron doesn't jump cleanly to 0 or 1 like the
+perceptron -- it produces a confidence score. Training can push
+the weights larger to sharpen this into an almost-binary response,
+but it will never be perfectly discontinuous like the step function.
+                </div>
+
+                <h3>Example 4: Scaling Weights Preserves the Boundary, Not the Confidence</h3>
+                <p>Doubling every weight and the bias of a neuron, <code>(w, b) &rarr; (2w, 2b)</code>, leaves the decision boundary <code>w&#7488;x + b = 0</code> in exactly the same place (both sides of the equation just get multiplied by 2), but it changes the neuron's confidence away from that boundary:</p>
+                <div class="math">
+Original: w=[1,1], b=-1.5, x=(1,1)  -&gt;  z=0.5   -&gt;  sigmoid(0.5) &asymp; 0.62
+Scaled:   w=[2,2], b=-3.0, x=(1,1)  -&gt;  z=1.0   -&gt;  sigmoid(1.0) &asymp; 0.73
+
+Same boundary, same classification, but the scaled neuron is more
+"confident" -- this is exactly why unconstrained weight growth
+during training tends to push sigmoid/tanh neurons toward
+saturation even without changing what they classify.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>A Neuron as a Judge Weighing Testimony</h3>
+                <p>Imagine a judge listening to several witnesses (the inputs). Each witness has a personal credibility score in the judge's mind (the weights) &mdash; a highly trusted witness sways the verdict a lot, an unreliable one barely registers, and a witness the judge actively distrusts can even push the verdict the opposite way (a negative weight). The judge also walks in with a prior leaning, for or against conviction, before hearing anyone (the bias). After weighing everyone's testimony and adding in that prior leaning, the judge doesn't announce a hard "guilty/not guilty" instantly &mdash; they express a graded confidence (the activation function's smooth output), which is exactly what a modern neuron computes and a perceptron's step function cannot.</p>
+
+                <h3>Bias as the Energy Needed to Get Out of Bed</h3>
+                <p>Picture how much "motivation" (weighted evidence from inputs like weather, day of the week, how tired you are) it takes before you decide to get out of bed. The bias is like your baseline disposition: a naturally energetic person (positive bias) needs very little motivating evidence to get up, while a naturally sluggish person (negative bias) needs overwhelming evidence before the same decision tips over. The inputs and weights determine the case being made; the bias determines how persuasive that case has to be.</p>
+
+                <h3>The Weighted Sum as Mixing a Smoothie</h3>
+                <p>A neuron's weighted sum is like blending a smoothie from several ingredients in different proportions. Each ingredient (input) contributes according to how much of it you pour in (the weight) &mdash; more banana, less kale. The base liquid you always add regardless of the fruit is the bias. What comes out of the blender (the net input <code>z</code>) then has to pass through a final "taste-adjustment" step (the activation function) before it's the finished drink anyone actually drinks.</p>
+
+                <h3>Sigmoid Activation as a Dimmer Switch, Step Function as an On/Off Switch</h3>
+                <p>The perceptron's step activation behaves like an old-fashioned light switch: flip it past the threshold and the light is instantly, fully on; stay below and it's completely off, with nothing in between. A neuron's sigmoid activation behaves like a dimmer switch: as the underlying signal increases, the light gradually brightens through every intermediate level. Gradient descent needs that gradual dimmer-switch behavior &mdash; it has no way to reason about an on/off switch's instantaneous, all-or-nothing jump.</p>
+
+                <h3>A Layer of Neurons as a Panel of Independent Judges</h3>
+                <p>If one neuron is a single judge, a layer of neurons is a panel &mdash; several judges hearing the exact same testimony (the same input vector) but each with their own private credibility weights and personal bias. Each judge reaches their own independent verdict; those verdicts (the layer's output vector) are then handed up as the "evidence" for the next panel of judges above them (the next layer), which is exactly how depth is built in a neural network (Chapter 4).</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Single Neuron in Pure Python (No Libraries)</h3>
+                <pre><code>import math
+
+def sigmoid(z: float) -&gt; float:
+    """Numerically-aware sigmoid to avoid overflow for very negative z."""
+    if z &gt;= 0:
+        return 1.0 / (1.0 + math.exp(-z))
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+def neuron_forward(x: list, w: list, b: float) -&gt; float:
+    """Compute a single neuron's output: y = sigmoid(w.x + b)."""
+    assert len(x) == len(w), "inputs and weights must match in length"
+    z = sum(wi * xi for wi, xi in zip(w, x)) + b
+    return sigmoid(z)
+
+# Example: 3 inputs
+x = [2.0, 1.0, -1.0]
+w = [0.5, -0.3, 0.8]
+b = 0.1
+
+y = neuron_forward(x, w, b)
+print(f"z = {sum(wi*xi for wi,xi in zip(w,x)) + b:.4f}")
+print(f"y = sigmoid(z) = {y:.4f}")
+</code></pre>
+
+                <h3>Training a Single Neuron From Scratch (Manual Gradient Descent)</h3>
+                <pre><code>import math
+import random
+
+def sigmoid(z):
+    if z &gt;= 0:
+        return 1.0 / (1.0 + math.exp(-z))
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+def train_neuron(X, y_true, n_epochs=2000, lr=0.5, seed=0):
+    """
+    Trains one sigmoid neuron via manual gradient descent.
+    X: list of input vectors (list of lists)
+    y_true: list of target scalars (0.0 or 1.0)
+    """
+    rng = random.Random(seed)
+    n_features = len(X[0])
+    w = [rng.uniform(-0.5, 0.5) for _ in range(n_features)]
+    b = 0.0
+
+    for epoch in range(n_epochs):
+        total_loss = 0.0
+        # accumulate gradients over the whole (tiny) dataset -- batch GD
+        grad_w = [0.0] * n_features
+        grad_b = 0.0
+
+        for x, target in zip(X, y_true):
+            z = sum(wi * xi for wi, xi in zip(w, x)) + b
+            y_pred = sigmoid(z)
+            error = y_pred - target
+            f_prime = y_pred * (1 - y_pred)          # sigmoid derivative
+            coeff = error * f_prime
+
+            for i in range(n_features):
+                grad_w[i] += coeff * x[i]
+            grad_b += coeff
+            total_loss += 0.5 * error ** 2
+
+        m = len(X)
+        for i in range(n_features):
+            w[i] -= lr * grad_w[i] / m
+        b -= lr * grad_b / m
+
+        if epoch % 500 == 0:
+            print(f"epoch {epoch:4d}  loss={total_loss/m:.4f}")
+
+    return w, b
+
+# OR gate as a smooth-target dataset
+X = [[0, 0], [0, 1], [1, 0], [1, 1]]
+y_true = [0.0, 1.0, 1.0, 1.0]
+
+w, b = train_neuron(X, y_true)
+print("Learned weights:", [round(wi, 3) for wi in w], "bias:", round(b, 3))
+for x in X:
+    z = sum(wi * xi for wi, xi in zip(w, x)) + b
+    print(x, "-&gt;", round(sigmoid(z), 3))
+</code></pre>
+
+                <h3>Vectorized Layer Forward Pass with NumPy</h3>
+                <pre><code>import numpy as np
+
+def sigmoid(z: np.ndarray) -&gt; np.ndarray:
+    return 1.0 / (1.0 + np.exp(-z))
+
+def layer_forward(X: np.ndarray, W: np.ndarray, b: np.ndarray) -&gt; np.ndarray:
+    """
+    X: (batch_size, n_features)
+    W: (n_neurons, n_features)   -- one row of weights per neuron
+    b: (n_neurons,)
+    returns Y: (batch_size, n_neurons)
+    """
+    Z = X @ W.T + b            # broadcasting adds b to every row
+    return sigmoid(Z)
+
+# 4 examples, 3 features, layer of 2 neurons
+X = np.array([
+    [2.0, 1.0, -1.0],
+    [0.0, 0.0,  0.0],
+    [-1.0, 2.0, 1.0],
+    [1.0, 1.0,  1.0],
+])
+W = np.array([
+    [0.5, -0.3, 0.8],   # neuron 1's weights
+    [0.1,  0.4, -0.2],  # neuron 2's weights
+])
+b = np.array([0.1, -0.05])
+
+Y = layer_forward(X, W, b)
+print("Output shape:", Y.shape)   # (4, 2) -- 4 examples, 2 neuron outputs each
+print(Y)
+</code></pre>
+
+                <h3>A Single Neuron in PyTorch with <code>nn.Linear</code></h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class Neuron(nn.Module):
+    """One neuron == nn.Linear(n_inputs, 1) followed by an activation."""
+    def __init__(self, n_inputs: int):
+        super().__init__()
+        self.linear = nn.Linear(n_inputs, 1)   # holds weight (1, n) and bias (1,)
+        self.activation = nn.Sigmoid()
+
+    def forward(self, x: torch.Tensor) -&gt; torch.Tensor:
+        z = self.linear(x)          # z = x @ W.T + b, shape (batch, 1)
+        return self.activation(z)   # y = sigmoid(z)
+
+torch.manual_seed(0)
+neuron = Neuron(n_inputs=3)
+
+x = torch.tensor([[2.0, 1.0, -1.0]])
+y = neuron(x)
+
+print("Weights:", neuron.linear.weight.data)
+print("Bias:", neuron.linear.bias.data)
+print("Output y:", y.item())
+</code></pre>
+
+                <h3>Training a PyTorch Neuron with Autograd</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+# OR gate dataset
+X = torch.tensor([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
+y_true = torch.tensor([[0.], [1.], [1.], [1.]])
+
+neuron = nn.Sequential(nn.Linear(2, 1), nn.Sigmoid())
+loss_fn = nn.MSELoss()
+optimizer = torch.optim.SGD(neuron.parameters(), lr=1.0)
+
+for epoch in range(1000):
+    optimizer.zero_grad()
+    y_pred = neuron(X)                # forward pass
+    loss = loss_fn(y_pred, y_true)
+    loss.backward()                   # autograd computes dJ/dw, dJ/db for us
+    optimizer.step()                  # w -= lr * dJ/dw ,  b -= lr * dJ/db
+
+    if epoch % 200 == 0:
+        print(f"epoch {epoch:4d}  loss={loss.item():.4f}")
+
+print("Final predictions:")
+with torch.no_grad():
+    print(neuron(X).squeeze())
+</code></pre>
+
+                <h3>Inspecting a Layer of Neurons</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+# A layer of 4 neurons, each seeing 3 inputs
+layer = nn.Linear(in_features=3, out_features=4)
+
+print("Weight matrix shape:", layer.weight.shape)   # (4, 3) -- 4 neurons, 3 inputs each
+print("Bias vector shape:", layer.bias.shape)        # (4,)   -- one bias per neuron
+
+x = torch.randn(5, 3)     # batch of 5 examples, 3 features each
+z = layer(x)               # (5, 4) -- 4 net inputs per example
+print("Pre-activation shape:", z.shape)
+
+y = torch.sigmoid(z)
+print("Post-activation shape:", y.shape)
+
+# The i-th row of layer.weight IS the weight vector of the i-th neuron
+for i in range(layer.out_features):
+    print(f"Neuron {i} weights: {layer.weight[i].data}, bias: {layer.bias[i].item():.3f}")
+</code></pre>
+
+                <h3>Comparing Weight Initialization Schemes</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+def make_layer(n_in, n_out, scheme):
+    layer = nn.Linear(n_in, n_out)
+    if scheme == "zeros":
+        nn.init.zeros_(layer.weight)
+    elif scheme == "small_random":
+        nn.init.normal_(layer.weight, mean=0.0, std=0.01)
+    elif scheme == "xavier":
+        nn.init.xavier_uniform_(layer.weight)
+    elif scheme == "he":
+        nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")
+    nn.init.zeros_(layer.bias)
+    return layer
+
+x = torch.randn(1000, 64)   # a batch of activations flowing into this layer
+
+for scheme in ["zeros", "small_random", "xavier", "he"]:
+    layer = make_layer(64, 64, scheme)
+    z = layer(x)
+    print(f"{scheme:14s} -&gt; pre-activation std: {z.std().item():.4f}")
+</code></pre>
+
+                <h3>Demonstrating Saturation and Vanishing Gradient</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+def gradient_through_neuron(weight_scale: float) -&gt; float:
+    """Returns the gradient magnitude flowing into the weights of a
+    sigmoid neuron whose weights are scaled by `weight_scale`."""
+    x = torch.tensor([[1.0, 1.0, 1.0]])
+    linear = nn.Linear(3, 1)
+    with torch.no_grad():
+        linear.weight.mul_(weight_scale)   # artificially scale up the weights
+    z = linear(x)
+    y = torch.sigmoid(z)
+    y.backward()                            # dy/dw flows back into linear.weight.grad
+    return linear.weight.grad.abs().mean().item()
+
+for scale in [1.0, 5.0, 10.0, 20.0, 50.0]:
+    grad_mag = gradient_through_neuron(scale)
+    print(f"weight_scale={scale:5.1f}  -&gt;  mean |gradient| = {grad_mag:.6f}")
+# As weight_scale grows, z is pushed deep into the sigmoid's saturated
+# region, f'(z) -&gt; 0, and the gradient reaching the weights collapses --
+# this is vanishing gradient at the scale of a single neuron.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the single biggest structural difference between a perceptron and a modern neuron?
+                        <ol type="a">
+                            <li>The neuron has more inputs</li>
+                            <li>The neuron uses a smooth, differentiable activation function instead of a step function</li>
+                            <li>The neuron does not use a bias term</li>
+                            <li>The neuron cannot be trained with gradient descent</li>
+                        </ol>
+                    </li>
+                    <li>In the net input formula <code>z = w&#7488;x + b</code>, what role does the bias <code>b</code> play?
+                        <ol type="a">
+                            <li>It scales the inputs proportionally</li>
+                            <li>It shifts the neuron's decision threshold independent of the inputs</li>
+                            <li>It normalizes the weighted sum to sum to 1</li>
+                            <li>It has no effect on the neuron's output</li>
+                        </ol>
+                    </li>
+                    <li>What is the derivative of the sigmoid function <code>f(z)</code> in terms of its own output?
+                        <ol type="a">
+                            <li>f'(z) = 1 - f(z)</li>
+                            <li>f'(z) = f(z) &middot; (1 - f(z))</li>
+                            <li>f'(z) = f(z)&sup2;</li>
+                            <li>f'(z) = 1 / f(z)</li>
+                        </ol>
+                    </li>
+                    <li>Why can't a single neuron, regardless of its activation function, solve the XOR problem?
+                        <ol type="a">
+                            <li>XOR requires more than 2 inputs</li>
+                            <li>Its decision boundary is always a linear hyperplane, and XOR is not linearly separable</li>
+                            <li>The sigmoid function cannot output negative numbers</li>
+                            <li>XOR requires a bias term larger than 1</li>
+                        </ol>
+                    </li>
+                    <li>Why do production frameworks compute a layer's forward pass as a matrix multiplication rather than a loop over individual neurons?
+                        <ol type="a">
+                            <li>Matrix multiplication produces more accurate results</li>
+                            <li>Loops are not supported in Python</li>
+                            <li>Batched matrix multiplication is dramatically faster on modern hardware (BLAS/GPU) than an equivalent scalar loop</li>
+                            <li>It avoids the need for a bias term</li>
+                        </ol>
+                    </li>
+                    <li>What problem does He initialization specifically address that plain small-random initialization does not?
+                        <ol type="a">
+                            <li>It removes the need for a bias term</li>
+                            <li>It keeps activation variance well-scaled through deep ReLU networks, accounting for ReLU zeroing out roughly half of its inputs</li>
+                            <li>It guarantees convergence in one epoch</li>
+                            <li>It eliminates the need for an activation function</li>
+                        </ol>
+                    </li>
+                    <li>A sigmoid neuron's pre-activation <code>z</code> is a very large positive number. What happens to its gradient?
+                        <ol type="a">
+                            <li>It increases toward infinity</li>
+                            <li>It approaches zero, because the sigmoid saturates for large |z|</li>
+                            <li>It stays exactly at 0.25 regardless of z</li>
+                            <li>It becomes undefined</li>
+                        </ol>
+                    </li>
+                    <li>If all weights in a layer are initialized to exactly zero, what happens during training?
+                        <ol type="a">
+                            <li>Training proceeds normally</li>
+                            <li>Every neuron in that layer computes the identical output and receives the identical gradient, so they never differentiate (the symmetry problem)</li>
+                            <li>The bias terms become unnecessary</li>
+                            <li>Gradient descent converges faster than usual</li>
+                        </ol>
+                    </li>
+                    <li>Which of the following correctly describes the "x&#8320; = 1 trick" for absorbing the bias?
+                        <ol type="a">
+                            <li>It removes the need for a bias parameter entirely</li>
+                            <li>It prepends a constant input of 1 with weight w&#8320; = b, letting z be written as a single uniform sum &#8721;w&#8305;x&#8305;</li>
+                            <li>It multiplies every input by the bias</li>
+                            <li>It is only valid for ReLU neurons</li>
+                        </ol>
+                    </li>
+                    <li>For a layer represented as <code>Z = XW&#7488; + b</code> with <code>X</code> of shape <code>(batch, n)</code> and <code>k</code> neurons, what is the shape of <code>W</code>?
+                        <ol type="a">
+                            <li>(n, batch)</li>
+                            <li>(k, n)</li>
+                            <li>(batch, k)</li>
+                            <li>(n, n)</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(c), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Manual Forward Pass:</strong> Implement a single neuron's forward pass in pure Python (no NumPy, no PyTorch) supporting an arbitrary number of inputs, and verify it against a NumPy dot-product implementation on random inputs.</li>
+                    <li><strong>Sigmoid Derivative Check:</strong> Implement the sigmoid function and its analytical derivative <code>f(z)(1-f(z))</code>, then numerically verify the derivative using finite differences (<code>(f(z+h)-f(z-h))/(2h)</code>) across a range of z values.</li>
+                    <li><strong>From-Scratch Gradient Descent:</strong> Extend the pure-Python neuron trainer in this chapter to train on the AND gate instead of OR, and report how many epochs it takes to reach a mean loss below 0.01.</li>
+                    <li><strong>Vectorized vs. Loop Timing:</strong> Implement the same neuron layer forward pass two ways &mdash; a nested Python loop and a NumPy matrix multiply &mdash; and time both on a batch of 10,000 examples with 512 features to measure the speedup.</li>
+                    <li><strong>PyTorch Neuron Class:</strong> Write a custom <code>nn.Module</code> subclass representing a single configurable neuron (choice of sigmoid, tanh, or ReLU activation passed in the constructor), and train it on a small synthetic binary classification dataset.</li>
+                    <li><strong>Weight Scale vs. Saturation:</strong> Using the saturation-demo pattern from this chapter's code, plot mean gradient magnitude against weight scale for scales from 0.1 to 50, and identify the scale at which the gradient drops below 1% of its value at scale 1.0.</li>
+                    <li><strong>Decision Boundary Plot:</strong> Train a single PyTorch neuron on a 2D linearly separable dataset, then use matplotlib to plot both the data points and the learned decision boundary line <code>w&#8226;x + b = 0</code>.</li>
+                    <li><strong>Bias-Only Ablation:</strong> Train two identical neurons on the same non-trivial dataset, one with <code>bias=False</code> in <code>nn.Linear</code> and one with the default bias enabled, and compare final training loss to demonstrate the bias's practical impact.</li>
+                    <li><strong>Initialization Comparison:</strong> Build a 10-layer stack of <code>nn.Linear(64, 64)</code> + sigmoid layers, initialize weights using zeros, small-random, and Xavier schemes separately, and print the activation standard deviation at each layer to observe vanishing or stable signal propagation.</li>
+                    <li><strong>Custom Autograd Function:</strong> Implement a sigmoid neuron's forward and backward pass manually using <code>torch.autograd.Function</code> (overriding <code>forward</code> and <code>backward</code>), and verify its gradient matches <code>torch.sigmoid</code> using <code>torch.autograd.gradcheck</code>.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Neuron Playground:</strong> Build an interactive script (matplotlib sliders or a simple CLI loop) where a user adjusts a 2-input neuron's weights and bias and sees the decision boundary redraw live, building geometric intuition for how each parameter moves the line.</li>
+                    <li><strong>Logic Gate Suite:</strong> Train a single neuron on each of AND, OR, and NAND (all linearly separable) using the from-scratch trainer, then attempt XOR and document the failure, connecting back to the linear-boundary limitation proven in the Mathematics section.</li>
+                    <li><strong>Activation Function Explorer:</strong> Build a tool that trains the identical single-neuron architecture on the same dataset with each of step, sigmoid, tanh, and ReLU activations, and produces a comparison report of convergence speed and final accuracy.</li>
+                    <li><strong>Saturation Visualizer:</strong> Build a script that trains a sigmoid neuron with intentionally poor (large-scale) initialization, logs the gradient magnitude at each epoch, and plots it alongside a well-initialized control run to visually demonstrate vanishing gradients from saturation.</li>
+                    <li><strong>From Neuron to Layer Refactor:</strong> Starting from a single hand-written neuron class, incrementally refactor it into a general <code>Layer</code> class supporting an arbitrary number of neurons via matrix operations, with unit tests confirming the layer's output matches running each neuron individually.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Describe the biological inspiration behind the artificial neuron, and identify at least three specific respects in which the artificial model is a deliberate simplification, not a simulation, of a real neuron.</li>
+                    <li>What is the exact structural difference between a perceptron and a modern neuron? Why does that one difference matter so much for trainability?</li>
+                    <li>Derive, in words or symbols, why the derivative of the sigmoid function can be written purely in terms of its own output.</li>
+                    <li>Explain why a single neuron, no matter which activation function it uses, cannot represent the XOR function.</li>
+                    <li>What role does the bias term play geometrically, and what would be lost if every neuron were forced to have <code>b = 0</code>?</li>
+                    <li>Why does initializing every weight in a layer to zero break training, and how does small random initialization fix it?</li>
+                    <li>Explain the vanishing gradient phenomenon at the level of a single sigmoid neuron, connecting it explicitly to the shape of the sigmoid's derivative.</li>
+                    <li>Why do modern deep learning frameworks implement a layer of neurons as a matrix multiplication rather than a collection of independent neuron objects?</li>
+                    <li>Compare Xavier/Glorot initialization and He initialization: what different assumption about the downstream activation function does each one make, and why?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement a single neuron's forward pass from scratch given inputs, weights, and a bias, using only Python's standard library.</li>
+                    <li>Given a fitted PyTorch <code>nn.Linear</code> layer, write code to manually reproduce its output using only <code>layer.weight</code> and <code>layer.bias</code>, and confirm it matches <code>layer(x)</code>.</li>
+                    <li>Write a function that computes the sigmoid function in a numerically stable way (avoiding overflow for very negative inputs) without using any deep learning framework.</li>
+                    <li>Implement gradient descent for a single neuron trained on a small labeled dataset, computing the gradient by hand rather than with autograd.</li>
+                    <li>Write code that demonstrates the "zero-initialization symmetry problem": initialize a 2-neuron layer with identical zero weights, run one training step, and show the two neurons' weights remain identical afterward.</li>
+                    <li>Given a batch of inputs <code>X</code> and a weight matrix <code>W</code>, write vectorized NumPy code to compute the pre-activations for an entire layer in a single expression (no explicit loops).</li>
+                    <li>Implement He initialization from its formula (<code>N(0, 2/n)</code>) using only <code>torch.randn</code>, without calling <code>nn.init.kaiming_normal_</code>, and verify the resulting weight standard deviation matches the expected value.</li>
+                    <li>Write a small script using <code>torch.autograd.gradcheck</code> to numerically verify that PyTorch's automatic differentiation of <code>torch.sigmoid</code> matches the analytical derivative <code>f(z)(1-f(z))</code> at several points.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A trainee initializes a layer's weights and biases both to zero and reports that training loss never decreases past epoch one. What is happening, and how would you fix it?
+                        <pre><code>layer = nn.Linear(10, 10)
+nn.init.zeros_(layer.weight)
+nn.init.zeros_(layer.bias)</code></pre>
+                    </li>
+                    <li>This custom neuron's loss stops decreasing and its gradients report as extremely small after only a few epochs. What is the likely cause, given the input scale shown?
+                        <pre><code>x = torch.randn(64, 20) * 1000   # inputs on the order of thousands
+neuron = nn.Sequential(nn.Linear(20, 1), nn.Sigmoid())</code></pre>
+                    </li>
+                    <li>A neuron trained to output probabilities is instead producing values less than 0 and greater than 1. What implementation detail was most likely missed?
+                        <pre><code>class BadNeuron(nn.Module):
+    def __init__(self, n_inputs):
+        super().__init__()
+        self.linear = nn.Linear(n_inputs, 1)
+    def forward(self, x):
+        return self.linear(x)   # returned directly, no activation applied</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Believing a single sigmoid neuron can solve XOR</td>
+                            <td>The activation function only reshapes confidence; the decision boundary of any single neuron is still the linear hyperplane w&#7488;x+b=0</td>
+                            <td>Recognize that non-linear separability requires stacking multiple neurons into layers (Chapter 4), not just changing the activation</td>
+                        </tr>
+                        <tr>
+                            <td>Initializing all weights (and biases) to zero</td>
+                            <td>Every neuron in a layer computes the same output and receives the same gradient, so they never differentiate from one another</td>
+                            <td>Use small random, Xavier, or He initialization to break symmetry between neurons</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting the activation function entirely</td>
+                            <td>Without <code>f</code>, the "neuron" is just an affine transform; stacking such layers collapses to a single linear layer regardless of depth</td>
+                            <td>Always apply a non-linear activation after the weighted sum, except at certain output layers by design (e.g. regression heads)</td>
+                        </tr>
+                        <tr>
+                            <td>Feeding unscaled, large-magnitude inputs directly into a sigmoid or tanh neuron</td>
+                            <td>Large inputs push the net input z far from zero, saturating the activation and collapsing its gradient toward zero</td>
+                            <td>Normalize or standardize inputs before they reach sigmoid/tanh neurons</td>
+                        </tr>
+                        <tr>
+                            <td>Hand-rolling <code>1/(1+exp(-z))</code> without guarding against overflow</td>
+                            <td>For very negative z, <code>exp(-z)</code> can overflow standard floating-point range and raise an error or return inf</td>
+                            <td>Use a numerically stable formulation, or rely on a framework's built-in <code>sigmoid</code>, which already handles this</td>
+                        </tr>
+                        <tr>
+                            <td>Confusing the perceptron's hard-margin update rule with sigmoid-neuron gradient descent</td>
+                            <td>They optimize different objectives (mistake count vs. a differentiable loss) and only coincide in special cases</td>
+                            <td>Be explicit about which learning rule and which loss function is in play before deriving or coding an update</td>
+                        </tr>
+                        <tr>
+                            <td>Using He initialization with a sigmoid/tanh activation, or Xavier with ReLU</td>
+                            <td>Each scheme's variance formula is derived assuming a specific activation's statistical behavior; mismatching them reintroduces poor signal scaling</td>
+                            <td>Pair He initialization with ReLU-family activations and Xavier/Glorot with sigmoid/tanh</td>
+                        </tr>
+                        <tr>
+                            <td>Implementing a layer as a Python loop over per-neuron objects in production code</td>
+                            <td>Scalar loops cannot use optimized BLAS/GPU kernels and are dramatically slower at any real batch size</td>
+                            <td>Represent a layer as a single weight matrix and use batched matrix multiplication (<code>nn.Linear</code> or equivalent)</td>
+                        </tr>
+                        <tr>
+                            <td>Treating the bias as optional or unimportant</td>
+                            <td>Without a bias, a neuron's decision boundary is pinned through the origin, which is rarely where the true boundary in the data actually lies</td>
+                            <td>Include a learnable bias by default; only disable it deliberately when a layer is immediately followed by a normalization step that reintroduces a shift (e.g. some BatchNorm configurations)</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming a larger weight always means a more "important" feature</td>
+                            <td>Weight magnitude is only comparable across features when inputs are on comparable scales; an unscaled feature can have an artificially small or large weight purely due to its units</td>
+                            <td>Standardize input features before comparing weight magnitudes for interpretability</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+NEURON CHEAT SHEET
+==================
+
+STRUCTURE:
+  net input (pre-activation):   z = w.x + b  = sum(w_i * x_i) + b
+  output:                       y = f(z)
+
+FROM PERCEPTRON TO NEURON:
+  Perceptron activation:  step function        -- not differentiable
+  Neuron activation:      sigmoid / tanh / ReLU -- differentiable (almost everywhere)
+  Everything else (weighted sum + bias) is IDENTICAL between the two.
+
+SIGMOID:
+  f(z)  = 1 / (1 + e^(-z))
+  f'(z) = f(z) * (1 - f(z))          -- derivative from the output alone
+
+GRADIENT OF A SINGLE NEURON (squared error, one example):
+  dJ/dw_i = (y_hat - y) * f'(z) * x_i
+  dJ/db   = (y_hat - y) * f'(z)
+  update:  w_i := w_i - alpha * dJ/dw_i
+
+VECTORIZED LAYER (k neurons, batch of m examples):
+  Z = X @ W.T + b        X:(m,n)  W:(k,n)  Z:(m,k)
+  Y = f(Z)                elementwise
+
+KEY LIMITATION:
+  A single neuron's decision boundary is ALWAYS linear (w.x+b=0),
+  no matter which activation function it uses. XOR needs a network,
+  not a smarter single neuron.
+
+INITIALIZATION:
+  All-zero      -&gt; symmetry problem, neurons stay identical
+  Xavier/Glorot -&gt; pairs with sigmoid/tanh
+  He            -&gt; pairs with ReLU
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Net input:</strong> <code>z = w&#7488;x + b</code> &mdash; a weighted sum of inputs plus a learnable offset</li>
+                    <li><strong>Neuron output:</strong> <code>y = f(z)</code> &mdash; the net input passed through an activation function</li>
+                    <li><strong>Sigmoid derivative:</strong> <code>f'(z) = f(z)(1-f(z))</code>, computable from the forward output alone, no re-evaluation of the exponential needed</li>
+                    <li><strong>Chain-rule gradient:</strong> <code>&#8706;y/&#8706;w&#8305; = f'(z) &middot; x&#8305;</code>, the seed formula that backpropagation (Chapter 5) generalizes to entire networks</li>
+                    <li><strong>Decision boundary:</strong> <code>w&#7488;x + b = 0</code>, always linear for a single neuron regardless of its activation</li>
+                    <li><strong>Vectorized layer:</strong> <code>Z = XW&#7488; + b</code>, the single matrix operation that every deep learning framework actually executes</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Perceptron flips a switch, neuron turns a dial":</strong> the step function is binary and gradient-free; the sigmoid (and friends) are graded and gradient-friendly.</li>
+                    <li><strong>Sigmoid's own derivative trick:</strong> remember <code>f'=f(1-f)</code> by noting the derivative is largest (0.25) exactly where the output is most uncertain (f=0.5), and shrinks toward zero as the output becomes confident (f near 0 or 1).</li>
+                    <li><strong>"Weights aim the boundary, bias moves it":</strong> the weight vector <code>w</code> is always perpendicular to the decision boundary; the bias <code>b</code> slides that boundary away from the origin.</li>
+                    <li><strong>"One neuron, one line. Many neurons, many lines combined":</strong> a single neuron can only ever draw a straight decision boundary &mdash; curvature and XOR-style problems require combining multiple neurons.</li>
+                    <li><strong>Init scheme mnemonic:</strong> "Xavier for the S-curves (sigmoid/tanh), He for the hinge (ReLU)."</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: Build Intuition With One Neuron Before Trusting a Network</h4>
+                    <p>Before debugging a 50-layer network, verify your understanding on a single neuron: compute its forward pass by hand, derive its gradient by hand, and confirm a from-scratch implementation matches PyTorch's autograd exactly. Every bug that can occur in a deep network &mdash; sign errors in the gradient, saturation, bad initialization &mdash; already exists in miniature at the level of one neuron, where it is far easier to spot.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Forward pass:</strong> <code>z = w&#7488;x + b</code>, then <code>y = f(z)</code></li>
+                        <li><strong>PyTorch neuron:</strong> <code>nn.Sequential(nn.Linear(n_inputs, 1), nn.Sigmoid())</code></li>
+                        <li><strong>Gradient (chain rule):</strong> <code>&#8706;J/&#8706;w&#8305; = &#8706;J/&#8706;y &middot; f'(z) &middot; x&#8305;</code></li>
+                        <li><strong>Sigmoid derivative:</strong> <code>f'(z) = f(z)(1-f(z))</code></li>
+                        <li><strong>Layer forward pass:</strong> <code>Z = XW&#7488; + b</code> then elementwise <code>Y = f(Z)</code></li>
+                        <li><strong>Remember:</strong> one neuron = one linear boundary, no matter the activation; depth (Chapter 4), not a fancier single neuron, is what buys non-linearity</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Perceptron</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - Activation Functions &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

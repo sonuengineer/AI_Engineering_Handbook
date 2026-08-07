@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 3: Activation Functions - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part5">Part 5 &middot; Deep Learning</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Activation Functions</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 5: Deep Learning</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Perceptron</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Neuron</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Activation Functions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Neural Networks</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Backpropagation</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Loss Functions</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Optimizers</a></li>
+                    <li><a href="chapter8.html">Chapter 8: CNN</a></li>
+                    <li><a href="chapter9.html">Chapter 9: RNN</a></li>
+                    <li><a href="chapter10.html">Chapter 10: LSTM</a></li>
+                    <li><a href="chapter11.html">Chapter 11: GRU</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Activation Functions</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Is an Activation Function?</h3>
+                <p>An <strong>activation function</strong> is a scalar, elementwise non-linear transformation <code>&#963;: &#8477; &#8594; &#8477;</code> applied to the pre-activation output of a neuron (or an entire layer, applied elementwise). Given a neuron's weighted sum <code>z = w&#7488;x + b</code>, the neuron's output — its <strong>activation</strong> — is <code>a = &#963;(z)</code>. Every layer of a feedforward network, convolutional network, or recurrent network applies an activation function after its linear transformation, and the specific choice of <code>&#963;</code> shapes the network's expressive power, trainability, and computational cost.</p>
+
+                <p>Without an activation function, or with a linear one, stacking layers is pointless: a composition of linear maps is still a linear map. Non-linearity is what allows a deep network to approximate arbitrarily complex functions — the theoretical basis for this is the <strong>universal approximation theorem</strong>, which states that a feedforward network with a single hidden layer and a suitable non-linear activation can approximate any continuous function on a compact subset of <code>&#8477;&#8319;</code> to arbitrary precision, given enough hidden units.</p>
+
+                <h3>The Activation Functions Covered in This Chapter</h3>
+                <ul>
+                    <li><strong>Sigmoid (logistic):</strong> squashes inputs into <code>(0, 1)</code>; historically the default, now mostly confined to output layers for binary probabilities and to gates inside LSTM/GRU cells</li>
+                    <li><strong>Tanh:</strong> squashes inputs into <code>(-1, 1)</code>; zero-centered version of sigmoid, common in RNN hidden states</li>
+                    <li><strong>ReLU (Rectified Linear Unit):</strong> <code>max(0, z)</code>; the default choice for hidden layers in most modern feedforward and convolutional networks</li>
+                    <li><strong>Leaky ReLU:</strong> ReLU variant that allows a small non-zero gradient when <code>z &lt; 0</code>, addressing the "dying ReLU" problem</li>
+                    <li><strong>GELU (Gaussian Error Linear Unit):</strong> smooth, probabilistic gating function used in Transformers (BERT, GPT, ViT)</li>
+                    <li><strong>Softmax:</strong> not elementwise — a vector-to-vector function that converts a vector of raw scores (logits) into a probability distribution over classes; the standard output-layer activation for multi-class classification</li>
+                </ul>
+
+                <h3>Activation Functions at a Glance</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Function</th>
+                            <th>Formula</th>
+                            <th>Output Range</th>
+                            <th>Typical Use</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Sigmoid</td>
+                            <td>&#963;(z) = 1 / (1 + e&#8315;&#7488;)</td>
+                            <td>(0, 1)</td>
+                            <td>Binary output probability, gate values</td>
+                        </tr>
+                        <tr>
+                            <td>Tanh</td>
+                            <td>tanh(z) = (e&#7488; - e&#8315;&#7488;) / (e&#7488; + e&#8315;&#7488;)</td>
+                            <td>(-1, 1)</td>
+                            <td>RNN/LSTM hidden state candidates</td>
+                        </tr>
+                        <tr>
+                            <td>ReLU</td>
+                            <td>max(0, z)</td>
+                            <td>[0, &#8734;)</td>
+                            <td>Default for hidden layers, CNNs</td>
+                        </tr>
+                        <tr>
+                            <td>Leaky ReLU</td>
+                            <td>max(&#945;z, z), &#945; &#8776; 0.01</td>
+                            <td>(-&#8734;, &#8734;)</td>
+                            <td>Avoiding dead neurons</td>
+                        </tr>
+                        <tr>
+                            <td>GELU</td>
+                            <td>z &middot; &#934;(z)</td>
+                            <td>&#8776; (-0.17, &#8734;)</td>
+                            <td>Transformers (BERT, GPT, ViT)</td>
+                        </tr>
+                        <tr>
+                            <td>Softmax</td>
+                            <td>e^z&#8305; / &#8721;&#8321;e^z&#8320;</td>
+                            <td>(0,1), sums to 1</td>
+                            <td>Multi-class output layer</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Why "Non-Linearity" Is the Whole Point</h4>
+                    <p>The term "activation function" is somewhat historical, borrowed from the biological notion of a neuron "firing." In deep learning practice, the function's job is purely mathematical: introduce curvature into an otherwise linear pipeline so that composing many layers actually increases the model's representational capacity instead of collapsing back into a single linear transform.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Linear Layers Alone Are Useless When Stacked</h3>
+                <p>Consider two linear layers with no activation in between: <code>h = W&#8321;x + b&#8321;</code> and <code>y = W&#8322;h + b&#8322;</code>. Substituting, <code>y = W&#8322;(W&#8321;x + b&#8321;) + b&#8322; = (W&#8322;W&#8321;)x + (W&#8322;b&#8321; + b&#8322;)</code>. This is still just <code>Wx + b</code> for some combined <code>W</code> and <code>b</code> — a ten-layer linear network has exactly the same expressive power as a one-layer linear network. Every activation function's real job is to break this collapse by inserting a function that cannot be absorbed into the surrounding matrix multiplications.</p>
+
+                <div class="ascii-diagram">
+WITHOUT non-linearity: stacking collapses
+  x --[W1]--> h1 --[W2]--> h2 --[W3]--> y
+  is mathematically identical to
+  x --[W3 W2 W1]--> y        (one big matrix)
+
+WITH non-linearity between layers:
+  x --[W1]--> z1 --[sigma]--> a1 --[W2]--> z2 --[sigma]--> a2 --[W3]--> y
+  each sigma bends the representation; layers cannot collapse
+                </div>
+
+                <h3>Squashing vs. Rectifying</h3>
+                <p>Sigmoid and tanh are <strong>squashing functions</strong>: no matter how large <code>|z|</code> becomes, the output saturates near a finite bound. This bounded output is useful when you want to interpret the result as a probability or a gate, but it comes at a cost — for very large or very small <code>z</code>, the function is nearly flat, so its derivative is nearly zero. ReLU and its variants are <strong>rectifying functions</strong>: they leave positive inputs completely untouched (gradient exactly 1) and only clip the negative side, which keeps gradients alive for any active neuron regardless of how large its pre-activation grows.</p>
+
+                <h3>The Vanishing Gradient Problem, Intuitively</h3>
+                <p>Backpropagation multiplies gradients layer by layer via the chain rule. If every layer's activation derivative is at most, say, 0.25 (the maximum of sigmoid's derivative), then a 10-layer network multiplies at least ten such factors together: <code>0.25&#185;&#8304; &#8776; 9.5 &times; 10&#8315;&#8317;</code>. The gradient reaching the earliest layers becomes vanishingly small, so those layers learn extremely slowly or not at all. This single observation — that saturating activations shrink gradients multiplicatively with depth — is the central reason ReLU displaced sigmoid/tanh as the default hidden-layer activation once networks grew deep.</p>
+
+                <h3>Why GELU Feels Different</h3>
+                <p>ReLU makes a hard binary decision: pass the input through unchanged, or zero it out completely, based purely on its sign. GELU instead multiplies the input by the probability that a standard Gaussian random variable is less than that input, <code>&#934;(z)</code>. For large positive <code>z</code>, <code>&#934;(z) &#8776; 1</code> and GELU behaves like the identity; for large negative <code>z</code>, <code>&#934;(z) &#8776; 0</code> and it behaves like zero — but the transition is smooth and probabilistic rather than a sharp corner, which empirically helps optimization in very deep Transformer stacks.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1943</td>
+                            <td>McCulloch &amp; Pitts model a neuron with a hard binary step activation — the earliest "activation function"</td>
+                        </tr>
+                        <tr>
+                            <td>1958</td>
+                            <td>Rosenblatt's Perceptron uses a step function, limiting it to linearly separable problems</td>
+                        </tr>
+                        <tr>
+                            <td>1986</td>
+                            <td>Rumelhart, Hinton &amp; Williams popularize backpropagation with sigmoid activations, enabling multi-layer training via smooth, differentiable non-linearities</td>
+                        </tr>
+                        <tr>
+                            <td>1990s</td>
+                            <td>Tanh becomes the preferred hidden-layer activation over sigmoid for its zero-centered output, which speeds convergence</td>
+                        </tr>
+                        <tr>
+                            <td>2000</td>
+                            <td>Hahnloser et al. describe rectified linear behavior in neural circuits, laying biological groundwork for ReLU</td>
+                        </tr>
+                        <tr>
+                            <td>2010</td>
+                            <td>Nair &amp; Hinton demonstrate ReLU dramatically improves training of deep restricted Boltzmann machines</td>
+                        </tr>
+                        <tr>
+                            <td>2011</td>
+                            <td>Glorot, Bordes &amp; Bengio formally establish ReLU as effective for deep feedforward networks, citing sparse activation and reduced vanishing gradients</td>
+                        </tr>
+                        <tr>
+                            <td>2012</td>
+                            <td>AlexNet uses ReLU and reports significantly faster convergence than tanh-based CNNs of the same depth, popularizing ReLU for computer vision</td>
+                        </tr>
+                        <tr>
+                            <td>2013</td>
+                            <td>Maas et al. introduce Leaky ReLU to address the "dying ReLU" problem observed in deep CNNs</td>
+                        </tr>
+                        <tr>
+                            <td>2015</td>
+                            <td>He et al. introduce PReLU (parametric ReLU, learned leak) alongside He initialization, tuned specifically for ReLU-family networks</td>
+                        </tr>
+                        <tr>
+                            <td>2016</td>
+                            <td>Hendrycks &amp; Gimpel introduce GELU, motivated by combining properties of dropout, zoneout, and ReLU into one smooth function</td>
+                        </tr>
+                        <tr>
+                            <td>2018</td>
+                            <td>BERT adopts GELU as its default activation, cementing it as the standard for large-scale Transformer encoders</td>
+                        </tr>
+                        <tr>
+                            <td>2019&ndash;present</td>
+                            <td>GELU (and variants like SwiGLU) become the default in GPT-style decoders, ViT, and most production Transformer architectures</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Fun Fact</h4>
+                    <p>Softmax predates deep learning entirely — it traces back to statistical mechanics, where the <strong>Boltzmann distribution</strong> uses an identical exponential-and-normalize form to describe the probability of a physical system occupying a given energy state. The "temperature" parameter in that physics equation is exactly analogous to a temperature-scaled softmax used to control the sharpness of a neural network's output distribution.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Choosing an Activation Function in Practice</h3>
+                <div class="ascii-diagram">
+1. Is this an OUTPUT layer?
+   |-- Binary classification -----------> Sigmoid
+   |-- Multi-class classification -------> Softmax
+   |-- Regression (unbounded target) ----> Linear (no activation)
+   |
+2. Is this a HIDDEN layer in a feedforward/CNN?
+   |-- Default choice -------------------> ReLU
+   |-- Seeing dead neurons? --------------> Leaky ReLU / PReLU
+   |-- Building a Transformer? -----------> GELU
+   |
+3. Is this an RNN/LSTM/GRU gate or candidate state?
+   |-- Gate (forget/input/output/update) -> Sigmoid
+   |-- Candidate hidden state ------------> Tanh
+                </div>
+
+                <h3>Computational Cost Comparison</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Function</th>
+                            <th>Forward Cost</th>
+                            <th>Backward Cost</th>
+                            <th>Common Failure Mode</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Sigmoid</td>
+                            <td>One exp() per element</td>
+                            <td>Cheap once forward value is cached</td>
+                            <td>Vanishing gradient, not zero-centered</td>
+                        </tr>
+                        <tr>
+                            <td>Tanh</td>
+                            <td>One exp()-based op per element (often a fused hardware op)</td>
+                            <td>Cheap once forward value is cached</td>
+                            <td>Vanishing gradient (less severe than sigmoid)</td>
+                        </tr>
+                        <tr>
+                            <td>ReLU</td>
+                            <td>One comparison per element</td>
+                            <td>Trivial (0 or 1 mask)</td>
+                            <td>Dying ReLU (permanently zero gradient)</td>
+                        </tr>
+                        <tr>
+                            <td>Leaky ReLU</td>
+                            <td>One comparison + one multiply</td>
+                            <td>Trivial (&#945; or 1 mask)</td>
+                            <td>Extra hyperparameter &#945; to tune</td>
+                        </tr>
+                        <tr>
+                            <td>GELU</td>
+                            <td>erf() or tanh-approximation, more expensive</td>
+                            <td>More expensive; usually approximated</td>
+                            <td>Slower than ReLU at scale</td>
+                        </tr>
+                        <tr>
+                            <td>Softmax</td>
+                            <td>Exponentials + sum over the whole vector</td>
+                            <td>Full Jacobian in theory; simplifies drastically when paired with cross-entropy</td>
+                            <td>Numerical overflow without max-subtraction trick</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Weight Initialization Must Match the Activation</h3>
+                <p>The variance of activations and gradients can explode or vanish across depth if weight initialization is mismatched with the activation function. <strong>Xavier/Glorot initialization</strong> is derived assuming a symmetric, roughly-linear-near-zero activation like tanh or sigmoid. <strong>He initialization</strong> is derived specifically for ReLU-family activations, accounting for the fact that ReLU zeroes out roughly half of its inputs, which halves the variance a symmetric initializer would otherwise preserve.</p>
+
+                <div class="math">
+Xavier/Glorot (for tanh/sigmoid):
+    Var(W) = 2 / (fan_in + fan_out)
+
+He initialization (for ReLU family):
+    Var(W) = 2 / fan_in
+
+The factor of 2 in He init compensates for ReLU zeroing
+out approximately half of all pre-activations, which would
+otherwise halve the forward-pass variance at every layer.
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Softmax + Cross-Entropy Numerical Stability</h4>
+                    <p>Never compute <code>softmax(z)</code> followed by <code>log()</code> as two separate operations in production code — for large logits, <code>e^z</code> overflows before the log ever runs. Always use a fused, numerically stable op such as PyTorch's <code>nn.CrossEntropyLoss</code> (which takes raw logits directly) or <code>F.log_softmax</code>, both of which subtract the max logit internally before exponentiating.</p>
+            </div>
+
+                <h3>Production Concerns</h3>
+                <ul>
+                    <li><strong>Monitor activation statistics during training</strong> — a layer whose ReLU outputs are mostly zero (dead neurons) or whose sigmoid outputs cluster near 0/1 (saturation) signals a learning-rate or initialization problem</li>
+                    <li><strong>GELU has multiple implementations</strong> (exact <code>erf</code>-based vs. the faster tanh approximation used by GPT-2) — mixing them between training and export can cause small numerical drift</li>
+                    <li><strong>Quantization-aware deployment</strong> favors piecewise-linear activations (ReLU, Leaky ReLU) over smooth ones (GELU, sigmoid), since they are cheaper and more stable to approximate in low-precision arithmetic</li>
+                    <li><strong>Fuse activation with the preceding linear/conv op</strong> at inference time (e.g., via <code>torch.compile</code> or TensorRT) — activation functions are memory-bandwidth bound, not compute bound, so fusion is usually the single biggest inference speedup available</li>
+                </ul>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Sigmoid: Definition and Derivative</h3>
+                <div class="math">
+&#963;(z) = 1 / (1 + e&#8315;&#7488;)
+
+Derivative, via the quotient rule:
+d&#963;/dz = d/dz [ (1 + e&#8315;&#7488;)&#8315;&sup1; ]
+        = -1 &middot; (1 + e&#8315;&#7488;)&#8315;&sup2; &middot; (-e&#8315;&#7488;)
+        = e&#8315;&#7488; / (1 + e&#8315;&#7488;)&sup2;
+
+Rewrite e&#8315;&#7488; = (1 + e&#8315;&#7488;) - 1:
+d&#963;/dz = [(1 + e&#8315;&#7488;) - 1] / (1 + e&#8315;&#7488;)&sup2;
+        = 1/(1+e&#8315;&#7488;)  -  1/(1+e&#8315;&#7488;)&sup2;
+        = &#963;(z) - &#963;(z)&sup2;
+        = &#963;(z) &middot; (1 - &#963;(z))
+
+Key result: sigmoid's derivative is expressible purely in
+terms of its own output -- convenient during backprop since
+the forward value is already cached.
+
+Maximum value of the derivative occurs at z=0:
+&#963;(0) = 0.5  =>  d&#963;/dz|_{z=0} = 0.5 &middot; 0.5 = 0.25
+This 0.25 ceiling is the root cause of vanishing gradients
+when many sigmoid layers are chained.
+                </div>
+
+                <h3>Tanh: Definition, Derivative, and Its Relation to Sigmoid</h3>
+                <div class="math">
+tanh(z) = (e&#7488; - e&#8315;&#7488;) / (e&#7488; + e&#8315;&#7488;)
+
+Relation to sigmoid:
+tanh(z) = 2&#963;(2z) - 1
+
+Derivative:
+d(tanh)/dz = 1 - tanh&sup2;(z)
+
+Maximum derivative at z=0: tanh(0)=0  =>  1 - 0&sup2; = 1
+Four times larger than sigmoid's 0.25 ceiling, which is why
+tanh mitigates (but does not eliminate) vanishing gradients
+and converges faster than sigmoid for hidden layers.
+                </div>
+
+                <h3>ReLU: Definition and Derivative</h3>
+                <div class="math">
+ReLU(z) = max(0, z) = { z   if z &gt; 0
+                       { 0   if z &#8804; 0
+
+Derivative (subgradient at z=0, conventionally set to 0 or 1):
+d(ReLU)/dz = { 1   if z &gt; 0
+             { 0   if z &lt; 0
+             { undefined at z=0 (in practice: 0 or 1, PyTorch uses 0)
+
+Because the derivative is exactly 1 for every active (z&gt;0)
+unit regardless of magnitude, gradients pass through unchanged
+-- no shrinking factor is introduced by depth, unlike sigmoid/tanh.
+                </div>
+
+                <h3>The Dying ReLU Problem, Derived</h3>
+                <p>If a large gradient update drives a neuron's bias and incoming weights so that <code>z = w&#7488;x + b &lt; 0</code> for every training example, the neuron outputs exactly 0 and its local gradient <code>d(ReLU)/dz</code> is exactly 0. By the chain rule, every gradient signal that would flow backward through that neuron is multiplied by zero and vanishes completely, so the weights feeding into it never update again — the neuron is permanently "dead," regardless of how much more training follows.</p>
+
+                <h3>Leaky ReLU: Fixing the Dead-Gradient Case</h3>
+                <div class="math">
+LeakyReLU(z) = { z     if z &gt; 0
+               { &#945;z    if z &#8804; 0     (&#945; typically 0.01)
+
+Derivative:
+d(LeakyReLU)/dz = { 1     if z &gt; 0
+                  { &#945;    if z &#8804; 0
+
+Because &#945; &gt; 0, the gradient is never exactly zero, so a
+neuron that produces negative pre-activations can still
+receive a (small) gradient signal and recover during training.
+                </div>
+
+                <h3>GELU: Definition and Derivation</h3>
+                <p>GELU multiplies the input by the cumulative distribution function (CDF) of the standard normal distribution, interpreted as "the probability the input would be kept if we randomly zeroed inputs based on their value, as in dropout":</p>
+                <div class="math">
+GELU(z) = z &middot; &#934;(z)
+
+where &#934;(z) is the standard Gaussian CDF:
+&#934;(z) = (1/2) [ 1 + erf(z / &#8730;2) ]
+
+Exact derivative (product rule):
+d(GELU)/dz = &#934;(z) + z &middot; &#966;(z)
+
+where &#966;(z) = (1/&#8730;(2&#960;)) e&#8315;&#7488;&sup2;&#8260;&sup2; is the standard
+Gaussian probability density function (derivative of &#934;).
+
+Since erf() is expensive to evaluate at scale, practical
+implementations use a tanh-based approximation:
+GELU(z) &#8776; 0.5z [ 1 + tanh( &#8730;(2/&#960;) (z + 0.044715z&sup3;) ) ]
+                </div>
+
+                <h3>Softmax: Definition and the Max-Subtraction Trick</h3>
+                <div class="math">
+For a logit vector z = (z&#8321;, z&#8322;, ..., z&#8342;):
+
+softmax(z)&#8305; = e^z&#8305; / &#8721;(j=1 to K) e^z&#8320;
+
+Numerically stable version (subtract the max logit m = max(z)):
+softmax(z)&#8305; = e^(z&#8305;-m) / &#8721;(j=1 to K) e^(z&#8320;-m)
+
+This is mathematically identical (the m terms cancel in
+numerator and denominator) but keeps every exponent &#8804; 0,
+preventing floating-point overflow for large logits.
+                </div>
+
+                <h3>Softmax Jacobian and the Cross-Entropy Simplification</h3>
+                <p>Unlike the elementwise activations above, softmax couples every output to every input, so its derivative is a full <code>K &times; K</code> Jacobian matrix rather than a scalar:</p>
+                <div class="math">
+&#8706;softmax(z)&#8305; / &#8706;z&#8320; = { softmax(z)&#8305;(1 - softmax(z)&#8305;)   if i = j
+                          { -softmax(z)&#8305;softmax(z)&#8320;         if i &#8800; j
+
+Compactly: &#8706;p&#8305;/&#8706;z&#8320; = p&#8305;(&#948;&#8305;&#8320; - p&#8320;)   where &#948;&#8305;&#8320; is the Kronecker delta
+
+When softmax is followed by cross-entropy loss
+L = -&#8721;&#8305; y&#8305; log(p&#8305;)  (y is the one-hot true label),
+the gradient with respect to the LOGITS collapses beautifully:
+
+&#8706;L/&#8706;z&#8320; = p&#8320; - y&#8320;
+
+This is why PyTorch's nn.CrossEntropyLoss takes raw logits
+directly and fuses log_softmax + NLLLoss internally --
+computing this simple (prediction - target) gradient in one
+numerically stable pass rather than two separate operations.
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Tip: Memorize the Softmax + Cross-Entropy Gradient</h4>
+                    <p><code>&#8706;L/&#8706;z = p - y</code> is one of the most useful results in all of deep learning — it appears identically at the output layer of every classifier trained with cross-entropy, from a 3-layer MLP to a 100-billion-parameter Transformer's final layer.</p>
+                </div>
+            </section>
+
+            <!-- Visual Explanations Section -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>Sigmoid vs. Tanh Shape</h3>
+                <div class="ascii-diagram">
+Sigmoid: range (0,1)                Tanh: range (-1,1)
+
+  1 |        ______                 1 |        ______
+    |      /                          |      /
+0.5 |    /            (0, 0.5)      0 |----/---------- (0, 0)
+    |  /                              |  /
+  0 |_/______________               -1|_/______________
+    -6  -3   0   3   6                -6  -3   0   3   6
+                z                                 z
+
+Not zero-centered:                  Zero-centered:
+outputs always positive             outputs symmetric around 0
+                </div>
+
+                <h3>ReLU vs. Leaky ReLU</h3>
+                <div class="ascii-diagram">
+ReLU: max(0, z)                     Leaky ReLU: max(0.01z, z)
+
+    |      /                            |      /
+    |     /                             |     /
+    |    /                              |    /
+    |   /                               |   /
+----+--/----------- z                --+--/----------- z
+    | /                                 |.'  <- tiny slope 0.01
+____|/                              ____|
+(flat zero for z<0,                 (small non-zero slope
+ gradient exactly 0)                 for z<0, gradient=alpha)
+                </div>
+
+                <h3>GELU vs. ReLU Near the Origin</h3>
+                <div class="ascii-diagram">
+                  /  ReLU (sharp corner at 0)
+                 /
+                /
+      _.--=====   GELU (smooth curve, slightly
+    .'              negative dip just left of 0)
+---+------------------- z
+   0
+GELU allows small negative outputs for z slightly below 0,
+then smoothly approaches the ReLU line for large positive z.
+                </div>
+
+                <h3>Vanishing Gradient Across Depth (Sigmoid Network)</h3>
+                <div class="ascii-diagram">
+Layer:        1        2        3        4        5
+Local grad: 0.25  x  0.20  x  0.10  x  0.22  x  0.15
+Cumulative
+gradient
+reaching
+this layer:  1.0 -> 0.25 -> 0.05 -> 0.005 -> 0.0011 -> 0.00016
+             (backprop starts at layer 5, flows LEFT to layer 1)
+
+By layer 1, the gradient signal has shrunk by ~4 orders of
+magnitude -- early layers effectively stop learning.
+                </div>
+
+                <h3>ReLU Sparsity: Which Neurons Fire</h3>
+                <div class="ascii-diagram">
+Pre-activations z:     [ 2.1  -0.4   0.0   3.7  -1.2   0.8  -0.1 ]
+After ReLU:             [ 2.1   0     0    3.7    0    0.8    0  ]
+                           ^     ^          ^      ^          ^
+                          fires  dead     fires   dead      dead
+
+Roughly half the units are inactive (output 0) for typical
+random inputs -- this SPARSITY is a feature, not a bug, but
+too much of it (all zeros forever) is the dying ReLU failure.
+                </div>
+
+                <h3>Softmax Turning Logits into a Probability Distribution</h3>
+                <div class="ascii-diagram">
+Raw logits z:        [ 2.0,  1.0,  0.1 ]
+                             |
+                    exponentiate: e^z
+                    [ 7.39, 2.72, 1.11 ]
+                             |
+                  normalize by the sum (11.22)
+                             v
+Softmax output p:    [ 0.66, 0.24, 0.10 ]   <- sums to 1.0
+                        ^
+                    highest logit gets the
+                    largest probability, but
+                    ALL classes keep some mass
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Sigmoid Output and Gradient by Hand</h3>
+                <div class="math">
+z = 2.0
+&#963;(2.0) = 1 / (1 + e&#8315;&sup2;&#8304;) = 1 / (1 + 0.1353) = 1 / 1.1353 = 0.8808
+
+d&#963;/dz = &#963;(z)(1 - &#963;(z)) = 0.8808 &times; (1 - 0.8808)
+        = 0.8808 &times; 0.1192 = 0.1050
+
+Notice the gradient (0.1050) is already well below the
+maximum possible value of 0.25 -- sigmoid saturates fast.
+                </div>
+
+                <h3>Example 2: ReLU and Leaky ReLU on the Same Vector</h3>
+                <div class="math">
+z = [-3.0, -0.5, 0.0, 1.5, 4.0]
+
+ReLU(z)       = [ 0.0,   0.0,  0.0, 1.5, 4.0]
+LeakyReLU(z)  = [-0.03, -0.005, 0.0, 1.5, 4.0]   (alpha=0.01)
+
+Gradients:
+d(ReLU)/dz      = [0, 0, 0(conv.), 1, 1]
+d(LeakyReLU)/dz = [0.01, 0.01, 0.01(conv.), 1, 1]
+
+The two negative entries get ZERO gradient under ReLU
+(frozen forever if this pattern persists) but a small
+0.01 gradient under Leaky ReLU (can still recover).
+                </div>
+
+                <h3>Example 3: Softmax on Three Classes</h3>
+                <div class="math">
+Logits: z = [3.2, 1.3, 0.2]   (cat, dog, bird scores)
+
+Step 1 - subtract max for stability: m = 3.2
+z - m = [0.0, -1.9, -3.0]
+
+Step 2 - exponentiate:
+e^0.0 = 1.000
+e^-1.9 = 0.1496
+e^-3.0 = 0.0498
+
+Step 3 - sum and normalize:
+sum = 1.000 + 0.1496 + 0.0498 = 1.1994
+p = [1.000/1.1994, 0.1496/1.1994, 0.0498/1.1994]
+  = [0.834, 0.125, 0.042]
+
+Predicted class: "cat" with 83.4% probability.
+Note p sums to 1.001 due to rounding -- exact sum is 1.0.
+                </div>
+
+                <h3>Example 4: Vanishing Gradient in a Toy 4-Layer Sigmoid Network</h3>
+                <p>Suppose each of 4 stacked sigmoid layers happens to operate near its steepest point, giving a local derivative of exactly 0.25 at every layer. The gradient of the loss with respect to the first layer's weights is the product of the loss gradient at the output and all four local derivatives:</p>
+                <div class="math">
+Gradient reaching layer 1 = (loss gradient) &times; 0.25 &times; 0.25 &times; 0.25 &times; 0.25
+                           = (loss gradient) &times; 0.00390625
+
+Even in this BEST case (steepest point of sigmoid at every
+layer), the signal reaching layer 1 shrinks to under 0.4% of
+its original magnitude after only 4 layers. In practice most
+neurons operate off the steepest point, making the shrinkage
+even worse -- this is why 10+ layer sigmoid networks were
+nearly untrainable before ReLU.
+                </div>
+
+                <h3>Example 5: GELU vs. ReLU at Several Points</h3>
+                <div class="math">
+Using GELU(z) = z * Phi(z), Phi = standard normal CDF:
+
+z = -2.0: Phi(-2.0)=0.0228 -> GELU=-2.0*0.0228=-0.0456; ReLU=0.0
+z = -1.0: Phi(-1.0)=0.1587 -> GELU=-1.0*0.1587=-0.1587; ReLU=0.0
+z =  0.0: Phi(0.0) =0.5000 -> GELU= 0.0*0.5000= 0.0000; ReLU=0.0
+z =  1.0: Phi(1.0) =0.8413 -> GELU= 1.0*0.8413= 0.8413; ReLU=1.0
+z =  2.0: Phi(2.0) =0.9772 -> GELU= 2.0*0.9772= 1.9545; ReLU=2.0
+
+For large |z|, GELU converges to ReLU. Near zero, GELU dips
+slightly negative (unlike ReLU, which is a hard floor at 0)
+and transitions smoothly rather than with a sharp corner.
+                </div>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>Activation Functions as Decision Gates in a Factory Line</h3>
+                <p>Think of each neuron as a worker on an assembly line who receives a weighted mix of signals and must decide how much of that signal to pass on. A sigmoid worker always passes on <em>something</em>, but heavily discounts extreme signals — shouting or whispering both come out as roughly the same muffled volume. A ReLU worker is blunt: anything below a threshold gets discarded entirely, but anything above it is passed through with full, undiminished strength, no matter how loud.</p>
+
+                <h3>Vanishing Gradients as a Game of Telephone</h3>
+                <p>In the children's game "telephone," a message whispered through many people degrades with each retelling until the last person hears something unrecognizable. Backpropagating a gradient through many saturating (sigmoid/tanh) layers is the same process in reverse — each layer "re-whispers" a slightly quieter version of the correction signal, and after enough layers the earliest ones barely hear anything at all. ReLU is like passing a written note instead of whispering: the message (gradient) for any note that's forwarded (any active neuron) arrives exactly as loud as it started.</p>
+
+                <h3>Softmax as Splitting a Fixed Pool of Votes</h3>
+                <p>Imagine a fixed pool of 100 votes that must be distributed among candidates based on their raw "popularity scores." Softmax is the rule for turning raw, unbounded scores into a fair, always-summing-to-100 distribution: the most popular candidate gets the most votes, but every candidate — even a weak one — gets at least some non-zero share, since the exponential never quite reaches zero.</p>
+
+                <h3>Leaky ReLU as a Dimmer Switch That Never Fully Turns Off</h3>
+                <p>A standard light switch (ReLU) is fully on or fully off — if it's off, no signal gets through no matter what you do downstream. A dimmer switch with a minimum floor (Leaky ReLU) can be dimmed very low but never truly reaches zero output, so the circuit downstream (the gradient) can always still detect and respond to it.</p>
+
+                <h3>GELU as a Bouncer Who Weighs Probability, Not Just a Rule</h3>
+                <p>A ReLU bouncer enforces a hard rule: below the velvet rope (z &lt; 0), you're turned away completely, no exceptions. A GELU bouncer instead estimates the probability you belong inside based on how "far above the line" you are, and lets a proportional amount of you through — someone just below the threshold might still get partial entry, while someone deep below is almost certainly turned away, but never with total, abrupt certainty.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Implementing Activations From Scratch with NumPy</h3>
+                <pre><code>import numpy as np
+
+def sigmoid(z):
+    return 1.0 / (1.0 + np.exp(-z))
+
+def sigmoid_derivative(z):
+    s = sigmoid(z)
+    return s * (1 - s)
+
+def tanh(z):
+    return np.tanh(z)
+
+def tanh_derivative(z):
+    return 1 - np.tanh(z) ** 2
+
+def relu(z):
+    return np.maximum(0, z)
+
+def relu_derivative(z):
+    return (z &gt; 0).astype(float)
+
+def leaky_relu(z, alpha=0.01):
+    return np.where(z &gt; 0, z, alpha * z)
+
+def leaky_relu_derivative(z, alpha=0.01):
+    return np.where(z &gt; 0, 1.0, alpha)
+
+def softmax(z):
+    # Subtract the max along the last axis for numerical stability
+    z_shifted = z - np.max(z, axis=-1, keepdims=True)
+    exp_z = np.exp(z_shifted)
+    return exp_z / np.sum(exp_z, axis=-1, keepdims=True)
+
+if __name__ == "__main__":
+    z = np.array([-3.0, -0.5, 0.0, 1.5, 4.0])
+    print("sigmoid:     ", np.round(sigmoid(z), 4))
+    print("tanh:        ", np.round(tanh(z), 4))
+    print("relu:        ", np.round(relu(z), 4))
+    print("leaky_relu:  ", np.round(leaky_relu(z), 4))
+
+    logits = np.array([[3.2, 1.3, 0.2]])
+    print("softmax:     ", np.round(softmax(logits), 4))
+</code></pre>
+
+                <h3>GELU From Scratch (Exact and Tanh-Approximation)</h3>
+                <pre><code>import numpy as np
+from scipy.special import erf
+
+def gelu_exact(z):
+    # Phi(z) = 0.5 * (1 + erf(z / sqrt(2)))
+    return z * 0.5 * (1.0 + erf(z / np.sqrt(2.0)))
+
+def gelu_tanh_approx(z):
+    # Faster approximation used by GPT-2 and many production models
+    return 0.5 * z * (1.0 + np.tanh(
+        np.sqrt(2.0 / np.pi) * (z + 0.044715 * z ** 3)
+    ))
+
+z = np.linspace(-3, 3, 7)
+exact = gelu_exact(z)
+approx = gelu_tanh_approx(z)
+max_diff = np.max(np.abs(exact - approx))
+
+print("z:             ", np.round(z, 3))
+print("GELU exact:    ", np.round(exact, 5))
+print("GELU approx:   ", np.round(approx, 5))
+print(f"Max abs diff:   {max_diff:.6f}")
+</code></pre>
+
+                <h3>Using Built-In Activations in PyTorch</h3>
+                <pre><code>import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+z = torch.tensor([-3.0, -0.5, 0.0, 1.5, 4.0])
+
+print("sigmoid:   ", torch.sigmoid(z))
+print("tanh:      ", torch.tanh(z))
+print("relu:      ", F.relu(z))
+print("leaky_relu:", F.leaky_relu(z, negative_slope=0.01))
+print("gelu:      ", F.gelu(z))          # exact erf-based by default
+print("gelu(tanh):", F.gelu(z, approximate="tanh"))
+
+logits = torch.tensor([[3.2, 1.3, 0.2]])
+print("softmax:   ", F.softmax(logits, dim=-1))
+print("log_softmax:", F.log_softmax(logits, dim=-1))
+</code></pre>
+
+                <h3>Visualizing Gradients: ReLU vs. Sigmoid Under Autograd</h3>
+                <pre><code>import torch
+
+def local_gradient(activation_fn, z_values):
+    """Compute d(activation)/dz at each point via autograd."""
+    z = torch.tensor(z_values, requires_grad=True)
+    out = activation_fn(z)
+    out.sum().backward()   # sum() makes the backward call scalar
+    return z.grad
+
+z_values = [-4.0, -2.0, -0.5, 0.0, 0.5, 2.0, 4.0]
+
+sigmoid_grads = local_gradient(torch.sigmoid, z_values)
+relu_grads = local_gradient(torch.relu, z_values)
+
+print("z:            ", z_values)
+print("sigmoid grad: ", sigmoid_grads.tolist())
+print("relu grad:    ", relu_grads.tolist())
+# Sigmoid's gradient shrinks toward 0 at the extremes;
+# ReLU's gradient is a clean step: 0 for z&lt;0, 1 for z&gt;0.
+</code></pre>
+
+                <h3>Demonstrating Vanishing Gradients with a Deep Sigmoid MLP</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class DeepSigmoidNet(nn.Module):
+    def __init__(self, n_layers=10, width=64):
+        super().__init__()
+        layers = []
+        in_dim = width
+        for _ in range(n_layers):
+            layers.append(nn.Linear(in_dim, width))
+            layers.append(nn.Sigmoid())
+        self.net = nn.Sequential(*layers)
+        self.out = nn.Linear(width, 1)
+
+    def forward(self, x):
+        return self.out(self.net(x))
+
+torch.manual_seed(0)
+model = DeepSigmoidNet(n_layers=10)
+x = torch.randn(32, 64)
+target = torch.randn(32, 1)
+
+pred = model(x)
+loss = nn.functional.mse_loss(pred, target)
+loss.backward()
+
+# Inspect the gradient norm of the FIRST linear layer's weights
+first_layer = model.net[0]
+grad_norm = first_layer.weight.grad.norm().item()
+print(f"Gradient norm at layer 1 (of 10, sigmoid): {grad_norm:.8f}")
+# Compare against a ReLU version of the same network to see the difference
+</code></pre>
+
+                <h3>Comparing ReLU vs. Sigmoid Gradient Flow Across Depth</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+def build_net(activation_cls, n_layers=10, width=64):
+    layers = []
+    for _ in range(n_layers):
+        layers.append(nn.Linear(width, width))
+        layers.append(activation_cls())
+    layers.append(nn.Linear(width, 1))
+    return nn.Sequential(*layers)
+
+def first_layer_grad_norm(net, x, target):
+    net.zero_grad()
+    pred = net(x)
+    loss = nn.functional.mse_loss(pred, target)
+    loss.backward()
+    return net[0].weight.grad.norm().item()
+
+torch.manual_seed(0)
+x = torch.randn(32, 64)
+target = torch.randn(32, 1)
+
+sigmoid_net = build_net(nn.Sigmoid)
+relu_net = build_net(nn.ReLU)
+
+print(f"Sigmoid net, layer-1 grad norm: {first_layer_grad_norm(sigmoid_net, x, target):.8f}")
+print(f"ReLU net,    layer-1 grad norm: {first_layer_grad_norm(relu_net, x, target):.8f}")
+</code></pre>
+
+                <h3>Custom Activation Function as a PyTorch Module</h3>
+                <pre><code>import torch
+import torch.nn as nn
+
+class Swish(nn.Module):
+    """Swish/SiLU: z * sigmoid(beta * z). Related in spirit to GELU --
+    a smooth, self-gated alternative to ReLU."""
+
+    def __init__(self, beta=1.0, learnable=False):
+        super().__init__()
+        if learnable:
+            self.beta = nn.Parameter(torch.tensor(beta))
+        else:
+            self.beta = beta
+
+    def forward(self, z):
+        return z * torch.sigmoid(self.beta * z)
+
+model = nn.Sequential(
+    nn.Linear(10, 32),
+    Swish(learnable=True),
+    nn.Linear(32, 1),
+)
+
+x = torch.randn(4, 10)
+out = model(x)
+print("Output shape:", out.shape)
+print("Learned beta after init:", model[1].beta.item())
+</code></pre>
+
+                <h3>Softmax and Cross-Entropy: Verifying the p - y Gradient</h3>
+                <pre><code>import torch
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+logits = torch.tensor([[3.2, 1.3, 0.2]], requires_grad=True)
+target = torch.tensor([0])   # true class index is "0" (cat)
+
+loss = F.cross_entropy(logits, target)
+loss.backward()
+
+probs = F.softmax(logits.detach(), dim=-1)
+one_hot = F.one_hot(target, num_classes=3).float()
+
+print("softmax probabilities:", probs)
+print("one-hot target:       ", one_hot)
+print("autograd d(loss)/d(logits):", logits.grad)
+print("manual (p - y):            ", probs - one_hot)
+# These last two lines should match closely -- confirming
+# the derived gradient dL/dz = p - y from the Mathematics section.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why does stacking multiple linear layers without any non-linear activation fail to increase model capacity?
+                        <ol type="a">
+                            <li>Linear layers are too slow to train</li>
+                            <li>The composition of linear functions is itself always a linear function</li>
+                            <li>PyTorch does not allow it</li>
+                            <li>It only fails when the layers have different widths</li>
+                        </ol>
+                    </li>
+                    <li>What is the maximum value of the sigmoid function's derivative, and at what input?
+                        <ol type="a">
+                            <li>1.0 at z = 0</li>
+                            <li>0.25 at z = 0</li>
+                            <li>0.5 at z = 1</li>
+                            <li>1.0 at z = &#8734;</li>
+                        </ol>
+                    </li>
+                    <li>Which of the following best explains the "dying ReLU" problem?
+                        <ol type="a">
+                            <li>ReLU is too computationally expensive for deep networks</li>
+                            <li>A neuron whose pre-activation is always negative outputs zero and receives zero gradient, so it never updates again</li>
+                            <li>ReLU cannot be used with He initialization</li>
+                            <li>ReLU makes softmax outputs unstable</li>
+                        </ol>
+                    </li>
+                    <li>Why is tanh generally preferred over sigmoid for RNN hidden-state candidates?
+                        <ol type="a">
+                            <li>Tanh is zero-centered, while sigmoid's always-positive output can bias gradient updates in a consistent direction</li>
+                            <li>Tanh has no vanishing gradient problem at all</li>
+                            <li>Sigmoid cannot be differentiated</li>
+                            <li>Tanh is always faster to compute than sigmoid</li>
+                        </ol>
+                    </li>
+                    <li>What does Leaky ReLU change compared to standard ReLU?
+                        <ol type="a">
+                            <li>It bounds the output between -1 and 1</li>
+                            <li>It allows a small non-zero gradient for negative pre-activations instead of exactly zero</li>
+                            <li>It removes the need for backpropagation</li>
+                            <li>It replaces the max operation with a softmax</li>
+                        </ol>
+                    </li>
+                    <li>GELU is defined as:
+                        <ol type="a">
+                            <li>max(0, z)</li>
+                            <li>z multiplied by the standard normal CDF evaluated at z</li>
+                            <li>1 / (1 + e&#8315;&#7488;)</li>
+                            <li>e^z divided by the sum of all e^z</li>
+                        </ol>
+                    </li>
+                    <li>Why must softmax subtract the maximum logit before exponentiating in a numerically stable implementation?
+                        <ol type="a">
+                            <li>It changes the resulting probability distribution to be more accurate</li>
+                            <li>It prevents floating-point overflow from very large exponentials while leaving the result mathematically unchanged</li>
+                            <li>It is required by the definition of softmax</li>
+                            <li>It converts softmax into sigmoid</li>
+                        </ol>
+                    </li>
+                    <li>When softmax is combined with cross-entropy loss, the gradient with respect to the logits simplifies to:
+                        <ol type="a">
+                            <li>The full softmax Jacobian matrix</li>
+                            <li>p - y, the difference between predicted probabilities and the one-hot target</li>
+                            <li>Always exactly 1</li>
+                            <li>The sigmoid derivative</li>
+                        </ol>
+                    </li>
+                    <li>What initialization scheme is specifically derived to match ReLU's tendency to zero out roughly half its inputs?
+                        <ol type="a">
+                            <li>Xavier/Glorot initialization</li>
+                            <li>He initialization</li>
+                            <li>Zero initialization</li>
+                            <li>Orthogonal initialization</li>
+                        </ol>
+                    </li>
+                    <li>Which activation function is most commonly used inside LSTM and GRU gates to produce values between 0 and 1 that act as "how much to let through"?
+                        <ol type="a">
+                            <li>ReLU</li>
+                            <li>Sigmoid</li>
+                            <li>Softmax</li>
+                            <li>GELU</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(a), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li><strong>Activation Zoo from Scratch:</strong> Implement sigmoid, tanh, ReLU, Leaky ReLU, and their derivatives using only NumPy, and verify each derivative numerically using finite differences (e.g., <code>(f(z+h)-f(z-h))/(2h)</code>).</li>
+                    <li><strong>Softmax Stability Test:</strong> Implement a naive softmax without the max-subtraction trick, then feed it a vector containing a value like 1000, and observe it produce NaN. Fix it with the stable version and confirm identical results on small inputs.</li>
+                    <li><strong>GELU Approximation Error:</strong> Plot the absolute difference between exact (erf-based) GELU and the tanh-approximation GELU across <code>z &#8712; [-5, 5]</code> and report the maximum error.</li>
+                    <li><strong>Dead Neuron Detector:</strong> Train a small ReLU MLP on random data for many epochs with a deliberately large learning rate, then write code to count how many hidden units output exactly zero across the entire dataset (candidates for "dead").</li>
+                    <li><strong>Vanishing Gradient Visualizer:</strong> Build networks of depth 2, 5, 10, and 20 using sigmoid activations, and plot the gradient norm at the first layer as a function of depth, in PyTorch, using <code>.grad</code> after a single backward pass.</li>
+                    <li><strong>Sigmoid vs. Tanh vs. ReLU Convergence Race:</strong> Train three identical MLP architectures (differing only in hidden-layer activation) on the same classification dataset and plot training loss curves side by side over 50 epochs.</li>
+                    <li><strong>Softmax Gradient Verification:</strong> Compute <code>d(loss)/d(logits)</code> both via PyTorch autograd and via the manual formula <code>p - y</code> for a batch of examples, and assert they match within floating-point tolerance.</li>
+                    <li><strong>Custom Swish/SiLU Module:</strong> Implement Swish (<code>z * sigmoid(&#946;z)</code>) as an <code>nn.Module</code> with a learnable <code>&#946;</code>, and train it on a small classification task, logging how <code>&#946;</code> evolves over training.</li>
+                    <li><strong>Leaky ReLU Alpha Sweep:</strong> Train identical networks with Leaky ReLU using <code>&#945; &#8712; [0.0, 0.01, 0.1, 0.3]</code> and compare final test accuracy and the fraction of "near-dead" neurons (output magnitude below a small threshold) for each.</li>
+                    <li><strong>Activation Statistics Logger:</strong> Write a PyTorch forward hook that records the mean and fraction-of-zeros of every activation layer's output during a forward pass, and use it to diagnose whether a network's ReLU layers are healthy.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li><strong>Activation Function Playground:</strong> Build a small script or notebook that plots every activation function covered in this chapter (and its derivative) on the same axes for <code>z &#8712; [-6, 6]</code>, with a table summarizing range, zero-centeredness, and typical use case.</li>
+                    <li><strong>Vanishing Gradient Case Study:</strong> Train a 15-layer MLP with sigmoid activations vs. an identical network with ReLU activations on MNIST or a synthetic dataset, log gradient norms per layer at each epoch, and write up which network trains faster and why.</li>
+                    <li><strong>Custom Activation Benchmark Suite:</strong> Implement GELU, Swish, and Mish as custom PyTorch modules, train identical CNN architectures on CIFAR-10 with each, and report final test accuracy, training time, and convergence speed in a comparison table.</li>
+                    <li><strong>Dying ReLU Diagnostic Tool:</strong> Build a reusable diagnostic utility (as a PyTorch hook or wrapper) that scans a trained model's ReLU layers and flags any layer where more than a configurable threshold (e.g., 90%) of units are dead across a validation set.</li>
+                    <li><strong>Gated Recurrent Cell From Scratch:</strong> Implement a minimal GRU cell from scratch in PyTorch using only linear layers plus sigmoid/tanh calls (no <code>nn.GRU</code>), verify it matches PyTorch's built-in GRU numerically on the same weights, and explain where each activation function is used in the cell.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Conceptual Questions</h3>
+                <ol>
+                    <li>Why is non-linearity necessary between layers of a neural network? Prove that stacking purely linear layers cannot increase representational capacity.</li>
+                    <li>Derive the derivative of the sigmoid function in terms of its own output, and explain why this is computationally convenient during backpropagation.</li>
+                    <li>Explain the vanishing gradient problem mathematically: why does chaining many sigmoid or tanh layers cause gradients at early layers to shrink toward zero?</li>
+                    <li>What is the "dying ReLU" problem, and why does it happen? How does Leaky ReLU address it, and what tradeoff does that introduce?</li>
+                    <li>Why is tanh generally preferred over sigmoid in hidden layers when both are candidates, despite both suffering from vanishing gradients?</li>
+                    <li>Explain what GELU computes conceptually, and why a smooth, probabilistic gate might help optimization in very deep Transformer models compared to ReLU's hard cutoff.</li>
+                    <li>Derive why softmax combined with cross-entropy loss produces the simple gradient <code>p - y</code> with respect to the logits.</li>
+                    <li>Why does weight initialization need to be matched to the activation function? Contrast the reasoning behind Xavier/Glorot initialization and He initialization.</li>
+                    <li>In an LSTM cell, why are gates activated with sigmoid while candidate cell states are activated with tanh? What would go wrong if these were swapped?</li>
+                </ol>
+
+                <h3>Coding Questions</h3>
+                <ol>
+                    <li>Implement the sigmoid function and its derivative from scratch using only NumPy, without calling any library's built-in sigmoid.</li>
+                    <li>Write a numerically stable softmax function that avoids overflow for large logit values, and demonstrate it on an input containing a value greater than 1000.</li>
+                    <li>Given a vector of pre-activations, write code to count how many units would be "dead" under ReLU (output exactly zero) versus "leaking" under Leaky ReLU with alpha=0.01.</li>
+                    <li>Implement a PyTorch <code>nn.Module</code> for a custom activation function of your choice (e.g., Mish or Swish) and integrate it into a small trainable network.</li>
+                    <li>Write code using PyTorch autograd to empirically verify that the derivative of <code>softmax + cross_entropy</code> with respect to the logits equals <code>predicted_probs - one_hot_target</code>.</li>
+                    <li>Implement He initialization from scratch (without <code>nn.init.kaiming_normal_</code>) for a linear layer's weight matrix, given its fan-in.</li>
+                    <li>Write a function that takes a trained PyTorch model and reports, layer by layer, the percentage of ReLU activations that are zero across a given batch of inputs.</li>
+                    <li>Implement the tanh-approximation form of GELU from its closed-form expression and compare its output against PyTorch's built-in <code>F.gelu(z, approximate="tanh")</code> for a range of inputs.</li>
+                </ol>
+
+                <h3>Debugging Questions</h3>
+                <ol>
+                    <li>A 20-layer feedforward network using sigmoid activations in every hidden layer trains extremely slowly, with the first several layers' weights barely changing after many epochs. What is the most likely cause, and what two changes would you try first?
+                        <pre><code>model = nn.Sequential(
+    *[nn.Sequential(nn.Linear(128, 128), nn.Sigmoid()) for _ in range(20)],
+    nn.Linear(128, 10)
+)</code></pre>
+                    </li>
+                    <li>After training a ReLU-based CNN for many epochs, a colleague notices that over 95% of units in one hidden layer output zero for every single input in the validation set. What likely caused this, and how would you fix it?
+                        <pre><code>model = nn.Sequential(
+    nn.Conv2d(3, 64, 3), nn.ReLU(),
+    nn.Conv2d(64, 64, 3), nn.ReLU(),
+)
+optimizer = torch.optim.SGD(model.parameters(), lr=1.5)  # note the lr</code></pre>
+                    </li>
+                    <li>This code intermittently produces <code>NaN</code> losses on certain batches with large logit magnitudes. What is wrong, and what is the fix?
+                        <pre><code>def naive_softmax(z):
+    exp_z = torch.exp(z)
+    return exp_z / exp_z.sum(dim=-1, keepdim=True)
+
+probs = naive_softmax(logits)
+loss = -torch.log(probs[range(len(target)), target]).mean()</code></pre>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th>Mistake</th>
+                            <th>Explanation</th>
+                            <th>Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Using sigmoid or tanh in every hidden layer of a deep network</td>
+                            <td>Their bounded derivatives (max 0.25 and 1.0 respectively) compound multiplicatively across depth, causing vanishing gradients</td>
+                            <td>Default to ReLU, Leaky ReLU, or GELU for hidden layers; reserve sigmoid/tanh for output layers and RNN gates</td>
+                        </tr>
+                        <tr>
+                            <td>Applying softmax manually and then computing <code>log()</code> separately for a classification loss</td>
+                            <td>Computing raw exponentials can overflow for large logits before the log ever runs</td>
+                            <td>Use a fused, numerically stable function such as <code>nn.CrossEntropyLoss</code> (raw logits in) or <code>F.log_softmax</code></td>
+                        </tr>
+                        <tr>
+                            <td>Pairing ReLU hidden layers with Xavier/Glorot initialization</td>
+                            <td>Xavier initialization assumes a roughly linear, symmetric activation; it under- or over-scales variance for ReLU, which zeroes out about half its inputs</td>
+                            <td>Use He (Kaiming) initialization for ReLU-family activations</td>
+                        </tr>
+                        <tr>
+                            <td>Using an aggressively large learning rate with plain ReLU</td>
+                            <td>Large updates can push a neuron's weights so that it outputs a negative pre-activation for every input, permanently zeroing its gradient (dying ReLU)</td>
+                            <td>Use a moderate learning rate, or switch to Leaky ReLU / GELU if dead units are observed in practice</td>
+                        </tr>
+                        <tr>
+                            <td>Applying softmax across the wrong dimension in a batched tensor</td>
+                            <td>Softmax must normalize across the class dimension, not the batch dimension; getting this wrong silently produces garbage probabilities that still sum to something plausible-looking</td>
+                            <td>Always specify <code>dim=-1</code> (or the correct class axis) explicitly, e.g. <code>F.softmax(logits, dim=-1)</code></td>
+                        </tr>
+                        <tr>
+                            <td>Treating GELU's exact and tanh-approximation forms as interchangeable across training/export</td>
+                            <td>The two forms differ by small but nonzero amounts, which can cause reproducibility drift between a training run and a deployed/exported model</td>
+                            <td>Pick one GELU variant and use it consistently across training, evaluation, and export/quantization</td>
+                        </tr>
+                        <tr>
+                            <td>Using a sigmoid output activation together with a multi-class softmax-style loss</td>
+                            <td>Sigmoid produces independent per-class probabilities that do not sum to 1, which is correct for multi-label problems but wrong for mutually-exclusive multi-class problems</td>
+                            <td>Use softmax + cross-entropy for single-label multi-class problems; use sigmoid + binary cross-entropy per class only for multi-label problems</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming ReLU's derivative at exactly z=0 matters in practice</td>
+                            <td>The gradient at z=0 is mathematically undefined (subgradient), but this edge case has near-zero probability with continuous-valued inputs and negligible practical effect</td>
+                            <td>Do not worry about the z=0 edge case; frameworks conventionally define it as 0 or 1 and it rarely affects training</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting that softmax's Jacobian is a full matrix, not a per-element derivative</td>
+                            <td>Unlike ReLU/sigmoid/tanh, every output of softmax depends on every input, so treating it as elementwise during manual gradient derivations produces wrong results</td>
+                            <td>Use the full Jacobian <code>p&#8305;(&#948;&#8305;&#8320; - p&#8320;)</code>, or rely on the simplified <code>p - y</code> result that only holds when softmax is paired with cross-entropy</td>
+                        </tr>
+                        <tr>
+                            <td>Never inspecting activation statistics during training</td>
+                            <td>Saturated sigmoid/tanh outputs or a high fraction of dead ReLU units are easy to miss if you only monitor the loss curve, and both silently degrade learning</td>
+                            <td>Log per-layer activation mean/std and fraction-of-zeros (via forward hooks) as a standard training diagnostic</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+ACTIVATION FUNCTIONS CHEAT SHEET
+==================================
+
+SIGMOID:      sigma(z) = 1/(1+e^-z)          range (0,1)
+              d(sigma)/dz = sigma(z)(1-sigma(z)), max 0.25 at z=0
+
+TANH:         tanh(z) = 2*sigma(2z) - 1      range (-1,1)
+              d(tanh)/dz = 1 - tanh(z)^2, max 1.0 at z=0
+
+RELU:         max(0, z)                      range [0, inf)
+              d(ReLU)/dz = 1 if z&gt;0 else 0    (no shrinkage when active)
+
+LEAKY RELU:   max(alpha*z, z), alpha~0.01    range (-inf, inf)
+              d/dz = 1 if z&gt;0 else alpha     (never fully dead)
+
+GELU:         z * Phi(z)                     range ~(-0.17, inf)
+              smooth, probabilistic gate; default in Transformers
+
+SOFTMAX:      e^z_i / sum(e^z_j)             outputs sum to 1
+              paired with cross-entropy: dL/dz = p - y
+
+DEFAULT CHOICES:
+Hidden layers (CNN/MLP)  -> ReLU (or Leaky ReLU if dying units seen)
+Transformer hidden layers -> GELU
+RNN/LSTM/GRU gates        -> Sigmoid
+RNN/LSTM candidate state  -> Tanh
+Binary classification out -> Sigmoid
+Multi-class classification out -> Softmax
+Regression output          -> Linear (no activation)
+                </div>
+
+                <h3>Key Formulas and Concepts</h3>
+                <ol>
+                    <li><strong>Sigmoid derivative:</strong> <code>&#963;'(z) = &#963;(z)(1-&#963;(z))</code>, maximum 0.25 — root cause of vanishing gradients when chained</li>
+                    <li><strong>Tanh derivative:</strong> <code>1 - tanh&sup2;(z)</code>, maximum 1.0 — four times steeper than sigmoid, zero-centered</li>
+                    <li><strong>ReLU derivative:</strong> exactly 1 for <code>z&gt;0</code>, exactly 0 for <code>z&lt;0</code> — no gradient shrinkage for active units, but total gradient death for inactive ones</li>
+                    <li><strong>GELU:</strong> <code>z &middot; &#934;(z)</code>, a smooth, probability-weighted gate — standard in modern Transformers</li>
+                    <li><strong>Softmax + cross-entropy gradient:</strong> <code>&#8706;L/&#8706;z = p - y</code>, one of the most-used results in deep learning</li>
+                    <li><strong>He init variance:</strong> <code>2/fan_in</code> for ReLU family; <strong>Xavier init variance:</strong> <code>2/(fan_in+fan_out)</code> for tanh/sigmoid</li>
+                </ol>
+
+                <h3>Memory Tricks</h3>
+                <ol>
+                    <li><strong>"Sigmoid squashes, ReLU rectifies"</strong> — sigmoid/tanh compress everything into a bounded range; ReLU leaves positive values completely untouched.</li>
+                    <li><strong>"0.25 is sigmoid's speed limit"</strong> — no matter the input, sigmoid's gradient never exceeds 0.25, which is why it strangles deep networks.</li>
+                    <li><strong>"Leaky never lets the gradient hit zero"</strong> — the whole point of Leaky ReLU is a permanently non-zero slope on the negative side.</li>
+                    <li><strong>"GELU is ReLU with manners"</strong> — same general shape for large |z|, but a smooth, probability-based transition instead of a hard corner.</li>
+                    <li><strong>"p minus y" is the softmax+cross-entropy gradient</strong> — memorize this pair; it appears at the output layer of virtually every classifier.</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>Pro Tip: When in Doubt, Start with ReLU</h4>
+                    <p>For a new feedforward or convolutional architecture, ReLU remains the safest, cheapest, best-understood default for hidden layers. Reach for GELU when building or fine-tuning Transformer-style architectures, and reserve sigmoid/tanh for output layers and recurrent gates where their bounded ranges are semantically required.</p>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Don't Ignore Dead or Saturated Units</h4>
+                    <p>A model can appear to train "successfully" — loss decreasing, accuracy improving — while a substantial fraction of its ReLU units are permanently dead or its sigmoid units are saturated near 0/1. Both silently waste capacity. Periodically log activation statistics; don't rely on the loss curve alone.</p>
+                </div>
+
+                <div class="info-box">
+                    <h4>One-Page Study Guide</h4>
+                    <ul>
+                        <li><strong>Sigmoid:</strong> <code>torch.sigmoid(z)</code> — bounded (0,1), use for binary output/gates</li>
+                        <li><strong>Tanh:</strong> <code>torch.tanh(z)</code> — bounded (-1,1), zero-centered, use for RNN candidate states</li>
+                        <li><strong>ReLU:</strong> <code>F.relu(z)</code> — default hidden-layer choice, watch for dead units</li>
+                        <li><strong>Leaky ReLU:</strong> <code>F.leaky_relu(z, negative_slope=0.01)</code> — fixes dying ReLU</li>
+                        <li><strong>GELU:</strong> <code>F.gelu(z)</code> — default for Transformer hidden layers</li>
+                        <li><strong>Softmax:</strong> <code>F.softmax(z, dim=-1)</code> — multi-class output; pair with <code>nn.CrossEntropyLoss</code> on raw logits, never softmax + manual log</li>
+                    </ul>
+                </div>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Neuron</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - Neural Networks &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>
+</content>
