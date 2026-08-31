@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 11: Pricing &amp; Engagement - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 16: Forward Deploy Engineer</h3>
                 <ul>
@@ -411,7 +414,7 @@ class CostModel:
     engineering_hourly: float = 80.0
     eng_hours_monthly: float = 10.0
 
-    def monthly_cost(self, queries: int) -> float:
+    def monthly_cost(self, queries: int) -&gt; float:
         return (queries * self.llm_cost_per_query
                 + self.infra_monthly
                 + self.support_monthly
@@ -420,7 +423,7 @@ class CostModel:
 
 def price_per_seat(cost: CostModel, users: int,
                    margin: float = 0.5,
-                   queries_per_user: int = 100) -> float:
+                   queries_per_user: int = 100) -&gt; float:
     """Compute per-seat price covering cost + margin."""
     queries = users * queries_per_user
     cost_mo = cost.monthly_cost(queries)
@@ -428,7 +431,7 @@ def price_per_seat(cost: CostModel, users: int,
 
 
 def price_per_token(cost: CostModel, queries: int,
-                    margin: float = 0.5) -> float:
+                    margin: float = 0.5) -&gt; float:
     """Per-query price to cover cost + margin."""
     cost_mo = cost.monthly_cost(queries)
     return cost_mo / queries * (1 + margin)
@@ -437,7 +440,7 @@ def price_per_token(cost: CostModel, queries: int,
 def price_per_outcome(cost: CostModel, outcomes: int,
                       manual_cost: float,
                       review_cost: float = 1.0,
-                      split: float = 0.5) -> dict:
+                      split: float = 0.5) -&gt; dict:
     """Outcome pricing: split customer savings with them."""
     your_cost = cost.llm_cost_per_query + review_cost
     saving = manual_cost - your_cost
@@ -453,7 +456,7 @@ def price_per_outcome(cost: CostModel, outcomes: int,
 
 
 def compare_models(queries: int, users: int,
-                   manual_cost: float) -> None:
+                   manual_cost: float) -&gt; None:
     cost = CostModel()
     print("=" * 52)
     print(" PRICING MODEL COMPARISON")
@@ -480,7 +483,7 @@ if __name__ == "__main__":
 </code></pre>
 
                 <h3>Python: Usage metering + billing report</h3>
-                <pre><code># scripts/billing.py - metered usage -> customer bill
+                <pre><code># scripts/billing.py - metered usage -&gt; customer bill
 
 from dataclasses import dataclass, field
 
@@ -498,7 +501,7 @@ class BillingEngine:
     """Compute bills from metered usage."""
 
     def compute(self, entries: list, price_per_query: float,
-                platform_fee: float) -> dict:
+                platform_fee: float) -&gt; dict:
         total_queries = sum(e.queries for e in entries)
         total_in = sum(e.tokens_in for e in entries)
         total_out = sum(e.tokens_out for e in entries)
@@ -515,7 +518,7 @@ class BillingEngine:
             "total": total,
         }
 
-    def render_bill(self, customer, result: dict) -> str:
+    def render_bill(self, customer, result: dict) -&gt; str:
         return "\n".join([
             f"=== BILL: {customer} ===",
             f"Queries: {result['total_queries']:,}",

@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 6: Self Attention - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Self Attention</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Self Attention</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Self-Attention: One Sequence Attending to Itself</h3>
+                <p>Chapter 5 built general attention over three separate inputs: a set of queries, a set of keys, and a set of values, which in principle could come from anywhere. <strong>Self-attention</strong> is the special case — and the one that actually appears inside every Transformer block — where <code>Q</code>, <code>K</code>, and <code>V</code> are <em>all</em> linear projections of the <strong>same sequence</strong>:</p>
+
+                <div class="math">
+Self-attention: given one sequence X &isin; R^(T &times; d)
+
+    Q = X W_Q,   K = X W_K,   V = X W_V     (all derived from X itself)
+
+    SelfAttn(X) = softmax( Q K^T / sqrt(d_k) ) V
+
+Contrast with CROSS-attention (used in encoder-decoder models,
+e.g. the original Transformer's decoder attending to the
+encoder's output):
+
+    Q = X_decoder W_Q                      (queries from one sequence)
+    K = X_encoder W_K,  V = X_encoder W_V  (keys/values from ANOTHER)
+
+    CrossAttn(X_dec, X_enc) = softmax( Q K^T / sqrt(d_k) ) V
+</div>
+
+                <p>The distinction matters architecturally: self-attention lets every position in a sequence gather context from every other position <em>within that same sequence</em>, which is exactly the mechanism that lets a token's representation become progressively more context-aware as it passes through successive Transformer layers. This is the operation that makes "bank" (of a river) and "bank" (financial institution) end up with different vectors after a few layers, purely from the different words surrounding each occurrence — despite both starting from the identical embedding row (Chapter 3).</p>
+
+                <h3>Bidirectional vs. Causal Self-Attention</h3>
+                <p>Self-attention comes in two masking regimes, corresponding to the two major Transformer families:</p>
+                <ul>
+                    <li><strong>Bidirectional (encoder-style) self-attention</strong> — every position attends to every other position, both before and after it, with no mask (aside from padding). Used by BERT-style encoders, appropriate when the whole input is available at once (classification, embedding extraction).</li>
+                    <li><strong>Causal (decoder-style) self-attention</strong> — the causal mask from Chapter 5 restricts position <code>i</code> to <code>0..i</code> only. Used by GPT-style decoders, mandatory whenever the model must generate tokens one at a time, since future tokens genuinely do not exist yet at generation time.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Self-attention is not a new mathematical operation — it is Chapter 5's scaled dot-product attention with a specific choice of inputs: <code>Q</code>, <code>K</code>, <code>V</code> all derived from the same sequence. Everything proven about attention in Chapter 5 (the sqrt(d_k) scaling, the causal mask, the convex-hull property) applies unchanged to self-attention; this chapter is about the consequences of that specific choice.</p>
+            </div>
+
+                <h3>The Residual Stream View</h3>
+                <p>Each Transformer layer reads the current representation of every token, computes self-attention over it, and (as Chapter 10 covers in full) <em>adds</em> its output back onto that representation rather than replacing it. Under this "residual stream" framing, self-attention is best understood as a mechanism that lets tokens <strong>read from and write to a shared, evolving representation</strong> — every layer's self-attention can pull in information other tokens have already accumulated, and can push new information other tokens will later read.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Everyone in the Room Listens to Everyone Else</h3>
+                <p>Picture a group discussion where every participant (token) simultaneously listens to every other participant (including themselves) and updates their own understanding based on a weighted blend of what everyone said, with the weights determined by how relevant each speaker's contribution was to them personally. That is self-attention: not a hierarchy, not a single "leader" token — every position both broadcasts (as a key/value) and listens (as a query) at once.</p>
+
+                <div class="ascii-diagram">
+"The animal didn't cross the street because it was too tired"
+
+Self-attention lets "it" (a pronoun with no inherent meaning)
+query every other token and discover, from context, which noun
+it most likely refers to:
+
+  it --query--&gt; The(0.02) animal(0.71) didn't(0.01) cross(0.03)
+                the(0.01) street(0.09) because(0.02) it(0.05) ...
+
+  "it" ends up with a representation heavily weighted toward
+  "animal" -- resolved PURELY by attention weights, no explicit
+  coreference module required.
+</div>
+
+                <h3>Why "Self" Matters</h3>
+                <p>The word "self" signals that a token can attend to <em>itself</em> as well as to others — and typically does, often quite strongly, since a token's own content is usually highly relevant to updating its own representation. This is different from, say, translation-style cross-attention, where a decoder token has no reason to attend to "itself" because it is not even part of the sequence being attended to (the source sentence).</p>
+
+                <h3>Layers of Self-Attention Build Increasingly Global Context</h3>
+                <p>In a single self-attention layer, a token gathers information directly from every other token in one hop. Stacking self-attention layers (Chapter 10's residual stream, repeated many times) lets information mix transitively — layer 2's representation of token <code>i</code> already reflects everything token <code>j</code> gathered in layer 1, so by layer <code>L</code> a token's representation can, in principle, reflect information that took multiple "hops" of attention plus feed-forward computation to combine, even though each individual attention layer only performs one direct hop.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>2016</td><td>Cheng, Dong &amp; Lapata coin "intra-attention"/self-attention: an LSTM reads a sentence while attending to its own earlier hidden states, improving long-range dependency modeling within a single sequence</td></tr>
+                        <tr><td>2017 (Mar)</td><td>Lin et al., "A Structured Self-Attentive Sentence Embedding" — uses self-attention to produce a fixed-size sentence representation without recurrence, an early sign self-attention could stand on its own</td></tr>
+                        <tr><td>2017 (Jun)</td><td>Vaswani et al., "Attention Is All You Need" — builds an entire encoder (bidirectional self-attention) and decoder (causal self-attention + cross-attention to the encoder) purely from self-attention and feed-forward layers, with no recurrence at all</td></tr>
+                        <tr><td>2018</td><td>BERT (Devlin et al.) uses ONLY the encoder half — stacked bidirectional self-attention — pretrained with masked language modeling, establishing self-attention as sufficient for deep bidirectional context understanding</td></tr>
+                        <tr><td>2018</td><td>GPT-1 (Radford et al.) uses ONLY the decoder half — stacked causal self-attention — establishing the autoregressive, decoder-only architecture that all modern chat LLMs descend from</td></tr>
+                        <tr><td>2019</td><td>Self-attention visualization work (e.g. "What Does BERT Look At?", Clark et al.) shows individual heads specialize — some attend to the previous token, some to syntactic dependents, some to coreference targets like the "it" example above</td></tr>
+                        <tr><td>2019</td><td>T5 (Raffel et al.) systematically compares encoder-only (bidirectional self-attention), decoder-only (causal self-attention), and full encoder-decoder architectures, clarifying which self-attention masking regime suits which task family</td></tr>
+                        <tr><td>2020&ndash;present</td><td>Decoder-only causal self-attention becomes the dominant architecture for large language models (GPT-3/4, LLaMA, Mistral, Claude, Gemini) — cross-attention to a separate encoder largely disappears from frontier text LLMs</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The overwhelming majority of production LLMs today (GPT-4-class, Llama, Claude, Gemini text models) use <em>only</em> causal self-attention — no cross-attention, no bidirectional encoder at all. The original 2017 Transformer's encoder-decoder design, with its separate bidirectional self-attention and cross-attention mechanisms, is now mostly seen in translation-specific and some multimodal architectures rather than general-purpose chat models.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Self-Attention Shares One Set of Weights Across All Positions</h3>
+                <p><code>W_Q, W_K, W_V</code> are applied identically to every position — the same matrices project token 1 and token 500 into query/key/value space. This weight-sharing across positions is what makes self-attention (and Transformers generally) handle variable-length sequences with a fixed parameter count, exactly analogous to how the embedding table (Chapter 3) is one shared lookup applied at every position.</p>
+
+                <h3>Self-Attention in the Encoder vs. Decoder</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Aspect</th><th scope="col">Encoder self-attention</th><th scope="col">Decoder self-attention</th></tr></thead>
+                    <tbody>
+                        <tr><td>Masking</td><td>None (bidirectional), only padding</td><td>Causal (Chapter 5) + padding</td></tr>
+                        <tr><td>Can see future tokens?</td><td>Yes, by design</td><td>No, structurally forbidden</td></tr>
+                        <tr><td>Typical use</td><td>Understanding a complete input (classification, embeddings)</td><td>Generating one token at a time</td></tr>
+                        <tr><td>Representative models</td><td>BERT, RoBERTa, encoder half of T5</td><td>GPT-2/3/4, Llama, Mistral, decoder half of T5</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>The KV-Cache: Self-Attention's Key Inference Optimization</h3>
+                <p>During autoregressive generation, causal self-attention recomputes <code>K</code> and <code>V</code> for every already-generated token at every new step, unless those values are cached. Because <code>K</code> and <code>V</code> for position <code>j &lt; t</code> never change once computed (they depend only on token <code>j</code>'s own representation, not on later tokens), production inference engines cache them across generation steps — the <strong>KV-cache</strong>. Without it, generating <code>T</code> tokens autoregressively would cost <code>O(T&sup2;)</code> repeated key/value computation on top of the already-quadratic attention cost; with it, only the new token's <code>Q</code>, <code>K</code>, <code>V</code> need computing at each step, and it attends against the growing cache.</p>
+
+                <div class="ascii-diagram">
+Generation step t: only the NEW token needs a fresh Q, K, V.
+Previous K, V (positions 0..t-1) are read from cache, not recomputed.
+
+step 1:  K_cache=[K_0]                     V_cache=[V_0]
+step 2:  K_cache=[K_0,K_1]                 V_cache=[V_0,V_1]
+step 3:  K_cache=[K_0,K_1,K_2]             V_cache=[V_0,V_1,V_2]
+   ...
+step t:  Q_t computed fresh; attends over K_cache, V_cache (size t)
+         K_cache, V_cache APPEND K_t, V_t for the next step
+
+Memory cost of the cache: O(T * d_k) per layer per head, growing
+linearly with generated length -- a major memory-serving concern
+addressed by multi-query/grouped-query attention in Chapter 7.
+</div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Bidirectional Self-Attention Cannot Be Cached the Same Way</h4>
+                    <p>KV-caching relies on causal masking's guarantee that <code>K_j, V_j</code> for <code>j &lt; t</code> never depend on tokens generated after them. Bidirectional (encoder-style) self-attention violates this — every token's representation depends on every other token, including ones that would be added later — so it offers no equivalent caching opportunity. This is one practical reason autoregressive generation is built on causal, not bidirectional, self-attention.</p>
+                </div>
+
+                <h3>Self-Attention Is Where Most of a Transformer's FLOPs at Long Context Actually Go</h3>
+                <p>At short sequence lengths, the feed-forward block (Chapter 8) dominates compute, since its cost is <code>O(T &middot; d&sup2;)</code> versus attention's <code>O(T&sup2; &middot; d)</code>. But because attention scales quadratically in <code>T</code> while feed-forward scales linearly, there is always a crossover sequence length beyond which self-attention dominates total compute — for typical <code>d</code> in the low thousands, that crossover lands somewhere in the low-to-mid thousands of tokens, which is exactly the regime long-context models operate in.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Self-Attention as a Special Case, Formally</h3>
+                <div class="math">
+General attention (Chapter 5): Attention(Q, K, V), Q from a set
+of query vectors, K/V from a (possibly different) set of
+key/value vectors.
+
+Self-attention: fix X_q = X_k = X_v = X (the SAME sequence).
+
+    Q = X W_Q,  K = X W_K,  V = X W_V,   all &isin; functions of X
+
+    SelfAttn(X) = softmax( (X W_Q)(X W_K)^T / sqrt(d_k) ) (X W_V)
+
+Cross-attention (used when Q comes from a DIFFERENT sequence Y,
+e.g. a decoder attending to an encoder's output):
+
+    CrossAttn(Y, X) = softmax( (Y W_Q)(X W_K)^T / sqrt(d_k) ) (X W_V)
+
+The only mathematical difference is WHICH sequence(s) feed the
+three projections. Every property from Chapter 5 -- the variance
+argument for sqrt(d_k), the convex-hull bound on the output,
+the row-stochastic attention matrix -- carries over unchanged.
+</div>
+
+                <h3>2. The Jacobian of Self-Attention: Every Output Depends on Every Input</h3>
+                <p>A useful way to formalize "self-attention lets every token see every other token" is to examine the Jacobian of the output with respect to the input.</p>
+
+                <div class="math">
+Let y_i = SelfAttn(X)_i = sum_j A[i,j] v_j,  where v_j = x_j W_V
+and A[i,j] = softmax_j( (x_i W_Q)(x_j W_K)^T / sqrt(d_k) )
+
+The gradient of output y_i with respect to a DIFFERENT input
+token x_j (j != i) is, by the product/chain rule:
+
+    dy_i/dx_j  =  A[i,j] &middot; W_V   +   (terms from A[i,j] depending
+                                          on x_j through the softmax)
+
+Crucially, dy_i/dx_j is NON-ZERO for every j that is unmasked
+(A[i,j] &gt; 0 or has nonzero derivative w.r.t. x_j) -- confirming
+that in a single self-attention layer, every allowed token
+genuinely influences every other allowed token's output, not
+merely through weighting but through a real, differentiable
+computational path. This is exactly what a purely local operation
+(e.g. a 1-D convolution with a small kernel) lacks: a conv layer's
+dy_i/dx_j is EXACTLY ZERO once |i-j| exceeds the kernel radius.
+</div>
+
+                <h3>3. Path Length Between Any Two Tokens</h3>
+                <p>Vaswani et al. compare architectures by the <strong>maximum path length</strong> a signal must travel to connect any two positions — shorter paths mean easier gradient flow and easier learning of long-range dependencies.</p>
+
+                <div class="math">
+Maximum path length between any two positions i, j (distance n
+apart), by layer type:
+
+  Self-attention (any masking):      O(1)     -- one hop, ANY i,j
+                                                  directly connected
+  Recurrent (RNN/LSTM):              O(n)     -- must pass through
+                                                  every intermediate
+                                                  position sequentially
+  Convolution, kernel width k:       O(log_k(n))  -- stacked dilated
+                                                  convolutions needed
+                                                  to cover distance n
+
+This O(1) path length is the single biggest theoretical argument
+for self-attention over recurrence: a gradient connecting token 1
+and token 10,000 in an RNN must backpropagate through 9,999
+intermediate steps (vanishing/exploding gradient territory); in
+self-attention it backpropagates through exactly one attention
+operation, regardless of distance.
+</div>
+
+                <h3>4. Complexity Comparison, Per Layer</h3>
+                <div class="math">
+Let T = sequence length, d = representation dimension.
+
+                    Complexity per layer     Sequential operations
+Self-attention        O(T^2 &middot; d)             O(1)
+Recurrent              O(T &middot; d^2)             O(T)
+Convolution (k)        O(k &middot; T &middot; d^2)         O(1)
+
+Self-attention is CHEAPER than recurrence per-layer when T &lt; d
+(the usual regime for typical sentence/paragraph lengths against
+d in the hundreds-to-thousands), and is fully PARALLELIZABLE
+across positions (O(1) sequential operations) unlike recurrence's
+inherently sequential O(T) chain -- the second major argument
+for self-attention, and the direct reason Transformers train
+so much faster on parallel hardware (GPUs/TPUs) than RNNs at
+comparable scale.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Self-Attention vs. Cross-Attention, Side by Side</h3>
+                <div class="ascii-diagram">
+SELF-ATTENTION                       CROSS-ATTENTION
+(Q, K, V all from X)                 (Q from Y, K/V from X)
+
+   X (T,d)                            Y (T_y,d)         X (T_x,d)
+   /  |  \                               |                 / \
+  Q   K   V                              Q                K   V
+   \  |  /                                \               |   |
+    scores                                 +---scores------+   |
+       |                                          |             |
+    softmax                                    softmax          |
+       |                                          |              |
+    output (T,d_v)                             output (T_y,d_v) /
+                                                    (uses V from X)
+</div>
+
+                <h3>2. Layer-by-Layer Growth of Context (Path Length O(1) Per Hop)</h3>
+                <div class="ascii-diagram">
+Layer 0 (embeddings): each token only "knows itself"
+  it_0 = e(it) + PE(pos)
+
+Layer 1 (self-attention): "it" directly gathers from ALL tokens
+  it_1 = SelfAttn( it_0, [The_0, animal_0, ..., tired_0] )
+       weighted mostly toward "animal_0" (per attention weights)
+
+Layer 2: "it" now attends to REPRESENTATIONS that already carry
+layer-1 context -- e.g. "animal_1" may already encode "the animal
+that didn't cross," compounding information transitively:
+  it_2 = SelfAttn( it_1, [The_1, animal_1, ..., tired_1] )
+
+Each hop is O(1) in path length, but the INFORMATION available
+at each hop compounds with depth.
+</div>
+
+                <h3>3. Encoder (Bidirectional) vs. Decoder (Causal) Self-Attention Masks</h3>
+                <div class="ascii-diagram">
+ENCODER (bidirectional)              DECODER (causal)
+query\key 0 1 2 3 4                  query\key 0 1 2 3 4
+  0     [ X X X X X ]                  0     [ X . . . . ]
+  1     [ X X X X X ]                  1     [ X X . . . ]
+  2     [ X X X X X ]                  2     [ X X X . . ]
+  3     [ X X X X X ]                  3     [ X X X X . ]
+  4     [ X X X X X ]                  4     [ X X X X X ]
+
+Every position sees everything            Every position sees only
+(minus padding).                          itself and the past.
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Pronoun Resolution via Attention Weights</h3>
+                <p>In "The trophy doesn't fit in the suitcase because it is too big," self-attention at the position of "it" can learn to place high weight on "trophy"; in "The trophy doesn't fit in the suitcase because it is too small," the same mechanism can place high weight on "suitcase" instead — purely from the differing context words ("big" vs "small"), with no explicit grammar rule coded anywhere. This is the classic Winograd Schema example used to probe exactly this capability.</p>
+
+                <h3>Example 2: Self-Attention Head Specialization</h3>
+                <p>Empirical probing of trained BERT models (Clark et al., 2019) found individual attention heads that consistently attend to the syntactic subject of the current token's verb, heads that attend almost entirely to the previous token, and heads that attend to matching punctuation — all emerging purely from the self-attention training objective, with no explicit supervision for any of these patterns.</p>
+
+                <h3>Example 3: KV-Cache Growth During Generation</h3>
+                <p>Generating a 2,000-token response with a 32-layer, 32-head, <code>d_k=128</code> model accumulates a KV-cache of roughly <code>2 (K and V) &times; 32 layers &times; 32 heads &times; 2000 positions &times; 128 = 524M</code> values — in fp16 that is about 1 GB, purely for cached keys and values, separate from the model's own weights, and it grows linearly with every additional generated token.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Group Chat Analogy</h3>
+                <p>Self-attention is a group chat where every participant reads every prior message (causal) or every message in the whole thread (bidirectional) and updates their own understanding accordingly, all at once, rather than a one-on-one conversation. "Cross-attention," by contrast, is one group reading messages from an entirely separate group chat.</p>
+
+                <h3>2. The Highlighter Pen Analogy for Path Length</h3>
+                <p>In a recurrent network, information about word 1 has to be passed hand-to-hand through every word in between to reach word 10,000 — like a rumor traveling down a long line of people, degrading at each step. Self-attention is a highlighter pen that can connect word 1 directly to word 10,000 in a single stroke — the direct O(1) path proven in Mathematics #3.</p>
+
+                <h3>3. Encoder vs. Decoder as Reading vs. Writing</h3>
+                <p>Bidirectional (encoder) self-attention is like reading a finished essay: you can look at any sentence in any order to fully understand the piece. Causal (decoder) self-attention is like writing that same essay one word at a time: at every moment you can only see what you and your reader have written so far, never what comes next.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: A Self-Attention Module, Both Masking Regimes</h3>
+                <pre><code># Part 7, Chapter 6 - Self Attention
+# Self-attention is Chapter 5's attention with Q, K, V all
+# derived from the SAME input sequence. This module supports
+# both causal (decoder) and bidirectional (encoder) masking.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class SelfAttention(nn.Module):
+    def __init__(self, d_model: int, d_k: int, d_v: int, causal: bool = True):
+        super().__init__()
+        self.d_k = d_k
+        self.causal = causal
+        self.W_Q = nn.Linear(d_model, d_k, bias=False)
+        self.W_K = nn.Linear(d_model, d_k, bias=False)
+        self.W_V = nn.Linear(d_model, d_v, bias=False)
+
+    def forward(self, x, padding_mask=None):
+        """
+        x: (B, T, d_model) -- ONE sequence, used for Q, K, and V alike
+        padding_mask: optional (B, T) bool, True = real token, False = pad
+        """
+        B, T, _ = x.shape
+        Q = self.W_Q(x)             # (B, T, d_k) -- from x
+        K = self.W_K(x)             # (B, T, d_k) -- from the SAME x
+        V = self.W_V(x)             # (B, T, d_v) -- from the SAME x
+
+        scores = Q @ K.transpose(-2, -1) / math.sqrt(self.d_k)   # (B,T,T)
+
+        if self.causal:
+            causal_mask = torch.triu(
+                torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1
+            )
+            scores = scores.masked_fill(causal_mask, float("-inf"))
+
+        if padding_mask is not None:
+            # A key at a padded position must never be attended to,
+            # regardless of the querying position.
+            key_mask = ~padding_mask.unsqueeze(1)             # (B,1,T)
+            scores = scores.masked_fill(key_mask, float("-inf"))
+
+        weights = F.softmax(scores, dim=-1)
+        return weights @ V, weights
+
+
+torch.manual_seed(0)
+B, T, d_model = 2, 6, 32
+
+x = torch.randn(B, T, d_model)
+
+encoder_attn = SelfAttention(d_model, d_k=16, d_v=16, causal=False)
+decoder_attn = SelfAttention(d_model, d_k=16, d_v=16, causal=True)
+
+enc_out, enc_w = encoder_attn(x)
+dec_out, dec_w = decoder_attn(x)
+
+print("encoder (bidirectional) weights row 0 nonzero count:",
+      (enc_w[0, 0] &gt; 0).sum().item(), "/ T =", T)   # should be T (sees all)
+print("decoder (causal) weights row 0 nonzero count:",
+      (dec_w[0, 0] &gt; 0).sum().item(), "/ T =", T)    # should be 1 (sees only itself)
+print("decoder (causal) weights row -1 nonzero count:",
+      (dec_w[0, -1] &gt; 0).sum().item(), "/ T =", T)   # should be T (sees everything so far)
+</code></pre>
+
+                <h3>PyTorch: Minimal KV-Cache for Autoregressive Self-Attention</h3>
+                <pre><code># Demonstrates the KV-cache optimization: keys/values for already
+# -seen positions are computed once and reused, rather than
+# recomputed at every generation step.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class CachedCausalSelfAttention(nn.Module):
+    def __init__(self, d_model: int, d_k: int, d_v: int):
+        super().__init__()
+        self.d_k = d_k
+        self.W_Q = nn.Linear(d_model, d_k, bias=False)
+        self.W_K = nn.Linear(d_model, d_k, bias=False)
+        self.W_V = nn.Linear(d_model, d_v, bias=False)
+
+    def forward(self, x_new, cache=None):
+        """
+        x_new: (B, 1, d_model) -- ONLY the newest token at generation time
+        cache: dict with 'K' (B, t, d_k) and 'V' (B, t, d_v), or None
+        returns: output for the new token, and the UPDATED cache
+        """
+        q = self.W_Q(x_new)             # (B, 1, d_k) -- only for the new token
+        k_new = self.W_K(x_new)         # (B, 1, d_k)
+        v_new = self.W_V(x_new)         # (B, 1, d_v)
+
+        if cache is None:
+            K, V = k_new, v_new
+        else:
+            K = torch.cat([cache["K"], k_new], dim=1)   # append, don't recompute
+            V = torch.cat([cache["V"], v_new], dim=1)
+
+        scores = q @ K.transpose(-2, -1) / math.sqrt(self.d_k)   # (B,1,t)
+        weights = F.softmax(scores, dim=-1)                       # causal by
+                                                                    # construction:
+                                                                    # only past K
+                                                                    # is in the cache
+        output = weights @ V
+        return output, {"K": K, "V": V}
+
+
+torch.manual_seed(0)
+d_model, d_k, d_v, B = 16, 8, 8, 1
+attn = CachedCausalSelfAttention(d_model, d_k, d_v)
+
+cache = None
+outputs = []
+for step in range(5):
+    x_t = torch.randn(B, 1, d_model)          # the newly generated token
+    out, cache = attn(x_t, cache)
+    outputs.append(out)
+    print(f"step {step}: cache K shape = {tuple(cache['K'].shape)}, "
+          f"output shape = {tuple(out.shape)}")
+# Cache grows by one position per step; only ONE new K,V computed each time.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What distinguishes self-attention from general attention?
+                        <ol type="a">
+                            <li>Self-attention uses no learned weights</li>
+                            <li>Q, K, and V are all derived from the same sequence</li>
+                            <li>Self-attention has no softmax</li>
+                            <li>Self-attention only works on single tokens</li>
+                        </ol>
+                    </li>
+                    <li>Bidirectional self-attention is used by:
+                        <ol type="a">
+                            <li>GPT-style decoders only</li>
+                            <li>BERT-style encoders</li>
+                            <li>No real model</li>
+                            <li>Only recurrent networks</li>
+                        </ol>
+                    </li>
+                    <li>What is the maximum path length between any two tokens in a single self-attention layer?
+                        <ol type="a">
+                            <li>O(T)</li>
+                            <li>O(log T)</li>
+                            <li>O(1)</li>
+                            <li>O(T^2)</li>
+                        </ol>
+                    </li>
+                    <li>Why can causal self-attention use a KV-cache but bidirectional self-attention cannot, in the same way?
+                        <ol type="a">
+                            <li>Bidirectional attention has no keys or values</li>
+                            <li>In causal attention, K/V for past tokens never change as new tokens are generated; in bidirectional attention every token's representation can depend on all others, including future ones</li>
+                            <li>KV-caching is only a theoretical concept</li>
+                            <li>Bidirectional models don't use GPUs</li>
+                        </ol>
+                    </li>
+                    <li>Cross-attention differs from self-attention in that:
+                        <ol type="a">
+                            <li>It has no queries</li>
+                            <li>Q comes from one sequence, K/V come from a different sequence</li>
+                            <li>It cannot be masked</li>
+                            <li>It is only used in decoders</li>
+                        </ol>
+                    </li>
+                    <li>What is a key theoretical advantage of self-attention over recurrent networks for long-range dependencies?
+                        <ol type="a">
+                            <li>Self-attention uses less memory</li>
+                            <li>Self-attention has O(1) path length between any two positions, vs O(n) for recurrence</li>
+                            <li>Self-attention cannot model dependencies at all</li>
+                            <li>Recurrent networks are always faster</li>
+                        </ol>
+                    </li>
+                    <li>Per-layer complexity of self-attention with sequence length T and dimension d is:
+                        <ol type="a">
+                            <li>O(T)</li>
+                            <li>O(T &middot; d^2)</li>
+                            <li>O(T^2 &middot; d)</li>
+                            <li>O(d^2)</li>
+                        </ol>
+                    </li>
+                    <li>Decoder-only causal self-attention dominates modern LLMs primarily because:
+                        <ol type="a">
+                            <li>It is mathematically simpler than bidirectional attention</li>
+                            <li>Autoregressive text generation requires never attending to future tokens</li>
+                            <li>It uses fewer parameters</li>
+                            <li>It doesn't require positional encoding</li>
+                        </ol>
+                    </li>
+                    <li>In the residual stream view, self-attention:
+                        <ol type="a">
+                            <li>Replaces the token representation entirely each layer</li>
+                            <li>Lets tokens read from and write to a shared, evolving representation via addition</li>
+                            <li>Has no effect on later layers</li>
+                            <li>Only operates on the last token</li>
+                        </ol>
+                    </li>
+                    <li>What grows linearly with generated sequence length during autoregressive inference?
+                        <ol type="a">
+                            <li>Model parameter count</li>
+                            <li>KV-cache memory</li>
+                            <li>Vocabulary size</li>
+                            <li>Embedding dimension</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(c), 4(b), 5(b), 6(b), 7(c), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the <code>SelfAttention</code> module to print, for each query position, which key position received the highest weight, on a toy sentence.</li>
+                    <li>Implement a naive (uncached) autoregressive generation loop and a cached one, and empirically compare their wall-clock time as sequence length grows.</li>
+                    <li>Modify <code>CachedCausalSelfAttention</code> to support a maximum cache length with a sliding window, evicting the oldest entries.</li>
+                    <li>Build a small encoder-decoder toy model with self-attention (encoder), causal self-attention (decoder), and cross-attention (decoder-to-encoder), and trace the shapes through each.</li>
+                    <li>Verify empirically that bidirectional self-attention's output at position <code>i</code> changes when you alter a token at position <code>i+5</code>, while causal self-attention's output at position <code>i</code> does not.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train a tiny BERT-style masked-language-model and a tiny GPT-style causal model on the same toy corpus, then compare their attention weight patterns on the same sentence.</li>
+                    <li>Implement a full KV-cache for a small multi-layer decoder and measure the memory footprint as a function of generated sequence length; compare to the formula in Example 3.</li>
+                    <li>Reproduce a simplified version of the pronoun-resolution attention analysis (Clark et al., 2019 style) on a tiny trained model and visualize which tokens "it" attends to across layers.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Define self-attention precisely, contrasting it with general attention and cross-attention.</li>
+                    <li>Explain the difference between bidirectional and causal self-attention, and when each is appropriate.</li>
+                    <li>What is a KV-cache, why does causal self-attention enable it, and why doesn't bidirectional self-attention enable the same optimization?</li>
+                    <li>Derive or explain the path-length argument for why self-attention handles long-range dependencies better than recurrent networks.</li>
+                    <li>Compare the per-layer computational complexity of self-attention, recurrence, and convolution.</li>
+                    <li>Why does decoder-only causal self-attention dominate modern general-purpose LLMs over encoder-decoder architectures?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You accidentally use bidirectional self-attention in a model meant for autoregressive generation. What symptom would you see at training time versus inference time?</li>
+                    <li>Your KV-cache memory is growing unsustainably during long-context generation. What architectural or engineering changes would you consider?</li>
+                    <li>A model shows that early layers' self-attention weights look nearly uniform (flat) across all positions. What might this indicate, and how would you investigate further?</li>
+                    <li>Design an experiment to empirically verify the O(1) path-length claim for self-attention using gradient magnitudes.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a serving system for a decoder-only LLM that efficiently manages KV-cache across many concurrent user sessions with varying context lengths.</li>
+                    <li>How would you decide between an encoder-decoder architecture and a decoder-only architecture for a new machine translation product?</li>
+                    <li>Design a memory-efficient long-context inference strategy that trades off KV-cache size against generation quality (e.g. windowed or compressed caching).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Using bidirectional self-attention in a generative decoder</td><td>Model attends to future tokens it will never have at inference time</td><td>Use causal self-attention for any autoregressive generation model</td></tr>
+                        <tr><td>Confusing self-attention with cross-attention</td><td>Self-attention: Q,K,V from one sequence. Cross: Q from one, K/V from another</td><td>Be explicit about which sequence(s) feed each projection</td></tr>
+                        <tr><td>Recomputing K/V for all past tokens at every generation step</td><td>Wastes compute; past K/V never change under causal masking</td><td>Use a KV-cache and only compute K/V for the newest token</td></tr>
+                        <tr><td>Applying KV-caching to bidirectional self-attention</td><td>Past tokens' representations can still depend on future ones; caching would be stale</td><td>Only cache under causal (not bidirectional) masking</td></tr>
+                        <tr><td>Assuming stacking more self-attention layers has no compute cost implication</td><td>Deeper networks cost more compute and memory per token, and the O(T^2) attention term compounds per layer</td><td>Budget compute per layer times depth</td></tr>
+                        <tr><td>Ignoring padding masks in self-attention</td><td>Padding tokens act as keys and corrupt real tokens' outputs</td><td>Always mask padding positions as keys, on top of any causal mask</td></tr>
+                        <tr><td>Believing self-attention "understands" language directly</td><td>It is a learned weighting mechanism; semantics emerge from training, not from the mechanism itself</td><td>Attribute interpretability findings (e.g. head specialization) to what training produced, not the architecture alone</td></tr>
+                        <tr><td>Choosing encoder-decoder architecture by default for all NLP tasks</td><td>Decoder-only causal models now dominate general text generation</td><td>Reserve encoder-decoder/cross-attention for tasks needing a genuinely separate conditioning sequence</td></tr>
+                        <tr><td>Not accounting for KV-cache memory growth in capacity planning</td><td>Cache size grows linearly with context length across all layers/heads</td><td>Include KV-cache memory in per-request memory budgets</td></tr>
+                        <tr><td>Assuming a single self-attention layer captures "the whole meaning" of a sequence</td><td>Deep context and abstraction build up across many stacked layers</td><td>Reason about representations as accumulating context across depth, not in a single layer</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│               SELF-ATTENTION CHEAT SHEET                  │
+├─────────────────────────────────────────────────────────┤
+│  Self-attention: Q, K, V all projected from the SAME X    │
+│  Cross-attention: Q from one seq, K/V from ANOTHER seq    │
+│  Bidirectional (encoder): no mask, sees all positions      │
+│  Causal (decoder): mask forbids attending to the future    │
+│  Path length between any two tokens: O(1) per layer        │
+│  Per-layer cost: O(T^2 d) vs recurrence O(T d^2)            │
+│  KV-cache: past K,V don't change under causal masking -&gt;    │
+│            cache them, only compute the NEW token's K,V     │
+│  Decoder-only causal self-attention dominates modern LLMs   │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Self-Attention Checklist</h3>
+                <ol>
+                    <li>Confirmed Q, K, V all derive from the same input sequence</li>
+                    <li>Correct masking regime chosen (causal for generation, bidirectional for encoding)</li>
+                    <li>Padding masked as keys regardless of masking regime</li>
+                    <li>KV-cache implemented for autoregressive inference (causal only)</li>
+                    <li>Cache memory budgeted per layer, per head, per expected context length</li>
+                    <li>Path-length / long-range dependency behavior tested, not assumed</li>
+                    <li>Architecture choice (encoder-only, decoder-only, encoder-decoder) matches the task</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Attention</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Multi-Head Attention &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

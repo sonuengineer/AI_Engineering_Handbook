@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 12: Production Coding Challenges - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 17: Production Interview Guide</h3>
                 <ul>
@@ -62,7 +65,7 @@
                     <li><a href="#history">History</a></li>
                     <li><a href="#engineering">Engineering</a></li>
                     <li><a href="#mathematics">Mathematics</a></li>
-                    <li><li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
                     <li><a href="#examples">Examples</a></li>
                     <li><a href="#analogies">Analogies</a></li>
                     <li><a href="#code">Code</a></li>
@@ -311,7 +314,7 @@ For 7-digit code:
   = ~3.5 trillion unique URLs
 
 MD5 hash (128 bits) → first 7 chars of Base62:
-  62^7 > 2^128 → enough for most use cases
+  62^7 &gt; 2^128 → enough for most use cases
                 </div>
             </section>
 
@@ -356,7 +359,7 @@ Result: HEAD ↔ [D:4] ↔ [A:1] ↔ [B:2] ↔ TAIL
 │                        │           │
 │              ┌─────────┴─────────┐ │
 │              │                   │ │
-│         Tokens > 0          Tokens = 0
+│         Tokens &gt; 0          Tokens = 0
 │              │                   │ │
 │         ┌────▼────┐        ┌────▼────┐
 │         │ ALLOWED │        │ REJECTED │
@@ -469,7 +472,7 @@ class LRUCache:
 
     def __init__(self, capacity: int):
         self.capacity = capacity
-        self.cache = {}  # key -> Node
+        self.cache = {}  # key -&gt; Node
 
         # Dummy nodes for easy edge case handling
         self.head = Node()  # most recent end
@@ -494,7 +497,7 @@ class LRUCache:
         self._remove(node)
         self._add_to_front(node)
 
-    def get(self, key: int) -> int:
+    def get(self, key: int) -&gt; int:
         """Key ki value return karo, -1 agar nahi mila."""
         if key in self.cache:
             node = self.cache[key]
@@ -516,7 +519,7 @@ class LRUCache:
             self._add_to_front(new_node)
 
             # Capacity check
-            if len(self.cache) > self.capacity:
+            if len(self.cache) &gt; self.capacity:
                 # Remove least recently used (tail prev)
                 lru = self.tail.prev
                 self._remove(lru)
@@ -569,7 +572,7 @@ class TokenBucketRateLimiter:
         """
         self.capacity = capacity
         self.refill_rate = refill_rate
-        self.buckets = {}  # user_id -> {tokens, last_refill}
+        self.buckets = {}  # user_id -&gt; {tokens, last_refill}
         self.lock = threading.Lock()
 
     def _refill(self, user_id: str):
@@ -586,7 +589,7 @@ class TokenBucketRateLimiter:
         )
         bucket["last_refill"] = now
 
-    def allow(self, user_id: str) -> bool:
+    def allow(self, user_id: str) -&gt; bool:
         """Check karo ki request allowed hai ya nahi."""
         with self.lock:
             # Naya user hai toh bucket banao
@@ -599,12 +602,12 @@ class TokenBucketRateLimiter:
             self._refill(user_id)
             bucket = self.buckets[user_id]
 
-            if bucket["tokens"] >= 1:
+            if bucket["tokens"] &gt;= 1:
                 bucket["tokens"] -= 1
                 return True
             return False
 
-    def get_remaining_tokens(self, user_id: str) -> float:
+    def get_remaining_tokens(self, user_id: str) -&gt; float:
         """Remaining tokens batayein."""
         with self.lock:
             if user_id not in self.buckets:
@@ -622,7 +625,7 @@ class SlidingWindowRateLimiter:
         self.requests = defaultdict(list)
         self.lock = threading.Lock()
 
-    def allow(self, user_id: str) -> bool:
+    def allow(self, user_id: str) -&gt; bool:
         """Check karo ki request allowed hai ya nahi."""
         with self.lock:
             now = time.time()
@@ -631,10 +634,10 @@ class SlidingWindowRateLimiter:
             # Purane requests hatao
             self.requests[user_id] = [
                 req_time for req_time in self.requests[user_id]
-                if req_time > window_start
+                if req_time &gt; window_start
             ]
 
-            if len(self.requests[user_id]) < self.max_requests:
+            if len(self.requests[user_id]) &lt; self.max_requests:
                 self.requests[user_id].append(now)
                 return True
             return False
@@ -892,35 +895,35 @@ class URLShortener:
     BASE62 = string.ascii_letters + string.digits  # a-zA-Z0-9
 
     def __init__(self):
-        self.url_to_code = {}  # url -> short code
-        self.code_to_url = {}  # short code -> url
+        self.url_to_code = {}  # url -&gt; short code
+        self.code_to_url = {}  # short code -&gt; url
         self.counter = 0
 
-    def _encode_base62(self, num: int) -> str:
+    def _encode_base62(self, num: int) -&gt; str:
         """Number ko Base62 string mein convert karo."""
         if num == 0:
             return self.BASE62[0]
 
         result = []
-        while num > 0:
+        while num &gt; 0:
             result.append(self.BASE62[num % 62])
             num //= 62
 
         return ''.join(reversed(result))
 
-    def _generate_code(self, url: str) -> str:
+    def _generate_code(self, url: str) -&gt; str:
         """URL se unique short code generate karo."""
         # Method 1: Counter-based (simple, sequential)
         self.counter += 1
         code = self._encode_base62(self.counter)
 
         # Pad to ensure minimum 6 characters
-        while len(code) < 6:
+        while len(code) &lt; 6:
             code = 'a' + code
 
         return code
 
-    def _generate_code_hash(self, url: str) -> str:
+    def _generate_code_hash(self, url: str) -&gt; str:
         """URL hash-based code (deterministic)."""
         # MD5 hash lo aur first 7 characters use karo
         hash_hex = hashlib.md5(url.encode()).hexdigest()[:7]
@@ -929,7 +932,7 @@ class URLShortener:
         num = int(hash_hex, 16)
         return self._encode_base62(num)[:7]
 
-    def shorten(self, url: str) -> str:
+    def shorten(self, url: str) -&gt; str:
         """URL ko short code mein convert karo."""
         # Check if already shortened
         if url in self.url_to_code:
@@ -942,11 +945,11 @@ class URLShortener:
 
         return code
 
-    def resolve(self, code: str) -> Optional[str]:
+    def resolve(self, code: str) -&gt; Optional[str]:
         """Short code ko original URL mein convert karo."""
         return self.code_to_url.get(code)
 
-    def get_stats(self, code: str) -> dict:
+    def get_stats(self, code: str) -&gt; dict:
         """Short URL ki statistics return karo."""
         url = self.code_to_url.get(code)
         if url:
@@ -963,16 +966,16 @@ class URLShortenerWithAnalytics(URLShortener):
 
     def __init__(self):
         super().__init__()
-        self.clicks = {}  # code -> click count
+        self.clicks = {}  # code -&gt; click count
 
-    def resolve(self, code: str) -> Optional[str]:
+    def resolve(self, code: str) -&gt; Optional[str]:
         """URL resolve karo aur click count badhao."""
         url = super().resolve(code)
         if url:
             self.clicks[code] = self.clicks.get(code, 0) + 1
         return url
 
-    def get_analytics(self, code: str) -> dict:
+    def get_analytics(self, code: str) -&gt; dict:
         """Analytics data return karo."""
         url = self.code_to_url.get(code)
         if url:
@@ -1200,7 +1203,7 @@ print(f"Analytics: {shortener.get_analytics(code1)}")
                         <tr>
                             <td>Production coding mein optimization skip karna</td>
                             <td>Scale hone par problem aayegi</td>
-                            <li>Time/space complexity sochho, big O analysis karo</li>
+                            <td>Time/space complexity sochho, big O analysis karo</td>
                         </tr>
                     </tbody>
                 </table>

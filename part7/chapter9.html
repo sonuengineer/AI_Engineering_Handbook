@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 9: LayerNorm - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 9: LayerNorm</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html" class="active">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 9: LayerNorm</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Why Deep Networks Need Normalization</h3>
+                <p>Chapters 5&ndash;8 built attention and feed-forward sub-layers, and a real Transformer stacks dozens of them. As a signal passes through many layers, its scale can drift — a chain of matrix multiplications and nonlinearities can, without correction, make activations shrink toward zero or blow up toward numerical overflow, purely as a byproduct of composing many layers, regardless of whether the network is learning anything useful. <strong>Layer Normalization (LayerNorm)</strong> is the mechanism that keeps every layer's input in a consistent, well-behaved numerical range, layer after layer, so training remains stable at depth.</p>
+
+                <div class="math">
+LayerNorm, applied to a single vector x &isin; R^d (one token's
+representation, at one position, at one layer):
+
+    &mu; = (1/d) &sum;_{i=1}^{d} x_i                       (mean over the d
+                                                        FEATURES of x)
+    &sigma;&sup2; = (1/d) &sum;_{i=1}^{d} (x_i - &mu;)&sup2;                (variance over
+                                                        the same d features)
+
+    x&#770;_i = (x_i - &mu;) / sqrt(&sigma;&sup2; + &epsilon;)                  (normalize:
+                                                        zero mean, unit
+                                                        variance)
+
+    y_i = &gamma;_i &middot; x&#770;_i + &beta;_i                            (learned rescale
+                                                        and shift)
+
+  &gamma;, &beta; &isin; R^d    LEARNED per-feature scale and shift parameters
+  &epsilon;           a small constant (e.g. 1e-5) preventing division by zero
+</div>
+
+                <p>The critical detail, easy to miss: LayerNorm normalizes <strong>across the feature dimension, for each token independently</strong> — mean and variance are computed over the <code>d</code> values that make up <em>one</em> token's vector at <em>one</em> position, not across the batch and not across the sequence. This is the property that distinguishes it from Batch Normalization (History) and makes it well suited to Transformers, where sequence length varies and batches during inference can be as small as one token.</p>
+
+                <h3>Pre-Norm vs. Post-Norm</h3>
+                <p>Where LayerNorm sits relative to the residual connection (Chapter 10) is itself an architectural choice with real consequences:</p>
+
+                <div class="math">
+POST-NORM (original Transformer, 2017):
+    x = LayerNorm( x + SubLayer(x) )      &lt;- normalize AFTER adding
+                                              the sub-layer's output
+
+PRE-NORM (GPT-2 onward, most modern LLMs):
+    x = x + SubLayer( LayerNorm(x) )      &lt;- normalize the INPUT to
+                                              the sub-layer; the
+                                              residual add happens on
+                                              the RAW (unnormalized) x
+</div>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>LayerNorm does not change what a token's vector <em>means</em> — the direction of the vector (which dimensions are relatively large or small) is preserved. It changes the vector's <em>scale</em>: forcing every layer's input to have a controlled mean and variance, regardless of how the previous layers happened to leave it. This single constraint is disproportionately responsible for making very deep Transformers trainable at all.</p>
+            </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Thermostat for Activations</h3>
+                <p>Imagine a relay race where each runner (layer) hands off a baton (the activation) to the next. If every runner ran at wildly different, uncalibrated speeds, the baton's "state" (its scale) would drift unpredictably down the line — by the tenth runner, it might be moving imperceptibly slowly or explosively fast. LayerNorm is a checkpoint at every handoff that resets the baton to a known, standard pace before the next runner takes over — the runners (layers) can still each contribute their own transformation, but no one has to compensate for wildly varying input scale left behind by whoever ran before them.</p>
+
+                <h3>Why Normalize the Features of ONE Token, Not the Batch</h3>
+                <p>Batch Normalization — the earlier, convolutional-network-era idea — normalizes each feature across all examples in a batch. That works when batches are large and every example is the "same kind of thing" (an image). But a Transformer token is generated one at a time during inference (batch size effectively 1) and sequences in a batch have varying lengths with padding (Chapter 2). Normalizing "one token's own features against themselves" instead of "this feature across many different tokens/examples" sidesteps both problems entirely: it needs no batch statistics, works identically whether processing one token or a thousand, and treats every position exactly the same regardless of what else is in the batch.</p>
+
+                <div class="ascii-diagram">
+BatchNorm: normalize DOWN a column (same feature, across examples)
+LayerNorm: normalize ACROSS a row (same example, across features)
+
+           feature1 feature2 feature3
+  token A  [ 2.1     -0.3     5.0  ]  &lt;- LayerNorm normalizes
+  token B  [ 0.5      1.2    -2.1  ]     THIS row, independently
+  token C  [-1.0      3.3     0.8  ]     of every other row
+
+           ^ BatchNorm would normalize DOWN this column instead,
+             mixing statistics across different tokens/examples
+</div>
+
+                <h3>Pre-Norm's Advantage, Intuitively</h3>
+                <p>In post-norm, the residual stream itself gets normalized at every layer, which can suppress the very "highway" (Chapter 10) that lets gradients skip past many layers unchanged — this can make very deep post-norm Transformers unstable to train without careful learning-rate warmup. In pre-norm, the residual stream is left completely untouched by LayerNorm; only the <em>copy</em> fed into each sub-layer gets normalized. The raw signal keeps flowing straight down the residual path, and normalization only shapes what each individual sub-layer sees, not what accumulates.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>2015</td><td>Ioffe &amp; Szegedy introduce <strong>Batch Normalization</strong>, normalizing each feature across the examples in a mini-batch, dramatically speeding up and stabilizing deep convolutional network training</td></tr>
+                        <tr><td>2016</td><td>Ba, Kiros &amp; Hinton introduce <strong>Layer Normalization</strong>, normalizing across features for each individual example instead of across the batch — explicitly motivated by recurrent networks and small/variable batch sizes, where BatchNorm's batch-dependence is a liability</td></tr>
+                        <tr><td>2017</td><td>Vaswani et al. adopt LayerNorm in the original Transformer, using the <strong>post-norm</strong> placement: <code>LayerNorm(x + SubLayer(x))</code></td></tr>
+                        <tr><td>2019</td><td>Xiong et al., "On Layer Normalization in the Transformer Architecture," formally analyze why post-norm Transformers require careful learning-rate warmup while <strong>pre-norm</strong> Transformers train stably without it, tracing the difference to gradient magnitude at initialization</td></tr>
+                        <tr><td>2019</td><td>GPT-2 (Radford et al.) switches to pre-norm, becoming the template essentially every subsequent large decoder-only LLM follows</td></tr>
+                        <tr><td>2019</td><td>Zhang &amp; Sennrich, "Root Mean Square Layer Normalization" — introduce <strong>RMSNorm</strong>, dropping the mean-centering step and keeping only the rescaling, based on the empirical finding that centering contributes little of LayerNorm's benefit</td></tr>
+                        <tr><td>2022&ndash;2023</td><td>LLaMA, PaLM, Mistral, and most subsequent open frontier decoder-only models adopt <strong>pre-norm RMSNorm</strong> as the default, valued for its simplicity and lower compute cost</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Zhang &amp; Sennrich's RMSNorm paper found that mean-centering — the very first step of LayerNorm — contributes comparatively little to its benefit; most of the stabilizing effect comes from rescaling by the vector's magnitude alone. RMSNorm simply deletes the mean-subtraction step and keeps everything else, and it has quietly become the more common choice in frontier open-weight LLMs precisely because it does slightly less work for nearly the same effect.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Where LayerNorm Sits in a Transformer Block</h3>
+                <div class="ascii-diagram">
+PRE-NORM Transformer block (GPT-2 onward, most modern LLMs):
+
+  x_in
+   |
+   +----------------------------+   &lt;- residual branch (UNTOUCHED)
+   |                             |
+  LayerNorm                      |
+   |                             |
+  SelfAttention (Ch 5-7)         |
+   |                             |
+   +-------------(add)-----------+
+                  |
+                x_mid
+                  |
+   +----------------------------+
+   |                             |
+  LayerNorm                      |
+   |                             |
+  FeedForward (Ch 8)             |
+   |                             |
+   +-------------(add)-----------+
+                  |
+                x_out            (fed to the NEXT block, unnormalized)
+</div>
+
+                <h3>LayerNorm vs. RMSNorm, Side by Side</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Aspect</th><th scope="col">LayerNorm</th><th scope="col">RMSNorm</th></tr></thead>
+                    <tbody>
+                        <tr><td>Mean-centering</td><td>Yes: subtracts &mu; before scaling</td><td>No: skips mean subtraction entirely</td></tr>
+                        <tr><td>Formula core</td><td><code>(x-&mu;)/sqrt(&sigma;&sup2;+&epsilon;)</code></td><td><code>x / sqrt(mean(x&sup2;)+&epsilon;)</code></td></tr>
+                        <tr><td>Learned parameters</td><td><code>&gamma;</code> (scale) and <code>&beta;</code> (shift), both &isin; R^d</td><td>Only <code>&gamma;</code> (scale); no shift parameter</td></tr>
+                        <tr><td>Compute cost</td><td>Two reduction passes (mean, then variance)</td><td>One reduction pass (mean of squares)</td></tr>
+                        <tr><td>Used by</td><td>Original Transformer, BERT, GPT-2/3</td><td>LLaMA, Mistral, PaLM, Gemma</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>The Two Learned Parameters, &gamma; and &beta;</h3>
+                <p>Normalizing to exactly zero mean and unit variance is a strong, fixed constraint — potentially too strong for what a given layer actually needs. <code>&gamma;</code> and <code>&beta;</code> give the network a learned escape hatch: it can, in principle, undo the normalization entirely (<code>&gamma; = &radic;(&sigma;&sup2;+&epsilon;)</code>, <code>&beta; = &mu;</code> recovers the original <code>x</code>) if that turns out to be optimal, or it can settle anywhere in between. In practice <code>&gamma;</code> is initialized to 1 and <code>&beta;</code> to 0, so training starts at the plain normalized output and learns any deviation from there.</p>
+
+                <h3>Numerical Stability: Always Compute Statistics in Higher Precision</h3>
+                <p>Mean and variance computations involve a sum of squared or centered values; under low-precision training (fp16/bf16), naively accumulating these sums can lose precision or overflow. Production implementations (including PyTorch's <code>nn.LayerNorm</code>) internally upcast to fp32 for the statistics computation, even when the surrounding model runs in fp16/bf16, then cast the normalized result back down.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: LayerNorm Placement Changes Training Dynamics, Not Just Numbers</h4>
+                    <p>Swapping pre-norm and post-norm in an existing architecture is not a cosmetic change — post-norm Transformers typically require a learning-rate warmup schedule to train stably at depth, while pre-norm Transformers are far more forgiving. Copying a training recipe (learning rate, warmup schedule) from a pre-norm model onto a post-norm architecture, or vice versa, is a common and often silent source of training instability.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Why Deep Composition Drifts in Scale — a Simple Model</h3>
+                <div class="math">
+Consider a toy deep network with no normalization: at each layer,
+suppose the output variance is scaled by a factor c relative to
+the input (a crude model of what one un-normalized linear layer
+plus nonlinearity does to signal magnitude):
+
+    Var(x_l) = c &middot; Var(x_{l-1})
+
+After L layers:
+    Var(x_L) = c^L &middot; Var(x_0)
+
+  If c &gt; 1 (even slightly, e.g. c = 1.05):
+      c^100 &asymp; 131.5    -&gt; activations blow up as depth grows
+  If c &lt; 1 (even slightly, e.g. c = 0.95):
+      c^100 &asymp; 0.0059   -&gt; activations vanish as depth grows
+
+Only c = 1 EXACTLY avoids drift, and there is no reason untrained,
+randomly initialized (or even trained) layers would hit c=1
+exactly, let alone maintain it as parameters update during
+training. Normalization forcibly RESETS variance to a controlled
+value (1, or close to it) at every layer, making the network
+robust to whatever c any individual layer's weights happen to
+produce.
+</div>
+
+                <h3>2. LayerNorm's Effect on the Input Distribution, Proven</h3>
+                <div class="math">
+Given x &isin; R^d with sample mean &mu; and sample variance &sigma;&sup2;
+(computed over the d features), define:
+
+    x&#770;_i = (x_i - &mu;) / sqrt(&sigma;&sup2; + &epsilon;)
+
+CLAIM: the mean of x&#770; is (approximately, exactly as &epsilon;-&gt;0) zero,
+and its variance is (approximately) one.
+
+PROOF (mean):
+    mean(x&#770;) = (1/d) &sum;_i (x_i - &mu;)/sqrt(&sigma;&sup2;+&epsilon;)
+             = (1/sqrt(&sigma;&sup2;+&epsilon;)) &middot; (1/d) &sum;_i (x_i - &mu;)
+             = (1/sqrt(&sigma;&sup2;+&epsilon;)) &middot; ( mean(x) - &mu; )
+             = (1/sqrt(&sigma;&sup2;+&epsilon;)) &middot; ( &mu; - &mu; )   = 0     (exactly, since
+                                                              &mu; IS mean(x))
+
+PROOF (variance, as &epsilon; -&gt; 0):
+    Var(x&#770;) = (1/d) &sum;_i x&#770;_i&sup2;   (mean is 0, so variance = mean of squares)
+             = (1/d) &sum;_i (x_i-&mu;)&sup2; / (&sigma;&sup2;+&epsilon;)
+             = &sigma;&sup2; / (&sigma;&sup2;+&epsilon;)
+             --&epsilon;-&gt;0--&gt;  1
+
+So LayerNorm exactly zeros the mean and drives the variance to
+(near) exactly 1, for EVERY token, at EVERY layer, REGARDLESS of
+what came before. This is a hard guarantee, not a statistical
+tendency -- it holds by construction for every single forward pass.
+</div>
+
+                <h3>3. RMSNorm, Derived as a Simplification</h3>
+                <div class="math">
+Start from LayerNorm and DROP the mean-centering step (Zhang &amp;
+Sennrich's empirical finding: it contributes comparatively little):
+
+    LayerNorm core:  x&#770;_i = (x_i - &mu;) / sqrt( (1/d)&sum;_j(x_j-&mu;)&sup2; + &epsilon; )
+    RMSNorm core:     x&#770;_i =    x_i     / sqrt( (1/d)&sum;_j  x_j&sup2;      + &epsilon; )
+
+Define the ROOT MEAN SQUARE of x:
+
+    RMS(x) = sqrt( (1/d) &sum;_j x_j&sup2; )
+
+Then:
+    RMSNorm(x)_i = x_i / RMS(x)  ,   then scaled by learned &gamma;_i:
+
+    y_i = &gamma;_i &middot; x_i / RMS(x)
+
+PROPERTY: RMSNorm rescales x to have UNIT ROOT-MEAN-SQUARE (i.e.
+unit second moment about zero), WITHOUT forcing the mean to zero.
+It preserves whatever "DC offset" (mean) the vector had, only
+correcting its overall magnitude -- one reduction (sum of squares)
+instead of two (mean, then variance), and one fewer learned
+parameter (no &beta;).
+</div>
+
+                <h3>4. Gradient Flow: Why Pre-Norm Trains More Stably at Depth</h3>
+                <div class="math">
+POST-NORM:  x_l = LayerNorm( x_{l-1} + SubLayer(x_{l-1}) )
+
+The gradient of the LOSS with respect to an early layer's output
+must pass THROUGH every subsequent LayerNorm's Jacobian:
+
+    &part;L/&part;x_{l-1} = &part;L/&part;x_l &middot; &part;x_l/&part;x_{l-1}
+                = &part;L/&part;x_l &middot; J_LayerNorm &middot; (I + &part;SubLayer/&part;x_{l-1})
+
+Each J_LayerNorm factor can shrink or reshape the gradient; over
+MANY layers this composition of Jacobians is exactly the kind of
+repeated multiplication that can vanish or explode, motivating
+the careful learning-rate warmup post-norm models need.
+
+PRE-NORM:  x_l = x_{l-1} + SubLayer( LayerNorm(x_{l-1}) )
+
+    &part;L/&part;x_{l-1} = &part;L/&part;x_l &middot; ( I + &part;SubLayer/&part;x_{l-1} )
+
+Notice the IDENTITY term I is now OUTSIDE any LayerNorm Jacobian
+-- LayerNorm only affects the branch going INTO SubLayer, not the
+direct residual path. Gradient can flow through the "+ I" term
+completely unimpeded by normalization, all the way back to the
+first layer, regardless of depth. This is the formal version of
+the "untouched highway" intuition, and precisely why pre-norm
+Transformers train stably at far greater depth without warmup.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. What LayerNorm Does to One Token's Vector</h3>
+                <div class="ascii-diagram">
+Before LayerNorm (one token, d=6 features), mean=3.5, var=8.25:
+  [ 1  8  2  6  0  4 ]
+
+Subtract mean (3.5):
+  [-2.5  4.5 -1.5  2.5 -3.5  0.5 ]
+
+Divide by sqrt(var+eps) ~ 2.87:
+  [-0.87 1.57 -0.52 0.87 -1.22 0.17]   &lt;- mean~0, var~1
+
+Apply learned gamma, beta (say gamma=[1,1,1,1,1,1], beta=0 at init):
+  [-0.87 1.57 -0.52 0.87 -1.22 0.17]   &lt;- unchanged at INIT, but
+                                            gamma/beta can reshape
+                                            this during training
+</div>
+
+                <h3>2. Pre-Norm vs Post-Norm Residual Flow</h3>
+                <div class="ascii-diagram">
+POST-NORM: LayerNorm sits ON the residual path itself
+
+  x --&gt;(+)--&gt; LayerNorm --&gt; next layer
+        ^
+        |
+  SubLayer(x)
+
+  Every layer's output gets normalized -- including the
+  accumulated residual stream.
+
+PRE-NORM: LayerNorm sits OFF the residual path, only feeding SubLayer
+
+  x -----------------------------&gt;(+)--&gt; next layer (RAW x preserved)
+   \                                ^
+    --&gt; LayerNorm --&gt; SubLayer -----+
+
+  The residual stream itself is NEVER normalized -- only the
+  COPY handed to SubLayer is.
+</div>
+
+                <h3>3. LayerNorm vs BatchNorm: Which Axis Is Reduced</h3>
+                <div class="ascii-diagram">
+Data laid out as (batch, features) for a toy case, batch=3, d=4:
+
+           f1   f2   f3   f4
+  ex A  [  1    5    2    9  ]
+  ex B  [  3    1    8    4  ]
+  ex C  [  2    6    1    7  ]
+
+BatchNorm normalizes DOWN each column (f1 across A,B,C; f2
+across A,B,C; ...) -- statistics depend on WHO ELSE is in the batch.
+
+LayerNorm normalizes ACROSS each row (all of A's features
+together; all of B's features together; ...) -- statistics
+depend ONLY on that one example, independent of batch composition
+or size. This is why LayerNorm works identically for a batch of
+size 1 (a single generated token) or size 1000.
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: GPT-2's Pre-Norm Placement</h3>
+                <p>GPT-2 applies LayerNorm before both the attention and feed-forward sub-layers in each of its 12&ndash;48 blocks (depending on model size), and additionally applies one final LayerNorm after the last block, before the output projection to logits (Chapter 11) — a detail explicitly needed because pre-norm never normalizes the final accumulated residual stream otherwise.</p>
+
+                <h3>Example 2: RMSNorm's Compute Savings</h3>
+                <p>For a <code>d=4096</code> hidden dimension, LayerNorm computes a mean reduction (<code>d</code> additions) followed by a variance reduction (<code>d</code> more operations after subtracting the mean); RMSNorm skips the mean pass entirely, computing only the sum of squares — roughly halving the reduction work per normalization call, which adds up across dozens of layers and every single forward pass during both training and inference.</p>
+
+                <h3>Example 3: Training Instability From a Placement Mismatch</h3>
+                <p>A team fine-tuning a pre-norm architecture accidentally initializes it with a post-norm-style aggressive learning rate and no warmup, borrowed from an older recipe — loss spikes and diverges within the first few hundred steps, a symptom directly traceable to the gradient-flow difference derived in Mathematics #4: pre-norm's more direct gradient path tolerates the higher effective learning rate less gracefully than intended without the warmup schedule the recipe assumed.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Thermostat Analogy</h3>
+                <p>A thermostat does not decide what a room is "used for" — it just keeps the temperature in a stable, workable range regardless of how many people walk in and out, how many heaters are running, or what the weather is outside. LayerNorm plays the same role for activations: it does not decide what a layer computes, it just keeps the scale of what flows into every layer in a workable range, regardless of how deep the network is or what earlier layers happened to do.</p>
+
+                <h3>2. The Recipe-Rescaling Analogy for &gamma; and &beta;</h3>
+                <p>Normalizing to zero-mean, unit-variance is like converting every recipe to a standard "1 cup of flour" baseline before comparing them. But some recipes genuinely need more or less than the standard amount — <code>&gamma;</code> and <code>&beta;</code> are the network's way of saying "yes, standardize first, but then let me scale and shift it back to whatever ratio actually works for this dish," learned per feature, per layer.</p>
+
+                <h3>3. Pre-Norm as a Separate Reading Copy</h3>
+                <p>Post-norm is like editing the master copy of a shared document every time someone reviews it — the master itself keeps changing shape. Pre-norm is like handing each reviewer a freshly formatted <em>photocopy</em> to mark up, while the master document (the residual stream) stays untouched and accumulates each reviewer's edits cleanly, without ever itself being reformatted.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: LayerNorm From Scratch</h3>
+                <pre><code># Part 7, Chapter 9 - LayerNorm
+# Implements LayerNorm exactly as derived: normalize across the
+# FEATURE dimension (last dim), per token, then learn gamma/beta.
+
+import torch
+import torch.nn as nn
+
+class LayerNormFromScratch(nn.Module):
+    def __init__(self, d_model: int, eps: float = 1e-5):
+        super().__init__()
+        self.eps = eps
+        self.gamma = nn.Parameter(torch.ones(d_model))    # init: identity scale
+        self.beta = nn.Parameter(torch.zeros(d_model))     # init: no shift
+
+    def forward(self, x):
+        # x: (..., d_model). Reduce over the LAST dimension only --
+        # every token/position is normalized independently.
+        mean = x.mean(dim=-1, keepdim=True)
+        var = x.var(dim=-1, keepdim=True, unbiased=False)
+        x_hat = (x - mean) / torch.sqrt(var + self.eps)
+        return self.gamma * x_hat + self.beta
+
+
+torch.manual_seed(0)
+B, T, d = 2, 5, 8
+x = torch.randn(B, T, d) * 10 + 3    # deliberately large scale, nonzero mean
+
+ln = LayerNormFromScratch(d)
+out = ln(x)
+
+print("input  mean/std (per token, position 0, batch 0):",
+      x[0, 0].mean().item(), x[0, 0].std().item())
+print("output mean/std (per token, position 0, batch 0):",
+      out[0, 0].mean().item(), out[0, 0].std().item())
+
+# Cross-check against PyTorch's built-in implementation
+ref_ln = nn.LayerNorm(d)
+ref_ln.weight.data.copy_(ln.gamma.data)
+ref_ln.bias.data.copy_(ln.beta.data)
+ref_out = ref_ln(x)
+print("matches nn.LayerNorm:", torch.allclose(out, ref_out, atol=1e-5))
+
+# Confirm normalization is PER TOKEN, not across the batch or sequence:
+# perturbing token (0,0) must not change the statistics of (0,1).
+x2 = x.clone()
+x2[0, 0] += 100.0
+out2 = ln(x2)
+print("other tokens unaffected by perturbing one token:",
+      torch.allclose(out[0, 1:], out2[0, 1:], atol=1e-5))
+</code></pre>
+
+                <h3>PyTorch: RMSNorm From Scratch</h3>
+                <pre><code># RMSNorm: skip mean-centering, keep only the rescale, per the
+# derivation in Mathematics #3. Used by LLaMA, Mistral, and most
+# modern open-weight LLMs.
+
+import torch
+import torch.nn as nn
+
+class RMSNorm(nn.Module):
+    def __init__(self, d_model: int, eps: float = 1e-6):
+        super().__init__()
+        self.eps = eps
+        self.gamma = nn.Parameter(torch.ones(d_model))   # only ONE learned
+                                                            # param set (no beta)
+
+    def forward(self, x):
+        # Root-mean-square over the feature dimension -- NO mean
+        # subtraction anywhere.
+        rms = torch.sqrt((x ** 2).mean(dim=-1, keepdim=True) + self.eps)
+        return self.gamma * (x / rms)
+
+
+torch.manual_seed(0)
+d = 8
+x = torch.randn(2, 5, d) * 10 + 3     # same nonzero-mean, large-scale input
+
+ln = LayerNormFromScratch(d)
+rms = RMSNorm(d)
+
+ln_out = ln(x)
+rms_out = rms(x)
+
+print("LayerNorm output mean (should be ~0):", ln_out.mean(dim=-1)[0, 0].item())
+print("RMSNorm  output mean (NOT forced to 0):", rms_out.mean(dim=-1)[0, 0].item())
+
+# Confirm RMSNorm's defining property: RMS of the OUTPUT (pre-gamma)
+# should be ~1
+x_norm = x / torch.sqrt((x ** 2).mean(dim=-1, keepdim=True) + rms.eps)
+print("RMS of normalized (pre-gamma) output:",
+      torch.sqrt((x_norm ** 2).mean(dim=-1))[0, 0].item())   # ~1.0
+
+# Parameter count comparison
+ln_params = sum(p.numel() for p in ln.parameters())
+rms_params = sum(p.numel() for p in rms.parameters())
+print(f"LayerNorm params: {ln_params}  |  RMSNorm params: {rms_params}")
+</code></pre>
+
+                <h3>PyTorch: Pre-Norm vs Post-Norm Transformer Block</h3>
+                <pre><code># Demonstrates the structural difference: whether LayerNorm sits
+# ON the residual path (post-norm) or OFF it, feeding only the
+# sub-layer (pre-norm). Uses stub SubLayer modules; Chapters 5-8
+# provide the real Attention/FeedForward implementations.
+
+import torch
+import torch.nn as nn
+
+class PostNormBlock(nn.Module):
+    def __init__(self, d_model, sub_layer, norm_cls=nn.LayerNorm):
+        super().__init__()
+        self.sub_layer = sub_layer
+        self.norm = norm_cls(d_model)
+
+    def forward(self, x):
+        return self.norm(x + self.sub_layer(x))     # normalize AFTER the add
+
+class PreNormBlock(nn.Module):
+    def __init__(self, d_model, sub_layer, norm_cls=nn.LayerNorm):
+        super().__init__()
+        self.sub_layer = sub_layer
+        self.norm = norm_cls(d_model)
+
+    def forward(self, x):
+        return x + self.sub_layer(self.norm(x))     # normalize BEFORE, add RAW x
+
+
+torch.manual_seed(0)
+d_model = 16
+stub_sublayer = nn.Linear(d_model, d_model)   # stand-in for Attention/FFN
+
+post = PostNormBlock(d_model, stub_sublayer)
+pre = PreNormBlock(d_model, stub_sublayer)
+
+x = torch.randn(1, 4, d_model)
+print("post-norm output shape:", post(x).shape)
+print("pre-norm output shape :", pre(x).shape)
+
+# Key structural check: in pre-norm, the RAW x survives unmodified
+# in the residual sum; in post-norm, EVERYTHING gets normalized,
+# including the accumulated residual.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>LayerNorm computes mean and variance over which dimension?
+                        <ol type="a">
+                            <li>The batch dimension</li>
+                            <li>The sequence (time) dimension</li>
+                            <li>The feature dimension, per token</li>
+                            <li>All dimensions combined</li>
+                        </ol>
+                    </li>
+                    <li>Why is LayerNorm preferred over BatchNorm in Transformers?
+                        <ol type="a">
+                            <li>LayerNorm is faster to compute in all cases</li>
+                            <li>LayerNorm's statistics don't depend on batch size or composition</li>
+                            <li>BatchNorm cannot be implemented in PyTorch</li>
+                            <li>LayerNorm has no learned parameters</li>
+                        </ol>
+                    </li>
+                    <li>What do the learned parameters gamma and beta allow LayerNorm to do?
+                        <ol type="a">
+                            <li>Change the sequence length</li>
+                            <li>Rescale and shift the normalized output, potentially undoing normalization if optimal</li>
+                            <li>Compute the causal mask</li>
+                            <li>Replace the feed-forward network</li>
+                        </ol>
+                    </li>
+                    <li>In pre-norm architecture, what does the residual "+" operate on?
+                        <ol type="a">
+                            <li>The normalized sub-layer input and the normalized residual</li>
+                            <li>The raw (unnormalized) input and the sub-layer's output</li>
+                            <li>Only normalized quantities</li>
+                            <li>Nothing; pre-norm has no residual connection</li>
+                        </ol>
+                    </li>
+                    <li>What does RMSNorm omit compared to LayerNorm?
+                        <ol type="a">
+                            <li>The learned scale parameter</li>
+                            <li>The mean-centering step</li>
+                            <li>The epsilon term</li>
+                            <li>All normalization entirely</li>
+                        </ol>
+                    </li>
+                    <li>Why do post-norm Transformers typically need careful learning-rate warmup while pre-norm ones do not?
+                        <ol type="a">
+                            <li>Post-norm has more parameters</li>
+                            <li>In post-norm, gradients to early layers must pass through every subsequent LayerNorm's Jacobian; pre-norm preserves a direct identity gradient path</li>
+                            <li>Post-norm uses a different optimizer</li>
+                            <li>There is no real difference</li>
+                        </ol>
+                    </li>
+                    <li>Which models use pre-norm RMSNorm as their default normalization scheme?
+                        <ol type="a">
+                            <li>The original 2017 Transformer</li>
+                            <li>BERT</li>
+                            <li>LLaMA, Mistral, and most modern open-weight LLMs</li>
+                            <li>None; RMSNorm is purely theoretical</li>
+                        </ol>
+                    </li>
+                    <li>Why must the final residual stream be normalized once more at the very end of a pre-norm model?
+                        <ol type="a">
+                            <li>It is unnecessary and never done</li>
+                            <li>Because pre-norm never normalizes the accumulated residual stream inside any block</li>
+                            <li>To compute the causal mask</li>
+                            <li>To reduce vocabulary size</li>
+                        </ol>
+                    </li>
+                    <li>What happens to activation variance across L un-normalized layers if each layer scales variance by a factor c != 1?
+                        <ol type="a">
+                            <li>It stays constant regardless of c</li>
+                            <li>It grows or shrinks exponentially as c^L</li>
+                            <li>It always converges to 1</li>
+                            <li>It has no relationship to depth</li>
+                        </ol>
+                    </li>
+                    <li>Production LayerNorm implementations typically compute statistics in what precision, even in a fp16/bf16 model?
+                        <ol type="a">
+                            <li>int8</li>
+                            <li>fp32 (upcast), for numerical stability</li>
+                            <li>Always fp16</li>
+                            <li>Precision doesn't matter for normalization</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(c), 2(b), 3(b), 4(b), 5(b), 6(b), 7(c), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement LayerNorm using only basic tensor operations (no <code>.mean()</code>/<code>.var()</code> built-ins) and verify it matches <code>nn.LayerNorm</code>.</li>
+                    <li>Empirically demonstrate the variance-drift phenomenon from Mathematics #1: build a 50-layer un-normalized linear+nonlinearity stack and plot activation variance versus depth.</li>
+                    <li>Add pre-norm and post-norm variants of a small multi-layer stack (using the block classes from the chapter) and compare gradient magnitudes at the first layer after backpropagation.</li>
+                    <li>Implement RMSNorm and verify the "RMS of the pre-gamma output is 1" property empirically across many random inputs.</li>
+                    <li>Benchmark the wall-clock cost of LayerNorm versus RMSNorm on a large tensor and report the speedup.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train two small Transformers, one pre-norm and one post-norm, with and without learning-rate warmup, and compare training stability (loss curves) across all four combinations.</li>
+                    <li>Reproduce a simplified version of Xiong et al.'s gradient-magnitude analysis: measure gradient norm at each layer for pre-norm vs post-norm models at initialization.</li>
+                    <li>Swap LayerNorm for RMSNorm in a small pretrained-from-scratch model and compare final validation loss and training speed.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain LayerNorm's formula and precisely which dimension it normalizes over.</li>
+                    <li>Why is LayerNorm preferred over BatchNorm for Transformer architectures?</li>
+                    <li>Derive why LayerNorm's output has exactly zero mean and (approximately) unit variance.</li>
+                    <li>Compare pre-norm and post-norm placements and explain the gradient-flow argument for why pre-norm trains more stably at depth.</li>
+                    <li>What is RMSNorm, and what specific step of LayerNorm does it eliminate?</li>
+                    <li>What are gamma and beta, and why does the network need them in addition to normalization?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A very deep model trains unstably with loss spikes early in training. What architectural or hyperparameter factors involving normalization would you investigate?</li>
+                    <li>You port a training recipe from a pre-norm model to a post-norm model without changes and observe divergence. Diagnose the likely cause.</li>
+                    <li>Your model shows NaN losses partway through training when using fp16. How might LayerNorm's implementation be involved, and how would you fix it?</li>
+                    <li>Design an experiment to empirically test whether RMSNorm's dropped mean-centering step matters for a specific task.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>You are designing a new large-scale model from scratch. Justify your choice of pre-norm vs post-norm and LayerNorm vs RMSNorm.</li>
+                    <li>How would normalization choice interact with mixed-precision training infrastructure at scale?</li>
+                    <li>Design an ablation study plan to isolate the effect of normalization placement from other architectural changes in a new model.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Normalizing across the batch dimension instead of features</td><td>Confuses LayerNorm with BatchNorm; breaks batch-size independence</td><td>Always reduce over the feature (last) dimension per token</td></tr>
+                        <tr><td>Forgetting the final LayerNorm at the end of a pre-norm model</td><td>The accumulated residual stream is never normalized inside any block</td><td>Apply one final normalization before the output projection (Chapter 11)</td></tr>
+                        <tr><td>Reusing a post-norm training recipe (LR, warmup) for a pre-norm model or vice versa</td><td>Gradient flow differs structurally between the two placements</td><td>Tune learning rate and warmup specifically for the chosen placement</td></tr>
+                        <tr><td>Computing normalization statistics in fp16 without upcasting</td><td>Precision loss or overflow in mean/variance accumulation</td><td>Upcast to fp32 for the statistics computation, cast back afterward</td></tr>
+                        <tr><td>Omitting epsilon or setting it too small</td><td>Division by near-zero variance causes instability or NaNs</td><td>Use a standard epsilon (e.g. 1e-5 for LayerNorm, 1e-6 for RMSNorm)</td></tr>
+                        <tr><td>Assuming gamma/beta are unnecessary since normalization already standardizes the output</td><td>Removes the network's ability to learn an optimal scale/shift per feature</td><td>Always include learned gamma (and beta for LayerNorm)</td></tr>
+                        <tr><td>Believing RMSNorm and LayerNorm are interchangeable without retraining</td><td>They compute genuinely different statistics; a pretrained model's weights assume one or the other</td><td>Retrain or fine-tune when switching normalization schemes</td></tr>
+                        <tr><td>Applying normalization to the entire batch+sequence flattened together</td><td>Mixes statistics across unrelated tokens and examples</td><td>Always keep normalization scoped to one token's feature vector</td></tr>
+                        <tr><td>Assuming normalization "fixes" a poorly initialized model entirely</td><td>Normalization controls scale, not the quality of learned representations</td><td>Combine proper initialization with normalization; don't rely on one alone</td></tr>
+                        <tr><td>Confusing where LayerNorm sits (pre vs post) when reading unfamiliar code</td><td>Silently changes model behavior and required training hyperparameters</td><td>Always check block structure explicitly before assuming a placement</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                  LAYERNORM CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────┤
+│  LayerNorm: normalize over FEATURES, per token, per layer  │
+│    x_hat = (x - mu) / sqrt(sigma^2 + eps)                   │
+│    y = gamma * x_hat + beta      (learned rescale/shift)     │
+│  Batch-size independent (unlike BatchNorm)                   │
+│  RMSNorm: skip mean-centering, keep only rescale               │
+│    y = gamma * x / RMS(x)         (fewer params, less compute)│
+│  Pre-norm: x = x + SubLayer(LN(x))  -&gt; residual stays RAW      │
+│  Post-norm: x = LN(x + SubLayer(x)) -&gt; residual gets normalized │
+│  Pre-norm trains more stably at depth (direct gradient path)     │
+│  Final LayerNorm needed at model output in pre-norm architectures │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>LayerNorm Checklist</h3>
+                <ol>
+                    <li>Confirmed normalization reduces over the feature dimension, per token</li>
+                    <li>gamma initialized to 1, beta (if used) initialized to 0</li>
+                    <li>Pre-norm or post-norm placement deliberately chosen, not accidental</li>
+                    <li>Learning rate / warmup schedule matched to the chosen placement</li>
+                    <li>Final LayerNorm present before the output projection (pre-norm models)</li>
+                    <li>Statistics computed in sufficient precision (fp32 upcast if training in fp16/bf16)</li>
+                    <li>LayerNorm vs RMSNorm choice matches the target architecture family</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter8.html" class="prev">&laquo; Previous: Chapter 8 - Feed Forward</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter10.html" class="next">Next: Chapter 10 - Residual Connections &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 8: Feed Forward - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: Feed Forward</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 8: Feed Forward</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Attention Cannot Do</h3>
+                <p>Chapter 5's Mathematics section proved a real limitation of attention: its output is always a <strong>convex combination</strong> of the value vectors present in the sequence. Attention can mix and re-weight information that already exists among the tokens — it can never synthesize a genuinely new direction in representation space that wasn't already spanned by the inputs. Every Transformer block therefore pairs its attention sub-layer with a second sub-layer, the <strong>position-wise feed-forward network (FFN)</strong>, whose entire job is to process each token's representation independently and introduce exactly the nonlinear transformation attention cannot provide.</p>
+
+                <div class="math">
+FFN(x) = W_2 &middot; activation(W_1 x + b_1) + b_2
+
+  x   &isin; R^d           one token's representation (any position)
+  W_1 &isin; R^(d_ff &times; d),  b_1 &isin; R^d_ff       "up-projection"
+  W_2 &isin; R^(d &times; d_ff),  b_2 &isin; R^d           "down-projection"
+  d_ff                 hidden dimension, conventionally 4d (or ~2.67d
+                        for gated variants, see Engineering)
+  activation            ReLU (original), GELU (GPT-2/BERT), or a
+                        gated variant SwiGLU/GeGLU (modern LLMs)
+
+Applied IDENTICALLY and INDEPENDENTLY to every position:
+
+    FFN(X)_t = FFN(x_t)     for each t = 1, ..., T, no mixing across t
+</div>
+
+                <p>The name "position-wise" is the key architectural fact: unlike attention, which explicitly mixes information <em>across</em> positions, the FFN is applied to each position's vector completely independently — the same two matrices <code>W_1, W_2</code>, applied one token at a time, with zero interaction between positions. Attention is the <em>only</em> place information moves between tokens; the FFN is where each token's own representation gets nonlinearly transformed once that information has arrived.</p>
+
+                <h3>The Standard Transformer Block, in Full</h3>
+                <p>Putting Chapters 5&ndash;8 together, one Transformer block (repeated <code>L</code> times to form the full network) is:</p>
+
+                <div class="math">
+x  = x + SelfAttention(LayerNorm(x))        &lt;- mixes across positions
+x  = x + FFN(LayerNorm(x))                  &lt;- transforms each position
+                                                independently
+
+(pre-norm formulation; Chapters 9-10 cover LayerNorm and the
+residual "+" in full. This chapter is about FFN(.) specifically.)
+</div>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Attention moves information <em>between</em> tokens; the feed-forward network transforms information <em>within</em> a token. A Transformer alternates these two complementary operations, layer after layer — gather, then think; gather, then think — and roughly two-thirds of a typical Transformer's parameters live in these FFN layers, not in attention.</p>
+            </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Gather, Then Process</h3>
+                <p>Think of a research team: attention is the meeting where everyone shares what they know and each person walks away having absorbed a weighted blend of the room's collective knowledge. The feed-forward network is what happens next — each person goes back to their own desk and, alone, works through the implications of what they just heard, drawing brand-new conclusions no single person in the meeting stated aloud. The meeting (attention) only redistributes existing information; the individual thinking (FFN) is where new insight gets generated.</p>
+
+                <h3>Why Expand, Then Compress?</h3>
+                <p>The FFN first projects a token's <code>d</code>-dimensional vector <em>up</em> to a much larger <code>d_ff</code>-dimensional space (typically <code>4d</code>), applies a nonlinearity, then projects back <em>down</em> to <code>d</code>. The intuition: a low-dimensional space may not have room to represent many distinct features simultaneously without them interfering. Temporarily working in a much higher-dimensional space gives the nonlinearity room to carve out many more distinguishable regions — think of unfolding a crumpled piece of paper flat before drawing on it, then folding it back up once you're done, so the drawing survives compactly.</p>
+
+                <div class="ascii-diagram">
+       d dims              d_ff = 4d dims             d dims
+     (compact)              (roomy)                 (compact)
+
+    x ----up-proj----&gt;  h = activation(W1 x + b1)  ---down-proj----&gt;  out
+    [.....]             [........................]     [.....]
+       8                          32                       8
+
+  More room in the middle to carve out nonlinear distinctions
+  before compressing back to the model's working width.
+</div>
+
+                <h3>Why a Nonlinearity Is Non-Negotiable</h3>
+                <p>If the FFN were purely linear — <code>W_2 W_1 x</code> with no activation in between — it would collapse to a single linear transformation (since the product of two matrices is itself just one matrix), and stacking many such "linear FFN" layers on top of attention would still only ever be able to compute linear combinations of the input, no matter how many layers deep. The nonlinearity (ReLU, GELU, SwiGLU) is what gives depth its power — without it, a 96-layer Transformer would be mathematically no more expressive than a single linear layer.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>1986</td><td>Rumelhart, Hinton &amp; Williams popularize backpropagation for multi-layer perceptrons — the two-matrix, one-nonlinearity structure the Transformer's FFN directly descends from</td></tr>
+                        <tr><td>2017</td><td>Vaswani et al. specify the Transformer's FFN as two linear layers with a ReLU in between, <code>d_ff = 2048</code> for <code>d_model = 512</code> (a 4&times; expansion ratio), applied position-wise and identically at every position and every layer (with separate parameters per layer)</td></tr>
+                        <tr><td>2016 / 2018</td><td>Hendrycks &amp; Gimpel propose <strong>GELU</strong> (Gaussian Error Linear Unit); BERT (2018) adopts GELU over ReLU in its FFN, citing smoother gradients, and it becomes the de facto default through the GPT-2/3 era</td></tr>
+                        <tr><td>2020</td><td>Shazeer, "GLU Variants Improve Transformer" — introduces gated linear unit variants (GEGLU, SwiGLU, ReGLU) into the FFN, replacing the single activation with a learned gate that multiplies a second linear branch</td></tr>
+                        <tr><td>2022&ndash;2023</td><td>PaLM, LLaMA, Mistral and most subsequent open frontier models adopt <strong>SwiGLU</strong> feed-forward blocks, typically with a reduced <code>~8/3 &middot; d</code> hidden width to keep total FFN parameter count comparable to the classic 4d ReLU-FFN despite the extra gating matrix</td></tr>
+                        <tr><td>2021&ndash;present</td><td><strong>Mixture-of-Experts (MoE)</strong> feed-forward layers (Switch Transformer, Mixtral, DeepSeek-MoE) replace the single dense FFN with many parallel "expert" FFNs, routing each token to only a small subset — decoupling total parameter count from per-token compute</td></tr>
+                        <tr><td>2020&ndash;2021</td><td>Geva et al., "Transformer Feed-Forward Layers Are Key-Value Memories" — interpret <code>W_1</code>'s rows as learned "keys" detecting input patterns and <code>W_2</code>'s rows as corresponding learned "values," framing the FFN as an associative memory rather than a generic nonlinearity</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Feed-forward layers, not attention, hold the majority of a typical dense Transformer's parameters — roughly two-thirds in the original architecture (attention: <code>~4d&sup2;</code> per layer from Chapter 7; FFN: <code>~8d&sup2;</code> per layer with a 4&times; expansion). When people say "GPT has 175 billion parameters," most of that count lives in feed-forward weight matrices, not in the mechanism most popular explanations focus on.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Choosing the Expansion Ratio</h3>
+                <p>The original Transformer used <code>d_ff = 4d</code>. This ratio has proven remarkably durable — most dense models (GPT-2/3, LLaMA 1) keep it — because it balances expressiveness against parameter/compute cost: too small and the "roomy middle space" from the Intuition section becomes cramped; too large and FFN cost dominates the network for diminishing quality gains.</p>
+
+                <h3>ReLU vs. GELU vs. SwiGLU</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Activation</th><th scope="col">Formula</th><th scope="col">Notes</th><th scope="col">Used by</th></tr></thead>
+                    <tbody>
+                        <tr><td>ReLU</td><td><code>max(0, x)</code></td><td>Hard zero for negative inputs; zero gradient there ("dying ReLU")</td><td>Original Transformer</td></tr>
+                        <tr><td>GELU</td><td><code>x &middot; &Phi;(x)</code> (&Phi; = standard normal CDF)</td><td>Smooth, differentiable everywhere; small negative values pass through weakly instead of being hard-zeroed</td><td>BERT, GPT-2/3</td></tr>
+                        <tr><td>SwiGLU</td><td><code>Swish(xW) &otimes; (xV)</code>, then down-projected</td><td>A learned <em>gate</em> (second linear branch) multiplies the activated branch; uses 3 weight matrices, not 2</td><td>LLaMA, Mistral, PaLM</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Gated FFNs Use Three Matrices, Not Two — and a Smaller Hidden Width</h3>
+                <p>A gated FFN (SwiGLU-style) computes <em>two</em> independent linear projections of the input — one passed through an activation (the "value" branch), one left linear (the "gate" branch) — and multiplies them elementwise before the final down-projection. This adds a third weight matrix compared to the classic two-matrix FFN. To keep total FFN parameter count roughly comparable to the classic <code>4d</code> ReLU-FFN despite the extra matrix, gated FFNs typically shrink the hidden dimension to about <code>8/3 &middot; d &asymp; 2.67d</code> rather than <code>4d</code>.</p>
+
+                <div class="math">
+Classic (2-matrix) FFN parameter count, per layer:
+    W_1: d x d_ff,  W_2: d_ff x d   =&gt;  2 * d * d_ff
+    with d_ff = 4d:   params = 2 * d * 4d = 8d^2
+
+Gated (3-matrix, e.g. SwiGLU) FFN, per layer:
+    W_gate: d x d_ff,  W_up: d x d_ff,  W_down: d_ff x d
+    =&gt; 3 * d * d_ff
+
+To MATCH the classic FFN's 8d^2 budget:
+    3 * d * d_ff = 8d^2   =&gt;   d_ff = 8d/3 &asymp; 2.67d
+
+This is exactly why LLaMA-family configs use a hidden dimension
+around 2.67-2.75x d_model instead of the "textbook" 4x -- it is
+a parameter-matching decision, not an arbitrary choice.
+</div>
+
+                <h3>FFN Cost Relative to Attention</h3>
+                <p>Per token, the FFN costs <code>O(d &middot; d_ff)</code> FLOPs — linear in sequence length overall (<code>O(T &middot; d &middot; d_ff)</code>), unlike attention's quadratic <code>O(T&sup2; &middot; d)</code>. At short-to-moderate sequence lengths, the FFN's larger constant factor (roughly <code>8d&sup2;</code> vs. attention's <code>~4d&sup2;</code> per token, from Chapter 7) makes it the dominant compute cost; only at long context lengths does attention's quadratic term overtake it.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: The FFN Is Where Most Memory-Bound Inference Cost Lives</h4>
+                    <p>During single-token autoregressive decoding, the FFN's large weight matrices (<code>d &times; 4d</code> and <code>4d &times; d</code>, or the three SwiGLU matrices) must be read from GPU memory for every single generated token, even though the batch of "work" per token is tiny — this makes decoding heavily <em>memory-bandwidth bound</em> rather than compute bound, and the FFN's weight size (not its FLOP count) often dictates achievable tokens-per-second more than attention does.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Why Stacking Linear Layers Without a Nonlinearity Collapses</h3>
+                <div class="math">
+Suppose the FFN had NO activation function:
+    FFN_linear(x) = W_2 (W_1 x + b_1) + b_2
+                  = (W_2 W_1) x + (W_2 b_1 + b_2)
+                  = W' x + b'                        where W'=W_2W_1, b'=W_2b_1+b_2
+
+This is JUST ANOTHER LINEAR MAP -- the composition of two linear
+maps is itself linear. Stacking N such "FFN" layers (with no
+nonlinearity anywhere in the network) would still compute:
+
+    x_N = W'_N (W'_{N-1} ( ... (W'_1 x + b'_1) ... ) + b'_{N-1}) + b'_N
+        = (W'_N W'_{N-1} ... W'_1) x  +  (some combined bias)
+        = ONE effective linear map, regardless of N
+
+CONCLUSION: without a nonlinear activation SOMEWHERE, depth adds
+NO expressive power beyond a single linear layer. The activation
+function is what makes a "deep" network qualitatively different
+from a shallow one.
+</div>
+
+                <h3>2. Deriving GELU From Its Motivating Idea</h3>
+                <p>ReLU makes a hard decision: pass the input through unchanged, or zero it, based purely on its sign. GELU replaces this hard gate with a <em>probabilistic</em> one — instead of asking "is x positive?" it asks "how likely is x to be positive under some random perturbation?" and weights the input by that probability.</p>
+
+                <div class="math">
+Let &Phi;(x) be the CDF of the standard normal distribution --
+the probability that a standard normal random variable is &lt;= x:
+
+    &Phi;(x) = P(Z &lt;= x),   Z ~ N(0,1)
+
+GELU is defined as:
+
+    GELU(x) = x &middot; &Phi;(x)
+
+INTERPRETATION: imagine x is randomly "corrupted" by an
+independent standard normal perturbation, and we zero it out
+whenever the corrupted version would have been negative. Then
+&Phi;(x) is exactly the probability x SURVIVES that corruption, and
+x . &Phi;(x) is x's EXPECTED value under this stochastic gating
+(a soft, probabilistic version of ReLU's hard x . [x&gt;0]).
+
+At the extremes:
+    x -&gt; +infinity:  &Phi;(x) -&gt; 1   =&gt;  GELU(x) -&gt; x        (like ReLU)
+    x -&gt; -infinity:  &Phi;(x) -&gt; 0   =&gt;  GELU(x) -&gt; 0        (like ReLU)
+    x = 0:            &Phi;(0) = 0.5  =&gt;  GELU(0) = 0
+
+Unlike ReLU, GELU is SMOOTH (infinitely differentiable) and
+slightly NEGATIVE for small negative x (since a small negative x
+still has meaningful probability of "surviving"), which keeps a
+nonzero gradient flowing where ReLU would give exactly zero.
+
+Practical (tanh-based) approximation used in most implementations:
+
+    GELU(x) &asymp; 0.5x ( 1 + tanh( sqrt(2/&pi;) (x + 0.044715 x^3) ) )
+</div>
+
+                <h3>3. Deriving SwiGLU From the Gating Idea</h3>
+                <div class="math">
+Start from the SILU/Swish activation:
+    Swish(x) = x &middot; sigmoid(&beta;x),   &beta;=1 by default (often written SiLU)
+
+A GATED LINEAR UNIT (GLU) generalizes activation by using TWO
+separate linear projections of the input, one of which "gates"
+(multiplicatively controls) the other:
+
+    GLU(x; W, V) = activation(xW) &otimes; (xV)          &otimes; = elementwise product
+
+SwiGLU is the specific case using the Swish/SiLU activation:
+
+    SwiGLU(x; W, V) = Swish(xW) &otimes; (xV)
+
+Full gated FFN (as used in LLaMA/Mistral/PaLM):
+
+    FFN_SwiGLU(x) = W_down &middot; ( Swish(x W_gate) &otimes; (x W_up) )
+
+INTUITION FOR THE GATE: the "value" branch (x W_up) carries
+content; the "gate" branch (Swish(x W_gate)) decides, per
+dimension and per token, HOW MUCH of that content to let through
+-- a learned, continuous, per-feature on/off switch, richer than
+a single fixed nonlinearity applied uniformly.
+</div>
+
+                <h3>4. FFN Compute Cost, Derived</h3>
+                <div class="math">
+One token x &isin; R^d through a classic 2-matrix FFN with
+d_ff = 4d:
+
+    W_1 x:  (d_ff x d) @ (d x 1)  -&gt;  2 * d_ff * d = 8d^2 FLOPs
+    W_2 h:  (d x d_ff) @ (d_ff x 1) -&gt; 2 * d * d_ff = 8d^2 FLOPs
+    total per token: 16d^2 FLOPs (using the "2 FLOPs per MAC" convention)
+
+For a full sequence of T tokens (position-wise, so cost is
+purely LINEAR in T, unlike attention):
+
+    FFN cost for the sequence = 16 d^2 T FLOPs
+
+Compare to attention's score-matrix cost from Chapter 5/7:
+    Attention cost (score matrix only) ~ 4 d T^2 / h * h = 4dT^2...
+    (using the O(T^2 d) form): roughly 4dT^2 FLOPs for QK^T alone,
+    plus the AV product, so O(T^2 d) TOTAL.
+
+CROSSOVER: FFN cost (~16d^2 T) exceeds attention's score cost
+(~O(d T^2)) exactly when:
+
+    16 d^2 T  &gt;  c &middot; d T^2      for some constant c
+    16 d / c  &gt;  T
+
+So for T below roughly a small multiple of d, FFN dominates
+total compute; for T above it, attention's quadratic term takes
+over. This crossover is why long-context models spend a
+disproportionate share of their compute budget specifically on
+attention, not on feed-forward layers.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Position-Wise Application (No Cross-Token Mixing)</h3>
+                <div class="ascii-diagram">
+Input sequence (after attention, per-position vectors):
+
+  token 1 (d,)   token 2 (d,)   token 3 (d,)   token 4 (d,)
+     |               |               |               |
+   FFN(.)          FFN(.)          FFN(.)          FFN(.)      &lt;- SAME
+     |               |               |               |            W1,W2
+     v               v               v               v         every time
+  out 1 (d,)      out 2 (d,)      out 3 (d,)      out 4 (d,)
+
+NO arrows between columns -- unlike attention, information NEVER
+crosses between token positions inside the FFN. Every token is
+processed through the identical function, completely independently.
+</div>
+
+                <h3>2. Up-Project, Activate, Down-Project</h3>
+                <div class="ascii-diagram">
+x (d=8)                h = activation(W1 x)         out (d=8)
+                            (d_ff=32)
+
+[x x x x x x x x]  W1  [h h h h h h h h h h h h    W2   [o o o o o o o o]
+                        h h h h h h h h h h h h h
+                        h h h h h h h h h h h h]
+   8 dims          --&gt;        32 dims (4x)         --&gt;      8 dims
+
+  down-project (W2) sums back to the original 8 dims, but now
+  informed by nonlinear interactions computed in the roomy
+  32-dim intermediate space.
+</div>
+
+                <h3>3. ReLU vs GELU vs Gated (SwiGLU) Shapes</h3>
+                <div class="ascii-diagram">
+ReLU:                     GELU:                    SwiGLU gate (schematic):
+  out                       out                       out = value * gate
+   |      /                  |      _/                 both branches learned,
+   |     /                   |    _/                    gate ~ smooth 0..1
+   |    /                    |  _/                       multiplier per dim
+   |   /                     |_/
+---+--/----- x        -------+------- x         value:  ______/
+   | /  (hard 0 for            (smooth, slight            /
+   |/    x&lt;0)                   dip below 0               /
+                                 for small x&lt;0)     gate:  ---/
+                                                            (learned per-dim
+                                                             soft switch)
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: GPT-2 Small's FFN Dimensions</h3>
+                <p>GPT-2 small: <code>d_model = 768</code>, <code>d_ff = 3072</code> (exactly 4&times;). Each of its 12 layers contains one FFN block with <code>2 &times; 768 &times; 3072 &asymp; 4.7M</code> parameters — roughly two-thirds of that layer's total parameters, versus roughly one-third in the attention sub-layer (Chapter 7).</p>
+
+                <h3>Example 2: LLaMA's SwiGLU Hidden Dimension</h3>
+                <p>LLaMA 7B uses <code>d_model = 4096</code>. A naive <code>4&times;</code> classic FFN would use <code>d_ff = 16384</code>; instead, its SwiGLU FFN uses <code>d_ff = 11008 &asymp; 2.687 &times; 4096</code>, following the <code>8/3</code> parameter-matching rule from Engineering, rounded to a hardware-friendly multiple.</p>
+
+                <h3>Example 3: FFN Rows as Detectable Patterns</h3>
+                <p>Geva et al. (2021) show that individual rows of a trained FFN's first matrix <code>W_1</code> behave like pattern detectors — a given row's activation spikes reliably in response to specific input patterns (e.g. sequences ending in a particular suffix, or invoking a particular topic), while the corresponding row of <code>W_2</code> injects a consistent, interpretable direction into the output whenever that detector fires — supporting the "key-value memory" framing of the feed-forward layer.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Meeting-Then-Desk-Work Analogy</h3>
+                <p>Attention is the team meeting where information is shared and blended; the feed-forward network is the quiet desk work each person does afterward, alone, to actually draw new conclusions from what they heard. Neither phase alone builds understanding — sharing without individual reflection just circulates the same ideas; reflecting without ever hearing from others has nothing new to work with.</p>
+
+                <h3>2. The Workshop-With-More-Tools Analogy for Expansion</h3>
+                <p>Working in the compact <code>d</code>-dimensional space is like a small workbench with only a few tools within reach; expanding to <code>d_ff = 4d</code> is like temporarily wheeling in a much bigger toolkit to carve fine details, then packing everything back into the small, portable toolbox (<code>d</code> dimensions again) once the detail work is done.</p>
+
+                <h3>3. SwiGLU's Gate as a Dimmer Switch Per Feature</h3>
+                <p>A classic ReLU/GELU FFN is a single light switch: on or off (or smoothly in between) for the whole activation. A gated FFN like SwiGLU gives every individual feature its <em>own</em> dimmer switch, learned from data, controlling exactly how much of that feature's "content" branch passes through — a much finer-grained control than one uniform nonlinearity.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Classic Position-Wise FFN (ReLU and GELU)</h3>
+                <pre><code># Part 7, Chapter 8 - Feed Forward
+# The classic two-matrix, position-wise feed-forward network.
+
+import torch
+import torch.nn as nn
+
+class FeedForward(nn.Module):
+    def __init__(self, d_model: int, d_ff: int = None, activation: str = "gelu"):
+        super().__init__()
+        d_ff = d_ff or 4 * d_model                     # standard 4x expansion
+        self.up = nn.Linear(d_model, d_ff)
+        self.down = nn.Linear(d_ff, d_model)
+        self.act = nn.GELU() if activation == "gelu" else nn.ReLU()
+
+    def forward(self, x):
+        # x: (B, T, d_model). Applied IDENTICALLY at every position --
+        # nn.Linear already broadcasts over leading dims, so no loop
+        # over T is needed; every position uses the SAME W1, W2.
+        return self.down(self.act(self.up(x)))
+
+
+torch.manual_seed(0)
+B, T, d_model = 2, 5, 64
+
+ffn = FeedForward(d_model)                # d_ff defaults to 256 (4x)
+x = torch.randn(B, T, d_model)
+out = ffn(x)
+print("output shape:", out.shape)          # (2, 5, 64), unchanged shape
+print("d_ff used:", ffn.up.out_features)   # 256
+
+params = sum(p.numel() for p in ffn.parameters())
+print("FFN parameters:", params)
+print("expected (2*d*d_ff + biases):",
+      2 * d_model * (4 * d_model) + (4 * d_model) + d_model)
+
+# Confirm position-wise independence: changing token 0 must NOT
+# change the output at other positions.
+x2 = x.clone()
+x2[:, 0, :] += 5.0                          # perturb only position 0
+out2 = ffn(x2)
+print("positions 1..4 unchanged:",
+      torch.allclose(out[:, 1:, :], out2[:, 1:, :]))
+print("position 0 changed:",
+      not torch.allclose(out[:, 0, :], out2[:, 0, :]))
+</code></pre>
+
+                <h3>PyTorch: SwiGLU Gated Feed-Forward (LLaMA-Style)</h3>
+                <pre><code># Gated FFN using SiLU (Swish) as in LLaMA/Mistral/PaLM. Uses
+# THREE matrices (gate, up, down) instead of two, with a reduced
+# hidden dim (~8/3 * d) to keep parameter count comparable to a
+# classic 4x FFN, per the derivation in Mathematics #4.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class SwiGLUFeedForward(nn.Module):
+    def __init__(self, d_model: int, d_ff: int = None):
+        super().__init__()
+        if d_ff is None:
+            d_ff = int(8 * d_model / 3)
+            d_ff = 64 * ((d_ff + 63) // 64)    # round up to a multiple of 64
+        self.gate_proj = nn.Linear(d_model, d_ff, bias=False)
+        self.up_proj = nn.Linear(d_model, d_ff, bias=False)
+        self.down_proj = nn.Linear(d_ff, d_model, bias=False)
+
+    def forward(self, x):
+        gate = F.silu(self.gate_proj(x))    # Swish/SiLU-activated gate branch
+        value = self.up_proj(x)              # linear "content" branch
+        return self.down_proj(gate * value)  # elementwise gating, then down-proj
+
+
+torch.manual_seed(0)
+d_model = 4096
+swiglu = SwiGLUFeedForward(d_model)
+print("SwiGLU d_ff:", swiglu.gate_proj.out_features)   # ~ 8/3 * 4096, rounded
+
+classic_params = 2 * d_model * (4 * d_model)
+swiglu_params = sum(p.numel() for p in swiglu.parameters())
+print(f"classic 4x FFN params: {classic_params:,}")
+print(f"SwiGLU (~8/3 x) params: {swiglu_params:,}")
+print(f"ratio: {swiglu_params/classic_params:.3f}  (should be close to 1.0)")
+
+x = torch.randn(1, 3, d_model)
+out = swiglu(x)
+print("output shape:", out.shape)   # (1, 3, 4096)
+</code></pre>
+
+                <h3>PyTorch: Visualizing GELU vs. ReLU</h3>
+                <pre><code># Compare ReLU and GELU numerically across a range of inputs,
+# confirming GELU's smooth, slightly-negative behavior near zero
+# derived in Mathematics #2.
+
+import torch
+import torch.nn.functional as F
+
+xs = torch.linspace(-3, 3, 13)
+relu_vals = F.relu(xs)
+gelu_vals = F.gelu(xs)
+
+print(f"{'x':&gt;6} {'ReLU(x)':&gt;10} {'GELU(x)':&gt;10}")
+for x, r, g in zip(xs.tolist(), relu_vals.tolist(), gelu_vals.tolist()):
+    print(f"{x:6.2f} {r:10.4f} {g:10.4f}")
+
+# Notice: GELU is slightly NEGATIVE for small negative x (e.g. x=-0.5),
+# while ReLU is EXACTLY zero for all x&lt;0 -- the smooth-gate distinction
+# derived from the Gaussian CDF interpretation.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the key structural difference between attention and the feed-forward network?
+                        <ol type="a">
+                            <li>FFN has no learned parameters</li>
+                            <li>Attention mixes information across positions; FFN processes each position independently</li>
+                            <li>FFN is only used at inference time</li>
+                            <li>Attention has no nonlinearity</li>
+                        </ol>
+                    </li>
+                    <li>What is the standard expansion ratio for a classic FFN's hidden dimension?
+                        <ol type="a">
+                            <li>1x</li>
+                            <li>2x</li>
+                            <li>4x</li>
+                            <li>10x</li>
+                        </ol>
+                    </li>
+                    <li>Why is a nonlinear activation function essential in the FFN?
+                        <ol type="a">
+                            <li>Without it, stacked linear layers collapse into a single linear transformation</li>
+                            <li>It reduces the parameter count</li>
+                            <li>It is only needed for training speed</li>
+                            <li>It is optional and rarely used</li>
+                        </ol>
+                    </li>
+                    <li>GELU can be understood as:
+                        <ol type="a">
+                            <li>A hard threshold identical to ReLU</li>
+                            <li>x multiplied by the probability it "survives" a standard normal perturbation</li>
+                            <li>A purely linear function</li>
+                            <li>Only used in convolutional networks</li>
+                        </ol>
+                    </li>
+                    <li>What distinguishes SwiGLU from a classic ReLU/GELU FFN?
+                        <ol type="a">
+                            <li>SwiGLU uses no activation function at all</li>
+                            <li>SwiGLU uses a third linear projection as a learned multiplicative gate</li>
+                            <li>SwiGLU has no down-projection</li>
+                            <li>SwiGLU removes position-wise independence</li>
+                        </ol>
+                    </li>
+                    <li>Why do gated FFNs typically use a smaller hidden dimension (~8/3 d) than classic FFNs (4d)?
+                        <ol type="a">
+                            <li>To match total parameter count despite the extra gate matrix</li>
+                            <li>Because gates require less precision</li>
+                            <li>It is required by GPU hardware</li>
+                            <li>There is no reason; it is arbitrary</li>
+                        </ol>
+                    </li>
+                    <li>Where do most of a dense Transformer's parameters typically live?
+                        <ol type="a">
+                            <li>The embedding layer only</li>
+                            <li>The feed-forward layers</li>
+                            <li>The attention layers</li>
+                            <li>The positional encoding</li>
+                        </ol>
+                    </li>
+                    <li>What does "position-wise" mean in "position-wise feed-forward network"?
+                        <ol type="a">
+                            <li>It only processes the first position</li>
+                            <li>The same function is applied independently and identically to each position</li>
+                            <li>It depends on absolute position values</li>
+                            <li>It replaces positional encoding</li>
+                        </ol>
+                    </li>
+                    <li>Why does FFN cost scale linearly, not quadratically, with sequence length T?
+                        <ol type="a">
+                            <li>Because it processes each position independently, with no T-by-T interaction</li>
+                            <li>Because it uses no matrix multiplications</li>
+                            <li>Because T is always fixed</li>
+                            <li>It does scale quadratically, same as attention</li>
+                        </ol>
+                    </li>
+                    <li>The "key-value memory" interpretation of the FFN (Geva et al.) associates:
+                        <ol type="a">
+                            <li>W_1's rows with pattern detectors and W_2's rows with corresponding output directions</li>
+                            <li>The FFN with the causal mask</li>
+                            <li>The FFN with positional encoding</li>
+                            <li>The FFN with the embedding table only</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(a), 4(b), 5(b), 6(a), 7(b), 8(b), 9(a), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement a purely linear "FFN" (no activation) and empirically verify it collapses to an equivalent single linear layer by comparing its weight product to a directly-fit linear layer.</li>
+                    <li>Implement GELU from its mathematical definition (using <code>torch.erf</code> for the exact CDF, not the tanh approximation) and compare it numerically to <code>nn.GELU()</code>.</li>
+                    <li>Implement ReGLU and GeGLU variants (swap Swish for ReLU or GELU in the gate branch of <code>SwiGLUFeedForward</code>) and compare parameter counts and output statistics.</li>
+                    <li>Write a function that computes FFN FLOPs per token given (d_model, d_ff, gated: bool) and verify it against the formulas derived in Mathematics #4.</li>
+                    <li>Verify empirically that the FFN's output at position <code>i</code> is unaffected by changes to any other position <code>j != i</code>, across a full multi-layer stack (not just one FFN block).</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train small models with ReLU, GELU, and SwiGLU FFNs (parameter-matched) on the same toy corpus and compare validation loss and training curves.</li>
+                    <li>Reproduce a simplified version of the "FFN as key-value memory" experiment: find inputs that maximally activate specific rows of a trained FFN's first matrix and inspect what they have in common.</li>
+                    <li>Implement a simple Mixture-of-Experts FFN layer (a small router selecting among several expert FFNs) and compare total parameters vs. active parameters per token against a dense FFN.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the complementary roles of attention and the feed-forward network within a Transformer block.</li>
+                    <li>Why does a purely linear feed-forward network provide no benefit over a single linear layer, regardless of depth?</li>
+                    <li>Derive or explain the probabilistic interpretation of GELU, and how it differs from ReLU near zero.</li>
+                    <li>What is a gated linear unit, and how does SwiGLU apply the idea to the Transformer's feed-forward block?</li>
+                    <li>Why do gated FFN variants typically use a smaller hidden dimension than the classic 4x expansion?</li>
+                    <li>Compare the computational scaling of the feed-forward network versus attention with respect to sequence length.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You are told a colleague's "improved" Transformer removed the activation function from the FFN "to simplify the math." What will happen to model quality, and why?</li>
+                    <li>Your model's inference is memory-bandwidth bound during single-token decoding. How does the FFN's weight size factor into this, and what mitigations would you consider?</li>
+                    <li>Given a fixed total parameter budget, would you prefer a wider FFN with fewer layers, or a narrower FFN with more layers? Discuss trade-offs.</li>
+                    <li>Design an experiment to test whether a specific FFN row functions as a detector for a particular linguistic pattern.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a Mixture-of-Experts feed-forward layer for a large-scale model, addressing routing, load balancing, and serving considerations.</li>
+                    <li>How would you decide the FFN expansion ratio and activation function for a new model architecture, balancing quality against training/inference cost?</li>
+                    <li>Design a profiling methodology to determine whether attention or feed-forward layers dominate compute cost for a given model size and target context length.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Omitting the activation function "to simplify"</td><td>Collapses the FFN (and effectively the whole network) toward a linear model</td><td>Always include a nonlinearity between the two projections</td></tr>
+                        <tr><td>Assuming the FFN mixes information across tokens</td><td>It is applied identically and independently per position; only attention mixes across positions</td><td>Keep attention and FFN roles conceptually separate</td></tr>
+                        <tr><td>Using a 4x hidden dimension with a gated (SwiGLU) FFN</td><td>Triples the extra gate matrix's cost, bloating parameter count well past intended budget</td><td>Use ~8/3 x for gated variants to match classic FFN parameter counts</td></tr>
+                        <tr><td>Believing attention holds most of a model's parameters</td><td>Feed-forward layers typically hold roughly two-thirds of dense Transformer parameters</td><td>Account for FFN size explicitly when estimating model size or memory</td></tr>
+                        <tr><td>Ignoring FFN weight size in memory-bandwidth-bound inference analysis</td><td>FFN matrices dominate weight reads during single-token decoding</td><td>Profile actual memory bandwidth usage, not just FLOP counts</td></tr>
+                        <tr><td>Using ReLU by default without considering GELU/SwiGLU</td><td>Hard zero gradient for negative inputs can slow or stall learning for some units ("dying ReLU")</td><td>Prefer GELU or a gated variant unless there is a specific reason for ReLU</td></tr>
+                        <tr><td>Confusing GLU gating with attention</td><td>Gating is a per-feature, per-token multiplicative control within the FFN, unrelated to cross-token attention weights</td><td>Keep the two mechanisms conceptually distinct</td></tr>
+                        <tr><td>Assuming FFN cost is negligible at long context lengths</td><td>FFN cost is linear in T and still substantial; only its RELATIVE share shrinks as attention's quadratic term grows</td><td>Budget both terms explicitly for the target context length</td></tr>
+                        <tr><td>Applying different W1/W2 per token position within one layer</td><td>Breaks position-wise weight sharing, exploding parameter count and violating the architecture</td><td>Share the exact same FFN weights across all positions within a layer</td></tr>
+                        <tr><td>Rounding d_ff to an arbitrary number</td><td>Non-hardware-friendly sizes hurt GPU kernel efficiency</td><td>Round to a multiple of 64/128 as production configs do</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│               FEED FORWARD CHEAT SHEET                    │
+├─────────────────────────────────────────────────────────┤
+│  FFN(x) = W2 . activation(W1 x + b1) + b2                 │
+│  Applied POSITION-WISE: same weights, every position,      │
+│  NO mixing across positions (only attention mixes)          │
+│  Classic: d_ff = 4d, 2 matrices, ReLU or GELU                │
+│  Gated (SwiGLU): d_ff ~ 8/3 d, 3 matrices (gate,up,down)      │
+│  Without a nonlinearity, stacked linear layers collapse       │
+│    to ONE linear map -- depth needs nonlinearity               │
+│  GELU = x . Phi(x): smooth, probabilistic version of ReLU      │
+│  FFN cost linear in T; ~2/3 of dense model parameters           │
+│  "Key-value memory" view: W1 rows detect, W2 rows respond         │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Feed Forward Checklist</h3>
+                <ol>
+                    <li>Nonlinear activation present between the two (or three) projections</li>
+                    <li>Expansion ratio matches the chosen FFN variant (4x classic, ~2.67x gated)</li>
+                    <li>Position-wise independence verified (no cross-token mixing)</li>
+                    <li>Activation function choice justified (ReLU/GELU/SwiGLU) for the use case</li>
+                    <li>Parameter count budgeted; FFN's share of total model size understood</li>
+                    <li>Hidden dimension rounded to a hardware-friendly multiple</li>
+                    <li>Memory-bandwidth impact considered for inference serving</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Multi-Head Attention</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - LayerNorm &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

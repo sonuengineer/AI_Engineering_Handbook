@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 7: LangChain - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: LangChain</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: LangChain</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <div class="info-box warning">
+                    <h4>Pinned Versions</h4>
+                    <p>This chapter is written against <strong>LangChain 1.0</strong> (the first stable major release, generally available late October 2025) and its Python package <code>langchain</code> on PyPI, with <code>langgraph</code> 1.x installed as its underlying runtime dependency. LangChain committed to no breaking changes before a 2.0 release, but minor versions do add features — always check <code>pip show langchain</code> against the version this chapter targets before assuming behavior described here still applies. The legacy <code>AgentExecutor</code> and standalone <code>create_react_agent</code> APIs from pre-1.0 LangChain are mentioned only for historical context; do not use them in new code.</p>
+                </div>
+
+                <h3>What LangChain Actually Adds</h3>
+                <p>Everything LangChain's agent API does is a packaged version of what Chapters 1 and 2 built from scratch: a loop that calls a model, parses its tool-call requests, executes matching Python functions, and feeds results back, with termination when the model stops requesting tools. LangChain's contribution is not a new capability — it is a well-tested implementation of that loop (built on LangGraph's runtime, Chapter 8), a large catalog of pre-built tool integrations (search providers, databases, file systems), consistent tool-definition helpers, and a <strong>middleware</strong> system for inserting cross-cutting behavior — human approval, summarization, PII redaction — at defined points in the loop without hand-writing the plumbing.</p>
+
+                <h3>The Core Abstraction: <code>create_agent</code></h3>
+                <p>As of LangChain 1.0, <code>create_agent</code> (imported from <code>langchain.agents</code>) is the standard entry point for building a tool-using agent. It takes a model identifier, a list of tools, an optional system prompt, and optional middleware, and returns a compiled, runnable agent — internally a LangGraph graph (Chapter 8), though you do not need to touch graph APIs directly to use it. This supersedes the pre-1.0 <code>AgentExecutor</code> and the standalone ReAct-style <code>create_react_agent</code> helper, both of which are now considered legacy.</p>
+
+                <h3>Tools Are Just Python Functions, Decorated</h3>
+                <p>A LangChain tool is a plain Python function with type-hinted parameters and a docstring, decorated with <code>@tool</code> from <code>langchain.tools</code>. The decorator inspects the function's signature and docstring to auto-generate the JSON Schema (Chapter 2) the model actually sees — you write ordinary Python, and the framework handles the schema round trip, argument parsing, and validation error formatting that Chapter 2 built by hand.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Reading LangChain's agent code should feel familiar after Chapters 1&ndash;5: <code>create_agent</code>'s tool loop is Chapter 1's loop, its tool decorator is Chapter 2's schema generator, its checkpointer is Chapter 3's short-term memory, and its middleware hooks are where Chapter 5's reflection or Chapter 1's approval gates would plug in. The framework did not invent new ideas; it productionized the ones already covered.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Batteries-Included Kitchen, Not a New Recipe</h3>
+                <p>Chapter 1&ndash;2's from-scratch loop is like cooking with raw ingredients you source and prepare yourself — full visibility, full control, but you rebuild validation, retries, and state management every time. LangChain is a kitchen stocked with pre-chopped ingredients (tool integrations), standard pans (the agent loop), and a recipe card format (the <code>@tool</code> decorator) — you still decide what to cook, but the repetitive prep work is done for you. The trade-off is the same as any abstraction: faster to a working result, but a bug inside the "pre-chopped ingredient" is harder to see and fix than one in your own raw-ingredient code.</p>
+
+                <h3>Why Read the Framework's Source, Not Just Its Docs</h3>
+                <p>Because <code>create_agent</code> is built on LangGraph, and its errors surface as LangGraph errors, understanding Chapter 8 before debugging a nontrivial LangChain agent failure is not optional — the abstraction is thin enough that framework-specific error messages regularly point at graph-level concepts (nodes, state, checkpoints) rather than agent-level ones.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2022 (Oct)</td><td>LangChain launches as a library of composable "chains" — fixed sequences of LLM calls and tools, predating the agent-loop pattern becoming mainstream</td></tr>
+                        <tr><td>2023</td><td><code>AgentExecutor</code> and prompt-based ReAct agents become the default way most developers first build a tool-using LLM application</td></tr>
+                        <tr><td>2024</td><td>LangGraph is introduced as LangChain's lower-level, graph-based agent runtime (Chapter 8), initially as a separate, more explicit alternative to <code>AgentExecutor</code></td></tr>
+                        <tr><td>2024&ndash;2025</td><td>LangChain increasingly deprecates <code>AgentExecutor</code> in favor of LangGraph-backed prebuilt agents (<code>langgraph.prebuilt.create_react_agent</code>) as the recommended path</td></tr>
+                        <tr><td>2025 (Oct)</td><td>LangChain 1.0 ships as the first stable major release, introducing <code>create_agent</code> in the core <code>langchain</code> package as the unified, LangGraph-backed standard, with a middleware system for cross-cutting agent behavior</td></tr>
+                        <tr><td>2025&ndash;2026</td><td>Legacy agent APIs move into a separate <code>langchain-classic</code> package for backward compatibility, keeping the core <code>langchain</code> package focused on the 1.0 API surface</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>LangChain and LangGraph reached their respective 1.0 milestones together, reflecting that by 2025 the "agent framework" and "graph runtime" had become inseparable in practice — nearly every LangChain agent, prebuilt or custom, now compiles down to a LangGraph graph under the hood.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Middleware: Where Chapters 1&ndash;5 Plug In</h3>
+                <p>LangChain 1.0's middleware system lets you hook into defined points of the agent loop (before/after a model call, before/after a tool call) without modifying the loop itself. This is the framework's answer to exactly the concerns raised in earlier chapters: built-in middleware exists for human-in-the-loop approval (Chapter 1's blast-radius gating), automatic summarization when context grows large (Chapter 3's compaction), and PII redaction on tool inputs/outputs (part of Chapter 2's injection-defense discipline, applied to outbound data instead of inbound). Writing a custom middleware is the idiomatic way to add your own guard rails — a cost tracker, a repeated-action detector — rather than reimplementing the agent loop to insert them.</p>
+
+                <h3>Persistence via Checkpointers</h3>
+                <p>Short-term memory (Chapter 3) is handled by a <strong>checkpointer</strong> — an object that persists the agent's running state, keyed by a <code>thread_id</code>, across separate <code>.invoke()</code> calls. <code>InMemorySaver</code> (from <code>langgraph.checkpoint.memory</code>) is the simplest option, suitable for a single process; production deployments use a database-backed checkpointer so conversation state survives process restarts and is shared across server instances. The checkpointer does not implement compaction or long-term semantic memory for you — those remain application-level decisions, exactly as built in Chapter 3.</p>
+
+                <h3>Structured Output Without an Extra Round Trip</h3>
+                <p>LangChain 1.0 integrates structured output generation directly into the agent loop, so the final answer can be constrained to a schema (a Pydantic model, for instance) using the same request that produces it, rather than requiring a separate follow-up call to reformat free text into JSON. This reduces both latency and cost compared to the "generate text, then ask a second call to structure it" pattern common in earlier frameworks.</p>
+
+                <h3>When to Use LangChain vs. the Chapter 1&ndash;2 Loop</h3>
+                <p>Reach for LangChain when you need its tool integration catalog, when a team needs a shared, familiar abstraction across many agents, or when the middleware system covers a guard rail you would otherwise hand-write. Stay with a hand-rolled loop when you need to understand or control every step precisely (debugging a subtle failure, a latency-critical path where framework overhead matters, or a genuinely novel control-flow pattern the framework does not model well) — the two are not mutually exclusive within one codebase.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <p>LangChain introduces no new mathematics beyond what Chapters 1&ndash;5 already cover — the compounding-reliability, retry-probability, and token-budget formulas from those chapters apply unchanged to a LangChain-built agent, because the underlying loop is the same one. The one framework-specific quantity worth tracking is <strong>abstraction overhead</strong>: the extra tokens and latency the framework's own scaffolding (middleware hooks, structured-state serialization) adds per step compared to a minimal hand-rolled loop.</p>
+                <div class="math">
+overhead_per_step = tokens(framework_call) - tokens(minimal_loop_call)
+
+This is typically small (a few hundred tokens for internal state
+bookkeeping) relative to a real tool call's payload, but it is not
+zero - measure it directly for your own tool set before assuming
+framework overhead is negligible at high request volume, since
+it is paid on every single step, not once per request.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. What <code>create_agent</code> Wraps</h3>
+                <div class="ascii-diagram">
+Your code:
+  create_agent(model=..., tools=[...], middleware=[...])
+              │
+              ▼
+  ┌─────────────────────────────────────────────┐
+  │  Compiled LangGraph graph (Chapter 8)          │
+  │   - a "model" node (Chapter 1's Think step)    │
+  │   - a "tools" node (Chapter 1-2's Act step)     │
+  │   - conditional edges (final answer vs loop)    │
+  │   - middleware hooks at each transition          │
+  │   - a checkpointer for state (Chapter 3)          │
+  └─────────────────────────────────────────────┘
+              │
+              ▼
+        .invoke({"messages": [...]}, config={"thread_id": ...})
+                </div>
+
+                <h3>2. Middleware Insertion Points</h3>
+                <div class="ascii-diagram">
+  observe ──► [before_model middleware] ──► THINK (model call)
+                                                 │
+              [after_model middleware] ◄─────────┘
+                    │
+        final answer? ───┤──── tool call requested?
+            │                          │
+            ▼                          ▼
+         RETURN          [before_tool middleware] ──► ACT (execute)
+                                                          │
+                          [after_tool middleware] ◄────────┘
+                                    │
+                                    ▼
+                              back to THINK
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Minimal Single-Tool Agent</h3>
+                <p>A support-ticket lookup agent: one tool, <code>@tool def get_ticket_status(ticket_id: str) -> str</code>, wired into <code>create_agent(model="anthropic:claude-sonnet-4-6", tools=[get_ticket_status])</code>. The framework handles the entire round trip from Chapter 2 — schema generation from the type hints, validation, execution, and feeding the result back — with no explicit dispatch code required.</p>
+
+                <h3>Example 2: Adding Human Approval Middleware</h3>
+                <p>The same agent gains a <code>close_ticket</code> tool. Rather than hand-writing the blast-radius gate from Chapter 1, the built-in human-in-the-loop middleware is configured to require approval specifically for <code>close_ticket</code> calls, leaving <code>get_ticket_status</code> unattended — the same policy Chapter 1 built by hand, expressed as framework configuration instead of custom code.</p>
+
+                <h3>Example 3: Long-Running Conversation With a Checkpointer</h3>
+                <p>A support agent used across many turns in one conversation is configured with <code>InMemorySaver()</code> and a fixed <code>thread_id</code> per user session. Each <code>.invoke()</code> call automatically loads and appends to that thread's saved message history — the same short-term memory role Chapter 3's <code>ConversationMemory</code> class played by hand, now backed by the checkpointer's storage.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Web Framework vs. Raw Sockets</h3>
+                <p>Writing the Chapter 1&ndash;2 loop by hand is like handling raw TCP sockets; LangChain's <code>create_agent</code> is like using a web framework such as Flask or Express — routing, request parsing, and error handling are provided, and you focus on your application's logic. You could build a web server from raw sockets, and doing so once teaches you what the framework is doing for you — which is exactly why this handbook built the raw loop first.</p>
+
+                <h3>2. Middleware as an Airport Security Checkpoint</h3>
+                <p>Middleware sits at a fixed point every "traveler" (a model call or tool call) must pass through, regardless of their individual itinerary — a human-approval middleware is the equivalent of a manual bag check applied only to flagged categories of luggage (Chapter 1's high-impact tools), while every other bag goes through automatically.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Minimal Tool-Using Agent With <code>create_agent</code></h3>
+                <pre><code># Part 10, Chapter 7 - written against LangChain 1.0 (langchain
+# package on PyPI). Requires: pip install langchain langgraph
+# and a configured model provider (e.g. ANTHROPIC_API_KEY set).
+#
+# This mirrors the Chapter 1-2 from-scratch loop and tool dispatch,
+# but the schema generation, validation, and loop control are all
+# handled by the framework instead of hand-written.
+
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+
+@tool
+def get_ticket_status(ticket_id: str) -&gt; str:
+    """Look up the current status of a support ticket by its ID."""
+    fake_db = {"T-1001": "open, awaiting customer reply", "T-1002": "resolved"}
+    return fake_db.get(ticket_id, f"No ticket found with id {ticket_id}")
+
+
+@tool
+def calculate_refund(order_total: float, percent: float) -&gt; float:
+    """Calculate a refund amount given an order total and a percentage."""
+    return round(order_total * (percent / 100), 2)
+
+
+agent = create_agent(
+    model="anthropic:claude-sonnet-4-6",     # provider:model identifier
+    tools=[get_ticket_status, calculate_refund],
+    system_prompt=(
+        "You are a support assistant. Use the available tools to answer "
+        "questions about ticket status and refund calculations."
+    ),
+)
+
+if __name__ == "__main__":
+    result = agent.invoke(
+        {"messages": [{"role": "user", "content": "What's the status of ticket T-1001?"}]}
+    )
+    # result["messages"] contains the full trace: the user message, any
+    # tool calls the model made, the tool results, and the final answer.
+    print(result["messages"][-1].content)
+</code></pre>
+
+                <h3>Adding a Checkpointer (Short-Term Memory) and Human Approval</h3>
+                <pre><code># Builds on the agent above: persists conversation state across
+# separate .invoke() calls via a checkpointer (Chapter 3's
+# short-term memory role), and demonstrates how the tool list plus
+# a thread_id are all that's needed for multi-turn continuity.
+#
+# Requires: pip install langgraph  (InMemorySaver ships with it)
+
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+
+@tool
+def close_ticket(ticket_id: str) -&gt; str:
+    """Close a support ticket. This is a HIGH-IMPACT, irreversible action."""
+    return f"Ticket {ticket_id} has been closed."
+
+
+checkpointer = InMemorySaver()
+
+agent = create_agent(
+    model="anthropic:claude-sonnet-4-6",
+    tools=[close_ticket],
+    system_prompt="You are a support assistant with the ability to close tickets.",
+    checkpointer=checkpointer,
+)
+
+if __name__ == "__main__":
+    thread_config = {"configurable": {"thread_id": "user-4471-session-1"}}
+
+    # Turn 1
+    r1 = agent.invoke(
+        {"messages": [{"role": "user", "content": "I'd like to close ticket T-1001."}]},
+        config=thread_config,
+    )
+    print("Turn 1:", r1["messages"][-1].content)
+
+    # Turn 2 - same thread_id, so the checkpointer loads turn 1's history
+    # automatically; the agent remembers which ticket was discussed.
+    r2 = agent.invoke(
+        {"messages": [{"role": "user", "content": "Actually, go ahead and confirm that."}]},
+        config=thread_config,
+    )
+    print("Turn 2:", r2["messages"][-1].content)
+    # In production, close_ticket would be wired through LangChain's
+    # human-in-the-loop middleware so this second turn pauses for an
+    # explicit approval step before executing - the same blast-radius
+    # gating pattern built by hand in Chapter 1's Agent/approve_fn.
+</code></pre>
+
+                <h3>Structured Final Output With a Pydantic Schema</h3>
+                <pre><code># Constrains the agent's FINAL answer to a schema, generated within
+# the same underlying call rather than a separate reformatting round
+# trip - the structured-output integration described in Engineering.
+#
+# Requires: pip install langchain langgraph pydantic
+
+from pydantic import BaseModel, Field
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+
+class TicketSummary(BaseModel):
+    ticket_id: str = Field(description="The ticket identifier, e.g. T-1001")
+    status: str = Field(description="Current status of the ticket")
+    recommended_action: str = Field(description="What the agent recommends doing next")
+
+
+@tool
+def get_ticket_status(ticket_id: str) -&gt; str:
+    """Look up the current status of a support ticket by its ID."""
+    fake_db = {"T-1001": "open, awaiting customer reply"}
+    return fake_db.get(ticket_id, "not found")
+
+
+agent = create_agent(
+    model="anthropic:claude-sonnet-4-6",
+    tools=[get_ticket_status],
+    system_prompt="Look up the ticket, then summarize it in the required structure.",
+    response_format=TicketSummary,      # constrains the FINAL answer's shape
+)
+
+if __name__ == "__main__":
+    result = agent.invoke(
+        {"messages": [{"role": "user", "content": "Summarize ticket T-1001."}]}
+    )
+    summary: TicketSummary = result["structured_response"]
+    print(summary.ticket_id, "-", summary.status, "-&gt;", summary.recommended_action)
+    # A downstream system can now consume `summary` as a typed object
+    # instead of parsing free text - the same discipline Chapter 2
+    # built by hand with jsonschema validation, applied to the answer
+    # instead of to a tool call.
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does LangChain's <code>create_agent</code> fundamentally implement?
+                        <ol type="a">
+                            <li>A new kind of language model</li>
+                            <li>A packaged, tested version of the observe-think-act loop from Chapter 1, built on LangGraph</li>
+                            <li>A replacement for tool calling entirely</li>
+                            <li>A database engine</li>
+                        </ol>
+                    </li>
+                    <li>What does the <code>@tool</code> decorator use to generate a JSON Schema for the model?
+                        <ol type="a">
+                            <li>The function's runtime execution trace</li>
+                            <li>The function's type hints and docstring</li>
+                            <li>A separately hand-written schema file, always required</li>
+                            <li>The function's variable names only</li>
+                        </ol>
+                    </li>
+                    <li>What is a checkpointer's role in a LangChain agent?
+                        <ol type="a">
+                            <li>It validates tool schemas</li>
+                            <li>It persists conversation state across separate invoke() calls, keyed by thread_id</li>
+                            <li>It generates the system prompt</li>
+                            <li>It replaces the need for tools</li>
+                        </ol>
+                    </li>
+                    <li>What is LangChain 1.0's middleware system used for?
+                        <ol type="a">
+                            <li>Speeding up model inference at the hardware level</li>
+                            <li>Hooking cross-cutting behavior (approval, summarization, redaction) into defined points of the agent loop</li>
+                            <li>Replacing the model provider automatically</li>
+                            <li>Compiling Python to machine code</li>
+                        </ol>
+                    </li>
+                    <li>What superseded the legacy <code>AgentExecutor</code> as of LangChain 1.0?
+                        <ol type="a">
+                            <li><code>create_agent</code>, built on LangGraph</li>
+                            <li>Nothing, it is still the recommended API</li>
+                            <li>A return to prompt-only free-text parsing</li>
+                            <li>LangChain no longer supports agents</li>
+                        </ol>
+                    </li>
+                    <li>Structured output integrated into LangChain 1.0's agent loop primarily saves:
+                        <ol type="a">
+                            <li>Disk space</li>
+                            <li>An extra LLM round trip to reformat free text into a schema</li>
+                            <li>The need for any tools at all</li>
+                            <li>Nothing measurable</li>
+                        </ol>
+                    </li>
+                    <li>Which reliability/cost formulas from earlier chapters apply to a LangChain-built agent?
+                        <ol type="a">
+                            <li>None - LangChain uses entirely different mathematics</li>
+                            <li>The same ones from Chapters 1-5, since the underlying loop is unchanged</li>
+                            <li>Only formulas specific to LangGraph, never Chapter 1's</li>
+                            <li>Formulas do not apply to frameworks, only hand-rolled code</li>
+                        </ol>
+                    </li>
+                    <li>When is staying with a hand-rolled Chapter 1-2 loop preferable to LangChain?
+                        <ol type="a">
+                            <li>Never, frameworks are always strictly better</li>
+                            <li>When precise control/understanding of every step, or minimal overhead on a latency-critical path, matters more than the tool catalog and middleware</li>
+                            <li>Only when no tools are needed</li>
+                            <li>Only for single-turn chatbots</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(a), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a third tool to the minimal agent example that looks up an order's shipping status, and confirm the model selects the correct tool for a shipping-related question.</li>
+                    <li>Configure the checkpointer example with two different <code>thread_id</code> values and confirm the two conversations do not share history.</li>
+                    <li>Write a custom middleware (following the framework's middleware interface) that logs the token count of every model call, mirroring Chapter 3's token-budget accounting.</li>
+                    <li>Reproduce Chapter 2's schema-validation-error example by passing a tool an argument type that violates its type hint, and inspect how the framework surfaces the error back to the model.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Rebuild the guarded agent loop from Chapter 1 (max_steps, cost budget, stuck-loop detection) as LangChain middleware instead of hand-written loop code, and confirm it enforces the same limits.</li>
+                    <li>Swap <code>InMemorySaver</code> for a database-backed checkpointer and verify conversation state survives a process restart.</li>
+                    <li>Build the same task two ways — a hand-rolled Chapter 1-2 loop and a <code>create_agent</code> version — and measure the token/latency overhead the framework adds per step.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain what <code>create_agent</code> does in terms of the primitives built in Chapters 1 and 2.</li>
+                    <li>What problem does LangChain's middleware system solve, and how does it map onto the guard-rail concepts from Chapter 1?</li>
+                    <li>What is a checkpointer, and what memory concept from Chapter 3 does it implement?</li>
+                    <li>Why did LangChain deprecate <code>AgentExecutor</code> in favor of a LangGraph-backed <code>create_agent</code>?</li>
+                    <li>What does it mean that structured output is "integrated into the agent loop" rather than a separate call, and why does that matter for cost?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A LangChain agent occasionally calls a tool with malformed arguments in production. How would you trace whether the failure originates in the tool's type hints, the framework's schema generation, or the model itself?</li>
+                    <li>Two separate conversations are unexpectedly sharing history in a checkpointed agent. What configuration mistake would you check first?</li>
+                    <li>You need a guard rail the built-in middleware does not cover. Walk through how you would implement it as custom middleware rather than forking the agent loop.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a production deployment of a LangChain agent that must scale across multiple server instances while preserving per-user conversation state.</li>
+                    <li>Where would you draw the line between using LangChain's tool catalog versus writing a custom tool, for a team standardizing on the framework?</li>
+                    <li>How would you evaluate whether the framework's abstraction overhead is acceptable for a latency-sensitive agent, versus building the loop by hand?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Following outdated tutorials using <code>AgentExecutor</code></td><td>Legacy API, superseded by <code>create_agent</code> in 1.0</td><td>Use <code>create_agent</code> from <code>langchain.agents</code> for new code</td></tr>
+                        <tr><td>Vague tool docstrings</td><td>The <code>@tool</code> decorator generates the schema from the docstring - the same Chapter 2 failure mode applies</td><td>Write precise, "when to use" style docstrings just as you would a hand-written schema description</td></tr>
+                        <tr><td>No checkpointer for a multi-turn agent</td><td>Conversation state is lost between invoke() calls with no persistence configured</td><td>Attach a checkpointer and a stable thread_id per conversation</td></tr>
+                        <tr><td>Treating the framework as a black box when debugging</td><td>LangChain agent errors often surface as LangGraph (Chapter 8) errors</td><td>Understand the underlying graph model before debugging nontrivial failures</td></tr>
+                        <tr><td>Skipping middleware for high-impact tools</td><td>The same blast-radius risk from Chapter 1 applies regardless of framework</td><td>Configure human-in-the-loop middleware for irreversible/high-impact tools</td></tr>
+                        <tr><td>Assuming the framework adds zero overhead</td><td>Framework scaffolding adds real, measurable tokens/latency per step</td><td>Measure abstraction overhead directly for high-volume or latency-critical paths</td></tr>
+                        <tr><td>Reaching for LangChain for a single, trivial LLM call</td><td>Framework overhead is unjustified when there is no real agent loop</td><td>Use a plain API call for single-shot, tool-free requests</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                   LANGCHAIN CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────────┤
+│  Written against LangChain 1.0 (GA Oct 2025)                   │
+│  create_agent(model, tools, system_prompt, middleware,         │
+│               checkpointer) -&gt; compiled LangGraph agent        │
+│  @tool decorator: type hints + docstring -&gt; JSON Schema         │
+│  Middleware: hooks before/after model &amp; tool calls -           │
+│    approval, summarization, redaction, custom guard rails       │
+│  Checkpointer (e.g. InMemorySaver): short-term memory,          │
+│    keyed by thread_id, across invoke() calls                    │
+│  Structured output built into the loop - no extra round trip    │
+│  create_agent supersedes legacy AgentExecutor / bare             │
+│    create_react_agent                                           │
+│  Same Ch.1-5 math applies: this is the same loop, packaged      │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Confirmed installed <code>langchain</code>/<code>langgraph</code> versions match what this chapter targets</li>
+                    <li>Using <code>create_agent</code>, not legacy <code>AgentExecutor</code></li>
+                    <li>Tool docstrings are precise "when to use" descriptions, not vague summaries</li>
+                    <li>Checkpointer configured with a stable, correctly-scoped <code>thread_id</code> for any multi-turn use</li>
+                    <li>Human-in-the-loop middleware attached to any high-impact tool</li>
+                    <li>Abstraction overhead measured, not assumed, for high-volume/latency-critical agents</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Multi-Agent Systems</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - LangGraph &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

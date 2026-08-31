@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 5: vLLM - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: vLLM</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: vLLM</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>Chapter 4 established that KV cache memory is the real ceiling on GPU serving capacity, and that batching multiple requests together is essential for throughput. It also left an unresolved, very practical problem: naive implementations of both of those ideas waste enormous amounts of the exact resource that is scarcest. <strong>vLLM</strong> is an open-source inference and serving engine, originally from UC Berkeley's Sky Computing Lab, built around two specific fixes to that waste: <strong>PagedAttention</strong> for KV cache memory, and <strong>continuous batching</strong> for request scheduling. Together they are why vLLM became, within roughly a year of release, one of the default serving engines for open-weight LLMs in production.</p>
+
+                <p><strong>The KV cache fragmentation problem PagedAttention solves:</strong> a naive serving implementation must, before generation starts, reserve a single contiguous block of GPU memory for a sequence's KV cache, sized for the <em>maximum possible</em> sequence length it might reach — because standard tensor allocation requires contiguous memory, and you cannot cheaply resize a tensor mid-flight. If a request's actual output turns out to be much shorter than the reserved maximum, most of that reserved memory sits allocated but unused for the request's entire lifetime — internal fragmentation. Across many concurrent requests with varying, unpredictable lengths, this waste compounds and can leave 60-80% of a naive engine's KV cache memory unusable in practice, even though it is nominally "allocated."</p>
+
+                <p><strong>The idle-GPU problem continuous batching solves:</strong> Chapter 1 introduced simple time-windowed batching — collect requests, run them together, return all results, then form the next batch. Applied naively to multi-step autoregressive decoding, this has a serious flaw: a batch cannot start its next decoding step until <em>every</em> sequence in the batch has produced its current token, so a batch containing one very long generation and several short ones forces the short ones' GPU slots to sit idle, already finished, waiting for the long one — or forces the whole batch to wait before any new request can join. <strong>Continuous batching</strong> (also called in-flight batching) instead treats each decoding <em>step</em>, not each full request, as the unit of scheduling: as soon as any sequence in the running batch finishes, its slot is immediately freed and a new waiting request is admitted into the very next decoding step, without waiting for the whole batch to complete.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>vLLM's core insight is to import an idea from operating systems — virtual memory paging — into GPU memory management, and an idea from OS process scheduling — preemptive, per-quantum scheduling — into request batching. Neither idea is new in computer science; the contribution is recognizing that autoregressive LLM serving has exactly the shape of problem both were invented to solve.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Before virtual memory, an operating system had to give each running program one contiguous block of physical RAM sized for its worst-case needs — leading to exactly the fragmentation problem described above, at the OS level, decades earlier. Virtual memory's fix was to stop requiring contiguity: physical memory is divided into small, fixed-size <strong>pages</strong>, a program's logical address space is divided into matching blocks, and a <strong>page table</strong> maps each logical block to wherever its physical page happens to live — possibly scattered all over physical memory, with the illusion of contiguity maintained entirely by the mapping.</p>
+
+                <p>PagedAttention applies exactly this idea to KV cache. Instead of reserving one giant contiguous slab per sequence, vLLM divides GPU memory into small, fixed-size KV cache "blocks" (e.g. enough space for 16 tokens' worth of keys and values), maintains a per-sequence "block table" mapping logical token positions to physical block locations, and allocates new blocks on demand, one at a time, only as a sequence actually grows — never up front for a hypothetical maximum length. When a sequence finishes, its blocks return to a free pool immediately, available for the very next request, rather than remaining reserved-but-idle.</p>
+
+                <div class="ascii-diagram">
+Naive contiguous allocation (reserve for MAX possible length):
+
+  Sequence A (actual: 40 tokens, reserved: 2048)
+  [████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]
+    used            WASTED - reserved but never used
+
+  Sequence B (actual: 1900 tokens, reserved: 2048)
+  [██████████████████████████████████████████░░░░]
+    mostly used      small waste
+
+PagedAttention (allocate blocks on demand, as needed):
+
+  Sequence A (40 tokens): 3 blocks allocated (16 tokens/block)
+  [██][██][██]                    &lt;- exactly what's needed, no more
+
+  Sequence B (1900 tokens): 119 blocks allocated, growing as it goes
+  [██][██][██][██]...[██]         &lt;- grows block by block during decode
+
+  Freed blocks return to a shared pool the instant a sequence finishes,
+  immediately available to any other sequence - including one that
+  hasn't even arrived yet.
+                </div>
+
+                <p>Continuous batching's intuition is a hospital emergency room, not a scheduled appointment clinic. A scheduled clinic (naive batching) fills a block of appointment slots, and every slot must run its full course before the next block of patients can be seen, even if some slots finish early. An ER (continuous batching) treats whoever is next in the queue the instant a bed frees up — a bed occupied by someone who just finished immediately becomes available to whoever is waiting, without needing every other bed in the ward to also finish first.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1960s</td><td>Virtual memory paging is developed for operating systems (Atlas, later Multics), the direct conceptual ancestor of PagedAttention</td></tr>
+                        <tr><td>2022</td><td>Orca (a research serving system) introduces iteration-level scheduling, the core idea later popularized as continuous batching</td></tr>
+                        <tr><td>2023 (June)</td><td>UC Berkeley's Sky Computing Lab releases vLLM along with the PagedAttention paper, reporting substantially higher throughput than existing serving stacks (e.g. Hugging Face's default text-generation pipeline) at the time</td></tr>
+                        <tr><td>2023 (H2)</td><td>vLLM adds an OpenAI-compatible HTTP server, letting it act as a drop-in replacement front door for existing client code</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>Continuous batching becomes the expected default across serving engines industry-wide; competing engines (TGI, TensorRT-LLM, Chapter 6) adopt equivalent scheduling strategies</td></tr>
+                        <tr><td>2024</td><td>vLLM adds broad quantization support (AWQ, GPTQ, FP8), speculative decoding, and multi-GPU tensor/pipeline parallelism, becoming a general-purpose production serving engine rather than a research prototype</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>vLLM becomes a default recommendation for self-hosting open-weight LLMs across major model releases (Llama, Mistral, Qwen families ship vLLM-tested configs on release day)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The "v" in vLLM stands for "virtual," a direct nod to virtual memory — the paper's authors have said the PagedAttention idea occurred to them explicitly while thinking about how operating systems solved memory fragmentation for multiprogramming decades before LLMs existed.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Block tables and physical KV cache blocks</h3>
+                <p>vLLM's GPU memory is divided into a fixed number of KV cache blocks at startup, sized by the configured block size (commonly 16 tokens). Each sequence has a logical block table: an ordered list mapping "the i-th chunk of this sequence's tokens" to "physical block number <code>k</code> somewhere in GPU memory." Attention computation reads through this indirection layer — the attention kernel itself is written to gather from scattered physical blocks according to the block table, rather than assuming a single contiguous span, which is the actual engineering contribution beyond the OS-analogy idea: a custom CUDA kernel that computes attention correctly and efficiently over non-contiguous, paged memory.</p>
+
+                <h3>Continuous batching scheduler</h3>
+                <p>At the start of every decoding iteration, vLLM's scheduler looks at the currently running batch and the waiting queue together and decides: which running sequences continue, which finish and are evicted, and which waiting sequences can be newly admitted into this iteration, bounded by the GPU's remaining free KV cache blocks. This means the "batch" is not a fixed, pre-formed group at all — it is re-decided every single decoding step, which is what "continuous" refers to.</p>
+
+                <h3>Preemption and swapping</h3>
+                <p>If GPU memory runs low mid-generation — every physical block is claimed and a running sequence still needs more — vLLM can <strong>preempt</strong> a lower-priority sequence: either by swapping its KV cache blocks out to CPU RAM (to be swapped back in later) or, more commonly in practice, by simply recomputing that sequence's KV cache from scratch later (recomputation is often cheaper than the swap I/O cost, since attention recompute is a well-optimized, highly parallel operation). This preemption is what makes vLLM's memory management <em>elastic</em> rather than rigid — it degrades gracefully under memory pressure instead of simply rejecting new requests outright.</p>
+
+                <h3>Copy-on-write for shared prefixes</h3>
+                <p>When multiple sequences share an identical prefix — the same system prompt across many concurrent chat requests, or the multiple parallel completions of a single prompt in a sampling-based search — PagedAttention's block-based structure allows those shared prefix blocks to be referenced by multiple sequences simultaneously (each block tracks a reference count), only copying a block into a private, separate one at the moment a sequence's content actually diverges from the others (copy-on-write). This can save enormous amounts of KV cache memory in prompt-caching-heavy workloads.</p>
+
+                <h3>Benchmarking methodology: throughput and latency</h3>
+                <p>Serving engines are compared along two axes that trade off against each other, and a credible benchmark must report both, not just one:</p>
+                <ul>
+                    <li><strong>Throughput</strong> — total output tokens per second across all concurrent requests, usually measured under a fixed, high offered load designed to saturate the engine.</li>
+                    <li><strong>Latency</strong> — reported per-request as time-to-first-token (TTFT) and inter-token latency (ITL, sometimes called time-per-output-token), because average total latency alone hides whether users experience a fast start followed by steady output, or a slow start.</li>
+                </ul>
+                <p>A rigorous benchmark varies the offered request rate (requests/second sent by a load generator) across a range and plots the resulting throughput-vs-latency curve, rather than reporting a single number — because at low offered load, latency is dominated by inference time alone, while at high offered load, queueing delay (Chapter 1's math) starts to dominate, and the curve typically shows latency staying flat until a "knee" near the engine's saturation point, then rising sharply.</p>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>A benchmark run at a single, low request rate will make almost any serving engine look good — the differences between naive batching, continuous batching, and PagedAttention only become visible under sustained, heterogeneous, concurrent load with varying sequence lengths. Always benchmark at the concurrency and request-rate profile your real traffic actually produces, and always report a full throughput-latency curve, not a single point.</p>
+                </div>
+
+                <h3>Tuning vLLM's memory and batching knobs</h3>
+                <p>Two configuration values dominate how vLLM's memory management behaves in practice, and both connect directly back to Chapter 4's VRAM budget arithmetic: <code>gpu_memory_utilization</code> sets the fraction of total GPU memory vLLM is allowed to reserve up front for weights plus the KV cache block pool (leaving the remainder for CUDA context overhead and any other process on the GPU), and <code>max_num_seqs</code> caps how many sequences the continuous batching scheduler will admit into a single decoding iteration, regardless of how much free KV cache memory remains. Setting <code>gpu_memory_utilization</code> too high risks out-of-memory errors under activation-memory spikes (e.g. an unusually long prompt's prefill step); setting it too low wastes servable capacity that Chapter 4's arithmetic shows is directly convertible into more concurrent users.</p>
+
+                <h3>Chunked prefill</h3>
+                <p>A long prompt's prefill step (processing the entire input before generation starts) can itself take long enough to noticeably delay other requests' decoding steps if it is scheduled as one large, uninterrupted unit of work — a large prefill effectively blocks the continuous batching scheduler from making progress on other sequences' decode steps during that window. <strong>Chunked prefill</strong> splits a long prompt's prefill into smaller pieces, interleaved with ongoing decode steps for other sequences, so a single long-context request does not stall the TTFT of every other concurrent user. This is a direct, practical application of continuous batching's core idea — decisions are made per iteration, not per whole-request — extended to the prefill phase itself, not just decode.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Fragmentation waste under naive contiguous allocation</h3>
+                <div class="math">
+Let: max_len = maximum context length the engine reserves for
+     avg_len = the actual average generated length across requests
+
+naive_utilization = avg_len / max_len
+
+Example: max_len = 2048, avg_len = 300 (typical chat completion)
+  naive_utilization = 300 / 2048 ≈ 14.6%
+
+  -&gt; roughly 85% of reserved KV cache memory sits allocated
+     but unused, for the AVERAGE request, under naive allocation
+                </div>
+
+                <h3>PagedAttention's effective utilization</h3>
+                <div class="math">
+paged_utilization ≈ 1 - (internal fragmentation within the LAST,
+                          partially-filled block of each sequence)
+
+For block_size B and average sequence length L:
+  expected wasted tokens per sequence ≈ B / 2   (average partial
+                                                  fill of the last block)
+  paged_utilization ≈ (L - B/2) / L
+
+Example: B=16, L=300
+  paged_utilization ≈ (300 - 8) / 300 ≈ 97.3%
+
+Compare: naive_utilization ≈ 14.6%   vs   paged_utilization ≈ 97.3%
+This gap is the source of vLLM's reported multi-fold throughput
+improvement over naive contiguous-allocation serving - MORE
+concurrent sequences fit in the same physical KV cache memory.
+                </div>
+
+                <h3>Throughput gain from higher effective batch size</h3>
+                <p>If effective batch size scales roughly with KV-cache memory utilization (more usable memory per GPU allows more concurrent sequences, per Chapter 4's arithmetic), then:</p>
+                <div class="math">
+effective_batch_size ∝ VRAM_available_for_kv &times; utilization
+
+throughput_gain ≈ paged_utilization / naive_utilization
+
+Using the example above:
+  throughput_gain ≈ 97.3% / 14.6% ≈ 6.7x
+
+This matches the order of magnitude vLLM's original PagedAttention
+paper reported versus naive contiguous-allocation baselines under
+similarly heterogeneous request-length workloads.
+                </div>
+
+                <h3>Latency components under continuous batching</h3>
+                <div class="math">
+For a request arriving into an already-running batch:
+
+TTFT = queueing_delay + time_to_admit_into_next_iteration
+       + prefill_compute_time (proportional to prompt length)
+
+ITL (steady state) ≈ time_per_decoding_iteration / 1
+       (one new token per sequence per iteration, once admitted,
+        assuming the batch is not memory-constrained enough to
+        force preemption)
+
+Under naive fixed-batch scheduling, a request instead waits for
+the ENTIRE previous batch to fully complete before admission:
+  TTFT_naive ≈ queueing_delay + remaining_time_of_current_batch
+             (can be much larger, bounded by the LONGEST sequence
+              still running in that batch)
+                </div>
+
+                <h3>Chunked prefill's effect on TTFT fairness</h3>
+                <p>Without chunking, a newly-arrived long prompt's prefill blocks the scheduler for a duration proportional to its full length; with chunking, that same prefill is split into <code>c</code> chunks, each interleaved with other sequences' decode steps, bounding the worst-case delay any other sequence experiences:</p>
+                <div class="math">
+Without chunked prefill:
+  max_delay_to_other_sequences ≈ prefill_time(full_prompt_length)
+
+With chunked prefill (prompt split into c equal chunks):
+  max_delay_to_other_sequences ≈ prefill_time(full_prompt_length) / c
+
+Example: an 8,000-token prompt with prefill_time ≈ 800ms total
+  unchunked: another sequence's decode step can be delayed by ~800ms
+  chunked into c=8 pieces: max delay per chunk ≈ 800ms / 8 = 100ms
+
+  Chunking trades a slightly longer total time to finish the LONG
+  prompt's own prefill (some scheduling overhead per chunk) for a
+  much smaller worst-case TTFT impact on every OTHER concurrent
+  request sharing the same batch.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. PagedAttention block table indirection</h3>
+                <div class="ascii-diagram">
+Sequence's logical view (contiguous, as attention expects):
+  token:   [0-15] [16-31] [32-47] [48-55]
+  block#:    L0      L1      L2      L3
+
+Block table (per-sequence mapping, logical -&gt; physical):
+  L0 -&gt; physical block 7
+  L1 -&gt; physical block 2
+  L2 -&gt; physical block 19
+  L3 -&gt; physical block 4
+
+Physical GPU memory (scattered, non-contiguous):
+  [blk0][blk1][blk2=L1][blk3][blk4=L3][blk5][blk6][blk7=L0]...[blk19=L2]
+
+The attention kernel gathers via the block table - the sequence's
+tokens are logically contiguous but physically scattered, exactly
+like a process's virtual address space in an OS.
+                </div>
+
+                <h3>2. Naive fixed-batch scheduling vs. continuous batching over time</h3>
+                <div class="ascii-diagram">
+Naive fixed-batch (batch of 3, must ALL finish before next batch forms):
+
+  step:    1  2  3  4  5  6  7  8   &lt;- decoding steps
+  req A:   ●  ●  ●  ●  ●  ●  ●  ●   (needs 8 steps)
+  req B:   ●  ●  ●  (done)                 &lt;- slot sits IDLE, steps 4-8
+  req C:   ●  ●  ●  ●  ●  (done)           &lt;- slot sits IDLE, steps 6-8
+  req D:                          [waiting the whole time - can't join]
+
+Continuous batching (slot reused the INSTANT it frees):
+
+  step:    1  2  3  4  5  6  7  8
+  req A:   ●  ●  ●  ●  ●  ●  ●  ●
+  req B:   ●  ●  ●  [B done, slot reused]
+  req D:            ●  ●  ●  ●  ●   &lt;- admitted at step 4, no idle slot
+  req C:   ●  ●  ●  ●  ●  [C done, slot reused]
+  req E:                        ●   &lt;- admitted at step 6
+                </div>
+
+                <h3>3. Throughput vs. latency curve (benchmarking methodology)</h3>
+                <div class="ascii-diagram">
+latency (ms)
+  │                                          ╱
+  │                                        ╱
+  │                                      ╱      &lt;- "knee": saturation
+  │                                    ╱            point, queueing
+  │                            ______╱               delay dominates
+  │              ____________╱
+  │  __________╱
+  │________________________________________________  offered load (req/s)
+   low load        (flat, compute-bound)      high load
+                     region: latency ~ constant
+
+  A credible benchmark reports this WHOLE curve for each engine,
+  not a single point at low, unrepresentative load.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Fragmentation across a realistic request mix</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Request type</th><th scope="col">Typical output length</th><th scope="col">Naive reserved (max=2048)</th><th scope="col">Naive utilization</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Short chat reply</td><td>50 tokens</td><td>2048</td><td>2.4%</td></tr>
+                        <tr><td>Typical chat completion</td><td>300 tokens</td><td>2048</td><td>14.6%</td></tr>
+                        <tr><td>Long-form explanation</td><td>900 tokens</td><td>2048</td><td>43.9%</td></tr>
+                        <tr><td>Near-max generation</td><td>2000 tokens</td><td>2048</td><td>97.7%</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Real traffic is dominated by short and medium requests, which is exactly where naive allocation wastes the most — and exactly where PagedAttention's gain is largest.</p>
+
+                <h3>Example 2: Prefix sharing across a batch of identical system prompts</h3>
+                <p>100 concurrent requests sharing a 500-token system prompt: naive allocation stores that 500-token KV cache 100 separate times. Copy-on-write block sharing stores it once, referenced by all 100 sequences, until any one of them diverges — a roughly 100x reduction in memory spent on that shared prefix alone.</p>
+
+                <h3>Example 3: TTFT under load</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Offered load</th><th scope="col">Naive fixed-batch TTFT (p50)</th><th scope="col">Continuous batching TTFT (p50)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Low (10 req/s)</td><td>180ms</td><td>120ms</td></tr>
+                        <tr><td>Medium (40 req/s)</td><td>950ms</td><td>210ms</td></tr>
+                        <tr><td>High (near saturation)</td><td>4200ms</td><td>680ms</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 4: Chunked prefill's impact on a mixed workload</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Scenario</th><th scope="col">Short-request TTFT impact from a concurrent 8K-token prefill</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Chunked prefill disabled</td><td>Up to ~800ms added delay while the long prefill runs uninterrupted</td></tr>
+                        <tr><td>Chunked prefill enabled (8 chunks)</td><td>Up to ~100ms added delay per chunk boundary</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>This matters specifically for services mixing short, latency-sensitive chat requests with occasional long-document requests on the same deployment — without chunked prefill, one user's long document can visibly degrade every other concurrent user's responsiveness.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. PagedAttention as an apartment building vs. detached houses</h3>
+                <p>Naive contiguous allocation is like requiring every resident to buy an entire detached house sized for the largest family that might ever live there, even if they're a single person staying one night — the empty rooms sit locked and unusable by anyone else. PagedAttention is an apartment building: residents rent exactly the number of rooms (blocks) they currently need, more rooms become available the moment a neighbor checks out, and the building's total capacity is used far more fully because no one is sitting on unused, locked space.</p>
+
+                <h3>2. Continuous batching as an escalator, not an elevator</h3>
+                <p>A fixed-batch scheduler is an elevator: it waits until everyone currently inside reaches their floor (the batch fully completes) before it opens its doors again for new passengers, even if some passengers got off early and are standing in an empty elevator. Continuous batching is an escalator: passengers step on and off continuously, independent of each other, and the escalator never sits idle waiting for a "batch" of riders to synchronize.</p>
+
+                <h3>3. Copy-on-write blocks as a shared shopping list</h3>
+                <p>Ten people cooking the same starter recipe can share one copy of the recipe card (a shared KV cache block) right up until one of them decides to add a personal twist — at that exact point, and only for that person, a private copy of the card is made. Nine other people never needed their own copy at all.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Serving with vLLM's Python API</h3>
+                <p>vLLM exposes a simple, synchronous <code>LLM</code> class for offline batch inference, which already benefits from PagedAttention and internal batching even without the HTTP server.</p>
+                <pre><code># offline_batch.py - vLLM offline batched generation
+from vllm import LLM, SamplingParams
+
+# PagedAttention and continuous batching are active by default;
+# gpu_memory_utilization controls how much VRAM vLLM reserves
+# up front for weights + the KV cache block pool.
+llm = LLM(
+    model="meta-llama/Llama-3-8B-Instruct",
+    dtype="float16",
+    gpu_memory_utilization=0.90,
+    max_model_len=8192,
+)
+
+sampling_params = SamplingParams(
+    temperature=0.7,
+    top_p=0.9,
+    max_tokens=256,
+)
+
+prompts = [
+    "Explain PagedAttention in one paragraph.",
+    "What is continuous batching?",
+    "Summarize the trade-off between throughput and latency.",
+]
+
+# vLLM internally batches these across decoding iterations using
+# continuous batching, even though the API call itself is synchronous.
+outputs = llm.generate(prompts, sampling_params)
+
+for output in outputs:
+    print(f"Prompt: {output.prompt!r}")
+    print(f"Generated: {output.outputs[0].text!r}")
+    print(f"Tokens generated: {len(output.outputs[0].token_ids)}")
+    print("---")
+</code></pre>
+
+                <h3>2. Running vLLM's OpenAI-compatible server</h3>
+                <pre><code># start_server.sh - vLLM's built-in server speaks the OpenAI Chat
+# Completions API, making it a drop-in replacement front door.
+python -m vllm.entrypoints.openai.api_server \
+    --model meta-llama/Llama-3-8B-Instruct \
+    --dtype float16 \
+    --gpu-memory-utilization 0.90 \
+    --max-model-len 8192 \
+    --max-num-seqs 256 \
+    --port 8000
+</code></pre>
+                <pre><code># client.py - talking to the vLLM server, streaming, using the
+# openai SDK unmodified (the server implements the same schema).
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="unused")
+
+stream = client.chat.completions.create(
+    model="meta-llama/Llama-3-8B-Instruct",
+    messages=[{"role": "user", "content": "Explain continuous batching."}],
+    stream=True,
+    max_tokens=200,
+)
+
+for chunk in stream:
+    delta = chunk.choices[0].delta.content
+    if delta:
+        print(delta, end="", flush=True)
+print()
+</code></pre>
+
+                <h3>3. Throughput/latency benchmarking harness</h3>
+                <p>A minimal version of the methodology described in Engineering: sweep offered request rate, record per-request TTFT and total latency, and report percentiles at each rate.</p>
+                <pre><code># benchmark.py - throughput/latency sweep against an OpenAI-compatible
+# vLLM server, following the methodology in this chapter's Engineering
+# section: report a full curve, not one number.
+import asyncio
+import time
+import statistics
+
+import httpx
+
+BASE_URL = "http://localhost:8000/v1/chat/completions"
+MODEL = "meta-llama/Llama-3-8B-Instruct"
+PROMPT = "Write a two-sentence summary of continuous batching."
+DURATION_S = 20
+
+
+async def send_request(client: httpx.AsyncClient) -&gt; dict:
+    start = time.monotonic()
+    first_token_time = None
+    payload = {
+        "model": MODEL,
+        "messages": [{"role": "user", "content": PROMPT}],
+        "max_tokens": 128,
+        "stream": True,
+    }
+    async with client.stream("POST", BASE_URL, json=payload, timeout=60.0) as resp:
+        async for line in resp.aiter_lines():
+            if line.startswith("data: ") and first_token_time is None:
+                if "[DONE]" not in line:
+                    first_token_time = time.monotonic()
+    end = time.monotonic()
+    return {
+        "ttft_ms": (first_token_time - start) * 1000 if first_token_time else None,
+        "total_ms": (end - start) * 1000,
+    }
+
+
+async def run_at_rate(rate_per_s: float) -&gt; list[dict]:
+    results = []
+    interval = 1.0 / rate_per_s
+    async with httpx.AsyncClient() as client:
+        tasks = []
+        t0 = time.monotonic()
+        while time.monotonic() - t0 &lt; DURATION_S:
+            tasks.append(asyncio.create_task(send_request(client)))
+            await asyncio.sleep(interval)
+        results = await asyncio.gather(*tasks)
+    return results
+
+
+def summarize(results: list[dict], rate: float):
+    ttfts = sorted(r["ttft_ms"] for r in results if r["ttft_ms"] is not None)
+    totals = sorted(r["total_ms"] for r in results)
+
+    def pct(vals, p):
+        idx = min(len(vals) - 1, int(len(vals) * p))
+        return vals[idx]
+
+    print(f"rate={rate:5.1f} req/s  n={len(results):3d}  "
+          f"TTFT p50={pct(ttfts,0.5):6.1f}ms p99={pct(ttfts,0.99):6.1f}ms  "
+          f"total p50={pct(totals,0.5):6.1f}ms p99={pct(totals,0.99):6.1f}ms")
+
+
+async def main():
+    for rate in (2, 5, 10, 20, 40):
+        results = await run_at_rate(rate)
+        summarize(results, rate)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+</code></pre>
+
+                <h3>4. Sizing vLLM's memory and batching knobs from the Chapter 4 VRAM budget</h3>
+                <p>Connects this chapter's engine configuration directly to Chapter 4's arithmetic, so <code>gpu_memory_utilization</code> and <code>max_num_seqs</code> are set from a calculation rather than guessed.</p>
+                <pre><code># vllm_sizing.py - recommend gpu_memory_utilization and max_num_seqs
+# from the Chapter 4 VRAM budget equation, for a target concurrency
+# and context length.
+
+def recommend_vllm_config(
+    total_vram_gib: float,
+    weight_memory_gib: float,
+    target_concurrent_seqs: int,
+    context_length: int,
+    kv_bytes_per_token: float,
+    overhead_gib: float = 2.0,
+    safety_margin: float = 0.05,
+) -&gt; dict:
+    GIB = 1024 ** 3
+    required_kv_gib = (target_concurrent_seqs * context_length * kv_bytes_per_token) / GIB
+    required_total_gib = weight_memory_gib + required_kv_gib + overhead_gib
+
+    gpu_memory_utilization = min(0.97, (required_total_gib / total_vram_gib) + safety_margin)
+
+    return {
+        "required_kv_gib": round(required_kv_gib, 2),
+        "required_total_gib": round(required_total_gib, 2),
+        "recommended_gpu_memory_utilization": round(gpu_memory_utilization, 3),
+        "recommended_max_num_seqs": target_concurrent_seqs,
+        "fits_on_gpu": required_total_gib &lt;= total_vram_gib,
+    }
+
+
+if __name__ == "__main__":
+    config = recommend_vllm_config(
+        total_vram_gib=80.0,
+        weight_memory_gib=13.0,       # 7B model, fp16
+        target_concurrent_seqs=200,
+        context_length=2048,
+        kv_bytes_per_token=128 * 1024 / (1024 ** 3),  # 128 KiB in GiB
+    )
+    for key, value in config.items():
+        print(f"{key}: {value}")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What problem does PagedAttention primarily solve?
+                        <ol type="a"><li>Slow tokenization</li><li>Internal fragmentation from reserving contiguous KV cache memory for a worst-case sequence length</li><li>Model accuracy</li><li>Network latency</li></ol>
+                    </li>
+                    <li>What operating system concept is PagedAttention directly analogous to?
+                        <ol type="a"><li>Process scheduling</li><li>Virtual memory paging</li><li>File system journaling</li><li>Interrupt handling</li></ol>
+                    </li>
+                    <li>In continuous batching, when is a new waiting request admitted into the running batch?
+                        <ol type="a"><li>Only when every currently running sequence has fully finished</li><li>As soon as any sequence's slot frees up, at the next decoding iteration</li><li>Once per hour on a fixed schedule</li><li>Never - the batch size is fixed at startup</li></ol>
+                    </li>
+                    <li>What does copy-on-write block sharing optimize for?
+                        <ol type="a"><li>Faster tokenization</li><li>Sequences that share an identical prefix, avoiding redundant KV cache storage</li><li>GPU temperature</li><li>Network bandwidth between nodes</li></ol>
+                    </li>
+                    <li>Why must a credible serving benchmark report a full throughput-vs-latency curve rather than one number?
+                        <ol type="a"><li>It looks more professional</li><li>Latency behaves very differently at low load (compute-bound) versus near saturation (queueing-dominated)</li><li>Single numbers are not supported by benchmarking tools</li><li>Throughput cannot be measured directly</li></ol>
+                    </li>
+                    <li>What happens when vLLM runs out of free KV cache blocks mid-generation?
+                        <ol type="a"><li>The server crashes</li><li>It can preempt a lower-priority sequence via swapping or recomputation</li><li>All requests are silently dropped</li><li>It automatically adds more GPUs</li></ol>
+                    </li>
+                    <li>What problem does chunked prefill address?
+                        <ol type="a"><li>Slow tokenization of short prompts</li><li>A long prompt's prefill blocking the scheduler and delaying other sequences' decode steps</li><li>GPU overheating</li><li>Network latency between nodes</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Modify the offline batch example to report per-request generation time and compute the achieved tokens/sec across the whole batch.</li>
+                    <li>Extend the benchmarking harness to also record inter-token latency (ITL), not just TTFT and total latency.</li>
+                    <li>Write a small simulator (pure Python, no vLLM needed) that models naive fixed-batch scheduling vs. continuous batching given a list of (arrival_time, generation_length) tuples, and compares total makespan and average latency between the two strategies.</li>
+                    <li>Compute, for a given block size and a distribution of real generation lengths (e.g. sampled from a log-normal distribution), the expected internal fragmentation under PagedAttention using the formula from Mathematics.</li>
+                    <li>Extend <code>vllm_sizing.py</code> to also recommend a chunked-prefill chunk size given a target maximum worst-case delay to other concurrent sequences.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Deploy vLLM's OpenAI-compatible server locally with a small open-weight model and run the benchmarking harness at increasing request rates; identify the saturation "knee" empirically.</li>
+                    <li>Compare vLLM's measured throughput against a naive Hugging Face <code>generate()</code> loop under an identical heterogeneous-length request mix, and report the observed speedup alongside the theoretical estimate from Mathematics.</li>
+                    <li>Experiment with <code>gpu_memory_utilization</code> and <code>max_num_seqs</code> settings and measure their effect on both achievable concurrency and p99 latency.</li>
+                    <li>Measure the real TTFT impact of a long-document request on concurrent short-chat requests with chunked prefill enabled versus disabled, and compare to the estimate in Mathematics.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain PagedAttention and draw the analogy to operating system virtual memory explicitly.</li>
+                    <li>What is continuous batching, and how does it differ from fixed-window batching (Chapter 1)?</li>
+                    <li>Explain copy-on-write block sharing and when it provides the largest memory savings.</li>
+                    <li>What is the difference between time-to-first-token and inter-token latency, and why are they tracked separately?</li>
+                    <li>Why does a serving benchmark need to vary offered load rather than report a single latency number?</li>
+                    <li>What is chunked prefill, and how does it improve TTFT fairness in a mixed short/long request workload?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A service using naive batching shows highly variable per-request latency depending on which other requests happen to be in the same batch. Explain the root cause and how continuous batching addresses it.</li>
+                    <li>Your vLLM deployment's throughput is lower than expected despite plenty of free VRAM. What configuration knobs would you check first?</li>
+                    <li>You need to serve many requests that share a large, identical system prompt (a RAG context template, say). How would you exploit vLLM's memory model to reduce cost, and what would negate that benefit?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a serving setup that must support both a low-latency chat endpoint and a high-throughput batch summarization job on the same vLLM instance, and discuss the scheduling trade-offs.</li>
+                    <li>How would you decide the block size for PagedAttention, and what are the trade-offs of a smaller versus larger block size?</li>
+                    <li>Design an A/B benchmarking protocol to validate a new serving engine version does not regress p99 latency before rolling it out to production traffic.</li>
+                    <li>Design a mixed-traffic deployment that guarantees a latency SLO for short chat requests even when occasional long-document requests share the same GPU.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Benchmarking at a single, low request rate</td><td>Hides the queueing-dominated behavior that appears only near saturation, giving a falsely flattering picture</td><td>Sweep offered load and report the full throughput-vs-latency curve</td></tr>
+                        <tr><td>Reporting only average latency</td><td>Averages hide tail behavior; a service can have a good average and a terrible p99</td><td>Report p50/p90/p99 for both TTFT and total latency</td></tr>
+                        <tr><td>Confusing throughput and latency as the same optimization target</td><td>They trade off against each other via batch size and admission policy</td><td>Set an explicit latency SLO first, then maximize throughput within it</td></tr>
+                        <tr><td>Assuming <code>gpu_memory_utilization</code> should always be set to 1.0</td><td>Leaves no headroom for activation memory spikes and can cause OOM under bursty load</td><td>Leave a safety margin (commonly 0.85-0.95) and validate under real peak load</td></tr>
+                        <tr><td>Ignoring prefix sharing opportunities in prompt design</td><td>Redundant per-request system prompts miss the copy-on-write memory savings vLLM offers for free</td><td>Structure prompts so common prefixes are byte-identical across requests when possible</td></tr>
+                        <tr><td>Treating vLLM's default settings as correct for every workload</td><td>Defaults are tuned for a general case, not necessarily your context-length or concurrency profile</td><td>Tune <code>max_model_len</code>, <code>max_num_seqs</code>, and memory utilization against your actual traffic</td></tr>
+                        <tr><td>Not accounting for preemption/recomputation cost under sustained overload</td><td>Under sustained memory pressure, repeated preemption and recompute can degrade effective throughput significantly</td><td>Monitor preemption rate as a signal the deployment is undersized, not just queue depth</td></tr>
+                        <tr><td>Disabling or ignoring chunked prefill on a mixed short/long workload</td><td>Long-document requests can noticeably degrade TTFT for every other concurrent short request</td><td>Enable chunked prefill and size chunk count against a target worst-case delay</td></tr>
+                        <tr><td>Sizing <code>gpu_memory_utilization</code> and <code>max_num_seqs</code> by trial and error alone</td><td>Wastes engineering time re-deriving what the Chapter 4 VRAM budget equation already predicts</td><td>Compute recommended settings from the VRAM budget equation, then validate empirically</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                     vLLM CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────┤
+│  PagedAttention = virtual memory paging, applied to KV cache│
+│  Fixed-size blocks, per-sequence block table, on-demand alloc│
+│  Naive alloc: reserve for MAX length -&gt; massive waste       │
+│  Paged alloc: allocate as-needed -&gt; ~90%+ utilization        │
+│  Continuous batching = per-ITERATION scheduling, not         │
+│    per-fixed-batch - slots reused the instant they free      │
+│  Copy-on-write: shared prefixes stored ONCE until divergence │
+│  Preemption: swap-out or recompute under memory pressure     │
+│  Benchmark: sweep offered load, report FULL curve, TTFT+ITL │
+│  TTFT = time to first token; ITL = time between tokens       │
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>PagedAttention block size and memory utilization tuned to workload</li>
+                    <li>Continuous batching confirmed active (default in vLLM, verify config)</li>
+                    <li>Shared prompt prefixes structured to be byte-identical where possible</li>
+                    <li>Benchmarks sweep offered load and report p50/p99 TTFT and ITL separately</li>
+                    <li>Preemption rate monitored as an early sign of undersized capacity</li>
+                    <li>Server configuration (<code>max_model_len</code>, <code>max_num_seqs</code>) matches real traffic profile</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - GPU Serving</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - TensorRT-LLM &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

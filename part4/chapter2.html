@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 2: Supervised Learning - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 4: Machine Learning</h3>
                 <ul>
@@ -150,8 +153,8 @@ REGRESSION: fit a line through points        CLASSIFICATION: fit a boundary betw
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Milestone</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -213,10 +216,10 @@ REGRESSION: fit a line through points        CLASSIFICATION: fit a boundary betw
                 <p>In practice, supervised learning is not just "call <code>.fit()</code>" — it is a pipeline with distinct, ordered stages:</p>
 
                 <div class="ascii-diagram">
-1. Collect & label raw data
+1. Collect &amp; label raw data
         │
         ▼
-2. Clean & preprocess (missing values, encoding, scaling)
+2. Clean &amp; preprocess (missing values, encoding, scaling)
         │
         ▼
 3. Split into train / validation / test sets
@@ -234,7 +237,7 @@ REGRESSION: fit a line through points        CLASSIFICATION: fit a boundary betw
 7. Test: report final, unbiased performance on the held-out test set
         │
         ▼
-8. Deploy & monitor for data drift
+8. Deploy &amp; monitor for data drift
                 </div>
 
                 <h3>Train / Validation / Test Split</h3>
@@ -244,9 +247,9 @@ REGRESSION: fit a line through points        CLASSIFICATION: fit a boundary betw
                 <table>
                     <thead>
                         <tr>
-                            <th>Split</th>
-                            <th>Typical Size</th>
-                            <th>Purpose</th>
+                            <th scope="col">Split</th>
+                            <th scope="col">Typical Size</th>
+                            <th scope="col">Purpose</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -401,9 +404,9 @@ Elastic Net:    L = MSE(w) + λ₁ Σⱼ |wⱼ| + λ₂ Σⱼ wⱼ²
                 <table>
                     <thead>
                         <tr>
-                            <th>Symptom</th>
-                            <th>Diagnosis</th>
-                            <th>Typical Fix</th>
+                            <th scope="col">Symptom</th>
+                            <th scope="col">Diagnosis</th>
+                            <th scope="col">Typical Fix</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -579,7 +582,7 @@ X = rng.randn(300, 2)
 y_reg = 2.0 * X[:, 0] - 1.5 * X[:, 1] + rng.randn(300) * 0.5
 
 # Classification target: discrete (threshold the same signal)
-y_clf = (2.0 * X[:, 0] - 1.5 * X[:, 1] > 0).astype(int)
+y_clf = (2.0 * X[:, 0] - 1.5 * X[:, 1] &gt; 0).astype(int)
 
 X_train, X_test, yr_train, yr_test = train_test_split(X, y_reg, test_size=0.25, random_state=0)
 _, _, yc_train, yc_test = train_test_split(X, y_clf, test_size=0.25, random_state=0)
@@ -595,15 +598,15 @@ print("Classification probabilities:", clf.predict_proba(X_test[:3]))
                 <h3>3. Implementing Mean Squared Error and Cross-Entropy from Scratch</h3>
                 <pre><code>import numpy as np
 
-def mse_loss(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+def mse_loss(y_true: np.ndarray, y_pred: np.ndarray) -&gt; float:
     """Mean Squared Error for regression."""
     return np.mean((y_true - y_pred) ** 2)
 
-def mae_loss(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+def mae_loss(y_true: np.ndarray, y_pred: np.ndarray) -&gt; float:
     """Mean Absolute Error for regression."""
     return np.mean(np.abs(y_true - y_pred))
 
-def binary_cross_entropy(y_true: np.ndarray, y_pred_proba: np.ndarray, eps: float = 1e-15) -> float:
+def binary_cross_entropy(y_true: np.ndarray, y_pred_proba: np.ndarray, eps: float = 1e-15) -&gt; float:
     """Binary cross-entropy (log loss) for classification."""
     y_pred_proba = np.clip(y_pred_proba, eps, 1 - eps)  # avoid log(0)
     return -np.mean(
@@ -638,7 +641,7 @@ def gradient_descent_linear_regression(X, y, lr=0.05, n_iters=1000):
         grad_w = (2 / n_samples) * (X.T @ error)
         grad_b = (2 / n_samples) * np.sum(error)
 
-        # Parameter update: theta <- theta - lr * gradient
+        # Parameter update: theta &lt;- theta - lr * gradient
         w -= lr * grad_w
         b -= lr * grad_b
 
@@ -671,7 +674,7 @@ y = np.sin(X).squeeze() + rng.randn(120) * 0.15
 
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=7)
 
-print(f"{'max_depth':>10} {'train_mse':>12} {'test_mse':>12}")
+print(f"{'max_depth':&gt;10} {'train_mse':&gt;12} {'test_mse':&gt;12}")
 for depth in [1, 2, 3, 5, 8, 12, None]:
     model = DecisionTreeRegressor(max_depth=depth, random_state=7)
     model.fit(X_train, y_train)
@@ -679,7 +682,7 @@ for depth in [1, 2, 3, 5, 8, 12, None]:
     train_mse = mean_squared_error(y_train, model.predict(X_train))
     test_mse = mean_squared_error(y_test, model.predict(X_test))
     label = depth if depth is not None else "None (full)"
-    print(f"{str(label):>10} {train_mse:12.4f} {test_mse:12.4f}")
+    print(f"{str(label):&gt;10} {train_mse:12.4f} {test_mse:12.4f}")
 
 # As depth grows: train_mse keeps falling (memorization),
 # test_mse falls then rises again -- the overfitting inflection point.
@@ -714,7 +717,7 @@ for name, model in [
 ]:
     model.fit(X_train_s, y_train)
     test_mse = mean_squared_error(y_test, model.predict(X_test_s))
-    n_nonzero = np.sum(np.abs(model.coef_) > 1e-3)
+    n_nonzero = np.sum(np.abs(model.coef_) &gt; 1e-3)
     print(f"{name:18s} test_mse={test_mse:.3f}  nonzero_coefs={n_nonzero}/{n_features}")
 </code></pre>
 
@@ -821,13 +824,14 @@ print(classification_report(y_test, y_pred, digits=3))
                             <li>The learning rate schedule</li>
                         </ol>
                     </li>
-                    <li>L1 regularization (Lasso) is notable because it:</li>
+                    <li>L1 regularization (Lasso) is notable because it:
                     <ol type="a">
                         <li>Always increases variance</li>
                         <li>Can shrink coefficients exactly to zero, performing feature selection</li>
                         <li>Only works for classification problems</li>
                         <li>Requires no hyperparameter tuning</li>
                     </ol>
+                    </li>
                     <li>What is the purpose of a validation set, distinct from the test set?
                         <ol type="a">
                             <li>To train the final production model</li>
@@ -932,9 +936,9 @@ X_train, X_test, y_train, y_test = train_test_split(X_scaled, y, test_size=0.2)<
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1002,23 +1006,23 @@ SUPERVISED LEARNING CHEAT SHEET
 ================================
 
 CORE IDEA:
-Learn f(x) -> y from labeled pairs (x, y), generalize to new x
+Learn f(x) -&gt; y from labeled pairs (x, y), generalize to new x
 
 TASK TYPES:
-• Regression      -> continuous y     -> loss: MSE, MAE
-• Classification  -> discrete y       -> loss: Cross-Entropy, Hinge
+• Regression      -&gt; continuous y     -&gt; loss: MSE, MAE
+• Classification  -&gt; discrete y       -&gt; loss: Cross-Entropy, Hinge
 
 DATA SPLITS:
-train (fit params) -> validation (tune hyperparams) -> test (final score, once)
+train (fit params) -&gt; validation (tune hyperparams) -&gt; test (final score, once)
 
 BIAS-VARIANCE:
-  high bias      = underfitting = simple model  = high train & test error
+  high bias      = underfitting = simple model  = high train &amp; test error
   high variance  = overfitting  = complex model = low train, high test error
   Error = Bias^2 + Variance + Irreducible noise
 
 REGULARIZATION:
-  L2 (Ridge)  -> shrinks weights smoothly
-  L1 (Lasso)  -> can zero out weights (feature selection)
+  L2 (Ridge)  -&gt; shrinks weights smoothly
+  L1 (Lasso)  -&gt; can zero out weights (feature selection)
 
 KEY SKLEARN CALLS:
 train_test_split(X, y, test_size, random_state, stratify)

@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: Kubernetes - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Kubernetes</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Kubernetes</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>Chapter 2 gave us a portable, reproducible unit — a container image. But running one container by hand with <code>docker run</code> does not answer the questions a real production service needs answered continuously: which physical machine should this container run on, what happens when that machine dies, how do ten identical replicas share incoming traffic, how does the system know a replica is unhealthy and needs replacing, and how do you roll out a new model version without downtime? <strong>Kubernetes</strong> (often abbreviated <strong>k8s</strong>) is a container <strong>orchestrator</strong>: a system that continuously reconciles the actual state of a cluster of machines against a <em>desired state</em> you declare, and keeps doing so forever.</p>
+
+                <p>The core mental model is <strong>declarative reconciliation</strong>. You do not tell Kubernetes "start 3 containers now." You tell it "I want 3 replicas of this container running, always" by writing that desired state into an object (a <strong>Deployment</strong>), and a control loop — the <strong>controller</strong> — continuously compares the desired state to the observed state of the cluster and takes action to close any gap: if a node dies and takes a replica with it, the controller notices the replica count dropped to 2 and schedules a new one, with no human intervention.</p>
+
+                <p>The building blocks this chapter covers, in the order they compose:</p>
+                <ul>
+                    <li><strong>Pod</strong> — the smallest deployable unit: one or more containers that share network and storage, scheduled together onto one node.</li>
+                    <li><strong>Deployment</strong> — declares a desired number of identical pod replicas from one pod template, and manages rolling updates between versions.</li>
+                    <li><strong>Service</strong> — a stable network identity (a fixed DNS name and virtual IP) that load-balances traffic across whichever pods currently match a label selector, even as pods are replaced.</li>
+                    <li><strong>HorizontalPodAutoscaler (HPA)</strong> — adjusts the replica count of a Deployment automatically based on observed metrics (CPU, memory, or custom metrics like GPU utilization or queue depth).</li>
+                    <li><strong>Resource requests/limits</strong> — declare how much CPU, memory, and GPU each pod needs and may consume, which the scheduler uses to place pods and the kernel uses to enforce boundaries.</li>
+                    <li><strong>GPU scheduling</strong> — Kubernetes treats GPUs as a schedulable, non-shareable resource (<code>nvidia.com/gpu</code>) via a device plugin, extending the same declarative model to accelerator hardware.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Kubernetes never "runs your container" directly in the way <code>docker run</code> does. You declare the state you want; a set of independent controllers, each watching a narrow slice of the cluster's state, continuously nudges reality toward that declaration. Deployment failures, node crashes, and traffic shifts are all handled by the same reconciliation loop, not by special-cased scripts.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Imagine a factory floor manager whose only job is to keep exactly 5 identical assembly stations running, all day, forever, without being told to do so more than once. If a station breaks down, the manager notices the count is 4 and starts a replacement. If a new, better assembly instruction sheet is issued, the manager retires old stations one at a time and starts new ones with the updated sheet, careful never to drop below a minimum number of working stations at once. That manager never "runs" the stations personally — they compare a clipboard (desired state: 5 stations, this instruction sheet) against what they observe on the floor (actual state) and take the smallest action that closes the gap. This is exactly what a Kubernetes <strong>Deployment controller</strong> does for your pods.</p>
+
+                <p>The second intuition to build is about the <strong>Service</strong> as a fixed reception desk, not the workers behind it. Clients never call an individual pod directly — pods are ephemeral, they come and go, their IP addresses change every time they are replaced. Clients call the Service's stable name; the Service maintains, behind the scenes, the current list of healthy pod IPs and forwards each request to one of them. This indirection is what makes rolling updates possible without clients ever noticing a pod was swapped.</p>
+
+                <div class="ascii-diagram">
+Desired state (you declare this once):
+  Deployment: "inference-service", replicas=3, image=myimg:v2
+
+Actual state (Kubernetes continuously reconciles toward the above):
+
+  t=0    [pod-a v1] [pod-b v1] [pod-c v1]      &lt;- observed: 3/3, matches old desired
+  t=1    you update image to v2 in the Deployment spec
+  t=2    [pod-a v1] [pod-b v1] [pod-c v1] [pod-d v2]   &lt;- new pod created
+  t=3    [pod-a v1] [pod-b v1] [pod-d v2]                &lt;- old pod terminated
+  t=4    [pod-a v1] [pod-e v2] [pod-d v2]
+  t=5    [pod-f v2] [pod-e v2] [pod-d v2]                &lt;- 3/3, now matches new desired
+
+  At every step, the Service keeps routing only to CURRENTLY READY pods.
+  Clients never see the individual pod churn above.
+                </div>
+
+                <p>The GPU intuition is different from CPU/memory: a GPU cannot be sliced fractionally the way CPU can (without special multi-instance GPU hardware support). If a pod requests <code>nvidia.com/gpu: 1</code>, the scheduler finds a node with at least one <em>whole</em>, currently unclaimed GPU and binds that exact device to that exact pod for its entire lifetime — no other pod can touch it, even if the workload is using 5% of its capacity.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2003&ndash;2004</td><td>Google's internal cluster manager Borg begins running most of Google's production workloads, motivating a public equivalent years later</td></tr>
+                        <tr><td>2014</td><td>Google open-sources <strong>Kubernetes</strong>, distilling lessons from Borg into a general-purpose orchestrator</td></tr>
+                        <tr><td>2015</td><td>Kubernetes 1.0 ships; Google donates the project to the newly formed Cloud Native Computing Foundation (CNCF)</td></tr>
+                        <tr><td>2016</td><td>StatefulSets and DaemonSets added, extending the model beyond stateless replica sets</td></tr>
+                        <tr><td>2017</td><td>NVIDIA's device plugin framework lands, letting Kubernetes schedule GPUs as a first-class resource (<code>nvidia.com/gpu</code>)</td></tr>
+                        <tr><td>2018</td><td>Kubernetes becomes the CNCF's first project to graduate; adoption becomes the industry default for container orchestration</td></tr>
+                        <tr><td>2020</td><td>Managed Kubernetes (EKS, GKE, AKS) with managed GPU node pools becomes standard for ML teams, removing most cluster-operations burden</td></tr>
+                        <tr><td>2022&ndash;2023</td><td>Custom metrics autoscaling (KEDA and custom HPA metrics) becomes common for scaling on queue depth and GPU utilization rather than CPU alone, driven by LLM serving workloads</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>Dynamic Resource Allocation (DRA) and GPU time-slicing/MIG-aware scheduling mature, addressing the "whole GPU per pod" limitation for smaller inference workloads</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Kubernetes is Greek for "helmsman" or "pilot" — the person who steers a ship. The project's seven-spoked wheel logo is a nod to this, and the common abbreviation "k8s" simply counts the eight letters between the "k" and the "s" in "Kubernetes."</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Deployments and rolling updates for a stateful GPU workload</h3>
+                <p>A Deployment's default rolling update strategy replaces pods incrementally, controlled by two parameters: <code>maxUnavailable</code> (how many pods can be down at once during the rollout) and <code>maxSurge</code> (how many extra pods above the desired count can exist temporarily). For a stateless web service, the defaults (25% each) are usually fine. For a GPU-backed inference workload, both parameters need more thought:</p>
+                <ul>
+                    <li><strong>GPU capacity is scarce and expensive</strong> — a large <code>maxSurge</code> means temporarily needing extra GPU nodes just for the rollout window, which may not even be available in the cluster.</li>
+                    <li><strong>Model loading is slow</strong> — a new pod is not truly "ready" the instant its container starts; it must load potentially tens of gigabytes of weights onto the GPU first. The readiness probe (Chapter 1) must reflect this, or the rollout will route traffic to a pod that isn't actually able to serve yet.</li>
+                    <li><strong>In-flight requests must drain</strong> — combined with Chapter 1's graceful shutdown, <code>terminationGracePeriodSeconds</code> must be long enough for a generation in progress to finish before Kubernetes force-kills the old pod.</li>
+                </ul>
+                <p>A common, safer pattern for GPU inference is <code>maxUnavailable: 0, maxSurge: 1</code> — never drop below the desired serving capacity, and bring up exactly one new (GPU-consuming) pod at a time, waiting for it to pass readiness before proceeding to the next.</p>
+
+                <h3>Resource requests and limits</h3>
+                <p>A <strong>request</strong> is what the scheduler guarantees is reserved for a pod on its node — it is the number used for bin-packing decisions. A <strong>limit</strong> is the hard ceiling the kernel enforces at runtime — exceeding a memory limit gets a pod's container killed (OOMKilled); exceeding a CPU limit gets the process throttled, not killed. For GPU resources specifically, request and limit must be set to the <em>same</em> integer value — Kubernetes does not support fractional or "bursting" GPU allocation without additional device-plugin extensions, because the underlying resource is not divisible by the default scheduler.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Resource</th><th scope="col">Divisible?</th><th scope="col">Behavior at limit</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>CPU</td><td>Yes (millicores)</td><td>Throttled, not killed</td></tr>
+                        <tr><td>Memory</td><td>Yes (bytes)</td><td>Process OOM-killed</td></tr>
+                        <tr><td><code>nvidia.com/gpu</code></td><td>No (whole units only, by default)</td><td>Pod simply cannot be scheduled if unavailable; no partial allocation</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>GPU node scheduling</h3>
+                <p>For the scheduler to place GPU-requesting pods only on GPU-equipped nodes, three things must be true: the NVIDIA device plugin DaemonSet must be running on every GPU node (it advertises <code>nvidia.com/gpu</code> capacity to the API server), the pod spec must request that resource explicitly, and — usually — the GPU nodes are tainted so that non-GPU workloads cannot accidentally land on and waste expensive GPU capacity, with GPU pods carrying a matching toleration.</p>
+
+                <h3>HorizontalPodAutoscaler for GPU inference</h3>
+                <p>The default HPA scales on CPU or memory utilization, which is a poor signal for GPU-bound inference — a pod can be at 100% GPU utilization while its CPU sits at 5%. Production LLM serving typically scales on one of: GPU utilization (via a custom metrics pipeline reading from <code>nvidia-smi</code> or DCGM exporters), request queue depth (the signal introduced mathematically in Chapter 1), or requests-per-second per pod. Scaling on queue depth is usually preferred because it is a leading indicator of saturation, whereas GPU utilization can stay near 100% even when the service is comfortably keeping up.</p>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>Autoscaling a GPU workload is fundamentally slower than autoscaling a stateless CPU web service. A new replica needs a GPU node available (which may itself require the cluster autoscaler to provision a new physical node — minutes), an image pull (Chapter 2 — minutes if not cached), and a model load onto the GPU (seconds to minutes depending on size). Total scale-up latency for a GPU inference service is routinely 2-10 minutes, not the seconds typical of a stateless HTTP service. Capacity planning must account for this lag, often by keeping a warm buffer of ready replicas rather than scaling reactively from zero.</p>
+                </div>
+
+                <h3>PodDisruptionBudgets and voluntary disruptions</h3>
+                <p>Kubernetes distinguishes <strong>voluntary disruptions</strong> — a node drain for maintenance, a cluster upgrade, a manual scale-down — from <strong>involuntary disruptions</strong> — a node crashing, an out-of-memory kill. A <strong>PodDisruptionBudget (PDB)</strong> lets an operator declare a floor (<code>minAvailable</code>) or ceiling (<code>maxUnavailable</code>) on how many pods of a Deployment may be voluntarily disrupted at once; Kubernetes' eviction API respects this budget, refusing to evict a pod if doing so would violate it. For a GPU inference service specifically, a PDB is what prevents a routine node maintenance operation from accidentally draining every replica of a service at once just because they all happen to live on nodes being maintained together.</p>
+
+                <h3>StatefulSets vs. Deployments for GPU workloads</h3>
+                <p>Most stateless inference services are correctly modeled as Deployments (Chapter 3's running example): any replica can serve any request, and pod identity does not matter. A <strong>StatefulSet</strong> is used instead when pod identity, stable network naming, or ordered, sequential rollout genuinely matters — for example, a distributed inference setup where each pod holds one shard of a tensor-parallel model (Chapter 4) and must always come back with the same identity and the same peer addresses after a restart, since the tensor-parallel communication group depends on knowing exactly which pod holds which shard.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>HPA target replica calculation</h3>
+                <p>The standard HPA algorithm computes the desired replica count from the ratio of current metric value to target metric value:</p>
+                <div class="math">
+desiredReplicas = ceil( currentReplicas &times; ( currentMetricValue / targetMetricValue ) )
+
+Example (metric = average queue depth per pod):
+  currentReplicas    = 4
+  currentMetricValue = 18   (avg requests queued per pod)
+  targetMetricValue  = 5    (desired queue depth per pod)
+
+  desiredReplicas = ceil( 4 &times; (18 / 5) ) = ceil(14.4) = 15
+                </div>
+                <p>Kubernetes applies stabilization windows and scale-up/scale-down rate limits on top of this raw calculation specifically to avoid flapping — scaling up and down repeatedly in response to noisy, short-lived metric spikes.</p>
+
+                <h3>Rollout timing under maxUnavailable / maxSurge constraints</h3>
+                <p>For <code>N</code> desired replicas, <code>maxSurge = s</code>, <code>maxUnavailable = u</code>, and per-pod time-to-ready <code>t_ready</code> (dominated by model load time for a GPU workload), the number of sequential rollout batches is approximately:</p>
+                <div class="math">
+batches ≈ ceil( N / max(s, u, 1) )
+
+Total rollout time ≈ batches &times; t_ready
+
+Example: N=10 replicas, maxSurge=1, maxUnavailable=0, t_ready=90s
+  batches ≈ ceil(10 / 1) = 10
+  total rollout time ≈ 10 &times; 90s = 900s = 15 minutes
+
+Compare maxSurge=3 (if 3 extra GPUs are available in the cluster):
+  batches ≈ ceil(10 / 3) = 4
+  total rollout time ≈ 4 &times; 90s = 360s = 6 minutes
+                </div>
+                <p>This is the quantitative version of the trade-off in Engineering: a larger <code>maxSurge</code> shortens rollout time linearly but requires proportionally more spare GPU capacity to exist in the cluster at rollout time.</p>
+
+                <h3>Bin-packing and GPU fragmentation</h3>
+                <p>Because GPUs are indivisible resources in the default scheduling model, a node with 8 GPUs where 7 are allocated to various pods and 1 is free can only schedule a pod requesting exactly 1 GPU — a pod requesting 2 cannot be placed there even though 1/8 of the node's total GPU capacity sits idle. Across many nodes, this leads to fragmentation where the sum of free GPUs across the cluster is nonzero but no single node has enough contiguous free GPUs for a multi-GPU pod (relevant to tensor-parallel serving in Chapters 4-6):</p>
+                <div class="math">
+total_free_GPUs = Σ free_i  over all nodes i
+
+schedulable(pod requiring k GPUs) requires:
+  ∃ node i such that free_i ≥ k
+
+NOT simply: total_free_GPUs ≥ k
+                </div>
+
+                <h3>PodDisruptionBudget headroom during maintenance</h3>
+                <p>Given <code>N</code> total replicas and a PDB with <code>minAvailable = m</code>, the maximum number of pods that can be voluntarily evicted at once (e.g. during a rolling node maintenance operation) is bounded:</p>
+                <div class="math">
+max_voluntary_evictions_at_once = N - m
+
+Example: N=6 replicas, minAvailable=4
+  max_voluntary_evictions_at_once = 6 - 4 = 2
+
+If a maintenance operation needs to drain 5 nodes, each holding one
+replica, and only 2 evictions are allowed at a time:
+  drain_batches ≈ ceil(5 / 2) = 3
+
+  The maintenance operation is forced to proceed in at least 3
+  sequential batches, respecting the PDB at every step - this is
+  the mechanism, not just a policy statement, that protects serving
+  capacity during routine cluster operations.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The object hierarchy</h3>
+                <div class="ascii-diagram">
+Deployment "inference-service"  (desired: replicas=3, image=v2)
+  │
+  │ manages via a ReplicaSet
+  ▼
+┌─────────┐   ┌─────────┐   ┌─────────┐
+│  Pod A  │   │  Pod B  │   │  Pod C  │      each pod: 1 container,
+│ 1 GPU   │   │ 1 GPU   │   │ 1 GPU   │      1 GPU claimed for its life
+└────┬────┘   └────┬────┘   └────┬────┘
+     │             │             │
+     └─────────────┼─────────────┘
+                    │  label selector: app=inference-service
+                    ▼
+           ┌─────────────────────┐
+           │  Service (ClusterIP) │   stable DNS name + virtual IP
+           │  inference-service   │   load-balances across READY pods only
+           └───────────┬───────────┘
+                        │
+                clients call the Service,
+                never an individual pod IP
+                </div>
+
+                <h3>2. Rolling update sequence (maxSurge=1, maxUnavailable=0)</h3>
+                <div class="ascii-diagram">
+step 0:  [v1][v1][v1]                       ready: 3/3 (all v1)
+step 1:  [v1][v1][v1][v2*]                  new pod starting (surge +1)
+step 2:  [v1][v1][v1][v2 READY]             v2 passes readiness probe
+step 3:  [v1][v1][v2]                       one v1 terminated (drains first)
+step 4:  [v1][v1][v2][v2*]                  next surge pod starts
+step 5:  [v1][v2][v2]                       ... repeats until all v1 gone
+step N:  [v2][v2][v2]                       ready: 3/3 (all v2)
+
+  At every step: never fewer than 3 READY pods (maxUnavailable=0)
+                  never more than 1 EXTRA pod   (maxSurge=1)
+                </div>
+
+                <h3>3. GPU device plugin advertising capacity</h3>
+                <div class="ascii-diagram">
+GPU Node
+┌──────────────────────────────────────────────┐
+│  NVIDIA device plugin (DaemonSet)              │
+│    discovers 8 physical GPUs                   │
+│    advertises to API server:                    │
+│      capacity: nvidia.com/gpu = 8               │
+├──────────────────────────────────────────────┤
+│  kubelet reports node capacity to scheduler     │
+└──────────────────────────────────────────────┘
+                    │
+                    ▼
+    Scheduler sees: node has 8 GPUs, 5 currently
+    allocated to other pods, 3 free.
+    A pod requesting nvidia.com/gpu: 2 CAN be
+    placed here (3 &gt;= 2).
+    A pod requesting nvidia.com/gpu: 4 CANNOT
+    (3 &lt; 4), even on an otherwise idle cluster
+    if no single node has 4 free.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Readiness gating a rollout</h3>
+                <p>A new pod's container process starts in 2 seconds, but the model takes 75 seconds to load onto the GPU. If the readiness probe only checks "is the process listening on port 8000" (as many default templates do), Kubernetes will consider the pod ready at 2 seconds and start routing traffic to it — 73 seconds before it can actually serve a request. The correct readiness probe hits <code>/readyz</code> (Chapter 1), which only returns 200 once the model is fully loaded.</p>
+
+                <h3>Example 2: Requests vs. limits for a GPU pod</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Resource</th><th scope="col">Request</th><th scope="col">Limit</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>CPU</td><td>2 cores</td><td>4 cores</td></tr>
+                        <tr><td>Memory</td><td>16Gi</td><td>20Gi</td></tr>
+                        <tr><td><code>nvidia.com/gpu</code></td><td>1</td><td>1 (must equal request)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 3: HPA scale-up lag on a GPU service</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Stage</th><th scope="col">Approx. time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>HPA detects queue depth exceeds target, decides to scale</td><td>~15-30s (metric polling interval + stabilization)</td></tr>
+                        <tr><td>Cluster autoscaler provisions a new GPU node (if none free)</td><td>2-5 min</td></tr>
+                        <tr><td>Image pull on the new node (Chapter 2)</td><td>10s (cached base) - 4 min (cold)</td></tr>
+                        <tr><td>Model load onto GPU</td><td>30s - 3 min depending on size</td></tr>
+                        <tr><td><strong>Total time to added capacity</strong></td><td><strong>3-10+ minutes</strong></td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 4: PDB-constrained node drain</h3>
+                <p>A cluster runs 6 replicas of an inference service, one per GPU node, with a PDB set to <code>minAvailable: 4</code>. An operator needs to drain all 6 nodes for a driver upgrade. Kubernetes' eviction API allows at most 2 pods to be evicted at any moment (6 - 4 = 2, per the Mathematics formula), forcing the drain into at least 3 sequential batches — protecting the service from ever dropping below 4 available replicas, even though the operator only asked to "drain all 6 nodes," not to manage the batching manually.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Kubernetes as a thermostat, not a light switch</h3>
+                <p>A light switch is imperative: you flip it, it does exactly that one action, and it has no memory or opinion afterward. A thermostat is declarative: you set a target temperature, and it continuously checks the room and turns the heater on or off to keep converging toward that target, indefinitely, without you touching it again. A Kubernetes Deployment is a thermostat for pod count and pod version, not a light switch you flip once.</p>
+
+                <h3>2. Service as a company's main phone number</h3>
+                <p>Employees (pods) come and go — they get promoted, transferred, or leave, and their personal desk extensions change constantly. The company's main published phone number (the Service) never changes; the receptionist behind it always routes your call to whoever is currently available and qualified to help, without you ever needing to know who that is today.</p>
+
+                <h3>3. GPU scheduling as reserving a whole conference room</h3>
+                <p>CPU and memory scheduling is like reserving desks in an open-plan office — you can book exactly the amount of space you need, down to a fraction of a desk if the system allows it. GPU scheduling (by default) is like reserving a conference room: you cannot book "40% of a conference room" — you either get the whole room for your meeting's duration, or you wait for a different whole room to free up.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Deployment for a GPU inference service</h3>
+                <pre><code># deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference-service
+  labels:
+    app: inference-service
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0    # never drop below desired serving capacity
+      maxSurge: 1          # bring up exactly one extra GPU pod at a time
+  selector:
+    matchLabels:
+      app: inference-service
+  template:
+    metadata:
+      labels:
+        app: inference-service
+    spec:
+      # Only schedule onto nodes tainted for GPU workloads.
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Exists"
+          effect: "NoSchedule"
+      nodeSelector:
+        cloud.provider/gpu-type: "a100"
+
+      # Give an in-flight generation time to finish before force-kill.
+      terminationGracePeriodSeconds: 60
+
+      containers:
+        - name: inference
+          image: registry.example.com/inference-service:v2.3.0
+          ports:
+            - containerPort: 8000
+          resources:
+            requests:
+              cpu: "2"
+              memory: "16Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: "20Gi"
+              nvidia.com/gpu: "1"      # must equal request for GPUs
+          volumeMounts:
+            - name: model-weights
+              mountPath: /models
+              readOnly: true
+
+          # Liveness: is the process alive, independent of model state.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+
+          # Readiness: is the model actually loaded and able to serve.
+          # Long initialDelaySeconds/failureThreshold accounts for
+          # multi-minute weight loading onto the GPU.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 60      # up to 5 min for cold model load
+
+      volumes:
+        - name: model-weights
+          persistentVolumeClaim:
+            claimName: model-weights-pvc
+</code></pre>
+
+                <h3>2. Service exposing the Deployment</h3>
+                <pre><code># service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference-service
+spec:
+  type: ClusterIP
+  selector:
+    app: inference-service     # routes ONLY to pods matching this label
+                                # AND currently passing readinessProbe
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
+</code></pre>
+
+                <h3>3. HorizontalPodAutoscaler on queue depth (custom metric)</h3>
+                <pre><code># hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: inference-service-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: inference-service
+  minReplicas: 3          # warm buffer: never scale to zero for a
+                           # latency-sensitive GPU service (see Chapter 4)
+  maxReplicas: 20
+  metrics:
+    - type: Pods
+      pods:
+        metric:
+          name: inference_queue_depth   # exported by the app (Chapter 7)
+        target:
+          type: AverageValue
+          averageValue: "5"             # target: 5 queued requests / pod
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30    # react reasonably fast to load
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60             # add at most 2 pods per minute
+    scaleDown:
+      stabilizationWindowSeconds: 300   # scale down slowly to avoid
+      policies:                         # flapping under bursty traffic
+        - type: Pods
+          value: 1
+          periodSeconds: 120
+</code></pre>
+
+                <h3>4. Reading pod status programmatically (for a deploy verification script)</h3>
+                <pre><code># verify_rollout.py - poll pod readiness during a deploy and fail
+# fast if the rollout stalls, rather than waiting for kubectl's
+# own timeout.
+import subprocess
+import sys
+import time
+import json
+
+DEPLOYMENT = "inference-service"
+NAMESPACE = "default"
+TIMEOUT_S = 900
+POLL_INTERVAL_S = 10
+
+
+def get_deployment_status() -&gt; dict:
+    out = subprocess.check_output([
+        "kubectl", "get", "deployment", DEPLOYMENT,
+        "-n", NAMESPACE, "-o", "json",
+    ])
+    return json.loads(out)
+
+
+def main():
+    start = time.monotonic()
+    while time.monotonic() - start &lt; TIMEOUT_S:
+        status = get_deployment_status()["status"]
+        desired = status.get("replicas", 0)
+        updated = status.get("updatedReplicas", 0)
+        available = status.get("availableReplicas", 0)
+
+        print(f"desired={desired} updated={updated} available={available}")
+
+        if desired == updated == available and desired &gt; 0:
+            print("rollout complete: all replicas updated and available")
+            sys.exit(0)
+
+        time.sleep(POLL_INTERVAL_S)
+
+    print(f"ERROR: rollout did not complete within {TIMEOUT_S}s", file=sys.stderr)
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+</code></pre>
+
+                <h3>5. PodDisruptionBudget for the inference service</h3>
+                <p>Guarantees a floor on available replicas during voluntary disruptions (node drains, cluster upgrades), independent of the rolling-update settings in <code>deployment.yaml</code> above, which only govern the service's own rollouts.</p>
+                <pre><code># pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: inference-service-pdb
+spec:
+  minAvailable: 4          # never voluntarily evict below 4 available pods
+  selector:
+    matchLabels:
+      app: inference-service
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the smallest deployable unit in Kubernetes?
+                        <ol type="a"><li>Container</li><li>Pod</li><li>Node</li><li>Deployment</li></ol>
+                    </li>
+                    <li>Why must a GPU resource request equal its limit in a pod spec?
+                        <ol type="a"><li>Kubernetes requires all resources to have equal request/limit</li><li>GPUs are not divisible by the default scheduler; there is no concept of "bursting" a GPU allocation</li><li>It is a security requirement</li><li>It is not actually required</li></ol>
+                    </li>
+                    <li>What does a Service provide that individual pods do not?
+                        <ol type="a"><li>More CPU</li><li>A stable network identity that load-balances across currently ready pods</li><li>Automatic GPU allocation</li><li>Persistent storage</li></ol>
+                    </li>
+                    <li>Setting <code>maxUnavailable: 0</code> and <code>maxSurge: 1</code> during a rolling update means:
+                        <ol type="a"><li>Two extra pods are always created</li><li>Serving capacity never drops below desired count, and exactly one extra pod exists at a time during rollout</li><li>The rollout happens instantly</li><li>Old pods are all killed immediately</li></ol>
+                    </li>
+                    <li>Why is CPU utilization often a poor autoscaling signal for GPU inference workloads?
+                        <ol type="a"><li>Kubernetes cannot measure CPU at all</li><li>A pod can be GPU-saturated while CPU usage stays low, so CPU does not reflect true load</li><li>CPU metrics are not available in Kubernetes</li><li>GPU workloads never use any CPU</li></ol>
+                    </li>
+                    <li>What component advertises GPU capacity to the Kubernetes scheduler?
+                        <ol type="a"><li>The kubelet alone, automatically</li><li>The NVIDIA device plugin running as a DaemonSet on GPU nodes</li><li>The HorizontalPodAutoscaler</li><li>The Deployment controller</li></ol>
+                    </li>
+                    <li>A readiness probe that only checks "is the HTTP server listening" for a model that takes 90s to load is problematic because:
+                        <ol type="a"><li>It will never pass</li><li>Traffic gets routed to the pod before the model is actually able to serve requests</li><li>It uses too much CPU</li><li>Kubernetes ignores readiness probes for GPU pods</li></ol>
+                    </li>
+                    <li>What does a PodDisruptionBudget with <code>minAvailable: 4</code> guarantee for a 6-replica Deployment?
+                        <ol type="a"><li>Exactly 4 replicas will always exist</li><li>At most 2 replicas may be voluntarily evicted at once, keeping at least 4 available</li><li>4 replicas will be automatically added</li><li>Nothing - PDBs only apply to StatefulSets</li></ol>
+                    </li>
+                    <li>When would a StatefulSet be preferred over a Deployment for a GPU inference workload?
+                        <ol type="a"><li>Always, for every inference workload</li><li>When pod identity and stable peer addressing matter, such as tensor-parallel shards that must reconnect to the same peers</li><li>Never - StatefulSets do not support GPUs</li><li>Only for CPU-only workloads</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a <code>PodDisruptionBudget</code> to the Deployment above that guarantees at least 2 pods remain available during voluntary disruptions (e.g. node maintenance).</li>
+                    <li>Modify the HPA to scale on two metrics simultaneously (queue depth and GPU utilization) and explain, in a comment, which one wins when they disagree.</li>
+                    <li>Write a <code>kubectl</code> one-liner (or short script) that lists every pod's GPU request alongside the node it is scheduled on, to audit for GPU fragmentation.</li>
+                    <li>Extend <code>verify_rollout.py</code> to also check that the readiness probe endpoint of at least one new pod returns 200 directly, not just the aggregate Deployment status.</li>
+                    <li>Compute, for a Deployment of your choosing, the maximum number of nodes that can be drained simultaneously given its current PDB, and verify it against the formula in Mathematics.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Deploy the Chapter 1/2 service to a local Kubernetes cluster (e.g. kind or minikube, CPU-only is fine for the exercise) and observe a rolling update from the Deployment's events.</li>
+                    <li>Simulate a node failure (delete a pod forcibly) and time how long the Service takes to stop routing to it and how long a replacement takes to become ready.</li>
+                    <li>Set up an HPA against a synthetic custom metric and load-test the service to trigger a scale-up event; measure and report the end-to-end scale-up latency.</li>
+                    <li>Add a PDB to a test Deployment, then attempt to drain more nodes than the PDB allows at once, and observe Kubernetes refuse the excess evictions.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the reconciliation loop model and how it differs from an imperative deployment script.</li>
+                    <li>What is the difference between a resource request and a resource limit, and how does each affect scheduling versus runtime behavior?</li>
+                    <li>Why can't a pod request 0.5 of a GPU by default, and what does this imply for bin-packing small inference workloads?</li>
+                    <li>Explain the role of readiness probes in a rolling update, and describe a failure mode that occurs if they are misconfigured.</li>
+                    <li>Walk through what the HorizontalPodAutoscaler computes to decide the target replica count, and why a stabilization window exists.</li>
+                    <li>Explain what a PodDisruptionBudget protects against, and how it differs from the rolling-update settings on a Deployment.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A rolling update to a GPU inference Deployment causes a brief spike in 503 errors even though <code>maxUnavailable</code> is set to 0. What would you check first?</li>
+                    <li>Your HPA is flapping — scaling up and down every couple of minutes under steady traffic. Diagnose likely causes and propose fixes.</li>
+                    <li>The cluster has 24 free GPUs spread across 6 nodes (4 each), but a pod requesting 6 GPUs (for tensor parallelism) cannot be scheduled. Explain why and propose two different fixes.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design the rollout strategy for a stateful GPU LLM service that must never fully lose capacity and must limit rollout time under a fixed GPU budget.</li>
+                    <li>Design an autoscaling strategy for a service with highly bursty traffic (10x spikes within seconds) given that GPU scale-up latency is measured in minutes.</li>
+                    <li>How would you design GPU node pools and taints/tolerations to support three different model sizes (7B, 34B, 70B) with different GPU-count requirements on one shared cluster?</li>
+                    <li>Design a maintenance procedure for upgrading GPU drivers across a fleet of nodes that guarantees the inference service never drops below its SLO-required minimum capacity.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Readiness probe only checks that the HTTP server is up</td><td>Traffic routes to a pod before its model is actually loaded and able to serve</td><td>Readiness probe must reflect true serving readiness (e.g. <code>/readyz</code> from Chapter 1)</td></tr>
+                        <tr><td>Autoscaling GPU workloads on CPU utilization</td><td>CPU stays low even when the GPU (the real bottleneck) is saturated</td><td>Scale on GPU utilization, queue depth, or requests-per-second custom metrics</td></tr>
+                        <tr><td>Setting GPU request without an equal limit, or omitting limit entirely</td><td>Behavior is undefined/rejected for indivisible resources; scheduling assumptions break</td><td>Always set GPU request equal to GPU limit</td></tr>
+                        <tr><td>Using default rolling update percentages (25%) for GPU pods</td><td>Can demand more spare GPU capacity than the cluster has, stalling the rollout indefinitely</td><td>Tune <code>maxSurge</code>/<code>maxUnavailable</code> to match actual available GPU headroom</td></tr>
+                        <tr><td>Short <code>terminationGracePeriodSeconds</code> on a generation service</td><td>In-flight requests get force-killed mid-response during every rollout or scale-down</td><td>Set a grace period long enough for typical generation length to finish draining</td></tr>
+                        <tr><td>No node taints for GPU nodes</td><td>Non-GPU workloads can land on expensive GPU nodes and waste capacity, or GPU nodes fill up with unrelated pods</td><td>Taint GPU nodes and add matching tolerations only to GPU-requesting pods</td></tr>
+                        <tr><td>Assuming cluster-wide free GPU count guarantees schedulability</td><td>GPU fragmentation across nodes can leave a multi-GPU pod unschedulable despite enough total free GPUs</td><td>Track free GPUs per node, not just cluster totals, especially for multi-GPU (tensor-parallel) pods</td></tr>
+                        <tr><td>Scaling a GPU service to zero replicas to save cost</td><td>Cold-start latency (node provision + image pull + model load) can be minutes, unacceptable for latency-sensitive traffic</td><td>Keep a minimum warm replica count (<code>minReplicas</code>) sized to expected baseline traffic</td></tr>
+                        <tr><td>Treating liveness and readiness probes identically</td><td>A slow-loading but healthy pod gets restarted in a crash loop by an overly strict liveness probe</td><td>Liveness checks only "is the process alive"; readiness checks "can it serve now"</td></tr>
+                        <tr><td>No PodDisruptionBudget on a critical inference Deployment</td><td>Routine node maintenance can evict every replica at once, dropping the service to zero capacity</td><td>Set a PDB with <code>minAvailable</code> sized to the service's minimum safe capacity</td></tr>
+                        <tr><td>Using a Deployment for pods that must retain identity across restarts</td><td>Deployments give no guarantee about which pod comes back after a restart, breaking tensor-parallel peer addressing</td><td>Use a StatefulSet when pod identity or ordered startup genuinely matters</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                 KUBERNETES CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────┤
+│  Declarative reconciliation: state desired state, loop closes│
+│  Pod -&gt; Deployment -&gt; Service, in that composition order  │
+│  Service = stable identity, load-balances READY pods only │
+│  request = scheduling guarantee; limit = runtime hard cap │
+│  GPU: request MUST equal limit; indivisible by default    │
+│  Device plugin (DaemonSet) advertises nvidia.com/gpu       │
+│  Taint GPU nodes; tolerate only on GPU pods                │
+│  maxUnavailable/maxSurge control rollout safety vs speed  │
+│  HPA: desired = current x (currentMetric/targetMetric)     │
+│  GPU autoscale latency: minutes, not seconds - plan buffer│
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Readiness probe reflects true model-serving readiness, not just process liveness</li>
+                    <li>GPU request equals GPU limit in every pod spec</li>
+                    <li>Rolling update strategy tuned to available GPU headroom in the cluster</li>
+                    <li>Termination grace period covers realistic in-flight generation time</li>
+                    <li>GPU nodes tainted; only GPU-requesting pods tolerate the taint</li>
+                    <li>Autoscaling signal reflects actual bottleneck (queue depth or GPU utilization, not CPU)</li>
+                    <li>Minimum replica count sized to avoid scale-from-zero latency on the critical path</li>
+                    <li>Per-node (not just cluster-wide) GPU availability considered for multi-GPU pods</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Docker</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - GPU Serving &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

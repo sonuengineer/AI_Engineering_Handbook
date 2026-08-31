@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 6: Multi-Agent Systems - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Multi-Agent Systems</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Multi-Agent Systems</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What a "Multi-Agent System" Actually Is</h3>
+                <p>A multi-agent system is more than one instance of the observe-think-act loop from Chapter 1, running with separate contexts, separate (possibly different) system prompts, and a defined way of exchanging messages with each other. Nothing here is a new capability at the model level — it is a coordination pattern layered on top of the same primitives from Chapters 1&ndash;5. Each "agent" in a multi-agent system is, mechanically, still just an LLM call inside a loop with tools; what changes is that some of an agent's "tool results" are now messages produced by another agent rather than an API response.</p>
+
+                <h3>Why Split One Agent Into Many</h3>
+                <p>Three genuine engineering reasons justify a multi-agent design, and it is worth being precise about them because "multi-agent" is also frequently reached for when it is not the right fix:</p>
+                <ul>
+                    <li><strong>Context isolation.</strong> A single agent juggling five unrelated concerns (research, drafting, fact-checking, formatting, tone) accumulates all five in one context window, diluting attention (Chapter 3). Splitting into specialized agents, each with only the context relevant to its job, keeps each agent's prompt focused.</li>
+                    <li><strong>Specialization.</strong> A narrowly-scoped system prompt and tool set ("you only review code for security issues") produces more reliable behavior than one agent asked to be simultaneously a generalist and an expert in five domains at once.</li>
+                    <li><strong>Parallelism.</strong> Independent subtasks (Chapter 4's decomposition) that do not depend on each other's output can run as separate agents concurrently, reducing wall-clock latency in a way one sequential loop cannot.</li>
+                </ul>
+                <p>None of these reasons is "the model gets smarter by talking to another copy of itself." A multi-agent system is a way of managing context and coordinating parallel work — not a way to exceed the underlying model's reasoning ability.</p>
+
+                <h3>Three Common Topologies</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Topology</th><th scope="col">Structure</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>Orchestrator/worker</strong></td><td>One agent decomposes a goal and dispatches subtasks to specialized worker agents, then integrates their results. Workers do not talk to each other directly.</td></tr>
+                        <tr><td><strong>Debate</strong></td><td>Two or more agents produce independent answers to the same question, then critique each other's answers across several rounds, converging (ideally) on a better final answer than any one agent's first attempt.</td></tr>
+                        <tr><td><strong>Handoff</strong></td><td>Control passes from one agent to another mid-conversation based on the nature of the request (a triage agent hands a billing question to a billing agent), each agent owning a distinct scope rather than being coordinated top-down.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Every multi-agent topology is solving a <strong>coordination problem</strong>, and every coordination problem has a cost: more LLM calls, more places for errors to enter, and a new failure mode that single-agent systems do not have — agents miscommunicating or duplicating work. Multi-agent design is a trade of coordination overhead for context isolation, specialization, or parallelism. It is worth that trade only when the benefit clearly exceeds the overhead.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Team Is Not Automatically Smarter Than Its Best Member</h3>
+                <p>Human teams underperform a strong individual all the time — coordination cost, miscommunication, and diffusion of responsibility are real and well-documented. A multi-agent LLM system has the exact same exposure: more agents means more places where one agent misunderstands another's message, more places where accountability for an error is unclear, and more total tokens spent on communication overhead rather than on the task itself. Multi-agent systems can outperform a single agent, but only when the task genuinely benefits from division of labor, parallel work, or independent verification — not by default, and not automatically.</p>
+
+                <h3>Orchestrator/Worker Is Management, Debate Is a Committee</h3>
+                <p>An orchestrator/worker system mirrors a manager assigning distinct pieces of a project to specialists and integrating their output — clear ownership, clear accountability, but the manager (orchestrator) is a bottleneck and a single point of failure. A debate system mirrors a committee arguing toward consensus — it can surface objections a single decision-maker would miss, but committees are slow, expensive in proportion to the number of members, and can still converge on a confidently wrong answer if every member shares the same blind spot.</p>
+
+                <div class="ascii-diagram">
+Orchestrator/worker:                  Debate:
+       [ORCHESTRATOR]                  [Agent A] &lt;--critique--&gt; [Agent B]
+        /      |      \                    \                        /
+   [W1]     [W2]     [W3]                   \                      /
+   (each worker sees only its own subtask)    -&gt; converge on answer
+   results flow back UP to the orchestrator    (both see both answers)
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1980s&ndash;1990s</td><td>Distributed AI / multi-agent systems research (contract-net protocol, blackboard systems) establishes coordination patterns for non-LLM software agents</td></tr>
+                        <tr><td>2023 (May)</td><td>"Improving Factuality and Reasoning through Multiagent Debate" (Du et al.) shows multiple LLM instances critiquing each other's answers across rounds improves accuracy on reasoning benchmarks versus a single instance</td></tr>
+                        <tr><td>2023 (Aug)</td><td>CAMEL and early role-playing multi-agent frameworks demonstrate two agents with fixed complementary roles (e.g. "task specifier" and "assistant") cooperating to complete a task neither could specify alone</td></tr>
+                        <tr><td>2023 (Oct)&ndash;2024</td><td>AutoGen and CrewAI popularize orchestrator/worker and role-based multi-agent frameworks as a mainstream way to build agent applications, with named roles ("researcher," "writer," "critic") as a design pattern</td></tr>
+                        <tr><td>2024</td><td>Independent evaluations begin documenting cases where multi-agent systems underperform a single well-prompted agent on the same task, at higher cost — the "more agents is not automatically better" finding this chapter treats as central, not a footnote</td></tr>
+                        <tr><td>2024</td><td>LangGraph's multi-agent patterns (supervisor graphs, handoff edges) formalize orchestrator/worker and handoff as explicit, inspectable graph structures rather than implicit prompt conventions (Chapter 8)</td></tr>
+                        <tr><td>2025</td><td>OpenAI Agents SDK and Anthropic's agent tooling formalize "handoffs" as a first-class primitive — one agent explicitly transferring the full conversation to another, named agent, rather than a simulated tool call (Chapter 9)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Several 2024 industry post-mortems on multi-agent customer-support deployments found that consolidating five or six narrowly-scoped agents into one well-designed agent with a clear system prompt and good tools <em>reduced</em> both cost and error rate — the coordination overhead between agents had been costing more than the specialization was buying.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Orchestrator/Worker in Practice</h3>
+                <p>The orchestrator is, mechanically, a plan-and-execute planner (Chapter 4) whose "subtask execution" step dispatches to a separate agent instance instead of running inline. This means every planning discipline from Chapter 4 still applies: subtasks should be independently verifiable and appropriately sized, and the orchestrator needs a replanning path for when a worker's result is unusable. The added engineering concern specific to multi-agent orchestration is <strong>result integration</strong> — the orchestrator must synthesize possibly-inconsistent worker outputs into one coherent final answer, which is itself a nontrivial LLM call worth its own verification.</p>
+
+                <h3>Debate in Practice</h3>
+                <p>A debate round is: each agent independently produces an answer with no visibility into the others' answers (this independence matters — showing them each other's answers first would anchor everyone on the first answer produced), then every agent is shown the full set of answers and asked to critique or revise its own position, and this repeats for a fixed number of rounds or until answers converge. Debate is worth its multiplied cost primarily on tasks where the correct answer is objectively checkable at the end (so you can measure whether debate helped) and where a single model's failure mode is not systematic (if every agent shares the same training-derived blind spot, debate converges on the same wrong answer with more confidence, not a corrected one).</p>
+
+                <h3>Handoffs in Practice</h3>
+                <p>A handoff transfers ownership of the conversation, not just a subtask — the receiving agent needs the full relevant context (Chapter 3's memory discipline applies directly: what gets forwarded on handoff is a memory-management decision) and the handoff itself should be an explicit, loggable event, not an implicit change in behavior the user cannot observe. Well-designed handoff systems define, up front, a fixed set of named agents with non-overlapping scopes (billing, technical support, account changes) and a triage step that routes to exactly one, rather than allowing ad hoc, unbounded routing between an unpredictable set of agents.</p>
+
+                <h3>When Multi-Agent Is Worse Than One Good Agent</h3>
+                <p>This is the section worth reading most carefully, because multi-agent architectures are oversold as a default upgrade. Multi-agent is very often the wrong choice when:</p>
+                <ul>
+                    <li><strong>The task does not decompose cleanly.</strong> If subtasks have heavy interdependencies, agents spend more tokens synchronizing state with each other than they would have spent just doing the work in one context.</li>
+                    <li><strong>Coordination cost exceeds the benefit.</strong> Every hop between agents is a full LLM call, at full latency and cost, carrying the risk of information loss or misinterpretation at the boundary (a real cousin of the "lost in translation" problem, except here the translator is itself a fallible LLM). Chapter 1's compounding-reliability math applies to inter-agent hops exactly as it applies to tool calls.</li>
+                    <li><strong>A single agent with a good prompt and good tools already solves the task reliably.</strong> If it does, adding agents adds cost and failure surface with no offsetting benefit — the burden of proof should be on the multi-agent design, not on staying with one agent.</li>
+                    <li><strong>Debugging becomes harder.</strong> A bug in a single-agent trace is one linear log to read. A bug in a five-agent system requires reconstructing which agent said what to whom, in what order, and whether a miscommunication (not a reasoning failure) caused the wrong outcome — multi-agent traces are strictly harder to debug than single-agent traces of comparable length.</li>
+                    <li><strong>Shared blind spots undermine debate.</strong> If every "independent" agent is the same underlying model with the same training-derived misconceptions, debate can produce false confidence — several agents agreeing is not independent evidence if their errors are correlated, the same caveat Chapter 5 raised for reflection.</li>
+                </ul>
+                <p>The practical rule of thumb: start with one well-scoped agent. Move to multi-agent only when you can name, specifically, which of context isolation, specialization, or parallelism the single-agent version is failing to provide — and confirm the coordination overhead is smaller than that benefit, ideally by measuring both versions on the same task rather than assuming.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Coordination Overhead Scales With the Number of Communication Edges</h3>
+                <p>For <code>n</code> agents that must all exchange information with each other (a fully-connected debate, for instance), the number of pairwise communication paths grows quadratically:</p>
+                <div class="math">
+edges (fully connected) = n(n-1)/2
+
+  n = 2 agents  -&gt;  1 edge
+  n = 3 agents  -&gt;  3 edges
+  n = 5 agents  -&gt;  10 edges
+  n = 10 agents -&gt;  45 edges
+
+An orchestrator/worker topology instead uses a star: n-1 edges
+(each worker only talks to the orchestrator, not to each other),
+which is why it scales far better than fully-connected debate as
+the number of agents grows - at the cost of no direct peer review
+between workers.
+                </div>
+
+                <h3>Compounding Reliability Across Agent Hops</h3>
+                <p>Chapter 1's <code>P(success) = p^n</code> applies directly when a task passes through a chain of agents, each of which must correctly interpret and act on the previous agent's output. If each agent-to-agent handoff succeeds (is correctly understood and acted on) with probability <code>h</code>, and a task requires <code>m</code> sequential handoffs:</p>
+                <div class="math">
+P(task succeeds end-to-end) = h^m
+
+Example: h = 0.9 (90% of handoffs are interpreted and executed correctly)
+
+  m = 1 handoff  -&gt; 0.90
+  m = 3 handoffs -&gt; 0.729
+  m = 5 handoffs -&gt; 0.590
+
+Each additional agent hop compounds risk exactly like each
+additional tool call did in Chapter 1 - a 5-agent pipeline with
+90% reliable handoffs succeeds end-to-end only about 59% of the
+time, even if every individual agent is independently reliable.
+                </div>
+
+                <h3>Debate Cost Multiplier</h3>
+                <div class="math">
+cost(debate) ≈ n_agents * n_rounds * cost(single_generation)
+
+Example: 3 agents, 2 rounds of critique-and-revise, $0.02/generation
+  cost(debate) ≈ 3 * 2 * $0.02 = $0.12 per question
+
+vs. cost(single agent) = $0.02 per question   (6x cheaper)
+
+Debate is only worth the 6x multiplier if it measurably raises
+accuracy on the SPECIFIC task by more than a cheaper alternative
+would (e.g. self-consistency sampling, or a single better prompt).
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Three Topologies</h3>
+                <div class="ascii-diagram">
+Orchestrator/Worker (star):        Debate (fully connected):
+                                            [A]
+      [ORCHESTRATOR]                       / | \
+       /    |    \                       [B]-+-[C]
+    [W1]  [W2]  [W3]                       \ | /
+  (workers never talk                     (all critique
+   to each other)                          all, every round)
+
+Handoff (chain, dynamic routing):
+  [Triage] --route by topic--&gt; [Billing Agent] --escalate--&gt; [Human]
+                            \-&gt; [Technical Agent]
+                            \-&gt; [Account Agent]
+  (exactly one agent owns the conversation at a time)
+                </div>
+
+                <h3>2. Where Multi-Agent Overhead Enters</h3>
+                <div class="ascii-diagram">
+Single agent, one task:
+  [think] -&gt; [act] -&gt; [think] -&gt; [act] -&gt; ... -&gt; [final answer]
+  every step directly advances the task
+
+Multi-agent, same task:
+  [orchestrator: decompose] -&gt; [dispatch to W1] -&gt; [W1: think/act loop]
+       -&gt; [W1 result returns] -&gt; [orchestrator: integrate, maybe re-dispatch]
+       -&gt; [dispatch to W2] -&gt; ...
+  Every arrow "&gt;" above is EXTRA coordination cost that a single
+  agent's version of this task would not have paid.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Orchestrator/Worker for a Research Report</h3>
+                <p>Goal: "Compare three cloud providers on pricing, compliance, and support SLAs." The orchestrator dispatches three independent worker agents, one per provider, each researching all three dimensions for its assigned provider only (context isolation: each worker's context contains one provider's documentation, not all three tangled together). Workers run in parallel — real wall-clock savings, since none depends on another's output. The orchestrator then integrates the three reports into one comparison table, itself a verifiable step (Chapter 5: does the table have three rows and three populated columns).</p>
+
+                <h3>Example 2: Debate Correcting a Shared Miscalculation</h3>
+                <p>Two agents independently compute the compound interest on a loan; both make the same rounding assumption and arrive at the same wrong answer. A third agent, prompted specifically to check the rounding convention rather than to "review the math," is added to the debate and catches the shared error — illustrating that debate helps only when at least one participant's error mode differs from the others', not merely by adding more agents that reason the same way.</p>
+
+                <h3>Example 3: A Handoff That Should Have Been One Agent</h3>
+                <p>A support system routes "how do I reset my password" through a triage agent, to an account-agent, which then hands off to a technical-agent for "check if the account is locked," which hands back to the account-agent to actually issue the reset. Four agent hops for a task any single well-scoped support agent with a <code>reset_password</code> tool and an <code>is_account_locked</code> tool could complete in two tool calls. This is the "multi-agent is worse" case from Engineering: fine-grained handoffs added latency, cost, and three additional places for context to be lost, for a task with no genuine parallelism or specialization need.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Newsroom vs. One Investigative Journalist</h3>
+                <p>A large story with independent threads (interview subject A, verify document B, fact-check statistic C) benefits from a newsroom dividing the work — that is orchestrator/worker, with an editor integrating the pieces. A tightly-reasoned opinion column benefits more from one journalist's coherent voice throughout than from stitching together five people's paragraphs — that is the case for staying with one agent.</p>
+
+                <h3>2. A Jury Deliberation</h3>
+                <p>A jury (debate) can catch an individual juror's misreading of the evidence through discussion — but if every juror was shown the same misleading exhibit and drew the same wrong conclusion from it, deliberation will not correct that; it will produce confident, unanimous agreement on the wrong verdict. Debate corrects independent errors, not shared ones.</p>
+
+                <h3>3. Relay Race vs. a Single Runner</h3>
+                <p>A relay race (a chain of agent handoffs) is faster in aggregate only if each leg is genuinely a different specialist's strength and the baton passes cleanly. A fumbled handoff costs more time than one runner covering the whole distance themselves would have — directly mirroring the compounding-handoff-reliability math in this chapter.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Orchestrator/Worker From Scratch</h3>
+                <pre><code># Part 10, Chapter 6 - orchestrator dispatches independent
+# subtasks to worker agents (each its own isolated context /
+# think-act loop) and integrates their results. Workers never
+# see each other's context - this IS the context-isolation
+# benefit from Theory, made concrete.
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class WorkerAgent:
+    name: str
+    system_prompt: str          # each worker has its OWN, narrow prompt
+
+    def run(self, subtask: str) -&gt; str:
+        """Stand-in for a full Chapter 1-style loop scoped to this
+        worker's own context - only `subtask` and this worker's own
+        system prompt are visible to it, nothing from other workers."""
+        fake_knowledge = {
+            "AWS": "AWS: pay-as-you-go, SOC2 + HIPAA compliant, 99.99% SLA",
+            "Azure": "Azure: reserved-instance discounts, SOC2 + FedRAMP, 99.95% SLA",
+            "GCP": "GCP: sustained-use discounts, SOC2 + ISO27001, 99.99% SLA",
+        }
+        for provider, fact in fake_knowledge.items():
+            if provider in subtask:
+                return fact
+        return "No data found for this subtask."
+
+
+class Orchestrator:
+    def __init__(self, workers: list[WorkerAgent]):
+        self.workers = {w.name: w for w in workers}
+
+    def decompose(self, goal: str) -&gt; list[tuple[str, str]]:
+        """Stand-in for an LLM planning call (Chapter 4's planner,
+        reused here to assign subtasks to specific workers)."""
+        return [("AWS", "Research AWS pricing, compliance, SLA"),
+                ("Azure", "Research Azure pricing, compliance, SLA"),
+                ("GCP", "Research GCP pricing, compliance, SLA")]
+
+    def run(self, goal: str) -&gt; str:
+        subtasks = self.decompose(goal)
+        worker_results = []
+        for worker_name, subtask in subtasks:
+            worker = self.workers.get(worker_name)
+            if worker is None:
+                worker_results.append((worker_name, "Error: no worker registered for this subtask"))
+                continue
+            worker_results.append((worker_name, worker.run(subtask)))
+
+        return self.integrate(worker_results)
+
+    def integrate(self, worker_results: list[tuple[str, str]]) -&gt; str:
+        """Stand-in for an LLM integration call - synthesizes
+        possibly-inconsistent worker outputs into one answer."""
+        lines = ["Cloud provider comparison:"]
+        for name, result in worker_results:
+            lines.append(f"  - {name}: {result}")
+        return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    workers = [WorkerAgent("AWS", "You research AWS only."),
+               WorkerAgent("Azure", "You research Azure only."),
+               WorkerAgent("GCP", "You research GCP only.")]
+    orchestrator = Orchestrator(workers)
+    print(orchestrator.run("Compare AWS, Azure, and GCP on pricing, compliance, and SLA"))
+</code></pre>
+
+                <h3>A Debate Loop With Shared-Blind-Spot Awareness</h3>
+                <pre><code># Two agents independently answer, then critique each other for a
+# fixed number of rounds. A THIRD "skeptic" agent with a DIFFERENT
+# prompt (checking assumptions, not re-deriving the math) is added
+# specifically to avoid the shared-blind-spot failure from Theory.
+
+from dataclasses import dataclass
+
+
+@dataclass
+class DebateAgent:
+    name: str
+    answer_fn: callable   # (question, other_answers) -&gt; str
+
+
+def agent_a(question: str, others: list[str]) -&gt; str:
+    # Both A and B share the same (wrong) rounding assumption
+    return "Compound interest after 3 years: $1,157 (rounded down each year)"
+
+
+def agent_b(question: str, others: list[str]) -&gt; str:
+    return "Compound interest after 3 years: $1,157 (rounded down each year)"
+
+
+def skeptic(question: str, others: list[str]) -&gt; str:
+    # Different role: checks the ASSUMPTION, not the arithmetic
+    if all("rounded down" in o for o in others):
+        return ("Flag: both prior answers round down every year, which "
+                "understates the true value. Recompute without intermediate "
+                "rounding: $1,161.62.")
+    return "No assumption issue detected."
+
+
+def run_debate(question: str, agents: list[DebateAgent], rounds: int = 1) -&gt; list[str]:
+    answers = [a.answer_fn(question, []) for a in agents]
+    for _ in range(rounds):
+        answers = [a.answer_fn(question, [ans for j, ans in enumerate(answers) if j != i])
+                   for i, a in enumerate(agents)]
+    return answers
+
+
+if __name__ == "__main__":
+    agents = [DebateAgent("A", agent_a), DebateAgent("B", agent_b), DebateAgent("Skeptic", skeptic)]
+    final_answers = run_debate("What is the compound interest after 3 years?", agents)
+    for agent, answer in zip(agents, final_answers):
+        print(f"{agent.name}: {answer}")
+    # Without the Skeptic (agents A and B only), debate would have
+    # converged on the SAME wrong answer with false confidence - this
+    # is exactly the shared-blind-spot failure mode from this chapter.
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What fundamentally changes when moving from one agent to a multi-agent system?
+                        <ol type="a">
+                            <li>The underlying model becomes more capable</li>
+                            <li>Coordination between separate loop instances is added on top of the same Chapter 1 primitives</li>
+                            <li>Tool calling is no longer needed</li>
+                            <li>The context window becomes infinite</li>
+                        </ol>
+                    </li>
+                    <li>Which is NOT one of the three genuine reasons given for splitting into multiple agents?
+                        <ol type="a">
+                            <li>Context isolation</li>
+                            <li>Specialization</li>
+                            <li>Parallelism</li>
+                            <li>Guaranteed higher reasoning ability from having more agents</li>
+                        </ol>
+                    </li>
+                    <li>In an orchestrator/worker topology, workers typically:
+                        <ol type="a">
+                            <li>Communicate directly with every other worker</li>
+                            <li>Communicate only with the orchestrator, not with each other</li>
+                            <li>Never receive any subtask</li>
+                            <li>Replace the orchestrator entirely</li>
+                        </ol>
+                    </li>
+                    <li>Debate is most likely to fail to correct an error when:
+                        <ol type="a">
+                            <li>Agents have genuinely independent error modes</li>
+                            <li>All participating agents share the same underlying blind spot</li>
+                            <li>There is only one round of critique</li>
+                            <li>The question has a deterministic answer</li>
+                        </ol>
+                    </li>
+                    <li>For n fully-connected debating agents, the number of pairwise communication edges grows:
+                        <ol type="a">
+                            <li>Linearly with n</li>
+                            <li>Quadratically with n (n(n-1)/2)</li>
+                            <li>It stays constant regardless of n</li>
+                            <li>Logarithmically with n</li>
+                        </ol>
+                    </li>
+                    <li>If each of 5 sequential agent handoffs succeeds with probability 0.9, the approximate end-to-end success probability is:
+                        <ol type="a">
+                            <li>0.90</li>
+                            <li>0.59</li>
+                            <li>0.45</li>
+                            <li>1.00</li>
+                        </ol>
+                    </li>
+                    <li>A handoff, as distinct from a subtask dispatch, transfers:
+                        <ol type="a">
+                            <li>Nothing at all</li>
+                            <li>Ownership of the conversation, with relevant context, to another agent</li>
+                            <li>Only the system's uptime metrics</li>
+                            <li>The user's billing information exclusively</li>
+                        </ol>
+                    </li>
+                    <li>Which is the strongest signal that a multi-agent redesign is NOT justified?
+                        <ol type="a">
+                            <li>The task has heavily interdependent subtasks with little parallelism</li>
+                            <li>The task clearly decomposes into independent, specialized pieces</li>
+                            <li>A single agent is measurably failing on the task today</li>
+                            <li>Latency would improve significantly from parallel execution</li>
+                        </ol>
+                    </li>
+                    <li>Why are multi-agent traces strictly harder to debug than a single agent's trace of comparable length?
+                        <ol type="a">
+                            <li>They are not harder to debug</li>
+                            <li>Reconstructing which agent said what to whom, in what order, adds a dimension beyond a single linear log</li>
+                            <li>Multi-agent systems do not produce logs</li>
+                            <li>Debugging tools do not exist for LLMs</li>
+                        </ol>
+                    </li>
+                    <li>What is the recommended default starting point per this chapter's engineering guidance?
+                        <ol type="a">
+                            <li>Always start with at least three agents</li>
+                            <li>Start with one well-scoped agent; move to multi-agent only when a specific, named benefit exceeds the coordination overhead</li>
+                            <li>Always use debate for every task</li>
+                            <li>Multi-agent design should be chosen before the task is even defined</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(a), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a fourth worker to the orchestrator example and confirm <code>integrate</code> handles a worker error result gracefully without crashing.</li>
+                    <li>Modify <code>run_debate</code> to stop early once all agents' answers agree, instead of always running the full fixed number of rounds.</li>
+                    <li>Add cost tracking to both code examples (count simulated "LLM calls") and print the total for a 3-worker orchestration vs. a 3-agent, 2-round debate on the same nominal task.</li>
+                    <li>Implement a simple handoff router: given a user message and a dict of agent names to keyword lists, route to the agent whose keywords best match, defaulting to a "general" agent.</li>
+                    <li>Write a test proving that removing the Skeptic agent from the debate example causes the shared wrong answer to persist uncorrected.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build both a single-agent and an orchestrator/worker version of the same non-trivial task (e.g. a multi-source research summary), run both on 10 test inputs, and compare cost, latency, and output quality.</li>
+                    <li>Extend the handoff router into a full triage system with three named agents and a logged handoff event for every transfer.</li>
+                    <li>Implement debate with a real LLM API for a benchmark task with a checkable answer (e.g. a math word-problem set) and measure whether debate actually improves accuracy over single-agent self-consistency at the same total cost.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Name the three topologies covered in this chapter and describe a task suited to each.</li>
+                    <li>What are the three legitimate engineering reasons to split one agent into many? Give a counter-example task where none of them apply.</li>
+                    <li>Explain why debate can fail to correct an error, using the concept of correlated vs. independent error modes.</li>
+                    <li>Walk through the coordination-overhead math for fully-connected debate vs. a star (orchestrator/worker) topology as the number of agents grows.</li>
+                    <li>Why does the compounding-reliability formula from Chapter 1 apply just as directly to agent-to-agent handoffs as it does to tool calls?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A multi-agent customer-support system is more expensive and slower than the single-agent version it replaced, with no measurable quality improvement. Walk through how you would diagnose whether the multi-agent design is justified at all.</li>
+                    <li>Two debating agents keep reinforcing each other's identical wrong answer across rounds. What would you change about the debate setup to fix this?</li>
+                    <li>A handoff-based support system is losing context between agent transfers, causing users to repeat themselves. Where would you look first?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a decision framework (a short checklist) a team can use before choosing a multi-agent architecture over a single agent for a new feature.</li>
+                    <li>Design an orchestrator/worker system for processing a large batch of documents where individual worker failures should not block the overall job.</li>
+                    <li>Design logging and tracing for a five-agent handoff system so an engineer can reconstruct exactly which agent owned the conversation at every point in a user session.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Reaching for multi-agent by default</td><td>Adds coordination cost and failure surface without a clearly named benefit</td><td>Start with one well-scoped agent; justify multi-agent with a specific, measured gap</td></tr>
+                        <tr><td>Decomposing a task with heavy interdependencies into separate agents</td><td>Agents spend more effort synchronizing state than doing the work</td><td>Reserve multi-agent decomposition for genuinely independent subtasks</td></tr>
+                        <tr><td>Treating debate as a generic accuracy booster</td><td>Shared blind spots across agents produce false confidence, not correction</td><td>Vary agent roles/prompts deliberately so error modes are not identical</td></tr>
+                        <tr><td>Unbounded, ad hoc handoff routing</td><td>Hard to reason about, hard to debug, easy to lose context between agents</td><td>Define a fixed set of named agents with non-overlapping scopes and an explicit router</td></tr>
+                        <tr><td>Not logging inter-agent messages distinctly</td><td>Debugging a multi-agent failure without a clear per-agent trace is close to impossible</td><td>Log every message with sender, receiver, and timestamp as first-class trace data</td></tr>
+                        <tr><td>No cap on debate rounds or orchestrator replanning cycles</td><td>Same unbounded-loop risk as Chapter 1, multiplied by the number of agents</td><td>Apply the same step/cost/time guards per agent and to the overall system</td></tr>
+                        <tr><td>Assuming more agents means more reliability</td><td>Coordination overhead and compounding handoff risk can make outcomes worse, not better</td><td>Measure single-agent vs. multi-agent performance on the same task before committing</td></tr>
+                        <tr><td>Fully-connected debate with a large number of agents</td><td>Communication edges grow quadratically, cost explodes for marginal benefit</td><td>Prefer a star (orchestrator) topology once agent count grows past a handful</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                MULTI-AGENT SYSTEMS CHEAT SHEET                 │
+├─────────────────────────────────────────────────────────────┤
+│  Multi-agent = coordinated instances of the SAME Ch.1 loop     │
+│  Reasons to split: context isolation, specialization,          │
+│  parallelism - NOT "the model gets smarter"                    │
+│                                                                 │
+│  Orchestrator/worker: star topology, n-1 edges, clear owner     │
+│  Debate: fully connected, n(n-1)/2 edges, needs INDEPENDENT     │
+│  error modes to actually help                                   │
+│  Handoff: dynamic routing, ownership transfers, log every hop   │
+│                                                                 │
+│  P(success) = h^m across m sequential agent handoffs - same     │
+│  compounding risk as Chapter 1's tool-call math                 │
+│                                                                 │
+│  Multi-agent is WORSE than one good agent when: subtasks are    │
+│  interdependent, coordination cost exceeds benefit, debugging   │
+│  gets harder, or shared blind spots undermine debate            │
+│                                                                 │
+│  Default: start with ONE agent; justify multi-agent explicitly  │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Named, specific benefit (context isolation / specialization / parallelism) identified before adopting multi-agent</li>
+                    <li>Topology chosen deliberately (orchestrator/worker, debate, handoff) based on the task's structure</li>
+                    <li>Every inter-agent message logged with sender, receiver, and timestamp</li>
+                    <li>Debate agents given genuinely different prompts/roles, not identical instances</li>
+                    <li>Handoff scopes are fixed and non-overlapping, with an explicit router</li>
+                    <li>Step/cost/time guards from Chapter 1 applied per agent and system-wide</li>
+                    <li>Single-agent baseline measured before committing to a multi-agent redesign</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Reflection</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - LangChain &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

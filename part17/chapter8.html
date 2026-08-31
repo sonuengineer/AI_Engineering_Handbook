@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 8: Security &amp; Authentication - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 17: Production Interview Guide</h3>
                 <ul>
@@ -634,13 +637,13 @@ class TokenResponse(BaseModel):
 
 # ---------- Password Hashing ----------
 
-def hash_password(password: str) -> str:
+def hash_password(password: str) -&gt; str:
     """Hash password with bcrypt + salt."""
     salt = bcrypt.gensalt(rounds=12)  # Cost factor 12
     return bcrypt.hashpw(password.encode(), salt).decode()
 
 
-def verify_password(password: str, hashed: str) -> bool:
+def verify_password(password: str, hashed: str) -&gt; bool:
     """Verify password against bcrypt hash."""
     return bcrypt.checkpw(password.encode(), hashed.encode())
 
@@ -651,7 +654,7 @@ def create_access_token(
     user_id: int,
     role: str = "user",
     expires_delta: Optional[timedelta] = None
-) -> str:
+) -&gt; str:
     """Create JWT token with expiry."""
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -665,7 +668,7 @@ def create_access_token(
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def decode_token(token: str) -> dict:
+def decode_token(token: str) -&gt; dict:
     """Decode and verify JWT token."""
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -685,7 +688,7 @@ def decode_token(token: str) -> dict:
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security)
-) -> dict:
+) -&gt; dict:
     """Extract user from JWT token."""
     payload = decode_token(credentials.credentials)
     return {"user_id": int(payload["sub"]), "role": payload["role"]}
@@ -732,14 +735,14 @@ import secrets
 import string
 
 
-def generate_strong_password(length: int = 16) -> str:
+def generate_strong_password(length: int = 16) -&gt; str:
     """Generate a cryptographically strong password."""
-    alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
+    alphabet = string.ascii_letters + string.digits + "!@#$%^&amp;*"
     password = ''.join(secrets.choice(alphabet) for _ in range(length))
     return password
 
 
-def hash_password_bcrypt(password: str) -> str:
+def hash_password_bcrypt(password: str) -&gt; str:
     """Hash password with bcrypt — recommended for production."""
     # Convert to bytes
     password_bytes = password.encode('utf-8')
@@ -755,7 +758,7 @@ def hash_password_bcrypt(password: str) -> str:
     return hashed.decode('utf-8')
 
 
-def verify_password_bcrypt(password: str, stored_hash: str) -> bool:
+def verify_password_bcrypt(password: str, stored_hash: str) -&gt; bool:
     """Verify password against stored bcrypt hash."""
     password_bytes = password.encode('utf-8')
     stored_bytes = stored_hash.encode('utf-8')
@@ -817,7 +820,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         results = pipe.execute()
         request_count = results[1]
 
-        if request_count >= self.max_requests:
+        if request_count &gt;= self.max_requests:
             raise HTTPException(
                 status_code=429,
                 detail="Rate limit exceeded. Try again later."
@@ -841,7 +844,7 @@ import html
 from typing import Optional
 
 
-def sanitize_input(text: str) -> str:
+def sanitize_input(text: str) -&gt; str:
     """Sanitize user input to prevent XSS and injection."""
     # Strip HTML tags
     text = re.sub(r'&lt;[^&gt;]+&gt;', '', text)
@@ -855,15 +858,15 @@ def sanitize_input(text: str) -> str:
     return text
 
 
-def validate_email(email: str) -> bool:
+def validate_email(email: str) -&gt; bool:
     """Validate email format."""
     pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
     return bool(re.match(pattern, email))
 
 
-def validate_password(password: str) -> tuple[bool, Optional[str]]:
+def validate_password(password: str) -&gt; tuple[bool, Optional[str]]:
     """Validate password strength."""
-    if len(password) < 12:
+    if len(password) &lt; 12:
         return False, "Password must be at least 12 characters"
     if not re.search(r'[A-Z]', password):
         return False, "Password must contain uppercase letter"
@@ -871,7 +874,7 @@ def validate_password(password: str) -> tuple[bool, Optional[str]]:
         return False, "Password must contain lowercase letter"
     if not re.search(r'\d', password):
         return False, "Password must contain digit"
-    if not re.search(r'[!@#$%^&*(),.?\":{}|<>]', password):
+    if not re.search(r'[!@#$%^&amp;*(),.?\":{}|&lt;&gt;]', password):
         return False, "Password must contain special character"
     return True, None
 
@@ -1085,7 +1088,7 @@ print(f"Sanitized: {safe}")
                 <h3>Quick Summary</h3>
                 <div class="ascii-diagram">
 ┌──────────────────────────────────────────────────────────┐
-│        SECURITY & AUTHENTICATION CHEAT SHEET              │
+│        SECURITY &amp; AUTHENTICATION CHEAT SHEET              │
 ├──────────────────────────────────────────────────────────┤
 │  AuthN: Who are you? (login, biometric)                  │
 │  AuthZ: What can you do? (roles, permissions)            │

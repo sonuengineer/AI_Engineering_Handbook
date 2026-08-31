@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 1: FastAPI - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 1: FastAPI</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html" class="active">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 1: FastAPI</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>Every model you have trained in the earlier parts of this handbook is, at the moment training finishes, just a file on disk: a checkpoint of weights. It cannot answer a request from a browser, a mobile app, or another service. <strong>Deployment</strong> is the discipline of turning that checkpoint into something a client can call over the network, reliably, at scale, under load, and under attack. Part 11 covers the full stack of that discipline. This chapter starts at the layer closest to the model: the web framework that receives an HTTP request, validates it, runs inference, and returns a response.</p>
+
+                <p><strong>FastAPI</strong> is a Python web framework built on top of <strong>Starlette</strong> (for the actual HTTP/ASGI machinery) and <strong>Pydantic</strong> (for data validation and serialization). It has become the de facto standard for serving machine learning models in Python because it solves three problems that matter enormously for ML services and matter less for typical CRUD apps:</p>
+
+                <ul>
+                    <li><strong>Concurrency without threads.</strong> ML inference servers spend a lot of time waiting — waiting for a GPU kernel to finish, waiting for a downstream vector database, waiting for another model to respond. FastAPI is built on Python's <code>asyncio</code>, so a single process can hold hundreds of in-flight requests without spinning up hundreds of OS threads.</li>
+                    <li><strong>Schema-first validation.</strong> A model server receives untrusted JSON from the outside world. Before any of that JSON reaches your model, it needs to be checked: right types, right ranges, right shape. FastAPI uses Pydantic models to validate the request body automatically, and rejects malformed input with a structured 422 error before your inference code ever runs.</li>
+                    <li><strong>Self-documenting contracts.</strong> Because routes are typed with Pydantic models, FastAPI can generate an OpenAPI schema and interactive docs (<code>/docs</code>) automatically. For an ML API consumed by other teams, this replaces a hand-written integration doc that goes stale.</li>
+                </ul>
+
+                <p>An ASGI (Asynchronous Server Gateway Interface) application, unlike its predecessor WSGI, can handle a request without blocking the entire worker while it waits on I/O. This is the single most important fact about FastAPI for this chapter: <strong>an <code>async def</code> endpoint that awaits properly lets one worker process serve many concurrent requests</strong>, which is exactly the shape of load an inference service sees — many clients, each request spending most of its time waiting on a GPU or a network hop, not on Python bytecode.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>FastAPI is not the thing that runs your model. It is the thing that stands in front of your model: it accepts connections, validates input, manages concurrency, streams output, and reports health. The actual forward pass usually happens in a separate serving engine (Chapters 4-6) or a background worker — FastAPI's job is to be a fast, correct, observable front door.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Think about what happens physically when 50 users hit "Generate" on your chatbot UI at the same moment. Each request needs: (1) the connection accepted, (2) the JSON body parsed and validated, (3) the prompt handed to the model, (4) tokens streamed back as they are produced, (5) the connection closed cleanly. Steps 1, 2, and 5 are cheap and CPU-bound. Step 3 and the waiting inside step 4 are the expensive part, and during that waiting, the CPU is idle — it is the GPU that is busy.</p>
+
+                <p>A traditional synchronous framework (classic Flask with the default WSGI server) handles this by dedicating one thread or process per in-flight request. If your GPU takes 3 seconds to generate a response and you have 50 concurrent users, you need 50 threads sitting idle, each holding memory, each requiring the OS scheduler to context-switch between them. That does not scale past a few hundred concurrent connections.</p>
+
+                <p>FastAPI's async model flips this. A single event loop thread juggles all 50 requests. While request A is awaiting the GPU, the event loop is free to accept request B, parse its body, and start its own await. Nothing is blocked, because nothing needing the CPU happens while I/O is pending. The GPU work itself doesn't get faster — but the front door stops being the bottleneck.</p>
+
+                <div class="ascii-diagram">
+Synchronous (thread-per-request):
+
+  Thread 1: [parse]---[[[[ wait on GPU ]]]]---[respond]
+  Thread 2:      [parse]---[[[[ wait on GPU ]]]]---[respond]
+  Thread 3:           [parse]---[[[[ wait on GPU ]]]]---[respond]
+  ...                                                     (N threads, N stacks, N contexts)
+
+Asynchronous (single event loop, cooperative):
+
+  Loop: [parse A][parse B][parse C]...[resume A][resume B]...[respond A][respond C]...
+                    ^                        ^
+             loop never blocks;      only ONE OS thread does all of this,
+             it switches tasks       memory footprint stays flat as
+             the instant one awaits  concurrency grows
+                </div>
+
+                <p>The intuition to keep: async concurrency buys you cheap <em>waiting</em>, not cheap <em>computing</em>. If your endpoint does heavy CPU work (tokenizing a huge document, decoding a large batch on CPU) without ever awaiting, it still blocks the whole event loop for everyone. That is the single most common mistake newcomers to FastAPI make, and it is covered in depth in Common Mistakes below.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2010</td><td>WSGI-era frameworks (Flask, Django) dominate Python web serving; synchronous, thread/process-per-request</td></tr>
+                        <tr><td>2012</td><td>PEP 3156 introduces <code>asyncio</code> into the Python standard library roadmap</td></tr>
+                        <tr><td>2016</td><td>ASGI specification is drafted by Andrew Godwin as the async successor to WSGI</td></tr>
+                        <tr><td>2018</td><td>Sebastián Ramírez releases <strong>FastAPI</strong>, combining Starlette's ASGI routing with Pydantic's validation and automatic OpenAPI generation</td></tr>
+                        <tr><td>2019</td><td>Uvicorn matures as the standard ASGI server (built on <code>uvloop</code> + <code>httptools</code>), becoming FastAPI's default runtime</td></tr>
+                        <tr><td>2020&ndash;2021</td><td>FastAPI adoption accelerates in ML/data teams migrating off Flask for latency-sensitive inference APIs</td></tr>
+                        <tr><td>2022</td><td>Server-Sent Events and token-streaming patterns become standard for LLM APIs (OpenAI's streaming Chat Completions API popularizes the pattern)</td></tr>
+                        <tr><td>2023</td><td>Pydantic v2 ships, rewritten in Rust (<code>pydantic-core</code>), giving FastAPI validation a 5-50x speedup — critical once request volume from LLM apps exploded</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>FastAPI becomes the default front door for vLLM, TGI, and most open-source LLM serving stacks; <code>lifespan</code> context managers replace legacy startup/shutdown events</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>FastAPI's name is a direct claim about developer speed <em>and</em> runtime speed: Ramírez benchmarked it against NodeJS and Go frameworks at launch, aiming to prove that Python, done right with async and type hints, did not have to be the slow option for network-bound services.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The anatomy of a production inference service</h3>
+                <p>A real FastAPI service in front of a model is not just a route that calls <code>model.generate()</code>. It needs, at minimum:</p>
+                <ul>
+                    <li><strong>Async endpoints</strong> that never block the event loop on CPU-heavy or blocking-I/O work.</li>
+                    <li><strong>Pydantic request/response schemas</strong> with real constraints (max token length, allowed enum values, range checks) so bad input fails fast with a clear error, not deep inside the model.</li>
+                    <li><strong>Streaming responses</strong> so a client sees the first token in hundreds of milliseconds instead of waiting for the whole generation to finish.</li>
+                    <li><strong>Request batching</strong> so that many small requests arriving close together are grouped into one larger, more GPU-efficient forward pass.</li>
+                    <li><strong>Health and readiness probes</strong> so an orchestrator (Chapter 3, Kubernetes) knows when to route traffic to this instance and when to restart it.</li>
+                    <li><strong>Graceful shutdown</strong> so in-flight requests finish (or fail cleanly) instead of being killed mid-generation when the process receives <code>SIGTERM</code> during a deploy.</li>
+                    <li><strong>Process-level concurrency</strong> via a server like Uvicorn/Gunicorn running multiple workers, since a single Python process is still bound by the GIL for CPU-bound code.</li>
+                </ul>
+
+                <h3>Async endpoints, correctly</h3>
+                <p>An endpoint should be declared <code>async def</code> only if everything inside it that takes real time is awaited — an async HTTP client call, an async database driver, an <code>asyncio.Queue.get()</code>, or a call into an async inference engine. If the endpoint calls a blocking function (a synchronous <code>requests.get</code>, a CPU-bound tokenizer loop, a synchronous PyTorch <code>model(input)</code> call on CPU), that call blocks the <em>entire event loop</em>, stalling every other in-flight request on that worker. The correct pattern for unavoidable blocking work is to run it in a thread pool with <code>run_in_threadpool</code> (or, for CPU-bound work, a process pool), or better, hand it off to a dedicated inference engine that already manages its own concurrency (Chapters 4-6).</p>
+
+                <h3>Streaming with Server-Sent Events</h3>
+                <p>LLM generation produces output token by token. A client that has to wait for the full response before rendering anything experiences much worse perceived latency than one that sees tokens arrive as they are produced, even if the total generation time is identical. FastAPI supports this with <code>StreamingResponse</code>, most commonly using the Server-Sent Events (SSE) format: a <code>text/event-stream</code> response where each chunk is a line beginning <code>data: </code>, terminated by a blank line, and the stream ends with a sentinel such as <code>data: [DONE]</code>.</p>
+
+                <h3>Request batching</h3>
+                <p>GPUs achieve their throughput advantage by doing the same operation on many inputs at once. A model server that processes each incoming request one at a time, sequentially, wastes most of the GPU's capacity — matrix multiplies at batch size 1 are memory-bandwidth bound and leave most of the GPU's compute idle. A batching layer collects requests that arrive within a short window (or until a batch-size cap is hit) and submits them to the model together. This is the same idea vLLM implements at a much more sophisticated level with continuous batching (Chapter 5) — here we build the simple, explicit version so the mechanism is visible.</p>
+
+                <h3>Health vs. readiness</h3>
+                <p>These are two different questions and orchestrators need both answered separately:</p>
+                <ul>
+                    <li><strong>Liveness (<code>/healthz</code>):</strong> "Is this process alive and not deadlocked?" A failure here means <em>restart the container</em>.</li>
+                    <li><strong>Readiness (<code>/readyz</code>):</strong> "Is this process ready to accept traffic right now?" A failure here means <em>stop sending new traffic, but do not restart</em> — e.g. the model is still loading onto the GPU, or the service is draining before shutdown.</li>
+                </ul>
+
+                <h3>Graceful shutdown</h3>
+                <p>When Kubernetes rolls out a new version (Chapter 3), it sends <code>SIGTERM</code> to old pods before killing them. If your process exits immediately, any request mid-generation is dropped, and the client sees a broken connection. A graceful shutdown handler should: stop accepting new requests (fail readiness immediately), let in-flight requests finish up to a timeout, then exit. FastAPI's <code>lifespan</code> context manager is the place to wire this up alongside model loading.</p>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>Uvicorn's default worker count is 1. For CPU-bound preprocessing (tokenization of very long documents, image resizing) you generally want multiple worker <em>processes</em> (via Gunicorn + Uvicorn workers, or Uvicorn's own <code>--workers</code> flag) since the GIL prevents true CPU parallelism inside one process. For GPU inference, you usually want exactly one process per GPU, because the GPU context and CUDA memory are not safely shared across processes without a dedicated serving engine.</p>
+                </div>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Little's Law and why batching windows have a cost</h3>
+                <p>Little's Law relates the average number of requests in a system <code>L</code>, the average arrival rate <code>&lambda;</code>, and the average time a request spends in the system <code>W</code>:</p>
+                <div class="math">
+L = &lambda; &times; W
+
+  L = average number of in-flight requests
+  &lambda; = arrival rate (requests / second)
+  W = average time-in-system per request (seconds)
+                </div>
+                <p>Adding a batching window of length <code>t_wait</code> adds a fixed amount to every request's <code>W</code> (it must wait up to <code>t_wait</code> before the batch is dispatched), which directly increases <code>L</code> for a fixed <code>&lambda;</code> — i.e. the server holds more concurrent work in memory. This is the core trade-off of batching: bigger windows raise GPU utilization per forward pass but raise queueing delay and memory pressure per request.</p>
+
+                <h3>Expected latency under a batching window</h3>
+                <p>Suppose requests arrive as a Poisson process with rate <code>&lambda;</code>, and the server batches everything that arrives within a fixed window of length <code>T</code> after the first request in the batch starts the window (a simple "max-wait" batcher). The expected added wait time for a request arriving uniformly within the window is:</p>
+                <div class="math">
+E[wait] = T / 2       (for a request arriving uniformly inside the window)
+
+Total expected latency:
+  E[latency] = E[wait] + t_infer(batch_size)
+
+  where t_infer(batch_size) is the forward-pass time for the
+  resulting batch — itself usually sub-linear in batch size
+  up to a GPU-compute-bound threshold, then linear beyond it.
+                </div>
+                <p>This is why batching windows in practice are tuned in the single-digit-to-tens-of-milliseconds range for latency-sensitive chat APIs (added wait must stay small relative to time-to-first-token targets), and can be much larger (hundreds of ms) for throughput-oriented batch/offline endpoints.</p>
+
+                <h3>Queueing depth as a capacity signal</h3>
+                <p>For an M/M/1-style approximation of a single worker processing requests with service rate <code>&mu;</code> and arrival rate <code>&lambda;</code>, the utilization <code>&rho; = &lambda; / &mu;</code> determines how queue depth explodes as load approaches capacity:</p>
+                <div class="math">
+&rho; = &lambda; / &mu;                (utilization, 0 &le; &rho; &lt; 1 for stability)
+
+E[queue length]  = &rho;&sup2; / (1 - &rho;)
+E[wait in queue] = &rho; / (&mu;(1 - &rho;))
+
+As &rho; &rarr; 1 (server saturates):
+  E[wait in queue] &rarr; &infin;
+
+This is why queue depth is one of the "golden signals" for LLM
+services (Chapter 7) &mdash; it is the earliest, sharpest warning
+that a service is approaching saturation, well before p99 latency
+visibly degrades.
+                </div>
+                <p>The practical consequence: a service should shed load (return 429, or refuse new requests at readiness) well before <code>&rho;</code> reaches 1, because queueing delay grows non-linearly and a small increase in load near saturation causes a disproportionate latency spike.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Request lifecycle through the ASGI stack</h3>
+                <div class="ascii-diagram">
+Client
+  │  HTTP/1.1 or HTTP/2 request
+  ▼
+┌─────────────────────────────────────────────┐
+│  Uvicorn (ASGI server, event loop, uvloop)   │
+│    - parses raw bytes into an ASGI event     │
+└───────────────────┬───────────────────────────┘
+                    │  scope, receive(), send()
+                    ▼
+┌─────────────────────────────────────────────┐
+│  Starlette routing                           │
+│    - matches path + method to a handler      │
+│    - runs middleware chain (auth, CORS, ...) │
+└───────────────────┬───────────────────────────┘
+                    │
+                    ▼
+┌─────────────────────────────────────────────┐
+│  FastAPI dependency injection + Pydantic     │
+│    - validates request body against schema   │
+│    - 422 returned here if validation fails   │
+└───────────────────┬───────────────────────────┘
+                    │  validated, typed Python object
+                    ▼
+┌─────────────────────────────────────────────┐
+│  Your endpoint function (async def)          │
+│    - awaits the inference engine             │
+│    - returns / streams a response object     │
+└───────────────────┬───────────────────────────┘
+                    │
+                    ▼
+        Response serialized, sent back through
+        Starlette → Uvicorn → client
+                </div>
+
+                <h3>2. Request batching queue</h3>
+                <div class="ascii-diagram">
+ t=0ms   req A arrives ──► [queue: A]              window starts (T=20ms)
+ t=6ms   req B arrives ──► [queue: A, B]
+ t=13ms  req C arrives ──► [queue: A, B, C]
+ t=20ms  window closes ──► batch = [A, B, C]
+                            │
+                            ▼
+                 ┌────────────────────┐
+                 │  one forward pass  │   batch_size = 3
+                 │  on the GPU        │
+                 └─────────┬──────────┘
+                            │
+              results demultiplexed back to
+              A's future, B's future, C's future
+              (each caller only sees its own response)
+                </div>
+
+                <h3>3. Event loop concurrency vs. a blocking call</h3>
+                <div class="ascii-diagram">
+Correct: CPU-bound work offloaded to a thread/process pool
+
+  Event loop:  [accept A][accept B][accept C]...(loop stays free)...
+                    │         │         │
+                    ▼         ▼         ▼
+              thread pool: [tokenize A][tokenize B][tokenize C]  (parallel)
+
+Incorrect: CPU-bound work run inline inside an async def
+
+  Event loop:  [accept A][=== tokenize A (blocks everyone) ===][accept B]...
+                                                                  ^
+                                              B, C, D... could not even
+                                              be ACCEPTED until A finished,
+                                              let alone processed
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A minimal typed endpoint</h3>
+                <p>A generation request defined as a Pydantic model automatically gets validated: a client sending <code>"max_tokens": "a lot"</code> (a string instead of an int) never reaches your model code — FastAPI returns a 422 with a machine-readable error pointing at the exact field.</p>
+
+                <h3>Example 2: Streaming vs. non-streaming perceived latency</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Mode</th><th scope="col">Total generation time</th><th scope="col">Time to first visible output</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Non-streaming (wait for full response)</td><td>4.0s</td><td>4.0s</td></tr>
+                        <tr><td>Streaming (SSE, token by token)</td><td>4.0s</td><td>~0.15s (time-to-first-token)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Total compute is identical; the perceived responsiveness is not. This is why time-to-first-token (TTFT) is tracked as its own metric in Chapter 7, separately from total latency.</p>
+
+                <h3>Example 3: Batching's effect on GPU throughput</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Batch size</th><th scope="col">Forward pass time</th><th scope="col">Throughput (req/s)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1</td><td>25ms</td><td>40</td></tr>
+                        <tr><td>4</td><td>30ms</td><td>133</td></tr>
+                        <tr><td>16</td><td>55ms</td><td>290</td></tr>
+                        <tr><td>32</td><td>95ms</td><td>337</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Batching raises per-request latency (25ms &rarr; 95ms at batch 32) but raises aggregate throughput far more (40 &rarr; 337 req/s) because the GPU amortizes fixed overhead and memory-bandwidth cost across more useful compute — this is the exact trade-off Chapters 4 and 5 quantify for real LLM serving.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The single, very fast waiter</h3>
+                <p>A synchronous server is like a restaurant where one waiter takes an order, walks it to the kitchen, and <em>stands there</em> until the dish is ready before taking the next table's order. An async server is a waiter who takes table A's order, drops it at the kitchen window, immediately takes table B's order while A's dish is cooking, and returns to whichever table's food is ready first. The kitchen (the GPU) cooks at the same speed either way — the waiter's job is to never stand idle waiting when there is other useful work to do.</p>
+
+                <h3>2. Batching as a shared oven</h3>
+                <p>Request batching is like a pizza oven that fits four pizzas at once but takes almost the same time to bake one as it does to bake four. A chef who bakes each pizza the instant it is ordered wastes the oven's capacity; a chef who waits a short, bounded time to see if more orders come in, then bakes a full oven load, serves far more customers per hour — at the cost of the first customer waiting a little longer than "instantly."</p>
+
+                <h3>3. Readiness as "open for business" vs. liveness as "still breathing"</h3>
+                <p>Liveness asks "is the restaurant on fire?" — if yes, tear it down and rebuild (restart the process). Readiness asks "can this restaurant seat a new customer right now?" — a perfectly healthy restaurant that is mid-shift-change, or is deliberately not seating anyone because closing time is near (graceful shutdown), should say "not ready" without being torn down.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. A production-shaped FastAPI inference service</h3>
+                <p>This single file demonstrates async endpoints, Pydantic validation, SSE streaming, a request-batching queue, health/readiness probes, and graceful shutdown, wired together with a <code>lifespan</code> context manager. The "model" is a stub that sleeps to simulate GPU latency &mdash; in a real deployment, <code>run_model</code> would call into vLLM (Chapter 5), TensorRT-LLM (Chapter 6), or a raw PyTorch model.</p>
+                <pre><code># app.py - a production-shaped FastAPI inference service
+import asyncio
+import time
+import uuid
+from contextlib import asynccontextmanager
+from typing import AsyncIterator, Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse, JSONResponse
+from pydantic import BaseModel, Field, field_validator
+
+# --------------------------------------------------------------------
+# 1. Pydantic schemas: the request/response contract
+# --------------------------------------------------------------------
+
+class GenerateRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=8000)
+    max_tokens: int = Field(default=256, ge=1, le=2048)
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    stream: bool = Field(default=False)
+
+    @field_validator("prompt")
+    @classmethod
+    def strip_and_check(cls, v: str) -&gt; str:
+        v = v.strip()
+        if not v:
+            raise ValueError("prompt must not be empty after stripping whitespace")
+        return v
+
+
+class GenerateResponse(BaseModel):
+    request_id: str
+    text: str
+    tokens_generated: int
+    latency_ms: float
+
+
+# --------------------------------------------------------------------
+# 2. A minimal batching engine
+#    Requests are queued; a background task drains the queue every
+#    BATCH_WINDOW_MS or when BATCH_MAX_SIZE is reached, whichever
+#    comes first, and runs them as one simulated "batch forward pass".
+# --------------------------------------------------------------------
+
+BATCH_WINDOW_MS = 20
+BATCH_MAX_SIZE = 16
+
+
+class BatchItem:
+    __slots__ = ("request", "future")
+
+    def __init__(self, request: GenerateRequest):
+        self.request = request
+        self.future: asyncio.Future = asyncio.get_event_loop().create_future()
+
+
+class InferenceEngine:
+    """Owns the model, the batching queue, and the background drain loop."""
+
+    def __init__(self):
+        self.queue: "asyncio.Queue[BatchItem]" = asyncio.Queue()
+        self._drain_task: Optional[asyncio.Task] = None
+        self._model_loaded = False
+        self._shutting_down = False
+
+    async def load_model(self):
+        # Simulate loading weights onto a GPU. In a real service this
+        # is where you would call torch.load / engine.from_pretrained.
+        await asyncio.sleep(0.5)
+        self._model_loaded = True
+
+    def is_ready(self) -&gt; bool:
+        return self._model_loaded and not self._shutting_down
+
+    async def start(self):
+        await self.load_model()
+        self._drain_task = asyncio.create_task(self._drain_loop())
+
+    async def stop(self, drain_timeout_s: float = 10.0):
+        # Stop accepting new work (readiness flips false immediately
+        # via is_ready()), then let the drain loop finish in-flight
+        # batches before we exit.
+        self._shutting_down = True
+        if self._drain_task:
+            try:
+                await asyncio.wait_for(self._drain_task, timeout=drain_timeout_s)
+            except asyncio.TimeoutError:
+                self._drain_task.cancel()
+
+    async def submit(self, request: GenerateRequest) -&gt; BatchItem:
+        item = BatchItem(request)
+        await self.queue.put(item)
+        return item
+
+    async def _drain_loop(self):
+        while not self._shutting_down or not self.queue.empty():
+            batch: list[BatchItem] = []
+            deadline = time.monotonic() + BATCH_WINDOW_MS / 1000.0
+            while len(batch) &lt; BATCH_MAX_SIZE:
+                timeout = deadline - time.monotonic()
+                if timeout &lt;= 0:
+                    break
+                try:
+                    item = await asyncio.wait_for(self.queue.get(), timeout=timeout)
+                    batch.append(item)
+                except asyncio.TimeoutError:
+                    break
+            if not batch:
+                await asyncio.sleep(0.001)
+                continue
+            await self._run_batch(batch)
+
+    async def _run_batch(self, batch: list[BatchItem]):
+        # Simulated GPU forward pass: latency grows sub-linearly with
+        # batch size, mirroring real batched inference.
+        base_ms = 25
+        per_item_ms = 3
+        forward_ms = base_ms + per_item_ms * len(batch)
+        await asyncio.sleep(forward_ms / 1000.0)
+
+        for item in batch:
+            n_tokens = item.request.max_tokens
+            text = f"[simulated {n_tokens}-token completion for: {item.request.prompt[:40]!r}]"
+            if not item.future.done():
+                item.future.set_result({"text": text, "tokens_generated": n_tokens})
+
+
+engine = InferenceEngine()
+
+
+# --------------------------------------------------------------------
+# 3. Lifespan: model load on startup, graceful drain on shutdown
+# --------------------------------------------------------------------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -&gt; AsyncIterator[None]:
+    await engine.start()          # blocks readiness until the model is up
+    yield
+    await engine.stop()           # SIGTERM handler: drain in-flight work
+
+
+app = FastAPI(title="Inference Service", lifespan=lifespan)
+
+
+# --------------------------------------------------------------------
+# 4. Health and readiness probes
+# --------------------------------------------------------------------
+
+@app.get("/healthz")
+async def healthz():
+    # Liveness: process is alive and the event loop is responsive.
+    # Deliberately does NOT depend on the model or the queue.
+    return {"status": "alive"}
+
+
+@app.get("/readyz")
+async def readyz():
+    if not engine.is_ready():
+        return JSONResponse(status_code=503, content={"status": "not_ready"})
+    return {"status": "ready", "queue_depth": engine.queue.qsize()}
+
+
+# --------------------------------------------------------------------
+# 5. The generation endpoint - non-streaming
+# --------------------------------------------------------------------
+
+@app.post("/v1/generate", response_model=GenerateResponse)
+async def generate(req: GenerateRequest, request: Request):
+    if not engine.is_ready():
+        raise HTTPException(status_code=503, detail="service is draining or starting up")
+
+    start = time.monotonic()
+    item = await engine.submit(req)
+    try:
+        result = await asyncio.wait_for(item.future, timeout=30.0)
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="generation timed out")
+
+    latency_ms = (time.monotonic() - start) * 1000
+    return GenerateResponse(
+        request_id=str(uuid.uuid4()),
+        text=result["text"],
+        tokens_generated=result["tokens_generated"],
+        latency_ms=round(latency_ms, 2),
+    )
+
+
+# --------------------------------------------------------------------
+# 6. The generation endpoint - streaming (Server-Sent Events)
+# --------------------------------------------------------------------
+
+async def token_stream(req: GenerateRequest) -&gt; AsyncIterator[str]:
+    # In a real engine this yields tokens as the model produces them.
+    # Here we simulate token-by-token arrival after the batch result.
+    if not engine.is_ready():
+        yield "data: {\"error\": \"service not ready\"}\n\n"
+        return
+
+    item = await engine.submit(req)
+    result = await item.future
+    words = result["text"].split()
+    for i, word in enumerate(words):
+        chunk = {"index": i, "delta": word + " "}
+        yield f"data: {chunk}\n\n"
+        await asyncio.sleep(0.01)   # pacing between tokens
+    yield "data: [DONE]\n\n"
+
+
+@app.post("/v1/generate/stream")
+async def generate_stream(req: GenerateRequest):
+    if not engine.is_ready():
+        raise HTTPException(status_code=503, detail="service is draining or starting up")
+    return StreamingResponse(token_stream(req), media_type="text/event-stream")
+</code></pre>
+
+                <h3>2. A concurrent load-test client</h3>
+                <p>To validate the batching behavior above, a client that fires many concurrent requests and reports latency percentiles is essential &mdash; you cannot reason about queueing behavior from single-request tests.</p>
+                <pre><code># load_test.py - fire N concurrent requests and report percentiles
+import asyncio
+import statistics
+import time
+
+import httpx
+
+URL = "http://localhost:8000/v1/generate"
+N_REQUESTS = 200
+CONCURRENCY = 40
+
+
+async def one_request(client: httpx.AsyncClient, sem: asyncio.Semaphore, i: int) -&gt; float:
+    async with sem:
+        payload = {"prompt": f"request number {i}", "max_tokens": 64}
+        start = time.monotonic()
+        resp = await client.post(URL, json=payload, timeout=30.0)
+        resp.raise_for_status()
+        return (time.monotonic() - start) * 1000  # ms
+
+
+async def main():
+    sem = asyncio.Semaphore(CONCURRENCY)
+    async with httpx.AsyncClient() as client:
+        t0 = time.monotonic()
+        latencies = await asyncio.gather(
+            *(one_request(client, sem, i) for i in range(N_REQUESTS))
+        )
+        total_s = time.monotonic() - t0
+
+    latencies.sort()
+
+    def pct(p):
+        idx = int(len(latencies) * p) - 1
+        return latencies[max(0, idx)]
+
+    print(f"requests: {N_REQUESTS}  concurrency: {CONCURRENCY}")
+    print(f"wall time: {total_s:.2f}s  throughput: {N_REQUESTS / total_s:.1f} req/s")
+    print(f"p50: {pct(0.50):.1f}ms  p90: {pct(0.90):.1f}ms  p99: {pct(0.99):.1f}ms")
+    print(f"mean: {statistics.mean(latencies):.1f}ms  max: {max(latencies):.1f}ms")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does FastAPI use under the hood for HTTP routing and the ASGI protocol?
+                        <ol type="a"><li>Flask</li><li>Starlette</li><li>Django</li><li>Twisted</li></ol>
+                    </li>
+                    <li>What happens if you run a CPU-bound blocking call directly inside an <code>async def</code> endpoint?
+                        <ol type="a"><li>It runs on a separate thread automatically</li><li>It blocks the entire event loop for all concurrent requests</li><li>FastAPI raises an error at startup</li><li>Nothing different from a sync endpoint</li></ol>
+                    </li>
+                    <li>What is the primary purpose of a readiness probe as opposed to a liveness probe?
+                        <ol type="a"><li>To restart a crashed process</li><li>To decide whether traffic should be routed to this instance right now</li><li>To measure GPU temperature</li><li>To validate request bodies</li></ol>
+                    </li>
+                    <li>In Server-Sent Events, what MIME type is used for the streaming response?
+                        <ol type="a"><li>application/json</li><li>text/plain</li><li>text/event-stream</li><li>application/octet-stream</li></ol>
+                    </li>
+                    <li>According to Little's Law, if arrival rate &lambda; doubles and average time-in-system W stays constant, what happens to L (average number in the system)?
+                        <ol type="a"><li>L halves</li><li>L doubles</li><li>L stays the same</li><li>L becomes zero</li></ol>
+                    </li>
+                    <li>Why does request batching improve GPU throughput?
+                        <ol type="a"><li>It reduces the number of tokens generated</li><li>It amortizes fixed overhead and memory-bandwidth cost across more useful compute per forward pass</li><li>It makes each individual request faster</li><li>It disables validation</li></ol>
+                    </li>
+                    <li>What should a graceful shutdown handler do first when it receives SIGTERM?
+                        <ol type="a"><li>Kill all in-flight requests immediately</li><li>Stop accepting new traffic (fail readiness) and let in-flight requests drain</li><li>Restart the model</li><li>Ignore the signal</li></ol>
+                    </li>
+                    <li>Which library does FastAPI use for request/response validation?
+                        <ol type="a"><li>marshmallow</li><li>attrs</li><li>Pydantic</li><li>cerberus</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(c), 5(b), 6(b), 7(b), 8(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>GenerateRequest</code> with a <code>stop_sequences: list[str]</code> field, validated to contain at most 4 strings of length &le; 20 each.</li>
+                    <li>Modify the batching engine so that <code>BATCH_MAX_SIZE</code> and <code>BATCH_WINDOW_MS</code> are configurable via environment variables read at startup.</li>
+                    <li>Add a <code>/v1/generate/cancel/{request_id}</code> endpoint that removes a queued (not yet batched) request and resolves its future with a cancellation error.</li>
+                    <li>Instrument <code>_run_batch</code> to record the realized batch size into a histogram, and expose it via a new <code>/metrics</code> endpoint as plain text.</li>
+                    <li>Run <code>load_test.py</code> at three different <code>CONCURRENCY</code> values and plot how p50/p99 latency change as load approaches the batching engine's saturation point.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Replace the simulated <code>_run_batch</code> with a real Hugging Face <code>transformers</code> model running on CPU, batching input_ids with padding, and measure real batch-size-vs-latency curves.</li>
+                    <li>Containerize this service (preview of Chapter 2) and deploy it locally with <code>docker run</code>, verifying <code>/healthz</code> and <code>/readyz</code> respond correctly before and after model load completes.</li>
+                    <li>Add graceful shutdown testing: start the server, fire a long-running request, send SIGTERM mid-request, and confirm the client still receives a valid response rather than a connection reset.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the difference between WSGI and ASGI, and why ASGI matters for ML inference services specifically.</li>
+                    <li>Walk through what happens, step by step, when a client sends a malformed JSON body to a FastAPI endpoint with a Pydantic schema.</li>
+                    <li>Why is running blocking, synchronous code inside an <code>async def</code> endpoint dangerous, and how do you fix it?</li>
+                    <li>What is the difference between a liveness probe and a readiness probe, and give a concrete scenario where they must disagree.</li>
+                    <li>Explain server-sent events and why streaming matters for perceived latency in an LLM API even when total generation time is unchanged.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your p99 latency has spiked but p50 is normal. Using Little's Law and queueing intuition, what are the likely causes and how would you confirm each?</li>
+                    <li>A teammate wants to increase <code>BATCH_MAX_SIZE</code> from 16 to 64 to raise throughput. What latency-side effects would you expect, and how would you validate the change before shipping it?</li>
+                    <li>During a rolling deploy, users report occasional dropped connections mid-response. What is the likely root cause and what would you check in the shutdown handler?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design the endpoint layer for a chat API that must support both streaming and non-streaming clients, with a shared batching engine underneath. What would you change about the architecture above to support this?</li>
+                    <li>How would you scale this single-process batching engine to run across multiple GPU worker processes while still exposing one FastAPI front door?</li>
+                    <li>Design a backpressure strategy: what should the service do when the queue depth exceeds a threshold, and what should it return to the client?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Marking every endpoint <code>async def</code> without checking what runs inside it</td><td>A blocking call inside <code>async def</code> stalls the whole event loop for every concurrent request</td><td>Only use <code>async def</code> when everything inside is properly awaited; offload blocking work to a thread/process pool</td></tr>
+                        <tr><td>Calling a synchronous PyTorch model directly inside an async endpoint</td><td>The forward pass blocks the event loop for its full duration</td><td>Run inference in a thread pool, a dedicated worker process, or a real serving engine (Chapters 4-6)</td></tr>
+                        <tr><td>No request size/length limits on Pydantic fields</td><td>An attacker can send an enormous prompt and exhaust memory or GPU context</td><td>Set <code>max_length</code>/<code>le</code> constraints on every user-controlled field</td></tr>
+                        <tr><td>Treating readiness and liveness as the same probe</td><td>A draining pod gets restarted instead of just deprioritized, or a stuck pod keeps receiving traffic</td><td>Implement them separately with distinct semantics</td></tr>
+                        <tr><td>No timeout on awaiting the model result</td><td>A stuck downstream call hangs the client connection indefinitely</td><td>Wrap awaits in <code>asyncio.wait_for</code> with a sane timeout and return a clear error</td></tr>
+                        <tr><td>Killing the process immediately on SIGTERM</td><td>In-flight requests are dropped mid-response during every deploy</td><td>Flip readiness false first, drain in-flight work with a bounded timeout, then exit</td></tr>
+                        <tr><td>No upper bound on batch wait time</td><td>Under low traffic, requests wait needlessly for a batch that never fills</td><td>Always cap the wait with a time-based deadline, not just a size threshold</td></tr>
+                        <tr><td>Ignoring queue depth as a signal</td><td>Latency alone lags saturation; by the time p99 spikes, the service is already overloaded</td><td>Expose and alert on queue depth directly (Chapter 7)</td></tr>
+                        <tr><td>Streaming without a terminal sentinel</td><td>Clients cannot reliably tell a finished stream from a network hiccup</td><td>Always send an explicit end-of-stream marker (e.g. <code>data: [DONE]</code>)</td></tr>
+                        <tr><td>Validating input in the endpoint body instead of the Pydantic schema</td><td>Invalid requests reach application code and produce inconsistent errors</td><td>Push all shape/range/type validation into Pydantic field constraints and validators</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                  FASTAPI CHEAT SHEET                      │
+├─────────────────────────────────────────────────────────┤
+│  ASGI (async) &gt; WSGI (sync) for I/O-bound inference APIs │
+│  async def endpoint: everything inside MUST be awaited   │
+│  Blocking call inside async def = stalls EVERY request   │
+│  Pydantic: validate shape/range BEFORE code runs          │
+│  StreamingResponse + text/event-stream = SSE for tokens  │
+│  Batching: window (time) + cap (size), whichever first   │
+│  Little's Law: L = &lambda; x W  -&gt; batching raises W, hence L │
+│  /healthz = am I alive?  /readyz = can I take traffic?   │
+│  lifespan(): load model on start, drain on SIGTERM       │
+│  Queue depth is an earlier saturation signal than latency │
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Every endpoint's blocking calls identified and offloaded correctly</li>
+                    <li>Pydantic schemas constrain length, range, and type on every field</li>
+                    <li>Streaming endpoint sends an explicit terminal sentinel</li>
+                    <li>Batching window and max size are both bounded and tunable</li>
+                    <li>Liveness and readiness probes implemented separately</li>
+                    <li>Awaits on the model/engine wrapped with a timeout</li>
+                    <li>Lifespan handles both model load and graceful drain on shutdown</li>
+                    <li>Load-tested under realistic concurrency, not just single requests</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="../part10/chapter9.html" class="prev">&laquo; Previous: Part 10 - OpenAI Agents SDK</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter2.html" class="next">Next: Chapter 2 - Docker &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

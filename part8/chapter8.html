@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 8: Sampling and Decoding - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: Sampling, Temperature, Top-k, Top-p</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 8: Sampling, Temperature, Top-k, Top-p</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>Chapter 7's generate loop left one step underspecified: "sample a token from the distribution derived from the logits." This chapter is entirely about that one step — arguably the single place where a GPT-class model's raw statistical output becomes the specific, often surprising, sometimes creative text a user actually sees. The model's forward pass produces <strong>logits</strong>: one real-valued score per vocabulary token, at the current position (Part 7, softmax/logits chapter). Turning logits into a chosen next token is a design decision with several well-established strategies, each trading off <strong>quality</strong>, <strong>diversity</strong>, and <strong>determinism</strong> differently.</p>
+
+                <h3>The Core Building Blocks</h3>
+                <ul>
+                    <li><strong>Softmax</strong> converts logits into a valid probability distribution over the vocabulary (Part 3's softmax chapter; Part 7 revisits it as the model's output layer).</li>
+                    <li><strong>Temperature</strong> reshapes that distribution before sampling, controlling how "confident vs. exploratory" the sampling is.</li>
+                    <li><strong>Top-k</strong> and <strong>top-p (nucleus) filtering</strong> restrict sampling to a plausible subset of the vocabulary, discarding the long unreliable tail of low-probability tokens.</li>
+                    <li><strong>Repetition penalty</strong> discourages the model from looping on already-generated tokens, a known failure mode of naive sampling.</li>
+                    <li><strong>Greedy decoding</strong> and <strong>beam search</strong> are deterministic alternatives to sampling, each with their own tradeoffs.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>There is no single "correct" way to turn a probability distribution into one chosen token. Greedy decoding always produces the same output for the same input (useful for reproducibility, but often dull and prone to repetition). Sampling introduces controlled randomness, which can produce more natural, varied, and creative text, but also risks occasional low-probability, low-quality tokens. Temperature, top-k, and top-p are the standard knobs engineers use to tune exactly where a system sits on this spectrum for a given application.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Not Always Pick the Single Most Likely Token?</h3>
+                <p>Always picking the highest-probability token (greedy decoding) sounds optimal, but it is not: language has many valid continuations at any point, and always taking the single most likely one at every step can lead the model into repetitive loops (having said the "safest" word once, the safest word again is often to repeat it) and can miss more interesting, still-plausible continuations that a human would find perfectly natural. Human-written text is not maximally predictable at every word — it has natural variation. Sampling with some randomness better matches that statistical texture.</p>
+
+                <h3>Why Not Sample From the Full Distribution, Unfiltered?</h3>
+                <p>A vocabulary of 50,000+ tokens (Part 7) has a long tail of tokens with tiny but nonzero probability. Even a 0.01% chance token, multiplied across many generation steps in a long response, has a meaningfully high chance of being sampled at least once — and when it is, it is usually a bizarre, out-of-place token that damages output quality far more than its probability would suggest, since one bad token early in a sequence can also derail everything that follows (the model then conditions on its own mistake). Top-k and top-p exist specifically to cut off this unreliable tail before sampling.</p>
+
+                <div class="ascii-diagram">
+Probability mass over a toy 10-token vocabulary, sorted:
+
+  0.35 ██████████████████████████████████
+  0.22 ██████████████████████
+  0.15 ███████████████
+  0.10 ██████████
+  0.08 ████████
+  0.04 ████
+  0.02 ██
+  0.02 ██
+  0.01 █           ← the "long tail": individually unlikely,
+  0.01 █              but many of them together add up, and
+                       any single one sampled is usually a bad
+                       fit for fluent, sensible continuation
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Period</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Pre-2018</td><td>Greedy decoding and beam search (tracking several candidate sequences at once, from statistical machine translation) are the dominant decoding strategies for neural sequence models</td></tr>
+                        <tr><td>2018</td><td>Top-k sampling becomes a common technique for open-ended neural text generation, popularized partly through its use with GPT-2-era models to reduce repetition versus pure greedy/beam decoding</td></tr>
+                        <tr><td>2019</td><td>"The Curious Case of Neural Text Degeneration" (Holtzman et al.) introduces <strong>nucleus (top-p) sampling</strong>, showing that a fixed top-k cutoff is suboptimal because the "right" cutoff size varies token by token depending on how peaked or flat the distribution is at that step</td></tr>
+                        <tr><td>2019-2020</td><td>Repetition penalty and related techniques (e.g. penalizing already-generated tokens, or the frequency/presence penalties later exposed by hosted APIs) become standard additions to production sampling stacks</td></tr>
+                        <tr><td>2020+</td><td>Temperature, top-k, top-p, and repetition/frequency/presence penalties become the standard exposed parameters across essentially every GPT-class model's public API, largely unchanged in concept since</td></tr>
+                        <tr><td>2024+</td><td>Reasoning models (Chapter 5) add a further layer: sampling still governs the token-by-token generation of the internal chain of thought and the final answer, while a separate "reasoning effort" control governs how much of that sampled reasoning is generated before an answer is produced</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The word "nucleus" in nucleus sampling refers to the smallest set of tokens whose cumulative probability exceeds the threshold <code>p</code> — imagined as the dense "nucleus" of probability mass, as opposed to the diffuse, unreliable tail surrounding it.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Standard Sampling Pipeline</h3>
+                <p>Production systems typically apply these transformations to the raw logits, in this order, before drawing a sample:</p>
+                <ol>
+                    <li><strong>Repetition penalty</strong> (optional) — reduce the logits of tokens already present in the generated sequence.</li>
+                    <li><strong>Temperature scaling</strong> — divide logits by a temperature value before softmax.</li>
+                    <li><strong>Top-k filtering</strong> (optional) — zero out probability mass outside the <code>k</code> highest-probability tokens.</li>
+                    <li><strong>Top-p (nucleus) filtering</strong> (optional) — zero out probability mass outside the smallest set of tokens whose cumulative probability exceeds <code>p</code>.</li>
+                    <li><strong>Renormalize</strong> the remaining probabilities to sum to 1.</li>
+                    <li><strong>Sample</strong> one token from the resulting distribution (or take the argmax for greedy decoding, which is equivalent to temperature &rarr; 0).</li>
+                </ol>
+                <p>Top-k and top-p are frequently used <em>together</em>: top-k first bounds the candidate set to a manageable size, and top-p then adaptively trims that set further based on how peaked the distribution actually is at this specific step.</p>
+
+                <h3>Exposed API Parameters (Typical Naming)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Parameter</th><th scope="col">Typical range</th><th scope="col">Effect</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>temperature</code></td><td>0.0 - 2.0 (1.0 = unmodified)</td><td>Lower = more deterministic/focused; higher = more random/diverse</td></tr>
+                        <tr><td><code>top_k</code></td><td>1 - vocab size (0/disabled = no filtering)</td><td>Restrict sampling to the k highest-probability tokens</td></tr>
+                        <tr><td><code>top_p</code></td><td>0.0 - 1.0 (1.0 = no filtering)</td><td>Restrict sampling to the smallest set with cumulative probability &ge; p</td></tr>
+                        <tr><td><code>repetition_penalty</code> / <code>frequency_penalty</code> / <code>presence_penalty</code></td><td>varies by API</td><td>Discourage repeating already-generated tokens</td></tr>
+                        <tr><td><code>max_new_tokens</code></td><td>positive integer</td><td>Hard cap on generation length (Chapter 7)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Why Order Matters</h3>
+                <p>Applying temperature before top-k/top-p (rather than after) matters because temperature reshapes the <em>relative</em> probabilities, which changes which tokens fall inside a top-p nucleus at a given <code>p</code>. Applying repetition penalty before temperature/filtering ensures the penalty's effect on relative token scores is still meaningfully reflected after the rest of the pipeline reshapes the distribution. Implementations that apply these steps in a different order will generally produce different — not simply rescaled — output distributions, so reproducing another system's sampling behavior requires matching its exact pipeline order, not just its parameter values.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Softmax With Temperature</h3>
+                <p>Given logits <code>z_1, ..., z_V</code> over a vocabulary of size <code>V</code>, and temperature <code>T &gt; 0</code>:</p>
+                <div class="math">
+P(token_i) = exp(z_i / T) / Σ_j exp(z_j / T)
+
+  T = 1     → standard softmax, unmodified model distribution
+  T → 0+    → distribution collapses onto argmax(z)  (≈ greedy decoding)
+  T → ∞     → distribution → uniform over the vocabulary (max randomness)
+  T ∈ (0,1) → SHARPENS the distribution (more confident, more deterministic)
+  T &gt; 1     → FLATTENS the distribution (more random, more diverse)
+                </div>
+                <p>Why does dividing by <code>T</code> have this effect? Dividing every logit by a small <code>T &lt; 1</code> makes the largest logit's advantage over the others proportionally larger before the exponential is applied, so softmax assigns it even more of the probability mass. Dividing by a large <code>T &gt; 1</code> shrinks all logits toward zero, making their exponentials more similar to each other, flattening the resulting distribution toward uniform.</p>
+
+                <h3>Top-k Filtering</h3>
+                <div class="math">
+Let z_(1) ≥ z_(2) ≥ ... ≥ z_(V) be the logits sorted descending.
+
+TopK(z, k)_i = z_i         if z_i is among the k largest logits
+             = -∞           otherwise
+
+Then apply softmax as usual to the filtered logits -- tokens
+set to -∞ receive exactly zero probability after softmax.
+                </div>
+
+                <h3>Top-p (Nucleus) Filtering</h3>
+                <div class="math">
+Sort probabilities descending: p_(1) ≥ p_(2) ≥ ... ≥ p_(V)
+(computed via softmax, possibly after temperature scaling)
+
+Find the smallest n such that:  Σ_{i=1}^{n} p_(i) ≥ p_threshold
+
+Keep only the top n tokens (the "nucleus"); zero out the rest;
+renormalize the remaining n probabilities to sum to 1.
+
+Unlike top-k, n is NOT FIXED -- it adapts per step:
+  - a very PEAKED distribution (one dominant token) → small n
+  - a very FLAT distribution (many plausible tokens) → large n
+                </div>
+
+                <h3>Repetition Penalty</h3>
+                <p>A common formulation (used in several public GPT-class model implementations) divides the logits of already-generated tokens by a penalty factor <code>&theta; &gt; 1</code> if their logit is positive, or multiplies by <code>&theta;</code> if negative — the goal in both cases is to move the logit toward being less preferred:</p>
+                <div class="math">
+z_i' = z_i / θ     if z_i &gt; 0 and token i has already appeared
+z_i' = z_i · θ     if z_i ≤ 0 and token i has already appeared
+z_i' = z_i         otherwise (unseen tokens are unaffected)
+
+  θ = 1.0  → no penalty
+  θ &gt; 1.0  → discourages repetition (larger θ = stronger effect)
+                </div>
+
+                <h3>Beam Search, for Contrast</h3>
+                <p>Beam search is a deterministic alternative that tracks the <code>B</code> highest cumulative-log-probability partial sequences ("beams") at each step, expanding each by all plausible next tokens and keeping only the top <code>B</code> resulting sequences, rather than sampling one path at a time:</p>
+                <div class="math">
+score(sequence) = Σ_t log P(x_t | x_&lt;t)
+
+At each step: expand all B beams by candidate next tokens,
+keep the top B sequences by total score, discard the rest.
+
+Beam search maximizes (approximately) sequence-level likelihood,
+which is well-suited to tasks with one "correct" answer (e.g.
+machine translation) but tends to produce bland, repetitive text
+for open-ended generation -- exactly the failure mode nucleus
+sampling's original paper (Holtzman et al., 2019) documents.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Temperature Reshaping a Distribution</h3>
+                <div class="ascii-diagram">
+Logits: [4.0, 2.0, 1.0, 0.5]  (toy 4-token vocabulary)
+
+T = 0.5 (sharpen):    T = 1.0 (unmodified):   T = 2.0 (flatten):
+  ██████████ 0.88       ██████ 0.63             ████ 0.44
+  █ 0.09                ██ 0.17                 ███ 0.27
+  ▏0.02                 █ 0.10                  ██ 0.17
+  ▏0.01                 █ 0.10                  █ 0.12
+
+  (probabilities are illustrative, computed via softmax(z/T))
+                </div>
+
+                <h3>2. Top-k vs Top-p Filtering</h3>
+                <div class="ascii-diagram">
+Sorted probabilities: 0.40, 0.25, 0.15, 0.10, 0.05, 0.03, 0.02
+
+TOP-K (k=3), FIXED count:
+  [0.40, 0.25, 0.15] kept — always exactly 3 tokens, regardless
+                            of how confident or flat the distribution is
+
+TOP-P (p=0.80), ADAPTIVE count:
+  0.40 (cum 0.40) → keep
+  0.25 (cum 0.65) → keep
+  0.15 (cum 0.80) → keep, threshold reached
+  [0.40, 0.25, 0.15] kept here too -- but on a FLATTER
+  distribution, top-p would keep MORE tokens; top-k would
+  still keep exactly k, potentially cutting off valid options
+  or including too many implausible ones.
+                </div>
+
+                <h3>3. The Full Sampling Pipeline</h3>
+                <div class="ascii-diagram">
+raw logits (from the model's forward pass, Part 7)
+        │
+        ▼
+  repetition penalty  (penalize already-used tokens)
+        │
+        ▼
+  divide by temperature T
+        │
+        ▼
+  top-k filter  (keep only k highest, set rest to -∞)
+        │
+        ▼
+  top-p filter  (keep smallest set with cumulative prob ≥ p)
+        │
+        ▼
+  softmax + renormalize
+        │
+        ▼
+  sample one token from the resulting distribution
+        │
+        ▼
+  append to sequence, feed back into Chapter 7's generate loop
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Deterministic Code Generation</h3>
+                <p>For generating a piece of code where exactly one syntactically valid continuation is usually wanted, <code>temperature = 0</code> (greedy) or a very low temperature with a small top-k is common — reproducibility and correctness matter more than variety.</p>
+
+                <h3>Example 2: Creative Writing</h3>
+                <p>For brainstorming or creative prose, a higher temperature (e.g. 0.8-1.0) combined with top-p (e.g. 0.9) is typical — the goal is varied, interesting output, and occasional less-likely word choices are a feature rather than a bug, as long as the nucleus filtering keeps outright nonsensical tokens out of consideration.</p>
+
+                <h3>Example 3: Repetition Without a Penalty</h3>
+                <p>A model asked to write a short story with <code>temperature = 0</code> (pure greedy) and no repetition penalty can fall into a loop such as repeating "and then and then and then..." because at some point the locally highest-probability continuation of "and then" is, again, "and then." A repetition penalty or a higher temperature (or both) typically breaks this loop.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Temperature as a Confidence Dial</h3>
+                <p>Low temperature is like a cautious expert who only ever states their single most confident answer. High temperature is like a brainstorming partner willing to blurt out any idea that seems even plausible, useful for generating variety but sometimes producing an idea that does not quite make sense.</p>
+
+                <h3>2. Top-k as a Fixed Guest List, Top-p as a Capacity-Based Guest List</h3>
+                <p>Top-k is like inviting exactly the 5 most likely people to show up to an event, regardless of how enthusiastic the 5th person actually was. Top-p is like inviting however many people are needed to represent 80% of the enthusiasm in the room — sometimes that is 2 people (a few people were extremely enthusiastic), sometimes 20 (enthusiasm was spread thin).</p>
+
+                <h3>3. Repetition Penalty as a Conversational "Say Something New" Nudge</h3>
+                <p>A repetition penalty is like a conversation partner who gently nudges you when you start repeating yourself, encouraging you to introduce a new idea rather than circling the same point.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Sampling Building Blocks From Scratch</h3>
+                <pre><code># Part 8, Chapter 8 - Sampling, Temperature, Top-k, Top-p
+# Each transformation from the Mathematics section, implemented
+# directly on a raw logits tensor.
+
+import torch
+import torch.nn.functional as F
+
+def apply_temperature(logits: torch.Tensor, temperature: float) -&gt; torch.Tensor:
+    """Divide logits by temperature. temperature must be &gt; 0;
+    use a very small value (not exactly 0) for
+    near-greedy behavior to avoid a division-by-zero."""
+    if temperature &lt;= 0:
+        raise ValueError("temperature must be &gt; 0; use greedy decoding instead of T=0")
+    return logits / temperature
+
+
+def top_k_filter(logits: torch.Tensor, k: int) -&gt; torch.Tensor:
+    """Keep only the k highest logits; set everything else to -inf."""
+    if k &lt;= 0 or k &gt;= logits.size(-1):
+        return logits
+    values, _ = torch.topk(logits, k, dim=-1)
+    threshold = values[..., -1, None]                 # the k-th largest value
+    return torch.where(logits &lt; threshold, torch.full_like(logits, float("-inf")), logits)
+
+
+def top_p_filter(logits: torch.Tensor, p: float) -&gt; torch.Tensor:
+    """Nucleus filtering: keep the smallest set of tokens whose
+    cumulative probability is &gt;= p, set the rest to -inf."""
+    if p &gt;= 1.0:
+        return logits
+    sorted_logits, sorted_indices = torch.sort(logits, descending=True, dim=-1)
+    sorted_probs = F.softmax(sorted_logits, dim=-1)
+    cumulative_probs = torch.cumsum(sorted_probs, dim=-1)
+
+    # Tokens to REMOVE: those beyond the cumulative-probability threshold.
+    # Shift right by one so the token that CROSSES the threshold is kept.
+    sorted_remove = cumulative_probs &gt; p
+    sorted_remove[..., 1:] = sorted_remove[..., :-1].clone()
+    sorted_remove[..., 0] = False                       # always keep the top token
+
+    remove_mask = torch.zeros_like(logits, dtype=torch.bool)
+    remove_mask.scatter_(-1, sorted_indices, sorted_remove)
+    return logits.masked_fill(remove_mask, float("-inf"))
+
+
+def apply_repetition_penalty(logits: torch.Tensor, generated_ids: torch.Tensor,
+                              penalty: float) -&gt; torch.Tensor:
+    """Penalize tokens that already appear in generated_ids (1D tensor
+    of token ids generated so far, for a SINGLE sequence)."""
+    if penalty == 1.0:
+        return logits
+    logits = logits.clone()
+    for token_id in torch.unique(generated_ids):
+        if logits[token_id] &gt; 0:
+            logits[token_id] /= penalty
+        else:
+            logits[token_id] *= penalty
+    return logits
+
+
+def sample_next_token(logits: torch.Tensor, generated_ids: torch.Tensor,
+                       temperature: float = 1.0, top_k: int = 0,
+                       top_p: float = 1.0, repetition_penalty: float = 1.0) -&gt; int:
+    """The full pipeline from the Engineering section's diagram,
+    applied to a single position's logits (1D tensor, shape (V,))."""
+    logits = apply_repetition_penalty(logits, generated_ids, repetition_penalty)
+    logits = apply_temperature(logits, temperature)
+    logits = top_k_filter(logits, top_k)
+    logits = top_p_filter(logits, top_p)
+
+    probs = F.softmax(logits, dim=-1)
+    next_token = torch.multinomial(probs, num_samples=1)
+    return next_token.item()
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    VOCAB = 20
+    logits = torch.randn(VOCAB) * 2
+    generated = torch.tensor([3, 7, 3])           # token 3 has repeated already
+
+    print("raw logits:", logits.round(decimals=2).tolist())
+
+    greedy_choice = torch.argmax(logits).item()
+    print("greedy (argmax) choice:", greedy_choice)
+
+    torch.manual_seed(1)
+    for _ in range(5):
+        tok = sample_next_token(logits, generated, temperature=0.8, top_k=5, top_p=0.9,
+                                 repetition_penalty=1.3)
+        print("sampled token:", tok)
+</code></pre>
+
+                <h3>PyTorch: A Configurable Generate Loop Using the Sampling Pipeline</h3>
+                <pre><code># Combines Chapter 7's generate loop with this chapter's sampling
+# pipeline into one configurable function -- this is close to what
+# a real `model.generate(...)` call does under the hood.
+
+import torch
+import torch.nn as nn
+
+@torch.no_grad()
+def generate(model, prompt_ids: torch.Tensor, max_new_tokens: int,
+             temperature: float = 1.0, top_k: int = 0, top_p: float = 1.0,
+             repetition_penalty: float = 1.0, eos_id: int = 1):
+    """prompt_ids: (1, T). Uses the naive (no-cache) loop from Chapter 7
+    for clarity; Chapter 9 shows the KV-cached equivalent."""
+    model.eval()
+    sequence = prompt_ids.clone().squeeze(0)          # work with a 1D sequence
+
+    for _ in range(max_new_tokens):
+        logits = model(sequence.unsqueeze(0))[0, -1, :]    # (V,) logits at last position
+        next_token = sample_next_token(
+            logits, sequence,
+            temperature=temperature, top_k=top_k, top_p=top_p,
+            repetition_penalty=repetition_penalty,
+        )
+        sequence = torch.cat([sequence, torch.tensor([next_token])])
+        if next_token == eos_id:
+            break
+
+    return sequence.unsqueeze(0)
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    VOCAB, D, CTX = 30, 32, 64
+
+    class TinyCausalLM(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.emb = nn.Embedding(VOCAB, D)
+            self.pos = nn.Embedding(CTX, D)
+            self.attn = nn.MultiheadAttention(D, 4, batch_first=True)
+            self.head = nn.Linear(D, VOCAB)
+        def forward(self, ids):
+            B, T = ids.shape
+            pos = torch.arange(T, device=ids.device).unsqueeze(0)
+            x = self.emb(ids) + self.pos(pos)
+            mask = torch.triu(torch.ones(T, T, dtype=torch.bool), diagonal=1)
+            out, _ = self.attn(x, x, x, attn_mask=mask, need_weights=False)
+            return self.head(out)
+
+    model = TinyCausalLM()
+    prompt = torch.randint(2, VOCAB, (1, 5))
+
+    print("--- greedy-ish (low temperature) ---")
+    out = generate(model, prompt, max_new_tokens=10, temperature=0.3, top_k=1)
+    print(out.tolist())
+
+    print("--- diverse sampling (top_p=0.9, temperature=1.0) ---")
+    out = generate(model, prompt, max_new_tokens=10, temperature=1.0, top_p=0.9,
+                    repetition_penalty=1.2)
+    print(out.tolist())
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does temperature control in sampling?
+                        <ol type="a">
+                            <li>The vocabulary size</li>
+                            <li>How sharp or flat the probability distribution is before sampling</li>
+                            <li>The maximum sequence length</li>
+                            <li>The learning rate during training</li>
+                        </ol>
+                    </li>
+                    <li>What happens as temperature approaches 0?
+                        <ol type="a">
+                            <li>The distribution becomes uniform</li>
+                            <li>The distribution collapses onto the argmax token (approaches greedy decoding)</li>
+                            <li>All tokens become equally likely</li>
+                            <li>Sampling becomes undefined but not degenerate</li>
+                        </ol>
+                    </li>
+                    <li>What is the key difference between top-k and top-p filtering?
+                        <ol type="a">
+                            <li>Top-k keeps a fixed number of tokens; top-p keeps an adaptive number based on cumulative probability</li>
+                            <li>They are mathematically identical</li>
+                            <li>Top-p always keeps more tokens than top-k</li>
+                            <li>Top-k operates on tokens already generated; top-p operates on the vocabulary</li>
+                        </ol>
+                    </li>
+                    <li>What does nucleus sampling refer to?
+                        <ol type="a">
+                            <li>Sampling only from the single most likely token</li>
+                            <li>Sampling from the smallest set of tokens whose cumulative probability exceeds a threshold p</li>
+                            <li>A synonym for temperature scaling</li>
+                            <li>A technique used only during training</li>
+                        </ol>
+                    </li>
+                    <li>What problem does a repetition penalty address?
+                        <ol type="a">
+                            <li>Slow inference speed</li>
+                            <li>The model looping on already-generated tokens or phrases</li>
+                            <li>Out-of-vocabulary tokens</li>
+                            <li>Excessive memory usage</li>
+                        </ol>
+                    </li>
+                    <li>Why does the original nucleus sampling paper (Holtzman et al.) argue against a fixed top-k cutoff?
+                        <ol type="a">
+                            <li>Top-k is always slower to compute</li>
+                            <li>The right cutoff size varies depending on how peaked or flat the distribution is at each step</li>
+                            <li>Top-k cannot be implemented efficiently</li>
+                            <li>Top-k always produces better results than top-p</li>
+                        </ol>
+                    </li>
+                    <li>In what order are temperature and top-p filtering typically applied?
+                        <ol type="a">
+                            <li>Top-p is applied first, then temperature</li>
+                            <li>Order never matters for the result</li>
+                            <li>Temperature is applied before top-k/top-p filtering</li>
+                            <li>They cannot be used together</li>
+                        </ol>
+                    </li>
+                    <li>What decoding strategy tracks multiple candidate sequences at once, expanding and pruning them by cumulative log-probability?
+                        <ol type="a">
+                            <li>Top-k sampling</li>
+                            <li>Beam search</li>
+                            <li>Nucleus sampling</li>
+                            <li>Temperature scaling</li>
+                        </ol>
+                    </li>
+                    <li>Why is beam search often a poor fit for open-ended creative generation?
+                        <ol type="a">
+                            <li>It is too slow to ever run</li>
+                            <li>It tends to produce bland, repetitive text by maximizing sequence-level likelihood</li>
+                            <li>It cannot be implemented in PyTorch</li>
+                            <li>It ignores the prompt entirely</li>
+                        </ol>
+                    </li>
+                    <li>Which sampling configuration is most appropriate for deterministic, reproducible code generation?
+                        <ol type="a">
+                            <li>High temperature, no filtering</li>
+                            <li>Low temperature (or greedy) with a small or no top-k/top-p</li>
+                            <li>Top-p = 1.0 and temperature = 2.0</li>
+                            <li>Repetition penalty set to 0</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(a), 4(b), 5(b), 6(b), 7(c), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>top_p_filter</code> to also support a minimum-tokens-kept parameter (never filter below <code>min_tokens</code>, even if the nucleus would otherwise be smaller), and test it on a very peaked distribution.</li>
+                    <li>Implement a frequency-penalty variant (penalty proportional to how MANY times a token has appeared, not just whether it has appeared at all) and compare its effect on a repetitive toy sequence versus the penalty implemented above.</li>
+                    <li>Implement a minimal beam search function and compare its output to greedy decoding on the same tiny model, discussing any repetition you observe.</li>
+                    <li>Write a script that samples 200 completions at temperature 0.5, 1.0, and 1.5 from the same prompt and measures output diversity (e.g. fraction of unique completions).</li>
+                    <li>Combine top-k=50 and top-p=0.9 in the same call and verify (by inspecting intermediate logits) that the final kept set is the intersection of what each filter alone would keep.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Using a real hosted LLM API, systematically vary temperature and top-p on a fixed creative-writing prompt and qualitatively evaluate the tradeoff between coherence and diversity.</li>
+                    <li>Reproduce a small-scale version of the "neural text degeneration" comparison (Holtzman et al.): compare greedy decoding, top-k, and top-p output on a long-form generation prompt and note where each strategy fails.</li>
+                    <li>Design and implement a sampling configuration preset system (e.g. "precise," "balanced," "creative") for an internal application, documenting the parameter values and rationale for each preset.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Derive the effect of temperature on a softmax distribution and explain the T&rarr;0 and T&rarr;&infin; limits.</li>
+                    <li>Explain top-k and top-p filtering, and why top-p is often preferred for adaptively-sized candidate sets.</li>
+                    <li>What is a repetition penalty, and how does its formula treat positive versus negative logits differently?</li>
+                    <li>Why does the order of operations in the sampling pipeline (repetition penalty, temperature, top-k, top-p) matter for the final distribution?</li>
+                    <li>Compare beam search and nucleus sampling for open-ended text generation. When would you choose each?</li>
+                    <li>Why is greedy decoding a special case of temperature-based sampling, and at what temperature value does it (approximately) occur?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A chatbot's responses feel repetitive and dull. Which sampling parameters would you investigate first, and what changes would you try?</li>
+                    <li>A code-generation tool occasionally produces syntactically invalid code due to an unlikely sampled token. How would you adjust sampling to reduce this without eliminating all randomness?</li>
+                    <li>Two teams report different outputs from "the same model with the same parameters." What implementation detail from this chapter would you check first?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a sampling-parameter configuration system for a multi-tenant API platform, letting different customer applications use different presets safely.</li>
+                    <li>How would you design an automated evaluation pipeline that measures the diversity/quality tradeoff across different sampling configurations at scale?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Setting temperature to exactly 0 and dividing logits by it</td><td>Division by zero; undefined behavior</td><td>Use a dedicated greedy (argmax) path instead of T=0 in the temperature formula</td></tr>
+                        <tr><td>Using a fixed top-k regardless of context</td><td>Too small a k can cut off valid options on flat distributions; too large a k lets in the unreliable tail on peaked ones</td><td>Prefer top-p, or combine both, to adapt to each step's distribution shape</td></tr>
+                        <tr><td>Forgetting to renormalize probabilities after filtering</td><td>Sampling from an un-renormalized distribution biases results incorrectly</td><td>Always renormalize (softmax over the filtered logits, or explicit division by the new sum)</td></tr>
+                        <tr><td>Applying repetition penalty to special tokens (e.g. EOS)</td><td>Can prevent the model from ever stopping generation</td><td>Exclude special/control tokens from the repetition penalty's scope</td></tr>
+                        <tr><td>Assuming beam search is always better because it is "more optimal"</td><td>It optimizes sequence likelihood, which correlates poorly with human-judged quality for open-ended generation</td><td>Choose the decoding strategy based on the task (beam search for near-deterministic tasks like translation, sampling for open-ended generation)</td></tr>
+                        <tr><td>Comparing sampling outputs across systems without matching seed AND pipeline order</td><td>Different implementations can apply the same nominal parameters in a different order, producing different results</td><td>Document and match both the parameter values and the exact pipeline order when reproducing results</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                    SAMPLING CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────┤
+│  Softmax+T: P(i) = exp(z_i/T) / Σ exp(z_j/T)                 │
+│    T→0: greedy (deterministic)   T large: near-uniform         │
+│  Top-k: keep k highest logits, fixed count                       │
+│  Top-p (nucleus): keep smallest set with cum. prob ≥ p,            │
+│    ADAPTIVE count -- Holtzman et al. 2019                            │
+│  Repetition penalty: shrink logits of already-used tokens              │
+│  Pipeline order: rep. penalty → temperature → top-k → top-p →          │
+│                   renormalize → sample                                   │
+│  Beam search: deterministic, maximizes sequence likelihood,               │
+│    good for translation, often bland for open-ended generation             │
+│  Low T + low/no filtering = precise/reproducible;                            │
+│  High T + top-p = diverse/creative                                             │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can derive the temperature-scaled softmax formula and its T&rarr;0/T&rarr;&infin; limits</li>
+                    <li>Can implement top-k and top-p filtering from scratch</li>
+                    <li>Can explain why top-p adapts its cutoff size and top-k does not</li>
+                    <li>Can implement a repetition penalty and explain its positive/negative logit cases</li>
+                    <li>Can explain the standard sampling pipeline order and why it matters</li>
+                    <li>Can contrast beam search with sampling-based decoding and choose appropriately per task</li>
+                    <li>Implemented a full configurable generate loop combining Chapter 7's loop with this chapter's sampling pipeline</li>
+                    <li>Ready to see how this same sampling step fits into an efficient, KV-cached generate loop in Chapter 9</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Inference Pipeline</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - KV Cache &amp; Streaming &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

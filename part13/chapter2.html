@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 2: 50 Intermediate Projects - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part13">Part 13 &middot; Projects</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: 50 Intermediate Projects</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 13: Projects</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: 50 Beginner Projects</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: 50 Intermediate Projects</a></li>
+                    <li><a href="chapter3.html">Chapter 3: 50 Advanced Projects</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: 50 Intermediate Projects</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Changes at Intermediate Scale</h3>
+                <p>Chapter 1's projects each had one moving part: one dataset, one model, one evaluation step. Intermediate projects have <strong>multiple components that must agree with each other</strong> — a fine-tuning job that must match the base model's tokenizer, a retrieval index that must match the embedding model used at query time, an agent that must correctly interpret a tool's return schema. The core theoretical shift is from "does this one thing work" to "do these things work <em>together</em>," and most of the added difficulty in this chapter comes from that interface surface, not from any single component being conceptually hard.</p>
+
+                <h3>Scoping a Multi-Component Project</h3>
+                <p>The scoping funnel from Chapter 1 (Idea &rarr; Constraint &rarr; MVP &rarr; Stretch) still applies, but the MVP step now needs an extra discipline: build and verify <strong>one component at a time, in isolation, before wiring them together</strong>. A RAG system that fails end to end could be failing at chunking, embedding, retrieval, or generation — if you never tested retrieval by itself, you cannot tell which.</p>
+
+                <div class="ascii-diagram">
+                 WRONG ORDER                          RIGHT ORDER
+   ┌────────────────────────┐          ┌─────────────────────────────────┐
+   │ Write all components   │          │ 1. Build chunker, print chunks   │
+   │ at once, wire together,│          │ 2. Build embedder, verify shapes │
+   │ run end to end, get a  │   VS     │ 3. Build retriever, verify top-k │
+   │ wrong answer with no   │          │    results look relevant by eye  │
+   │ idea which stage broke │          │ 4. Add generation LAST           │
+   └────────────────────────┘          └─────────────────────────────────┘
+                </div>
+
+                <h3>Days, Not Hours: A Different Definition of Done</h3>
+                <p>An intermediate project is scoped in days because it typically requires a training or fine-tuning run (which takes wall-clock time you cannot compress), a real evaluation dataset (which takes time to collect or clean), and integration testing across components. "Done" now includes a fourth criterion beyond Chapter 1's three: <strong>the failure modes are documented</strong> — you know at least one input that breaks the system and why, because at this scale something always does.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>An intermediate project is not "a beginner project with a bigger model." It is a beginner project's loop (data &rarr; model &rarr; metric) repeated and composed: a fine-tune produces a model that then needs its own eval loop; a retriever produces context that then feeds a separate generation loop. Scoping means deciding, in advance, which of these loops you will build and verify independently.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>From "Does It Run" to "Is It Right"</h3>
+                <p>In Chapter 1, if the script printed a number at all, most of the hard part was over. At intermediate scale, a RAG bot can run flawlessly — no exceptions, a fluent answer printed to the screen — and still be <strong>wrong</strong>, because it retrieved the wrong document or hallucinated past what it retrieved. The intuition shift is that correctness is no longer implied by execution; it has to be actively checked against ground truth, which is why this chapter's engineering section spends real time on evaluation harnesses rather than treating "print a metric" as sufficient.</p>
+
+                <h3>Fine-Tuning Is Reshaping a Prior, Not Teaching From Zero</h3>
+                <p>A useful mental model: a pretrained model already has a huge amount of general knowledge and behavior baked in as a strong prior; fine-tuning nudges that prior toward your data without erasing it. This is why fine-tuning projects need far less data than training from scratch (Chapter 1's from-scratch MNIST CNN needed 60,000 examples; a LoRA fine-tune can meaningfully shift behavior with a few hundred to a few thousand examples) — you are steering, not building.</p>
+
+                <div class="ascii-diagram">
+Training from scratch:                Fine-tuning a pretrained model:
+
+  random weights                        strong prior (pretrained weights)
+       │                                      │
+   needs MANY examples                    needs FEW examples
+   to find ANY good                       to NUDGE toward your
+   solution from nowhere                  specific task/style
+       │                                      │
+       ▼                                      ▼
+  60,000+ examples                       hundreds to a few thousand
+  (MNIST, Ch.1)                          examples (LoRA fine-tune)
+                </div>
+
+                <h3>Retrieval Turns a Language Model Into an Open-Book Exam</h3>
+                <p>An un-augmented LLM answers from memory — a closed-book exam, where it may misremember facts (hallucination). RAG turns the same model into an open-book exam: it is handed relevant text and asked to answer using it. The model is not smarter in a RAG system; the <em>task</em> is easier, because "summarize what's in front of you" is a much more reliable skill than "recall a fact correctly from training." This reframing is why RAG evaluation must separately check retrieval quality and generation faithfulness — they are two different open-book skills, not one.</p>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The term "Retrieval-Augmented Generation" comes from a 2020 Facebook AI Research paper by Lewis et al., which combined a pretrained seq2seq model with a dense retriever over Wikipedia. The pattern predates the paper's name by years in search-engine question answering, but the RAG paper is what made "retrieve, then generate" a standard architectural building block for language models.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <p>The techniques in this chapter's catalogue — fine-tuning, RAG, and tool-using agents — each arrived on a fairly recent, fast timeline. Understanding when and why each became practical explains why they are grouped the way they are below.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2018</td><td>ULMFiT and BERT popularize "pretrain then fine-tune" as the standard transfer-learning recipe for NLP</td></tr>
+                        <tr><td>2019</td><td>Hugging Face Transformers library standardizes fine-tuning APIs across many pretrained model families</td></tr>
+                        <tr><td>2020</td><td>The original RAG paper (Lewis et al.) combines a dense retriever with a generator in one trainable system</td></tr>
+                        <tr><td>2021</td><td>LoRA (Hu et al.) shows that fine-tuning can update a tiny fraction of parameters via low-rank adapters, cutting cost drastically</td></tr>
+                        <tr><td>2022</td><td>Vector databases (Pinecone, Weaviate, Milvus) and FAISS-based local stores mature into standard infrastructure for retrieval</td></tr>
+                        <tr><td>2022</td><td>InstructGPT introduces instruction fine-tuning + RLHF as the way to align a base model's behavior to human preferences</td></tr>
+                        <tr><td>2023</td><td>QLoRA shows a 4-bit-quantized base model can be fine-tuned with LoRA adapters on a single consumer GPU, democratizing fine-tuning</td></tr>
+                        <tr><td>2023</td><td>Native function calling ships in major LLM APIs, turning "an agent that calls tools" from a prompting hack into a first-class API feature</td></tr>
+                        <tr><td>2023–2024</td><td>The ReAct pattern (reason, act, observe, repeat) becomes the standard loop for multi-step agents built on top of function calling</td></tr>
+                        <tr><td>2024</td><td>MLOps tooling (MLflow, Weights &amp; Biases, model registries) becomes standard practice even for small teams, not just large labs</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Why This Matters for Chapter 2</h4>
+                    <p>Every technique above went from "research paper" to "weekend-feasible project" within one to three years because open-source tooling (PEFT, TRL, LangChain, vector DB client libraries) absorbed the hard implementation details. This chapter's catalogue leans on that tooling deliberately — you are learning to compose well-built libraries correctly, which is itself the core intermediate-engineer skill.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Repository Layout for a Multi-Component Project</h3>
+                <p>Chapter 1's flat <code>src/main.py</code> layout breaks down once you have a training script, a retrieval index, and a serving script that must all agree on configuration. The standard intermediate layout separates these concerns explicitly:</p>
+
+                <div class="ascii-diagram">
+my-rag-project/
+├── README.md
+├── requirements.txt
+├── config.yaml            &lt;- model names, chunk size, top-k, all in one place
+├── data/
+│   ├── raw/                &lt;- original documents, never modified
+│   └── processed/          &lt;- chunked/cleaned data, regenerable from raw/
+├── src/
+│   ├── ingest.py           &lt;- raw docs -&gt; chunks -&gt; embeddings -&gt; index
+│   ├── retrieve.py         &lt;- query -&gt; top-k chunks
+│   ├── generate.py         &lt;- query + chunks -&gt; answer
+│   └── evaluate.py         &lt;- runs a labeled eval set through the pipeline
+├── index/                  &lt;- the built vector index (gitignored, regenerable)
+├── eval/
+│   └── eval_set.jsonl      &lt;- (question, expected_answer) pairs
+└── tests/
+    ├── test_ingest.py
+    └── test_retrieve.py
+                </div>
+
+                <h3>Configuration Lives in One Place</h3>
+                <p>An intermediate project has enough knobs (chunk size, embedding model, top-k, LoRA rank, learning rate) that hardcoding them across multiple scripts guarantees they drift out of sync. A single <code>config.yaml</code>, loaded by every script, is the fix — and it doubles as documentation of exactly what was used to produce a given result.</p>
+
+                <h3>Reproducibility: Now Includes the Model and the Data Version</h3>
+                <p>Beyond Chapter 1's pinned <code>requirements.txt</code> and random seeds, an intermediate project must also pin: the exact base model checkpoint (a Hugging Face model ID plus revision hash, not just a name that can change), the exact dataset version or hash, and — for fine-tuning — the exact hyperparameters used, usually logged automatically by an experiment tracker (Weights &amp; Biases, MLflow) rather than remembered.</p>
+
+                <h3>Datasets at Intermediate Scale</h3>
+                <p>Fine-tuning and RAG projects need real data curation: a labeled eval set that is <em>separate</em> from any data used to build the training set or the retrieval index, checked for duplicates and leakage. A retrieval index tested only on documents used to write the test questions will look artificially good — the intermediate-scale version of the train/test leakage bug from Chapter 1.</p>
+
+                <h3>Environment: GPU Availability Enters the Picture</h3>
+                <p>Some projects in this chapter (LoRA fine-tunes, YOLO training) benefit from or require a GPU; free-tier cloud notebooks (Google Colab, Kaggle Notebooks) are the standard way to access one without owning hardware. Document in the README whether a project needs a GPU, and if so, roughly how much VRAM — this is a first-class scoping decision, not an afterthought.</p>
+
+                <h3>Evaluation Harnesses</h3>
+                <p>A single accuracy number is no longer enough. A fine-tuned classifier needs before/after comparison against the base model on the same eval set. A RAG system needs at least two separate metrics: <strong>retrieval quality</strong> (did the right chunk get retrieved at all?) and <strong>faithfulness</strong> (did the generated answer only use what was retrieved, without adding unsupported claims?). An agent needs task success rate across a fixed suite of test tasks, not a handful of manually-eyeballed examples.</p>
+
+                <h3>Deployment at Intermediate Scale</h3>
+                <p>The bar rises from "runnable by someone else" (Chapter 1) to "runnable as a persistent service": a FastAPI endpoint behind <code>uvicorn</code>, optionally in a Docker container so the environment travels with the code. You do not need Kubernetes or autoscaling yet (that is Chapter 3) — a single container that starts, serves requests, and can be stopped cleanly is the intermediate bar.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Estimating Fine-Tuning Data Size</h3>
+                <p>Unlike training from scratch, fine-tuning data needs scale roughly with how far the target behavior is from what the base model already does, not with the number of model parameters. A practical heuristic used across many LoRA fine-tuning writeups:</p>
+
+                <div class="math">
+N_finetune ≈ 50 to 200 examples per distinct behavior/label,
+             scaled up 5-10x if the behavior is a large shift
+             from the base model's existing distribution
+
+Example: fine-tuning a classifier for 5 support-ticket categories
+  N_min ≈ 5 categories x 100 examples/category = 500 labeled tickets
+
+Example: fine-tuning a chat model onto a very different persona/style
+  N_min ≈ 500-2,000 examples (larger shift = more examples needed)
+                </div>
+
+                <h3>Estimating LoRA Parameter Count</h3>
+                <p>A LoRA adapter replaces a full weight update to a matrix <code>W ∈ R^(d_out x d_in)</code> with two small matrices <code>A ∈ R^(r x d_in)</code> and <code>B ∈ R^(d_out x r)</code>, where the rank <code>r</code> is much smaller than <code>d_in</code> or <code>d_out</code>:</p>
+
+                <div class="math">
+Full fine-tune of one weight matrix:  d_out x d_in parameters
+LoRA update of the same matrix:       r x d_in + d_out x r
+                                     = r x (d_in + d_out) parameters
+
+Example: d_in = d_out = 4096 (a typical attention projection), r = 8
+  Full:  4096 x 4096        = 16,777,216 parameters
+  LoRA:  8 x (4096 + 4096)  =    65,536 parameters
+
+  Reduction ≈ 256x fewer trainable parameters for this matrix
+                </div>
+
+                <p>Applied across all attention projections in a 7B-parameter model, LoRA at rank 8-16 typically trains under 1% of the full parameter count — which is why a fine-tune that would need 4 A100 GPUs in full-parameter form can run on a single consumer GPU with LoRA (or QLoRA, which additionally quantizes the frozen base weights to 4-bit).</p>
+
+                <h3>Estimating RAG Retrieval Cost and Latency</h3>
+                <div class="math">
+Per-query cost/latency breakdown:
+
+  t_embed_query   ≈ 10-50 ms      (embed the user's question)
+  t_search        ≈ 1-20 ms       (vector search over N chunks, depends on index type)
+  t_generate      ≈ 500-3000 ms   (LLM generates the answer, dominates total latency)
+
+  t_total ≈ t_embed_query + t_search + t_generate
+          ≈ mostly determined by generation, NOT retrieval
+
+Index memory (flat/brute-force index):
+  memory ≈ N_chunks x d_embedding x 4 bytes  (fp32)
+
+Example: 100,000 chunks, d = 1536 (a common embedding dimension)
+  memory ≈ 100,000 x 1536 x 4 ≈ 614 MB
+  -&gt; fits in RAM easily; an approximate index (Ch. 3) only matters
+     once N_chunks reaches millions
+                </div>
+
+                <h3>Choosing Chunk Size: a Tradeoff, Not a Constant</h3>
+                <div class="math">
+Smaller chunks:                       Larger chunks:
+  + more precise retrieval               + more context per chunk,
+    (less irrelevant text per chunk)       fewer boundary-split facts
+  - more chunks to search                - more irrelevant text mixed
+  - a fact split across a chunk            into what the model reads
+    boundary can be lost entirely        - fewer, coarser retrieval hits
+
+Common starting point: 200-500 tokens per chunk, 10-20% overlap
+between consecutive chunks so boundary-split facts are not lost.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The Fine-Tuning Project Shape</h3>
+                <div class="ascii-diagram">
+┌───────────────┐   ┌───────────────┐   ┌───────────────┐   ┌───────────────┐
+│  BASE MODEL   │   │  LABELED DATA │   │  FINE-TUNE    │   │  EVAL: BASE   │
+│  (pretrained  │──►│  (formatted   │──►│  (LoRA / full │──►│  vs FINE-TUNED│
+│  checkpoint)  │   │  to match the │   │  parameter    │   │  on the SAME  │
+│               │   │  model's      │   │  update)      │   │  held-out set │
+│               │   │  chat/prompt  │   │               │   │               │
+│               │   │  format)      │   │               │   │               │
+└───────────────┘   └───────────────┘   └───────┬───────┘   └───────────────┘
+                                                  ▼
+                                          ┌───────────────┐
+                                          │  ADAPTER /    │
+                                          │  CHECKPOINT   │
+                                          │  (saved,      │
+                                          │  versioned)   │
+                                          └───────────────┘
+                </div>
+
+                <h3>2. The RAG Project Shape</h3>
+                <div class="ascii-diagram">
+   INGESTION (offline, run once or on a schedule)
+┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────┐
+│ Documents│─►│  Chunk   │─►│  Embed   │─►│ Vector Index │
+└──────────┘  └──────────┘  └──────────┘  └──────┬───────┘
+                                                    │
+   QUERY TIME (online, every user request)         │
+┌──────────┐  ┌──────────┐  ┌──────────┐          │
+│  Question│─►│  Embed   │─►│  Search  │◄─────────┘
+└──────────┘  └──────────┘  └────┬─────┘
+                                   ▼
+                           ┌──────────────┐   ┌──────────────┐
+                           │  Top-k chunks│──►│  LLM generates│──► Answer
+                           │  (context)   │   │  from context │     + sources
+                           └──────────────┘   └──────────────┘
+                </div>
+
+                <h3>3. The Tool-Using Agent Loop (ReAct Pattern)</h3>
+                <div class="ascii-diagram">
+                        ┌─────────────────────────────┐
+                        │                              │
+                        ▼                              │
+                 ┌─────────────┐                       │
+                 │   REASON    │  "I need the weather   │
+                 │  (LLM plans │   to answer this"      │
+                 │   next step)│                        │
+                 └──────┬──────┘                        │
+                        ▼                                │
+                 ┌─────────────┐                       │
+                 │     ACT     │  call get_weather(city)│
+                 │ (call a tool│                       │
+                 │  / function)│                       │
+                 └──────┬──────┘                        │
+                        ▼                                │
+                 ┌─────────────┐                       │
+                 │   OBSERVE   │  "72F, sunny" returned │
+                 │ (read tool  │   from the tool ───────┘
+                 │  result)    │
+                 └──────┬──────┘
+                        ▼
+              enough info? ──NO──► loop back to REASON
+                        │
+                       YES
+                        ▼
+                 final answer to the user
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <p>Fifty intermediate projects, grouped into five themed sets of ten. Each project typically takes one to three days, may need a GPU (noted in the stack column implicitly via the library), and produces a component-level deliverable rather than a single script.</p>
+
+                <h3>Group A — Fine-Tuning &amp; Adaptation (Projects 1–10)</h3>
+                <p>Taking a pretrained model and reshaping its behavior with your own data, using parameter-efficient methods where possible.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1</td><td>Fine-Tune BERT for Custom Text Classification</td><td>Build a domain-specific text classifier</td><td>HuggingFace Transformers, PyTorch</td><td>Fine-tuning, tokenization, GPU training</td><td>Trained model + eval report</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>2</td><td>LoRA Fine-Tune for Style Transfer</td><td>Adapt a small LLM to write in a target style</td><td>HuggingFace PEFT, LoRA</td><td>Parameter-efficient fine-tuning</td><td>LoRA adapter + demo</td><td>Medium / 2 days</td></tr>
+                        <tr><td>3</td><td>Instruction-Tune on Custom Q&amp;A Data</td><td>Supervised fine-tune a small LLM on your own Q&amp;A pairs</td><td>transformers, TRL</td><td>SFT, dataset formatting</td><td>Fine-tuned checkpoint</td><td>Medium / 2 days</td></tr>
+                        <tr><td>4</td><td>Domain-Adapt a Sentence Embedding Model</td><td>Improve retrieval quality on a niche domain</td><td>sentence-transformers</td><td>Contrastive fine-tuning</td><td>Adapted embedding model</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>5</td><td>Fine-Tune a Vision Model on Custom Categories</td><td>Classify niche image categories not in ImageNet</td><td>timm, PyTorch</td><td>Transfer learning, fine-tuning</td><td>Trained classifier + confusion matrix</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>6</td><td>QLoRA Fine-Tune on a Consumer GPU</td><td>Fine-tune a 7B model within 8–12GB VRAM</td><td>bitsandbytes, PEFT</td><td>Quantization, QLoRA</td><td>4-bit fine-tuned adapter</td><td>Medium / 2 days</td></tr>
+                        <tr><td>7</td><td>Fine-Tune Whisper on an Accent/Domain</td><td>Adapt speech recognition to a specific accent</td><td>HuggingFace Whisper, PyTorch</td><td>Audio preprocessing, fine-tuning</td><td>Adapted ASR model</td><td>Medium / 2 days</td></tr>
+                        <tr><td>8</td><td>Multi-Task Fine-Tuning Head</td><td>One backbone, multiple prediction heads</td><td>PyTorch</td><td>Multi-task learning</td><td>Trained multi-head model</td><td>Medium / 2 days</td></tr>
+                        <tr><td>9</td><td>Toy DPO Preference Fine-Tune</td><td>Align a small model's outputs to stated preferences</td><td>TRL, DPO</td><td>Preference learning basics</td><td>DPO-tuned model + eval</td><td>Medium–Hard / 2–3 days</td></tr>
+                        <tr><td>10</td><td>Extend a Tokenizer for Domain Vocabulary</td><td>Add domain jargon to a pretrained tokenizer and resize embeddings</td><td>tokenizers, transformers</td><td>Vocabulary extension, embedding resizing</td><td>Extended model</td><td>Medium / 2 days</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group B — RAG Systems (Projects 11–20)</h3>
+                <p>Grounding an LLM's answers in retrieved evidence, and learning to evaluate retrieval and generation as separate concerns.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>11</td><td>Basic RAG Over Personal Documents</td><td>Answer questions from your own PDFs/notes</td><td>FAISS or Chroma, LLM API</td><td>Chunking, embeddings, retrieval</td><td>CLI RAG assistant</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>12</td><td>Hybrid Search RAG (BM25 + Vector)</td><td>Combine keyword and semantic search for better recall</td><td>rank_bm25, FAISS</td><td>Hybrid retrieval, re-ranking</td><td>RAG service</td><td>Medium / 2 days</td></tr>
+                        <tr><td>13</td><td>RAG Chatbot with Citations</td><td>Answer with visible source citations</td><td>LlamaIndex or LangChain, vector DB</td><td>Grounded generation, citation tracking</td><td>Web app</td><td>Medium / 2 days</td></tr>
+                        <tr><td>14</td><td>Multi-Document Comparative RAG</td><td>Compare and contrast claims across sources</td><td>Vector DB, LLM API</td><td>Multi-document retrieval, synthesis</td><td>CLI/app tool</td><td>Medium / 2 days</td></tr>
+                        <tr><td>15</td><td>RAG Over a Codebase</td><td>Ask natural-language questions about a repository</td><td>AST-aware chunking, vector DB</td><td>Code-aware chunking strategies</td><td>CLI code assistant</td><td>Medium / 2 days</td></tr>
+                        <tr><td>16</td><td>RAG Evaluation Harness</td><td>Automatically score faithfulness and relevance</td><td>ragas or custom, LLM-as-judge</td><td>RAG evaluation methodology</td><td>Evaluation report</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>17</td><td>Streaming RAG API with FastAPI</td><td>A production-style RAG HTTP endpoint</td><td>FastAPI, vector DB, LLM API</td><td>API design, streaming responses</td><td>Deployed API</td><td>Medium / 2 days</td></tr>
+                        <tr><td>18</td><td>RAG with Cross-Encoder Re-Ranking</td><td>Improve retrieval precision with a second-stage ranker</td><td>sentence-transformers cross-encoder</td><td>Re-ranking</td><td>Improved RAG pipeline</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>19</td><td>Table-Aware RAG for Spreadsheets</td><td>Retrieval over structured tabular documents</td><td>pandas, vector DB</td><td>Structured-data chunking</td><td>CLI tool</td><td>Medium / 2 days</td></tr>
+                        <tr><td>20</td><td>Long-Term Memory Chat Assistant</td><td>A chat assistant with persistent memory across sessions</td><td>vector DB, LLM API</td><td>Memory management, summarization</td><td>Chat app</td><td>Medium / 2 days</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group C — Computer Vision Intermediate (Projects 21–30)</h3>
+                <p>Beyond single-label classification: detection, segmentation, generation, and metric learning.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>21</td><td>Object Detection with YOLO Fine-Tuning</td><td>Detect custom object categories in images</td><td>Ultralytics YOLO, PyTorch</td><td>Anchor boxes, mAP</td><td>Trained detector + demo</td><td>Medium / 2 days</td></tr>
+                        <tr><td>22</td><td>Semantic Segmentation on a Custom Dataset</td><td>Pixel-level classification of a custom scene type</td><td>PyTorch, segmentation-models-pytorch</td><td>Segmentation, IoU</td><td>Trained model + visualizations</td><td>Medium / 2 days</td></tr>
+                        <tr><td>23</td><td>Image-to-Image GAN (Pix2Pix Style)</td><td>Translate sketches to photorealistic images</td><td>PyTorch</td><td>GAN training, adversarial loss</td><td>Trained GAN + samples</td><td>Medium–Hard / 2–3 days</td></tr>
+                        <tr><td>24</td><td>Face Recognition with Embeddings</td><td>Identify people from face embedding similarity</td><td>facenet-pytorch or insightface</td><td>Metric learning, embeddings</td><td>Recognition demo</td><td>Medium / 2 days</td></tr>
+                        <tr><td>25</td><td>OCR Pipeline for Scanned Documents</td><td>Extract text from scanned/noisy PDFs</td><td>Tesseract or TrOCR, OpenCV</td><td>Image preprocessing, OCR</td><td>CLI OCR tool</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>26</td><td>Pose Estimation for Fitness Tracking</td><td>Track human joints in video for rep counting</td><td>MediaPipe</td><td>Keypoint detection</td><td>Demo app</td><td>Medium / 2 days</td></tr>
+                        <tr><td>27</td><td>Image Captioning Model</td><td>Generate natural-language captions for images</td><td>CNN encoder + transformer decoder</td><td>Multimodal encoder-decoder architectures</td><td>Trained captioner + demo</td><td>Medium–Hard / 2–3 days</td></tr>
+                        <tr><td>28</td><td>Neural Style Transfer Web App</td><td>Apply an artistic style to user photos</td><td>PyTorch, optimization-based style transfer</td><td>Optimization-based generation</td><td>Web app</td><td>Medium / 2 days</td></tr>
+                        <tr><td>29</td><td>Anomaly Detection in Manufacturing Images</td><td>Flag defective parts on a production line</td><td>Autoencoder, PyTorch</td><td>Unsupervised anomaly detection</td><td>Trained model + report</td><td>Medium / 2 days</td></tr>
+                        <tr><td>30</td><td>Video Action Recognition</td><td>Classify short video clips by the action performed</td><td>3D-CNN or video transformer</td><td>Temporal modeling</td><td>Trained model + demo</td><td>Medium–Hard / 2–3 days</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group D — NLP &amp; Speech Intermediate (Projects 31–40)</h3>
+                <p>Sequence models, information retrieval, and audio pipelines beyond the classification tasks of Chapter 1.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>31</td><td>Custom Seq2Seq Translation Model</td><td>Train a small translation model from scratch</td><td>PyTorch, encoder-decoder + attention</td><td>Seq2seq, attention mechanisms</td><td>Trained model + BLEU score</td><td>Medium / 2 days</td></tr>
+                        <tr><td>32</td><td>Mini Search Engine (TF-IDF + BM25)</td><td>Search a document corpus with ranked relevance</td><td>scikit-learn, rank_bm25</td><td>Information retrieval fundamentals</td><td>Search CLI/app</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>33</td><td>Text-to-Speech Fine-Tuning</td><td>Adapt a TTS model to a custom voice</td><td>Coqui TTS / VITS</td><td>Audio modeling, fine-tuning</td><td>Custom voice demo</td><td>Medium / 2–3 days</td></tr>
+                        <tr><td>34</td><td>Speaker Diarization Pipeline</td><td>Determine "who spoke when" in an audio recording</td><td>pyannote.audio</td><td>Clustering, speaker embeddings</td><td>Diarized transcript</td><td>Medium / 2 days</td></tr>
+                        <tr><td>35</td><td>Grammar and Style Correction Tool</td><td>Fine-tune or prompt for grammar correction</td><td>transformers or LLM API</td><td>Sequence-to-sequence correction</td><td>Web tool</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>36</td><td>Topic Modeling Dashboard</td><td>Discover topics in a large text corpus interactively</td><td>BERTopic or gensim</td><td>Topic modeling, clustering</td><td>Interactive dashboard</td><td>Medium / 2 days</td></tr>
+                        <tr><td>37</td><td>Custom NER Model for a Niche Domain</td><td>Train named-entity recognition for legal/medical text</td><td>spaCy or transformers token classification</td><td>Sequence labeling</td><td>Trained NER model</td><td>Medium / 2 days</td></tr>
+                        <tr><td>38</td><td>Conversational Memory Summarizer Agent</td><td>Condense long chat histories to stay within context limits</td><td>LLM API, sliding-window summarization</td><td>Context management</td><td>Chat middleware</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>39</td><td>Multilingual Sentiment Classifier</td><td>Classify sentiment across several languages</td><td>XLM-R, transformers</td><td>Multilingual pretrained models</td><td>Trained classifier + eval</td><td>Medium / 2 days</td></tr>
+                        <tr><td>40</td><td>Podcast Transcription and Chapter-Marking Tool</td><td>Transcribe audio and auto-generate chapter markers</td><td>Whisper, LLM API</td><td>ASR + summarization pipeline</td><td>CLI tool</td><td>Medium / 2 days</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group E — Agents, Tools &amp; MLOps Intermediate (Projects 41–50)</h3>
+                <p>Moving from single LLM calls to multi-step tool use, and from a script to something monitored, tested, and served.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>41</td><td>Tool-Using LLM Agent (Function Calling)</td><td>An agent that calls a calculator/search/weather tool</td><td>LLM API function calling</td><td>Tool use, structured calls</td><td>CLI agent</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>42</td><td>Multi-Step ReAct Agent for Web Research</td><td>An agent that reasons and searches iteratively</td><td>Search API, LLM API</td><td>ReAct pattern, planning</td><td>Research agent</td><td>Medium / 2 days</td></tr>
+                        <tr><td>43</td><td>Autonomous Code-Fixing Agent (Small Scope)</td><td>An agent that runs tests and patches simple failures</td><td>LLM API, subprocess, pytest</td><td>Feedback loops, tool orchestration</td><td>CLI dev agent</td><td>Medium–Hard / 2–3 days</td></tr>
+                        <tr><td>44</td><td>Experiment Tracking Dashboard</td><td>Log and compare training runs systematically</td><td>Weights &amp; Biases or MLflow</td><td>Experiment tracking</td><td>Dashboard + logged runs</td><td>Medium / 1 day</td></tr>
+                        <tr><td>45</td><td>Model Serving with FastAPI + Docker</td><td>A containerized inference API for a trained model</td><td>FastAPI, Docker, uvicorn</td><td>Packaging, serving</td><td>Deployed container</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>46</td><td>CI Pipeline for a Model Repo</td><td>Automated tests, lint, and eval on every push</td><td>GitHub Actions</td><td>CI/CD for ML</td><td>Working pipeline</td><td>Medium / 1 day</td></tr>
+                        <tr><td>47</td><td>Feature Store Mini-Implementation</td><td>Versioned, reusable feature computation</td><td>Python, SQLite/Postgres</td><td>Feature engineering, versioning</td><td>Feature store library</td><td>Medium / 2 days</td></tr>
+                        <tr><td>48</td><td>A/B Testing Framework for Model Variants</td><td>Compare two model versions on live traffic</td><td>Python, statistics</td><td>Hypothesis testing, traffic splitting</td><td>A/B test service</td><td>Medium / 2 days</td></tr>
+                        <tr><td>49</td><td>Data Drift Monitoring Dashboard</td><td>Detect distribution shift in production input data</td><td>evidently or scipy</td><td>Statistical tests, monitoring</td><td>Dashboard + alerts</td><td>Medium / 1–2 days</td></tr>
+                        <tr><td>50</td><td>End-to-End MLOps Pipeline</td><td>Glue training, model registry, and serving together</td><td>MLflow, FastAPI, Docker</td><td>Full model lifecycle</td><td>Deployed pipeline</td><td>Medium–Hard / 3 days</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Full Walkthrough 1 — Project 1: Fine-Tune BERT for Custom Text Classification</h3>
+                <p>The standard "hello world" of fine-tuning: adapt a pretrained BERT encoder to a domain-specific classification task, with a before/after comparison against the un-tuned base model.</p>
+
+                <div class="ascii-diagram">
+"Refund never    tokenize    ┌──────────────┐   classification   ┌─────────┐
+ arrived, very  ──────────► │ bert-base-   │──────head─────────►│ BILLING │
+ upset"                      │ uncased      │  (fine-tuned on    │ (label) │
+                              │ (pretrained) │   your 5 labels)   └─────────┘
+                              └──────────────┘
+Before fine-tuning: base BERT has no notion of your 5 support categories.
+After fine-tuning:  the classification head + adjusted encoder weights
+                     map support tickets to the right category.
+                </div>
+
+                <pre><code># finetune_bert.py - fine-tune BERT for a custom text classification task
+# pip install transformers datasets torch scikit-learn
+
+import numpy as np
+from datasets import load_dataset
+from transformers import (
+    AutoTokenizer,
+    AutoModelForSequenceClassification,
+    TrainingArguments,
+    Trainer,
+)
+from sklearn.metrics import accuracy_score, f1_score
+
+MODEL_NAME = "bert-base-uncased"
+LABELS = ["billing", "technical", "account", "shipping", "other"]
+
+# ---- 1. Load data: expects columns "text" and "label" (int 0-4) ----
+# A CSV with these columns loads directly via datasets.load_dataset("csv", ...)
+dataset = load_dataset("csv", data_files={
+    "train": "data/tickets_train.csv",
+    "test": "data/tickets_test.csv",
+})
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+
+
+def tokenize_batch(batch):
+    return tokenizer(batch["text"], truncation=True, padding="max_length", max_length=128)
+
+
+tokenized = dataset.map(tokenize_batch, batched=True)
+
+model = AutoModelForSequenceClassification.from_pretrained(
+    MODEL_NAME, num_labels=len(LABELS)
+)
+
+
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    return {
+        "accuracy": accuracy_score(labels, preds),
+        "f1_macro": f1_score(labels, preds, average="macro"),
+    }
+
+
+training_args = TrainingArguments(
+    output_dir="outputs/bert-ticket-classifier",
+    num_train_epochs=3,
+    per_device_train_batch_size=16,
+    per_device_eval_batch_size=32,
+    eval_strategy="epoch",
+    save_strategy="epoch",
+    load_best_model_at_end=True,
+    metric_for_best_model="f1_macro",
+    logging_steps=20,
+)
+
+trainer = Trainer(
+    model=model,
+    args=training_args,
+    train_dataset=tokenized["train"],
+    eval_dataset=tokenized["test"],
+    compute_metrics=compute_metrics,
+)
+
+trainer.train()
+results = trainer.evaluate()
+print(f"Fine-tuned model: accuracy={results['eval_accuracy']:.3f}, "
+      f"f1_macro={results['eval_f1_macro']:.3f}")
+
+# Save the final model + tokenizer for reuse
+trainer.save_model("outputs/bert-ticket-classifier/final")
+tokenizer.save_pretrained("outputs/bert-ticket-classifier/final")
+</code></pre>
+
+                <h3>Full Walkthrough 2 — Project 11: Basic RAG Over Personal Documents</h3>
+                <p>The canonical intermediate project: chunk your own documents, embed and index them, and answer questions using only retrieved context — with the retrieval step verified independently before generation is added.</p>
+
+                <div class="ascii-diagram">
+notes/*.txt   chunk (500 tok,       embed (all-MiniLM)     FAISS index
+┌─────────┐   50 tok overlap)     ┌──────────────────┐    ┌─────────────┐
+│ 40 files│ ────────────────────►│ 320 chunks        │───►│ 320 x 384    │
+└─────────┘                       │ 384-dim vectors   │    │ float vectors│
+                                   └──────────────────┘    └──────┬───────┘
+                                                                    │
+"What did I     embed query      search top-4                     │
+ decide about ►│ (same model)  ►│ chunks       ◄────────────────────┘
+ the budget?"                    └──────┬───────┘
+                                          ▼
+                                  ┌───────────────┐
+                                  │ LLM generates │──► answer, grounded
+                                  │ from 4 chunks │    in your own notes
+                                  └───────────────┘
+                </div>
+
+                <pre><code># rag_pipeline.py - a minimal local RAG system
+# pip install sentence-transformers faiss-cpu anthropic
+
+import os
+import glob
+import numpy as np
+import faiss
+from sentence_transformers import SentenceTransformer
+from anthropic import Anthropic
+
+EMBED_MODEL = "all-MiniLM-L6-v2"
+CHUNK_SIZE = 500       # characters, kept simple for a first pass
+CHUNK_OVERLAP = 50
+TOP_K = 4
+
+embedder = SentenceTransformer(EMBED_MODEL)
+client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+
+
+def chunk_text(text: str) -&gt; list[str]:
+    chunks = []
+    start = 0
+    while start &lt; len(text):
+        end = start + CHUNK_SIZE
+        chunks.append(text[start:end])
+        start = end - CHUNK_OVERLAP
+    return [c for c in chunks if c.strip()]
+
+
+def build_index(doc_folder: str):
+    all_chunks = []
+    for path in glob.glob(os.path.join(doc_folder, "*.txt")):
+        with open(path, encoding="utf-8") as f:
+            all_chunks.extend(chunk_text(f.read()))
+
+    print(f"Built {len(all_chunks)} chunks from {doc_folder}")
+    embeddings = embedder.encode(all_chunks, show_progress_bar=True)
+    embeddings = np.array(embeddings, dtype="float32")
+
+    index = faiss.IndexFlatL2(embeddings.shape[1])
+    index.add(embeddings)
+    return index, all_chunks
+
+
+def retrieve(index, chunks: list[str], query: str, k: int = TOP_K) -&gt; list[str]:
+    query_vec = embedder.encode([query]).astype("float32")
+    _, indices = index.search(query_vec, k)
+    return [chunks[i] for i in indices[0]]
+
+
+def answer(query: str, index, chunks: list[str]) -&gt; str:
+    retrieved = retrieve(index, chunks, query)
+    context = "\n\n---\n\n".join(retrieved)
+    prompt = f"""Answer the question using ONLY the context below.
+If the context does not contain the answer, say so explicitly.
+
+Context:
+{context}
+
+Question: {query}
+Answer:"""
+    response = client.messages.create(
+        model="claude-sonnet-4-5",
+        max_tokens=512,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return response.content[0].text
+
+
+if __name__ == "__main__":
+    index, chunks = build_index("notes/")
+
+    # IMPORTANT: verify retrieval BEFORE trusting generation.
+    test_query = "What did I decide about the budget?"
+    print("--- Retrieved chunks (sanity check) ---")
+    for i, c in enumerate(retrieve(index, chunks, test_query)):
+        print(f"[{i}] {c[:100]}...")
+
+    print("\n--- Generated answer ---")
+    print(answer(test_query, index, chunks))
+</code></pre>
+
+                <h3>Full Walkthrough 3 — Project 21: Object Detection with YOLO Fine-Tuning</h3>
+                <p>Fine-tuning a pretrained detector on a small custom-labeled dataset — the intermediate CV project that introduces bounding boxes and mAP instead of a single classification label.</p>
+
+                <div class="ascii-diagram">
+image.jpg                    YOLOv8n (pretrained on COCO,        detections
+┌───────────────┐            fine-tuned on your classes)     ┌───────────────┐
+│  [warehouse    │──────────────────────────────────────────►│ forklift 0.94 │
+│   photo with   │                                             │ [x,y,w,h]     │
+│   forklifts,   │                                             │ pallet   0.87 │
+│   pallets]     │                                             │ [x,y,w,h]     │
+└───────────────┘                                             └───────────────┘
+
+data.yaml describes: class names, train/val image+label folder paths
+Labels: one .txt per image, one line per box: class cx cy w h (normalized)
+                </div>
+
+                <pre><code># train_yolo.py - fine-tune YOLOv8 on a custom dataset
+# pip install ultralytics
+# Directory layout expected:
+#   dataset/
+#     images/train/*.jpg   images/val/*.jpg
+#     labels/train/*.txt   labels/val/*.txt   (YOLO format: class cx cy w h)
+#     data.yaml
+
+from ultralytics import YOLO
+
+# data.yaml content (create this file separately):
+# train: dataset/images/train
+# val:   dataset/images/val
+# names: [forklift, pallet, worker]
+
+model = YOLO("yolov8n.pt")  # start from a COCO-pretrained checkpoint
+
+results = model.train(
+    data="dataset/data.yaml",
+    epochs=50,
+    imgsz=640,
+    batch=16,
+    project="outputs",
+    name="warehouse-detector",
+)
+
+# ---- Evaluate on the validation set ----
+metrics = model.val()
+print(f"mAP50:    {metrics.box.map50:.3f}")
+print(f"mAP50-95: {metrics.box.map:.3f}")
+
+# ---- Run inference on a new image ----
+predictions = model("dataset/images/val/example.jpg")
+for result in predictions:
+    for box in result.boxes:
+        cls_name = model.names[int(box.cls)]
+        confidence = float(box.conf)
+        print(f"{cls_name}: {confidence:.2f} at {box.xywh.tolist()}")
+</code></pre>
+
+                <h3>Full Walkthrough 4 — Project 31: Custom Seq2Seq Translation Model</h3>
+                <p>Building an encoder-decoder model with attention from PyTorch primitives, rather than fine-tuning a pretrained translator — this exercises the seq2seq mechanics directly.</p>
+
+                <div class="ascii-diagram">
+"the cat sat"          Encoder (GRU)              Decoder (GRU + attention)
+┌────────────┐        ┌───────────────┐          ┌────────────────────────┐
+│ tok tok tok│───────►│ hidden states │─────────►│ attends over encoder   │
+└────────────┘        │ h1 h2 h3      │  context │ states each step,      │
+                       └───────────────┘  vector  │ generates one token    │
+                                                    │ at a time             │
+                                                    └───────────┬────────────┘
+                                                                ▼
+                                                        "le chat s'est assis"
+                </div>
+
+                <pre><code># seq2seq_attention.py - a minimal encoder-decoder with additive attention
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+PAD, SOS, EOS = 0, 1, 2
+
+
+class Encoder(nn.Module):
+    def __init__(self, vocab_size, hidden_size):
+        super().__init__()
+        self.embed = nn.Embedding(vocab_size, hidden_size, padding_idx=PAD)
+        self.gru = nn.GRU(hidden_size, hidden_size, batch_first=True)
+
+    def forward(self, src):
+        embedded = self.embed(src)                 # (B, T_src, H)
+        outputs, hidden = self.gru(embedded)        # outputs: (B, T_src, H)
+        return outputs, hidden
+
+
+class Attention(nn.Module):
+    def __init__(self, hidden_size):
+        super().__init__()
+        self.attn = nn.Linear(hidden_size * 2, hidden_size)
+        self.v = nn.Linear(hidden_size, 1, bias=False)
+
+    def forward(self, decoder_hidden, encoder_outputs):
+        # decoder_hidden: (B, H)  encoder_outputs: (B, T_src, H)
+        T_src = encoder_outputs.size(1)
+        hidden_expanded = decoder_hidden.unsqueeze(1).repeat(1, T_src, 1)
+        energy = torch.tanh(self.attn(torch.cat([hidden_expanded, encoder_outputs], dim=2)))
+        scores = self.v(energy).squeeze(2)          # (B, T_src)
+        return F.softmax(scores, dim=1)              # attention weights
+
+
+class Decoder(nn.Module):
+    def __init__(self, vocab_size, hidden_size):
+        super().__init__()
+        self.embed = nn.Embedding(vocab_size, hidden_size, padding_idx=PAD)
+        self.attention = Attention(hidden_size)
+        self.gru = nn.GRU(hidden_size * 2, hidden_size, batch_first=True)
+        self.out = nn.Linear(hidden_size, vocab_size)
+
+    def forward(self, input_token, hidden, encoder_outputs):
+        embedded = self.embed(input_token)                    # (B, 1, H)
+        attn_weights = self.attention(hidden.squeeze(0), encoder_outputs)  # (B, T_src)
+        context = torch.bmm(attn_weights.unsqueeze(1), encoder_outputs)    # (B, 1, H)
+        gru_input = torch.cat([embedded, context], dim=2)     # (B, 1, 2H)
+        output, hidden = self.gru(gru_input, hidden)
+        logits = self.out(output.squeeze(1))                  # (B, vocab)
+        return logits, hidden, attn_weights
+
+
+def train_step(encoder, decoder, src, tgt, optimizer, criterion, teacher_forcing=0.5):
+    optimizer.zero_grad()
+    encoder_outputs, hidden = encoder(src)
+
+    batch_size, tgt_len = tgt.shape
+    decoder_input = torch.full((batch_size, 1), SOS, dtype=torch.long)
+    loss = 0.0
+
+    for t in range(1, tgt_len):
+        logits, hidden, _ = decoder(decoder_input, hidden, encoder_outputs)
+        loss += criterion(logits, tgt[:, t])
+        use_teacher_forcing = torch.rand(1).item() &lt; teacher_forcing
+        decoder_input = tgt[:, t:t+1] if use_teacher_forcing else logits.argmax(1, keepdim=True)
+
+    loss.backward()
+    optimizer.step()
+    return loss.item() / tgt_len
+</code></pre>
+
+                <h3>Full Walkthrough 5 — Project 41: Tool-Using LLM Agent (Function Calling)</h3>
+                <p>An agent that decides, on its own, when to call a tool (a calculator and a weather lookup) versus answering directly — the smallest complete example of the ReAct loop from the Visual Explanations section.</p>
+
+                <div class="ascii-diagram">
+User: "What's 15% of 340, and is it warmer in Tokyo or Berlin right now?"
+
+  LLM reasons: "I need two tool calls: a calculator and weather lookups"
+       │
+       ▼
+  calculate(15% of 340) ──► 51.0
+  get_weather("Tokyo")   ──► 24C
+  get_weather("Berlin")  ──► 17C
+       │
+       ▼
+  LLM synthesizes: "15% of 340 is 51. Tokyo is warmer right now (24C vs 17C)."
+                </div>
+
+                <pre><code># tool_agent.py - a minimal function-calling agent with two tools
+# pip install anthropic
+
+import os
+import json
+from anthropic import Anthropic
+
+client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+MODEL = "claude-sonnet-4-5"
+
+TOOLS = [
+    {
+        "name": "calculate",
+        "description": "Evaluate a simple arithmetic expression.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"expression": {"type": "string"}},
+            "required": ["expression"],
+        },
+    },
+    {
+        "name": "get_weather",
+        "description": "Get the current weather for a city.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+            "required": ["city"],
+        },
+    },
+]
+
+# Toy tool implementations - swap for real APIs in a real project
+FAKE_WEATHER = {"Tokyo": "24C, clear", "Berlin": "17C, cloudy"}
+
+
+def calculate(expression: str) -&gt; str:
+    # NOTE: eval() is unsafe for untrusted input in production;
+    # this is a teaching example. Use a proper expression parser instead.
+    allowed = "0123456789+-*/(). %"
+    if not all(ch in allowed for ch in expression):
+        return "error: unsupported characters"
+    return str(eval(expression.replace("%", "/100")))
+
+
+def get_weather(city: str) -&gt; str:
+    return FAKE_WEATHER.get(city, "unknown city")
+
+
+TOOL_FUNCTIONS = {"calculate": calculate, "get_weather": get_weather}
+
+
+def run_agent(user_message: str) -&gt; str:
+    messages = [{"role": "user", "content": user_message}]
+
+    while True:
+        response = client.messages.create(
+            model=MODEL, max_tokens=1024, tools=TOOLS, messages=messages
+        )
+        messages.append({"role": "assistant", "content": response.content})
+
+        if response.stop_reason != "tool_use":
+            # Model produced a final answer, not another tool call
+            return "".join(block.text for block in response.content if block.type == "text")
+
+        # Execute every tool call the model requested this turn
+        tool_results = []
+        for block in response.content:
+            if block.type == "tool_use":
+                fn = TOOL_FUNCTIONS[block.name]
+                result = fn(**block.input)
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": str(result),
+                })
+        messages.append({"role": "user", "content": tool_results})
+
+
+if __name__ == "__main__":
+    question = "What's 15% of 340, and is it warmer in Tokyo or Berlin right now?"
+    print(run_agent(question))
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Fine-Tuning Is Coaching, Not Teaching From Birth</h3>
+                <p>Training a model from scratch (Chapter 1's MNIST CNN) is like raising a child from infancy — everything must be taught. Fine-tuning a pretrained model is like coaching an already-fluent professional toward a specific role: a general-purpose writer becomes your company's specific-tone copywriter after a modest amount of targeted practice, not years of relearning language itself.</p>
+
+                <h3>2. RAG Is an Open-Book Exam, Not a Smarter Student</h3>
+                <p>A model without retrieval is taking a closed-book exam from memory, and sometimes misremembers (hallucinates). The same model with RAG is handed the textbook page relevant to the question — it is not smarter, the test got easier, and it now needs to be graded on <em>reading comprehension</em> (did it use the page correctly) as much as on knowledge.</p>
+
+                <h3>3. An Agent's Tool Loop Is a Detective Following Leads</h3>
+                <p>A tool-using agent behaves like a detective: it does not know the answer up front, so it reasons about what evidence it needs, "acts" by sending someone to fetch that evidence (a tool call), "observes" what comes back, and decides whether it has enough to conclude or needs another lead. A detective who never checks evidence and just guesses is a hallucinating model; a detective who follows every lead forever never delivers a verdict — the loop needs an explicit stopping condition, exactly like the ReAct diagram's "enough info?" check.</p>
+
+                <div class="ascii-diagram">
+Closed-book exam           Open-book exam (RAG)
+┌─────────────┐            ┌─────────────┐   ┌──────────────┐
+│ "What is    │            │ "What is    │   │ Relevant     │
+│  the refund │            │  the refund │──►│ page from    │──► answer,
+│  policy?"   │            │  policy?"   │   │ the handbook │    grounded
+│             │            │             │   │ (retrieved)  │    in text
+│ answered    │            │ answered    │   └──────────────┘
+│ from memory │            │ from THIS   │
+│ (may be     │            │ evidence    │
+│ wrong)      │            │             │
+└─────────────┘            └─────────────┘
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Starter Scaffold 1: Generic Fine-Tuning Config + Trainer</h3>
+                <p>Every fine-tuning project in Group A shares this shape: load a base model, wrap it with LoRA (or not), load formatted data, train, and save. Centralizing config avoids the drift problem from the Engineering section.</p>
+
+                <pre><code># finetune_scaffold.py - a reusable LoRA fine-tuning scaffold
+# pip install transformers peft datasets accelerate
+
+from dataclasses import dataclass
+from datasets import load_dataset
+from transformers import AutoTokenizer, AutoModelForCausalLM, TrainingArguments, Trainer
+from peft import LoraConfig, get_peft_model, TaskType
+
+
+@dataclass
+class FineTuneConfig:
+    base_model: str = "meta-llama/Llama-3.2-1B"
+    train_file: str = "data/train.jsonl"     # each line: {"text": "..."}
+    output_dir: str = "outputs/lora-adapter"
+    lora_r: int = 8
+    lora_alpha: int = 16
+    lora_dropout: float = 0.05
+    epochs: int = 3
+    batch_size: int = 4
+    learning_rate: float = 2e-4
+    max_length: int = 512
+
+
+def run_finetune(cfg: FineTuneConfig) -&gt; None:
+    tokenizer = AutoTokenizer.from_pretrained(cfg.base_model)
+    tokenizer.pad_token = tokenizer.pad_token or tokenizer.eos_token
+
+    model = AutoModelForCausalLM.from_pretrained(cfg.base_model)
+
+    lora_config = LoraConfig(
+        task_type=TaskType.CAUSAL_LM,
+        r=cfg.lora_r,
+        lora_alpha=cfg.lora_alpha,
+        lora_dropout=cfg.lora_dropout,
+        target_modules=["q_proj", "v_proj"],  # attention projections only
+    )
+    model = get_peft_model(model, lora_config)
+    model.print_trainable_parameters()  # confirm the parameter reduction
+
+    dataset = load_dataset("json", data_files=cfg.train_file, split="train")
+
+    def tokenize_fn(example):
+        return tokenizer(
+            example["text"], truncation=True, max_length=cfg.max_length, padding="max_length"
+        )
+
+    tokenized = dataset.map(tokenize_fn, batched=False)
+
+    args = TrainingArguments(
+        output_dir=cfg.output_dir,
+        num_train_epochs=cfg.epochs,
+        per_device_train_batch_size=cfg.batch_size,
+        learning_rate=cfg.learning_rate,
+        logging_steps=10,
+        save_strategy="epoch",
+    )
+
+    trainer = Trainer(model=model, args=args, train_dataset=tokenized)
+    trainer.train()
+    model.save_pretrained(cfg.output_dir)
+    print(f"LoRA adapter saved to {cfg.output_dir}")
+
+
+if __name__ == "__main__":
+    run_finetune(FineTuneConfig())
+</code></pre>
+
+                <h3>Starter Scaffold 2: Generic RAG Evaluation Harness</h3>
+                <p>Every RAG project in Group B needs this: a labeled eval set of (question, expected_answer) pairs run through the pipeline, scoring retrieval hit rate and generation faithfulness separately.</p>
+
+                <pre><code># rag_eval.py - a minimal RAG evaluation harness
+# Assumes retrieve(query) -&gt; list[str] and answer(query) -&gt; str exist,
+# e.g. imported from the rag_pipeline.py walkthrough above.
+
+import json
+from anthropic import Anthropic
+import os
+
+client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+
+
+def load_eval_set(path: str) -&gt; list[dict]:
+    """Each line: {"question": ..., "expected_answer": ..., "expected_source_contains": ...}"""
+    with open(path) as f:
+        return [json.loads(line) for line in f]
+
+
+def retrieval_hit(retrieved_chunks: list[str], expected_source_contains: str) -&gt; bool:
+    """Did ANY retrieved chunk contain the text we expect the answer to come from?"""
+    return any(expected_source_contains.lower() in chunk.lower() for chunk in retrieved_chunks)
+
+
+def judge_faithfulness(question: str, context: str, generated_answer: str) -&gt; bool:
+    """Use an LLM as a judge: is the answer fully supported by the context?"""
+    prompt = f"""Context:
+{context}
+
+Question: {question}
+Answer given: {generated_answer}
+
+Is the answer FULLY supported by the context, with no unsupported claims?
+Reply with exactly one word: YES or NO."""
+    response = client.messages.create(
+        model="claude-sonnet-4-5", max_tokens=5,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return response.content[0].text.strip().upper().startswith("YES")
+
+
+def run_eval(eval_path: str, retrieve_fn, answer_fn) -&gt; None:
+    eval_set = load_eval_set(eval_path)
+    hits, faithful = 0, 0
+
+    for item in eval_set:
+        chunks = retrieve_fn(item["question"])
+        generated = answer_fn(item["question"])
+
+        hit = retrieval_hit(chunks, item["expected_source_contains"])
+        is_faithful = judge_faithfulness(item["question"], "\n".join(chunks), generated)
+
+        hits += hit
+        faithful += is_faithful
+        print(f"Q: {item['question'][:60]}...  retrieval_hit={hit}  faithful={is_faithful}")
+
+    n = len(eval_set)
+    print(f"\nRetrieval hit rate: {hits}/{n} = {hits/n:.2%}")
+    print(f"Faithfulness rate:  {faithful}/{n} = {faithful/n:.2%}")
+</code></pre>
+
+                <h3>Starter Scaffold 3: FastAPI + Docker Model Serving Template</h3>
+                <p>Every project in Group E that needs a served endpoint (17, 45, 50) is a specialization of this shape: load the model once at startup, expose a POST endpoint, containerize it.</p>
+
+                <pre><code># serve.py - a minimal FastAPI model server
+# pip install fastapi uvicorn
+
+from fastapi import FastAPI
+from pydantic import BaseModel
+import joblib  # or torch.load, AutoModel.from_pretrained, etc.
+
+app = FastAPI(title="Model Serving API")
+
+# Load ONCE at startup, not per-request - this is the #1 latency mistake
+model = joblib.load("outputs/model.joblib")
+
+
+class PredictRequest(BaseModel):
+    features: list[float]
+
+
+class PredictResponse(BaseModel):
+    prediction: float
+    model_version: str = "v1"
+
+
+@app.post("/predict", response_model=PredictResponse)
+def predict(request: PredictRequest) -&gt; PredictResponse:
+    prediction = model.predict([request.features])[0]
+    return PredictResponse(prediction=float(prediction))
+
+
+@app.get("/health")
+def health() -&gt; dict:
+    return {"status": "ok"}
+
+# Run locally: uvicorn serve:app --host 0.0.0.0 --port 8000
+</code></pre>
+                <pre><code># Dockerfile - containerize the server above
+FROM python:3.11-slim
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY outputs/ outputs/
+COPY serve.py .
+
+EXPOSE 8000
+CMD ["uvicorn", "serve:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Build:  docker build -t model-server .
+# Run:    docker run -p 8000:8000 model-server
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why does LoRA need far fewer trainable parameters than a full fine-tune?
+                        <ol type="a">
+                            <li>It uses a smaller base model</li>
+                            <li>It replaces a full weight update with two low-rank matrices whose product approximates it</li>
+                            <li>It trains for fewer epochs</li>
+                            <li>It only updates the embedding layer</li>
+                        </ol>
+                    </li>
+                    <li>In a RAG system, which stage should be verified FIRST, in isolation?
+                        <ol type="a">
+                            <li>Generation</li>
+                            <li>Retrieval</li>
+                            <li>Deployment</li>
+                            <li>Fine-tuning</li>
+                        </ol>
+                    </li>
+                    <li>What does "faithfulness" measure in a RAG evaluation?</li>
+                    <li>Why can a RAG system run without errors and still be wrong?</li>
+                    <li>What is the ReAct pattern's stopping condition based on?
+                        <ol type="a">
+                            <li>A fixed number of tool calls only</li>
+                            <li>Whether the model judges it has enough information to answer</li>
+                            <li>Wall-clock time only</li>
+                            <li>There is no stopping condition</li>
+                        </ol>
+                    </li>
+                    <li>Why is a retrieval index tested only on documents used to write the eval questions misleading?</li>
+                    <li>What is QLoRA's additional contribution beyond standard LoRA?
+                        <ol type="a">
+                            <li>It removes the need for a base model entirely</li>
+                            <li>It quantizes the frozen base model to 4-bit, reducing memory further</li>
+                            <li>It only works for vision models</li>
+                            <li>It replaces attention with convolution</li>
+                        </ol>
+                    </li>
+                    <li>In the chunking tradeoff, what is the main risk of chunks that are too large?</li>
+                    <li>Why should model loading happen once at server startup rather than per-request in a FastAPI service?</li>
+                    <li>What is the purpose of a single shared <code>config.yaml</code> in a multi-component project?</li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 5(b), 7(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the BERT fine-tuning walkthrough to also evaluate the un-tuned base model on the same test set, and print a before/after comparison table.</li>
+                    <li>Add hybrid search (BM25 + vector) to the RAG walkthrough and compare retrieval hit rate against vector-only search on the same eval set.</li>
+                    <li>Add a confidence threshold to the YOLO walkthrough that filters out detections below 0.5 confidence, and report how precision/recall change at three different thresholds.</li>
+                    <li>Add beam search (beam width 3) to the seq2seq decoder and compare output quality against greedy decoding on five example sentences.</li>
+                    <li>Add a third tool (a unit converter) to the tool-using agent walkthrough and test a question that requires all three tools in one turn.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Pick one project from Group A and one from Group B, build both this week, and write an evaluation report (before/after metrics, or retrieval + faithfulness rates) for each.</li>
+                    <li>Use the FastAPI + Docker scaffold to serve any model you trained in Chapter 1 or this chapter, and verify it responds correctly with <code>curl</code> from outside the container.</li>
+                    <li>Take the RAG evaluation harness and run it against two different chunk sizes (e.g. 200 vs 800 characters) on the same document set — report which chunk size produced a higher retrieval hit rate and why.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>How to Present a Project in an Interview</h3>
+                <ol>
+                    <li>Walk me through your RAG/fine-tuning project: what was the baseline, and how did you know your changes improved on it? <em>(Always have a before/after number ready — un-tuned base model vs fine-tuned, or vector-only vs hybrid retrieval.)</em></li>
+                    <li>How did you evaluate retrieval and generation separately in your RAG system, and why does that separation matter? <em>(Explain that a wrong answer could be a retrieval failure or a generation failure, and only separate metrics tell you which.)</em></li>
+                    <li>Why did you choose LoRA/QLoRA instead of a full fine-tune, and what did you give up by choosing it? <em>(Show you understand the tradeoff: far less compute and memory, at the cost of slightly lower ceiling performance versus a full fine-tune in some cases.)</em></li>
+                    <li>What was your project's data pipeline, and how did you avoid leakage between training/index data and your eval set? <em>(Reference building the eval set from data disjoint from the training or ingestion set.)</em></li>
+                    <li>Describe a case where your agent or RAG system failed, and what you changed. <em>(Every intermediate project should have at least one documented failure mode — this question tests whether you actually stress-tested your own system.)</em></li>
+                    <li>How would you estimate the compute/cost budget for this project before starting it? <em>(Reference the mathematics: fine-tune data-size heuristics, LoRA parameter counts, or per-query RAG latency/cost breakdowns.)</em></li>
+                    <li>What would break first if you scaled your RAG index from thousands to millions of documents? <em>(A flat/brute-force index becomes too slow; you'd need an approximate nearest-neighbor index — foreshadows Chapter 3's ANN-index project.)</em></li>
+                    <li>How does your agent decide when to stop calling tools and give a final answer? <em>(Reference the ReAct loop's explicit stopping condition — a model judging sufficiency, not an arbitrary hard-coded step count alone.)</em></li>
+                    <li>How is this served, and what happens if the model-loading step were inside the request handler instead of at startup? <em>(Tests whether you understand cold-start latency and why models load once, at process start.)</em></li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Wiring all pipeline components together before testing any individually</td><td>A wrong end-to-end answer gives no information about which stage failed</td><td>Verify each component in isolation first (chunker, then retriever, then generator)</td></tr>
+                        <tr><td>Evaluating a fine-tuned model without a base-model comparison</td><td>You cannot tell if fine-tuning actually helped versus doing nothing</td><td>Always report base-model metrics on the same eval set alongside fine-tuned metrics</td></tr>
+                        <tr><td>Building a RAG eval set from documents that trained the index</td><td>Inflates retrieval hit rate artificially, exactly like train/test leakage</td><td>Hold out a disjoint set of documents or questions for evaluation</td></tr>
+                        <tr><td>Measuring RAG quality with a single end-to-end "looks right" check</td><td>Conflates retrieval quality and generation faithfulness into one unreliable signal</td><td>Score retrieval hit rate and faithfulness as two separate metrics</td></tr>
+                        <tr><td>Hardcoding chunk size / top-k / model name across multiple scripts</td><td>Values drift out of sync between ingestion and query-time scripts</td><td>Centralize configuration in one file loaded by every script</td></tr>
+                        <tr><td>Loading the model inside a request handler in a served API</td><td>Every request pays the full model-load latency, often seconds</td><td>Load the model once at process startup, reuse it across requests</td></tr>
+                        <tr><td>Assuming a small LoRA adapter needs the same data volume as full fine-tuning</td><td>Wastes time collecting far more data than necessary</td><td>Start with the 50-200-examples-per-behavior heuristic and scale up only if needed</td></tr>
+                        <tr><td>Letting a tool-using agent loop indefinitely with no stopping condition</td><td>Runaway API cost and unpredictable latency</td><td>Always cap the number of tool-call iterations and log every step</td></tr>
+                        <tr><td>Not pinning the exact base model checkpoint/revision</td><td>A model ID can silently point to an updated checkpoint later, breaking reproducibility</td><td>Pin an explicit revision hash, not just a model name</td></tr>
+                        <tr><td>Treating an eval-harness "pass" as final without any manual spot checks</td><td>Automated judges (including LLM-as-judge) have their own failure modes and biases</td><td>Manually read a sample of eval cases, especially the ones marked failing</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────────┐
+│         50 INTERMEDIATE PROJECTS - CHEAT SHEET                   │
+├─────────────────────────────────────────────────────────────────┤
+│  Build &amp; verify each component in isolation before wiring them   │
+│  Fine-tuning reshapes a strong prior - needs far less data than  │
+│    training from scratch (hundreds-thousands, not tens of thousands)│
+│  LoRA: r x (d_in + d_out) params instead of d_in x d_out          │
+│  RAG = retrieval quality (hit rate) + generation faithfulness,   │
+│    scored SEPARATELY, never as one blended "looks right" check   │
+│  ReAct loop: REASON -&gt; ACT (tool call) -&gt; OBSERVE -&gt; repeat/stop │
+│  Config lives in ONE file; model checkpoints are version-pinned  │
+│  Serve: load model ONCE at startup, never per-request            │
+│  Group A: Fine-tuning        (1-10)                              │
+│  Group B: RAG systems        (11-20)                             │
+│  Group C: CV intermediate    (21-30)                             │
+│  Group D: NLP/speech interm. (31-40)                             │
+│  Group E: Agents &amp; MLOps     (41-50)                              │
+└─────────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist Before Calling an Intermediate Project Done</h3>
+                <ol>
+                    <li>Every component (chunker, retriever, fine-tuner, agent tool) was tested in isolation before integration</li>
+                    <li>A before/after or baseline comparison is reported, not just a single final metric</li>
+                    <li>Eval data is disjoint from training/ingestion data</li>
+                    <li>Configuration lives in one place, loaded consistently across scripts</li>
+                    <li>Base model checkpoints and dataset versions are pinned</li>
+                    <li>At least one documented failure mode exists — you know an input that breaks it and why</li>
+                    <li>If served, the model loads once at startup, not per-request</li>
+                    <li>Experiment runs (fine-tunes, training jobs) are logged, not just remembered</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - 50 Beginner Projects</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - 50 Advanced Projects &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

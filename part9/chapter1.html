@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 1: RAG - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 1: RAG</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html" class="active">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 1: RAG</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Problem RAG Solves</h3>
+                <p>A large language model's knowledge is <strong>frozen at training time</strong> and <strong>compressed into its weights</strong>. Two consequences follow immediately, and both are expensive in production:</p>
+                <ul>
+                    <li><strong>Staleness.</strong> A model trained on data through a certain date knows nothing about events, documents, or facts created after that date. It cannot know your company's refund policy, last night's deployment log, or a paper published this morning.</li>
+                    <li><strong>Hallucination.</strong> When a model is asked something it does not know, its weights do not return "I don't know" by default — they return the most statistically plausible continuation, which can be a fluent, confident, entirely fabricated answer. The model has no built-in mechanism to distinguish "I recall this" from "this sounds like something I would recall."</li>
+                </ul>
+                <p><strong>Retrieval-Augmented Generation (RAG)</strong> addresses both problems by changing where the model's answer comes from. Instead of asking the model to answer purely from its parametric memory, the system first <strong>retrieves</strong> relevant text from an external knowledge source (a document store, a database, the live web) and then asks the model to generate an answer <strong>conditioned on that retrieved text</strong>, supplied directly in the prompt.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>RAG does not make the model smarter. It makes the model's <em>working memory</em> larger and <em>current</em>, by handing it exactly the facts it needs, on demand, at inference time — instead of hoping those facts survived training and are recoverable from the weights.</p>
+                </div>
+
+                <h3>Two Phases, Two Very Different Jobs</h3>
+                <p>Every RAG system has an <strong>offline (indexing) phase</strong> and an <strong>online (query) phase</strong>. They run at different times, on different hardware, at different frequencies, and confusing them is the single most common design mistake in RAG systems.</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Phase</th><th scope="col">Runs</th><th scope="col">Does</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Indexing (offline)</td><td>Once per document, or on a schedule</td><td>Load documents &rarr; split into chunks (Ch. 4) &rarr; embed each chunk (Ch. 3) &rarr; store vectors + text in an index (Ch. 2)</td></tr>
+                        <tr><td>Query (online)</td><td>Once per user request, latency-sensitive</td><td>Embed the query &rarr; retrieve top-k chunks (Ch. 5, optionally hybrid, Ch. 7) &rarr; optionally re-rank (Ch. 6) &rarr; build a prompt &rarr; generate the answer</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>RAG Is Not a Single Algorithm</h3>
+                <p>"RAG" names an <strong>architectural pattern</strong> — retrieve, then generate — not one fixed pipeline. Everything downstream in this part of the book (vector databases, embeddings, chunking, retrieval, re-ranking, hybrid search) is a component you plug into this pattern, and every real system tunes those components independently. This chapter builds the whole loop end to end, in code, so the rest of the part has a concrete skeleton to attach to.</p>
+
+                <h3>Naive, Advanced, and Agentic RAG</h3>
+                <p>RAG systems are often grouped into three maturity levels. Each level keeps the core retrieve-then-generate loop but adds control around it:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Level</th><th scope="col">Retrieval calls per question</th><th scope="col">Behavior</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Naive RAG</td><td>Exactly one, fixed</td><td>Embed the question as written, retrieve top-k once, generate. No query rewriting, no re-ranking, no self-check.</td></tr>
+                        <tr><td>Advanced RAG</td><td>One, but tuned</td><td>Adds query rewriting/expansion, hybrid search (Ch. 7), re-ranking (Ch. 6), and metadata filtering around the same single retrieval pass.</td></tr>
+                        <tr><td>Agentic RAG</td><td>Variable, decided by the model</td><td>The model decides <em>whether</em> to retrieve, issues multiple retrieval calls for multi-part questions, reformulates a query that returned nothing useful, and can critique retrieved evidence before answering.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Most production systems today sit at "advanced" — the naive version in this chapter's code is a deliberately minimal starting point, and the agentic version is discussed further in Part 10 (AI Agents), since it requires the model to plan and call tools, not just read a prompt.</p>
+
+                <h3>RAG vs. Fine-Tuning</h3>
+                <p>A frequent design question is whether to solve a knowledge gap with RAG or by fine-tuning the model on domain data. They solve different problems and are usually complementary rather than competing:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Dimension</th><th scope="col">RAG</th><th scope="col">Fine-tuning</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Best for</td><td>Injecting facts, especially ones that change often</td><td>Teaching a style, format, or skill (e.g. always respond in a specific JSON schema)</td></tr>
+                        <tr><td>Update cost when facts change</td><td>Re-index the changed document — minutes</td><td>Re-run training — hours to days, and risks regressions elsewhere</td></tr>
+                        <tr><td>Verifiability</td><td>High — answer can cite the exact retrieved source</td><td>Low — the fact is baked into weights with no traceable source</td></tr>
+                        <tr><td>Failure mode</td><td>Visible: retrieval returns nothing or low-confidence results</td><td>Silent: model still answers fluently even when wrong</td></tr>
+                        <tr><td>Handles data it has never seen the exact phrasing of</td><td>Yes, if it's semantically similar to something indexed</td><td>Only if the training data covered that pattern</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>In practice, many production systems use both: fine-tuning (or careful prompting) to shape <em>how</em> the model behaves — its tone, its citation format, its refusal behavior — and RAG to supply <em>what</em> the model knows at answer time.</p>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Closed-Book vs. Open-Book Exams</h3>
+                <p>A model answering purely from its weights is sitting a <strong>closed-book exam</strong>: everything it can say must already be memorized. A RAG system turns the same exam <strong>open-book</strong>: the model is handed the relevant pages of the textbook right before it answers. An open-book student who is handed the wrong pages still answers badly — which is why retrieval quality, not just the language model, determines RAG quality.</p>
+
+                <h3>Why Not Just Make the Context Window Bigger?</h3>
+                <p>If a model could hold your entire knowledge base in context on every call, you would not need retrieval. In practice this fails for three separate reasons, all of which motivate a dedicated retrieval step even as context windows grow:</p>
+                <ul>
+                    <li><strong>Cost and latency.</strong> Every token in the prompt is paid for and re-processed on every request. Feeding a million-token corpus on every query is prohibitively slow and expensive compared to feeding the 5-10 chunks that are actually relevant.</li>
+                    <li><strong>Signal-to-noise.</strong> Research on long-context models shows accuracy degrades as irrelevant context grows ("lost in the middle") — dumping everything in is not free even when it fits.</li>
+                    <li><strong>Freshness at scale.</strong> A corpus that changes hourly cannot be baked into a prompt template; it has to be queried live.</li>
+                </ul>
+
+                <div class="info-box tip">
+                    <h4>Mental Model</h4>
+                    <p>Think of the language model as a <strong>reasoning engine</strong> and the retrieval system as its <strong>research assistant</strong>. The assistant's job is to find the three or four most relevant passages out of millions in milliseconds; the model's job is to read those passages and reason over them. Neither one substitutes for the other.</p>
+                </div>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1970s-1990s</td><td>Classical information retrieval (TF-IDF, then BM25) — no generation, just ranked documents (Ch. 7)</td></tr>
+                        <tr><td>2017</td><td>The Transformer ("Attention Is All You Need") makes both strong encoders and strong generators practical on the same architecture family</td></tr>
+                        <tr><td>2019</td><td>ORQA and REALM (Google) — the first end-to-end trained retrieve-then-read systems, jointly learning the retriever and the reader</td></tr>
+                        <tr><td>2020</td><td>Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks" (Facebook AI) — coins the term <strong>RAG</strong>, combines a dense passage retriever (DPR) with a seq2seq generator (BART)</td></tr>
+                        <tr><td>2020</td><td>Dense Passage Retrieval (DPR, Karpukhin et al.) — shows a learned dense bi-encoder beats BM25 on open-domain QA</td></tr>
+                        <tr><td>2021-2022</td><td>Retrieval-augmented pretraining (RETRO, Atlas) — retrieval baked into training, not just inference</td></tr>
+                        <tr><td>2022-2023</td><td>Instruction-tuned LLMs (GPT-3.5/4, Claude, Llama 2) make prompt-time RAG (no fine-tuning needed) the dominant production pattern — "stuff the retrieved chunks into the prompt"</td></tr>
+                        <tr><td>2023</td><td>Rise of dedicated vector databases as a product category (Pinecone, Weaviate, Qdrant, Milvus) and RAG orchestration frameworks (LangChain, LlamaIndex)</td></tr>
+                        <tr><td>2024</td><td>"Contextual Retrieval" (Anthropic) and similar work show that better chunking and retrieval, not bigger models, close most of the remaining RAG accuracy gap</td></tr>
+                        <tr><td>2024-2025</td><td>Agentic RAG — the model itself decides when to retrieve, reformulates queries, retrieves iteratively, and critiques its own retrieved evidence before answering</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The original 2020 RAG paper used the phrase "differentiable access to explicit non-parametric memory" — a formal way of saying the model can look things up instead of only remembering them. Today's prompt-time RAG is a simpler, non-differentiable version of that same idea: it works because instruction-tuned models are good at reading a passage and answering from it, with no retraining required.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Production Pipeline</h3>
+                <p>A production RAG system is a chain of independently scalable services, not a single function call:</p>
+                <ol>
+                    <li><strong>Ingestion</strong> — connectors pull documents from their source (a wiki, a database, a file share, a CRM) and normalize them to text.</li>
+                    <li><strong>Chunking</strong> — long documents are split into retrieval-sized units (Ch. 4). This step alone often determines final answer quality more than any other.</li>
+                    <li><strong>Embedding</strong> — each chunk is passed through an embedding model (Ch. 3) to produce a vector.</li>
+                    <li><strong>Indexing</strong> — vectors and their source text/metadata are written into a vector database or ANN index (Ch. 2), often alongside a lexical (keyword) index for hybrid search (Ch. 7).</li>
+                    <li><strong>Query-time retrieval</strong> — the user's query is embedded the same way, and the top-k most similar chunks are fetched (Ch. 5).</li>
+                    <li><strong>Re-ranking</strong> (optional but common) — a smaller shortlist is retrieved cheaply, then re-scored by a more accurate but slower model (Ch. 6).</li>
+                    <li><strong>Prompt assembly</strong> — the retrieved chunks are formatted into a prompt template alongside the user's question and any system instructions.</li>
+                    <li><strong>Generation</strong> — the LLM produces the answer, ideally citing which chunk(s) it used.</li>
+                    <li><strong>Guardrails</strong> — output is checked: did the model actually use the retrieved text, or did it ignore it and hallucinate anyway? Some systems reject or flag ungrounded answers.</li>
+                </ol>
+
+                <h3>Latency Budget</h3>
+                <p>A typical interactive RAG query has a latency budget of a few hundred milliseconds for retrieval before generation even starts, because generation itself (streaming tokens) is usually the dominant cost the user perceives. This is why the indexing phase does the expensive work (embedding millions of chunks) ahead of time, and the query phase does the cheap work (one query embedding, one ANN lookup) live.</p>
+
+                <h3>What Can Go Wrong</h3>
+                <ul>
+                    <li><strong>Retrieval failure:</strong> the right chunk exists in the index but was not retrieved (wrong chunking, wrong embedding model, query phrased differently than the source text).</li>
+                    <li><strong>Generation failure:</strong> the right chunk was retrieved but the model ignored it, misread it, or answered from its own memory instead.</li>
+                    <li><strong>Staleness failure:</strong> the index was never updated after the source document changed.</li>
+                    <li><strong>Silent failure:</strong> the system returns a fluent, wrong answer with no signal that retrieval came back empty or low-confidence — the most dangerous failure mode because nothing looks broken.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Grounding Is Not Guaranteed</h4>
+                    <p>Putting retrieved text in the prompt does not force the model to use it. Instruction-tuned models generally prefer retrieved context when it is relevant, but they can and do fall back to parametric memory, especially when the retrieved chunks are marginally relevant or contradict what the model "believes." Production systems must evaluate <em>groundedness</em> separately from fluency.</p>
+                </div>
+
+                <h3>Prompt Template Design</h3>
+                <p>The prompt that wraps retrieved chunks is itself an engineering artifact, not an afterthought. A robust template usually contains four distinct parts:</p>
+                <ol>
+                    <li><strong>System instructions</strong> — tell the model to answer only from the provided context, to say so explicitly when the context is insufficient, and how to cite sources.</li>
+                    <li><strong>Numbered context blocks</strong> — each retrieved chunk gets an index (<code>[1]</code>, <code>[2]</code>, ...) so the model can cite which chunk supports which claim, and so a human reviewer can trace an answer back to its source.</li>
+                    <li><strong>The user's question</strong> — placed after the context so the model reads the evidence before the ask, which tends to reduce the model answering from memory before it has "seen" the context.</li>
+                    <li><strong>Output format instructions</strong> — free text, JSON, a specific citation style — whatever the calling application needs to parse reliably.</li>
+                </ol>
+                <p>Chunk <strong>ordering</strong> inside the prompt also matters: research on long-context models shows recall is best for information near the start and end of the context and weakest in the middle ("lost in the middle"), so the most relevant chunk (by re-ranked score, Chapter 6) is often placed first or last rather than buried.</p>
+
+                <h3>Cost Model</h3>
+                <p>RAG shifts cost from "one long prompt" to a chain of smaller, cheaper operations, but every stage still has a real cost that should be measured separately:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Stage</th><th scope="col">Cost driver</th><th scope="col">When it is paid</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Embedding the corpus</td><td>Total tokens across all documents, embedding model price/latency</td><td>Once, offline, amortized over all future queries</td></tr>
+                        <tr><td>Embedding the query</td><td>One short string</td><td>Every query, but cheap</td></tr>
+                        <tr><td>ANN search</td><td>Index size, index type (Ch. 2)</td><td>Every query, milliseconds</td></tr>
+                        <tr><td>Re-ranking</td><td>Number of candidates re-scored (Ch. 6)</td><td>Every query, if enabled</td></tr>
+                        <tr><td>Generation</td><td>Prompt tokens (context + question) + output tokens, model price</td><td>Every query — usually the dominant cost</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>RAG as Marginalization Over Retrieved Evidence</h3>
+                <p>Formally, plain generation models the probability of an answer <code>y</code> given a query <code>x</code> as <code>p(y|x)</code>, computed directly from the model's weights. RAG instead introduces a latent variable <code>z</code> — the retrieved document(s) — and marginalizes over it:</p>
+                <div class="math">
+p(y | x) = Σ_z  p(z | x) · p(y | x, z)
+
+  p(z | x)     = retriever: probability (or score) that document z
+                 is relevant given query x
+  p(y | x, z)  = generator: probability of answer y given the
+                 query AND the retrieved document z
+
+Exact marginalization sums over every document in the corpus —
+computationally impossible at scale.
+                </div>
+                <p>Production systems approximate the sum with a hard top-k cutoff: retrieve the k highest-scoring documents under <code>p(z|x)</code>, and only generate conditioned on those:</p>
+                <div class="math">
+p(y | x) ≈ Σ_{z ∈ top-k(x)}  p(y | x, z)   (uniform or score-weighted)
+
+In prompt-time RAG (no joint training), this collapses further:
+the top-k chunks are simply concatenated into the prompt and the
+generator conditions on all of them at once —
+p(y | x, z_1, ..., z_k)
+                </div>
+
+                <h3>Similarity Score as the Retriever</h3>
+                <p>The retriever's score <code>p(z|x)</code> is, in the dominant dense-retrieval design, computed as a similarity between an embedding of the query and an embedding of the candidate chunk (full treatment in Chapters 3 and 5):</p>
+                <div class="math">
+score(x, z) = sim( E_query(x), E_doc(z) )
+
+Most common sim: cosine similarity or dot product
+of unit-normalized vectors — see Chapter 3.
+
+top-k(x) = the k documents z with the highest score(x, z)
+                </div>
+
+                <h3>Why Top-k, Not Top-1</h3>
+                <p>Retrieving only the single best chunk is fragile: if the answer spans two source passages, or the top-scored chunk is a near-miss, top-1 retrieval fails outright. Retrieving <code>k &gt; 1</code> trades prompt length for robustness. Choosing <code>k</code> is a precision/recall/cost trade-off formalized in Chapter 5's evaluation metrics (recall@k, MRR, nDCG).</p>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The Two Pipelines</h3>
+                <div class="ascii-diagram">
+OFFLINE — INDEXING (runs once per document, or on a schedule)
+┌──────────┐   ┌─────────┐   ┌───────────┐   ┌────────────────┐
+│ Raw docs │──▶│ Chunker │──▶│ Embedder  │──▶│ Vector DB /    │
+│ (PDF,    │   │ (Ch. 4) │   │ (Ch. 3)   │   │ ANN index      │
+│ wiki, …) │   └─────────┘   └───────────┘   │ (Ch. 2)        │
+└──────────┘                                 └────────────────┘
+
+ONLINE — QUERY (runs once per user request, latency sensitive)
+┌──────────┐   ┌──────────┐   ┌───────────┐   ┌─────────┐   ┌──────────┐
+│  User    │──▶│ Embed    │──▶│ Retrieve  │──▶│ Re-rank │──▶│ Prompt + │
+│  query   │   │  query   │   │ top-k     │   │ (Ch. 6, │   │ generate │
+│          │   │ (Ch. 3)  │   │ (Ch. 5/7) │   │ optional)│   │ (LLM)   │
+└──────────┘   └──────────┘   └───────────┘   └─────────┘   └──────────┘
+                                                                    │
+                                                                    ▼
+                                                              Answer to user
+                </div>
+
+                <h3>2. What the Prompt Actually Looks Like</h3>
+                <div class="ascii-diagram">
+SYSTEM: Answer the question using ONLY the context below.
+        If the answer is not in the context, say you don't know.
+
+CONTEXT:
+[1] "Refunds are processed within 5-7 business days after the
+     returned item is received by our warehouse..."
+[2] "Store credit issued in place of a refund does not expire..."
+
+QUESTION: How long does a refund take?
+
+              ┌───────────────────────────────┐
+              │  This whole block is built     │
+              │  fresh, per request, from the  │
+              │  chunks retrieval selected.    │
+              │  Nothing here comes from the   │
+              │  model's training weights.     │
+              └───────────────────────────────┘
+
+MODEL OUTPUT: "Refunds are processed within 5-7 business days
+after your returned item reaches the warehouse [1]."
+                </div>
+
+                <h3>3. Where Each Failure Mode Lives</h3>
+                <div class="ascii-diagram">
+Query ──▶ Retrieval ──▶ Prompt ──▶ Generation ──▶ Answer
+            │                          │
+            │                          └── Generation failure:
+            │                              right chunk, wrong use
+            │
+            └── Retrieval failure:
+                right chunk never surfaced
+                (bad chunking / bad embedding / bad query)
+                </div>
+
+                <h3>4. Naive vs. Agentic Retrieval Loop</h3>
+                <div class="ascii-diagram">
+NAIVE  (one shot, fixed)
+question ──▶ embed ──▶ retrieve top-k ──▶ generate ──▶ answer
+
+
+AGENTIC  (the model controls the loop)
+                       ┌────────────────────────────┐
+                       │                            │
+question ──▶ model decides: "do I need to retrieve?"
+                       │                            │
+                 yes ──┘                     no ─────┘
+                 │                                   │
+                 ▼                                   ▼
+          rewrite/split query                  answer directly
+                 │                              (no external facts
+                 ▼                               needed)
+            retrieve top-k
+                 │
+                 ▼
+      model reads results: "enough to answer?"
+           │                    │
+          no ── retrieve again  yes
+           │      (new query)    │
+           └─────────┐           ▼
+                      │      generate answer
+                      └───────────┘
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Internal Support Bot</h3>
+                <p>A company indexes its help-center articles and internal runbooks. A support agent asks "what's our policy on international returns?" The system embeds the question, retrieves the two or three most relevant policy paragraphs (not entire documents), and the model answers strictly from those paragraphs, citing the source article. Without RAG, the model would either refuse ("I don't have access to your policies") or, worse, guess a plausible-sounding but wrong policy.</p>
+
+                <h3>Example 2: Code Assistant Over a Private Repository</h3>
+                <p>A coding assistant is asked "how does our <code>OrderService</code> validate payments?" The model has never seen this codebase during training. A RAG layer chunks the repository by function/class, embeds each chunk, retrieves the functions whose names and docstrings are most relevant to "OrderService" and "validate payments," and hands those exact function bodies to the model. The model can now answer precisely, quoting real code, instead of inventing a plausible-looking function that does not exist.</p>
+
+                <h3>Example 3: Why Retrieval Alone Is Not Enough</h3>
+                <p>A user asks "what changed between the two contract drafts?" A retriever that returns the single most similar chunk to the query might return only one of the two drafts (both drafts individually score similarly to the query). This is a case where the retrieval <em>strategy</em> — not just the retriever — must be aware of the task: some questions need comparison across multiple retrieved sets, which is why more advanced RAG systems (agentic RAG, Chapter 5's discussion of query decomposition) issue multiple retrieval calls per user question.</p>
+
+                <h3>Example 4: A Multi-Hop Question That Breaks Naive RAG</h3>
+                <p>Consider "which of our vendors offers the fastest refund processing?" Answering this requires reading <em>every</em> vendor's refund-time chunk and comparing numbers — no single chunk contains the answer. A naive top-k retriever will return the k chunks most similar to the question's wording (likely all about "refund processing"), but the model still has to perform the comparison itself from whatever happened to be in the top-k window. If the fastest vendor's chunk did not make the cutoff, the answer will be wrong even though every individual retrieval was "relevant." This is why aggregation-style questions are one of the hardest cases for plain RAG, and typically need either a much larger k, a structured data source instead of free text, or an agentic loop that retrieves per-vendor.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Open-Book Exam</h3>
+                <p>The model is a student who has studied broadly but is now sitting an open-book exam on a specific, possibly unfamiliar topic. Retrieval is the act of flipping to the right page of the textbook before answering. A student handed the wrong page still fails, no matter how smart they are — this is why retrieval quality bounds RAG quality.</p>
+
+                <h3>2. Research Assistant and Analyst</h3>
+                <p>The retriever is a research assistant who is extremely fast at finding relevant documents but does not understand them deeply. The generator is a senior analyst who understands deeply but has no time to read the whole archive. The assistant's job is to hand the analyst exactly the right three memos; the analyst's job is to synthesize an answer from them.</p>
+
+                <h3>3. A Detective With a Case File</h3>
+                <p>Without RAG, a detective (the model) is asked to solve a case from memory alone — prone to filling gaps with assumptions. With RAG, the detective is handed the actual case file (retrieved evidence) before being asked to conclude. The detective is still the one reasoning, but the reasoning is now anchored to evidence that can be checked.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Complete, Runnable, From-Scratch RAG Pipeline</h3>
+                <p>The pipeline below runs with only the Python standard library plus <code>numpy</code> — no API keys, no network calls, so it is fully reproducible. It uses a simple hashed bag-of-words vectorizer as a stand-in "embedding model" and a template-based stand-in "generator," so every step of the loop is visible. In production you would swap the vectorizer for a real embedding model (Chapter 3) and the template generator for an LLM call — the <em>shape</em> of the pipeline does not change.</p>
+                <pre><code># Part 9, Chapter 1 - A complete, from-scratch RAG pipeline
+# Runs with only numpy. Every stage of "index then query" is explicit.
+
+import re
+import math
+import numpy as np
+from collections import Counter
+
+# ---------------------------------------------------------------
+# 1. A tiny toy "embedding model": hashed bag-of-words + TF-IDF.
+#    Real systems use a trained encoder (Chapter 3). The interface
+#    (text in, fixed-size vector out) is what matters for the pipeline.
+# ---------------------------------------------------------------
+class HashedTfidfEmbedder:
+    def __init__(self, dim: int = 256):
+        self.dim = dim
+        self.doc_freq = Counter()   # how many chunks contain each token
+        self.n_docs = 0
+        self.fitted = False
+
+    def _tokenize(self, text: str):
+        return re.findall(r"[a-z0-9]+", text.lower())
+
+    def fit(self, texts):
+        """Learn document frequencies for IDF weighting."""
+        self.n_docs = len(texts)
+        for t in texts:
+            for tok in set(self._tokenize(t)):
+                self.doc_freq[tok] += 1
+        self.fitted = True
+
+    def _idf(self, tok):
+        df = self.doc_freq.get(tok, 0)
+        # smoothed IDF, avoids division by zero for unseen tokens
+        return math.log((self.n_docs + 1) / (df + 1)) + 1.0
+
+    def embed(self, text: str) -&gt; np.ndarray:
+        vec = np.zeros(self.dim, dtype=np.float64)
+        toks = self._tokenize(text)
+        counts = Counter(toks)
+        for tok, tf in counts.items():
+            idf = self._idf(tok) if self.fitted else 1.0
+            weight = tf * idf
+            # feature hashing: map token -&gt; a fixed slot deterministically
+            slot = hash(tok) % self.dim
+            vec[slot] += weight
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm &gt; 0 else vec   # L2-normalize (see Ch. 3)
+
+# ---------------------------------------------------------------
+# 2. Indexing phase: chunk, embed, store.
+# ---------------------------------------------------------------
+class VectorIndex:
+    def __init__(self, embedder):
+        self.embedder = embedder
+        self.vectors = []   # list of np.ndarray
+        self.texts = []     # source text per chunk
+        self.meta = []      # metadata per chunk (e.g. doc id, source)
+
+    def add(self, text: str, meta: dict):
+        vec = self.embedder.embed(text)
+        self.vectors.append(vec)
+        self.texts.append(text)
+        self.meta.append(meta)
+
+    def search(self, query: str, k: int = 3):
+        """Brute-force cosine search — fine up to ~10^5 vectors.
+        Chapter 2 replaces this with an ANN index for larger corpora."""
+        q = self.embedder.embed(query)
+        M = np.stack(self.vectors)          # (N, dim)
+        scores = M @ q                      # vectors are already L2-normalized,
+                                             # so dot product == cosine similarity
+        top_idx = np.argsort(-scores)[:k]
+        return [
+            {"text": self.texts[i], "meta": self.meta[i], "score": float(scores[i])}
+            for i in top_idx
+        ]
+
+# ---------------------------------------------------------------
+# 3. A template "generator" standing in for an LLM call.
+#    Swap this function for a real API call in production; the
+#    contract (retrieved chunks in, grounded answer out) stays the same.
+# ---------------------------------------------------------------
+def generate_answer(question: str, retrieved: list) -&gt; str:
+    if not retrieved or retrieved[0]["score"] &lt; 0.05:
+        return "I don't have enough information in the knowledge base to answer that."
+    context = "\n".join(f"[{i+1}] {r['text']}" for i, r in enumerate(retrieved))
+    best = retrieved[0]
+    return (f"Based on the retrieved context, most relevant to "
+            f"\"{question}\": {best['text']} (source: {best['meta']['source']})")
+
+# ---------------------------------------------------------------
+# 4. Wire the whole pipeline together.
+# ---------------------------------------------------------------
+def build_index(documents):
+    embedder = HashedTfidfEmbedder(dim=256)
+    embedder.fit(documents)
+    index = VectorIndex(embedder)
+    for i, doc in enumerate(documents):
+        index.add(doc, meta={"source": f"doc_{i}"})
+    return index
+
+def rag_answer(index, question, k=3):
+    retrieved = index.search(question, k=k)
+    return generate_answer(question, retrieved), retrieved
+
+if __name__ == "__main__":
+    knowledge_base = [
+        "Refunds are processed within 5 to 7 business days after the "
+        "returned item is received by our warehouse.",
+        "Store credit issued in place of a refund does not expire and "
+        "can be combined with future orders.",
+        "International orders can be returned within 30 days of delivery, "
+        "but the customer pays return shipping.",
+        "Our headquarters is located in Pune, and support is available "
+        "Monday through Friday, 9am to 6pm IST.",
+        "Damaged items are eligible for a full refund with free return "
+        "shipping, no restocking fee applies.",
+    ]
+
+    index = build_index(knowledge_base)
+
+    for question in [
+        "How long does a refund take?",
+        "What is your return policy for international orders?",
+        "What programming language do you use internally?",   # off-topic
+    ]:
+        answer, retrieved = rag_answer(index, question, k=2)
+        print("Q:", question)
+        print("Top retrieved score:", round(retrieved[0]["score"], 3))
+        print("A:", answer)
+        print("-" * 60)
+</code></pre>
+
+                <h3>What to Notice When You Run This</h3>
+                <p>The first two questions retrieve a clearly relevant chunk (high score) and the generator answers from it. The third question ("what programming language do you use internally?") is unrelated to anything in the knowledge base — its best match score is low, and the guard in <code>generate_answer</code> refuses to answer rather than forcing a citation-free guess. This one guard clause is, in miniature, the difference between a RAG system that hallucinates confidently and one that fails safely — the same idea returns in Chapter 5's discussion of retrieval evaluation.</p>
+
+                <h3>Swapping in a Real Embedding Model</h3>
+                <p>The only class that changes when you move to production is the embedder. Its contract — <code>embed(text) -&gt; fixed-size vector</code> — stays identical, which is why the rest of the pipeline above does not need to change:</p>
+                <pre><code># Illustrative only - exact library APIs change over time; check current docs.
+# The CONTRACT stays the same as HashedTfidfEmbedder.embed() above:
+# text in, fixed-size numpy vector out.
+
+# Example with a local sentence-transformers model (open source):
+#
+#   from sentence_transformers import SentenceTransformer
+#   model = SentenceTransformer("BAAI/bge-small-en-v1.5")
+#
+#   class SentenceTransformerEmbedder:
+#       def __init__(self, model):
+#           self.model = model
+#       def embed(self, text: str):
+#           vec = self.model.encode(text, normalize_embeddings=True)
+#           return vec
+#
+# Example with a hosted embedding API (pseudocode - check the
+# provider's current SDK, request shape, and model name):
+#
+#   class HostedApiEmbedder:
+#       def __init__(self, client, model_name):
+#           self.client = client
+#           self.model_name = model_name
+#       def embed(self, text: str):
+#           response = self.client.embeddings.create(
+#               model=self.model_name, input=text)
+#           return np.array(response.data[0].embedding)
+</code></pre>
+
+                <h3>A Minimal Regression Harness</h3>
+                <p>"It answered my three test questions correctly" is not evaluation — it is a demo. The smallest useful upgrade is a labeled set of questions with known correct sources, run automatically so a change to chunking, the embedder, or the prompt cannot silently regress. Chapter 5 builds this into proper recall@k / MRR / nDCG metrics; the version below is the minimum viable seed of that idea, checking whether the <em>correct</em> source chunk was retrieved at all.</p>
+                <pre><code># Part 9, Chapter 1 - A minimal RAG regression test.
+# Reuses build_index / rag_answer from the pipeline above.
+
+eval_set = [
+    # (question, expected_source_doc_index)
+    ("How long does a refund take?", 0),
+    ("Does store credit expire?", 1),
+    ("What about returning something bought from another country?", 2),
+    ("Where are you based?", 3),
+    ("Do I pay a restocking fee for a broken item?", 4),
+]
+
+def run_regression_test(index, eval_set, k=3):
+    passed, failed = 0, []
+    for question, expected_idx in eval_set:
+        retrieved = index.search(question, k=k)
+        retrieved_sources = {r["meta"]["source"] for r in retrieved}
+        expected_source = f"doc_{expected_idx}"
+        if expected_source in retrieved_sources:
+            passed += 1
+        else:
+            failed.append((question, expected_source, retrieved_sources))
+    total = len(eval_set)
+    print(f"Passed {passed}/{total} ({100 * passed / total:.0f}%)")
+    for question, expected, got in failed:
+        print(f"  FAIL: '{question}' expected {expected}, "
+              f"retrieved {got}")
+    return passed, total
+
+if __name__ == "__main__":
+    kb_index = build_index(knowledge_base)
+    run_regression_test(kb_index, eval_set, k=3)
+    # Run this after every change to chunking, the embedder, or k.
+    # A silent drop in pass rate is a real regression, even if the
+    # last question you tried by hand still "looks fine."
+</code></pre>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What problem does RAG primarily address?
+                        <ol type="a">
+                            <li>Slow model inference speed</li>
+                            <li>Stale knowledge and hallucination from purely parametric memory</li>
+                            <li>Tokenizer vocabulary size</li>
+                            <li>GPU memory fragmentation</li>
+                        </ol>
+                    </li>
+                    <li>In the RAG marginalization formula <code>p(y|x) ≈ Σ p(y|x,z)</code>, what does <code>z</code> represent?
+                        <ol type="a">
+                            <li>The model's temperature setting</li>
+                            <li>A retrieved document/chunk</li>
+                            <li>The tokenizer's vocabulary</li>
+                            <li>A gradient update</li>
+                        </ol>
+                    </li>
+                    <li>Which phase of RAG is latency-sensitive and runs once per user request?
+                        <ol type="a">
+                            <li>Indexing</li>
+                            <li>Query-time retrieval and generation</li>
+                            <li>Model pretraining</li>
+                            <li>Tokenizer training</li>
+                        </ol>
+                    </li>
+                    <li>Why not simply put the entire knowledge base into the context window every time?
+                        <ol type="a">
+                            <li>Context windows cannot hold text, only numbers</li>
+                            <li>Cost, latency, and signal-to-noise all degrade with irrelevant context</li>
+                            <li>It is technically impossible for any model</li>
+                            <li>It would violate the model's license</li>
+                        </ol>
+                    </li>
+                    <li>Putting a relevant chunk in the prompt guarantees the model will use it.
+                        <ol type="a">
+                            <li>True — models always prioritize prompt context over memory</li>
+                            <li>False — grounding must be checked separately from fluency</li>
+                            <li>True, but only for chat models</li>
+                            <li>False, models ignore prompts entirely</li>
+                        </ol>
+                    </li>
+                    <li>Which paper first coined the term "Retrieval-Augmented Generation"?
+                        <ol type="a">
+                            <li>Vaswani et al., 2017</li>
+                            <li>Lewis et al., 2020</li>
+                            <li>Devlin et al., 2018</li>
+                            <li>Brown et al., 2020</li>
+                        </ol>
+                    </li>
+                    <li>Why do most production RAG systems retrieve top-k &gt; 1 instead of top-1?
+                        <ol type="a">
+                            <li>To use more electricity</li>
+                            <li>Because answers can span multiple passages and top-1 is fragile to near-misses</li>
+                            <li>Because vector databases cannot return one result</li>
+                            <li>Top-k is always slower so it is preferred for testing</li>
+                        </ol>
+                    </li>
+                    <li>In the code example, why does <code>generate_answer</code> check the top score before answering?
+                        <ol type="a">
+                            <li>To measure execution speed</li>
+                            <li>To fail safely instead of confidently answering from an irrelevant chunk</li>
+                            <li>Scores are required by Python syntax</li>
+                            <li>It has no real purpose</li>
+                        </ol>
+                    </li>
+                    <li>What distinguishes "agentic RAG" from "naive RAG"?
+                        <ol type="a">
+                            <li>Agentic RAG uses a bigger vector database</li>
+                            <li>The model decides whether and how many times to retrieve, rather than one fixed retrieval pass</li>
+                            <li>Agentic RAG does not use embeddings</li>
+                            <li>There is no meaningful difference</li>
+                        </ol>
+                    </li>
+                    <li>Why place numbered context blocks in a RAG prompt instead of one unlabeled block of text?
+                        <ol type="a">
+                            <li>Numbering has no effect on behavior</li>
+                            <li>It lets the model (and a human reviewer) cite which chunk supports which claim</li>
+                            <li>It reduces token count</li>
+                            <li>It is required by the JSON format</li>
+                        </ol>
+                    </li>
+                    <li>A regression test that only checks "did the demo question answer correctly" is:
+                        <ol type="a">
+                            <li>Sufficient evaluation for production</li>
+                            <li>Not real evaluation — it needs a labeled set covering varied, realistic phrasing</li>
+                            <li>The same thing as recall@k</li>
+                            <li>Only useful for embeddings, not generation</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b), 11(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>VectorIndex.search</code> to accept a metadata filter (e.g. only search chunks where <code>meta["source"]</code> is in an allowed list) and test it.</li>
+                    <li>Add a second guard to <code>generate_answer</code> that refuses to answer if the gap between the top-1 and top-2 retrieved scores is very small (ambiguous retrieval) and returns a clarifying question instead.</li>
+                    <li>Modify <code>build_index</code> to chunk each document into sentences before embedding, and compare retrieval results on a multi-sentence knowledge base entry.</li>
+                    <li>Instrument the pipeline to log, for every query, which chunk was retrieved and its score — this is the seed of an evaluation harness (Chapter 5).</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a RAG pipeline over your own set of 20-50 short text documents (notes, README files, articles). Swap in a real open-source embedding model and a real LLM API call, keeping the pipeline structure from this chapter.</li>
+                    <li>Add a "no answer found" evaluation set: 10 questions with answers in the corpus and 10 questions with no answer in the corpus. Measure how often the system correctly refuses the unanswerable ones.</li>
+                    <li>Instrument end-to-end latency: measure embedding time, retrieval time, and generation time separately, and identify the bottleneck.</li>
+                    <li>Build the monitoring signals described in the System Design interview question above (score distribution, refusal rate, regression pass rate) as a small script that runs after every change to the pipeline and prints a one-line health summary.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>What is RAG and why is it needed even for very large, capable models?</strong><br>Because a model's knowledge is frozen at training time and compressed into weights; RAG supplies current, specific, and verifiable information at inference time by retrieving it and placing it in the prompt, rather than relying on the model to have memorized it.</li>
+                    <li><strong>Walk through the two phases of a RAG system and explain why they are separated.</strong><br>Indexing (offline: chunk, embed, store) is expensive but infrequent; query-time (online: embed query, retrieve, generate) must be fast per request. Separating them lets you do the expensive work once and reuse it for millions of queries.</li>
+                    <li><strong>Does RAG eliminate hallucination?</strong><br>No. It reduces one cause of hallucination (missing/stale knowledge) but the model can still ignore retrieved context, misread it, or blend it with incorrect prior beliefs. Groundedness must be measured separately.</li>
+                    <li><strong>What is the difference between prompt-time RAG and the original 2020 RAG paper's approach?</strong><br>The original paper jointly trained (or fine-tuned) the retriever and generator end-to-end via the marginalization objective. Modern prompt-time RAG uses an off-the-shelf instruction-tuned LLM with no fine-tuning — retrieved text is simply concatenated into the prompt, relying on the model's instruction-following ability rather than joint training.</li>
+                    <li><strong>Why is naive top-k retrieval a poor fit for aggregation questions like "which vendor is fastest"?</strong><br>The answer requires comparing facts scattered across many chunks, but top-k only surfaces the chunks most textually similar to the question; the model can only compare what made the cutoff, so it may reach a wrong conclusion even though every retrieved chunk was individually relevant.</li>
+                    <li><strong>What role does the system prompt play in a RAG pipeline, beyond politeness?</strong><br>It sets the ground rules the model is expected to follow under pressure: answer only from the provided context, explicitly refuse when the context is insufficient, and cite sources — all of which are what turns "a model with some extra text in its prompt" into a system whose failures are visible and safe.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>A user reports the RAG bot gave a wrong answer. How do you debug it?</strong><br>First isolate the failure mode: log what was retrieved for that query. If the right chunk was never retrieved, it's a retrieval failure (check chunking, embedding model, query phrasing). If the right chunk was retrieved but the model didn't use it, it's a generation/grounding failure (check the prompt template, model instructions, and whether the model is contradicting the context).</li>
+                    <li><strong>The knowledge base updates hourly but users report stale answers. What's the likely cause?</strong><br>The index isn't being re-built/updated on the same schedule as the source data, or there's a caching layer serving old retrieval results. Check the ingestion pipeline's freshness, not the generation step.</li>
+                    <li><strong>Retrieval returns technically relevant chunks but the answer still feels off-topic. What would you check?</strong><br>Chunk granularity — the retrieved chunk may be topically related but not contain the specific fact asked for (e.g., retrieving the whole policy document's intro instead of the clause with the number). This points to a chunking problem (Chapter 4), not a retrieval-algorithm problem.</li>
+                    <li><strong>Two engineers disagree: one wants to raise k from 3 to 10 to "retrieve more," the other says that will make answers worse. Who is more likely right, and why?</strong><br>Often the second engineer: a larger k adds more low-relevance chunks to the prompt, diluting signal and increasing the chance the model latches onto an irrelevant passage. The better fix is usually improving what gets retrieved (chunking, embedding model, re-ranking) rather than retrieving more of the same quality.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design a RAG system for a support bot that must never answer from the model's own knowledge, only from the company's documents.</strong><br>Key elements: strict prompt instructions to refuse when context is insufficient, a similarity-score threshold below which the system explicitly declines to answer, post-hoc groundedness checking (does every claim in the answer trace to a retrieved chunk), and citation of sources so a human can verify.</li>
+                    <li><strong>How would you scale RAG indexing from 10,000 documents to 100 million documents?</strong><br>Move from brute-force in-memory vector search to an ANN index (Chapter 2), shard the index across machines, run embedding as a batch/streaming job rather than synchronously, and add incremental re-indexing so only changed documents are re-embedded.</li>
+                    <li><strong>How would you support multi-turn conversations in a RAG system, where a follow-up question depends on earlier context?</strong><br>Rewrite the follow-up query into a standalone query using the conversation history (query rewriting, covered further in Chapter 5) before embedding and retrieving, since the raw follow-up ("what about the second one?") carries no retrievable signal on its own.</li>
+                    <li><strong>Design a monitoring dashboard for a production RAG system. What would you track?</strong><br>Per-query: retrieval score of the top result, whether a refusal was triggered, end-to-end latency broken down by stage, and (sampled) human or LLM-judged groundedness. In aggregate: score distribution over time (drift signals a stale or mismatched index), refusal rate, and regression-test pass rate on every deploy (the eval harness from this chapter's Code section, generalized).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Treating RAG as a single black-box step</td><td>Hides which of 6+ independent components (chunking, embedding, indexing, retrieval, re-ranking, prompting) is actually failing</td><td>Log and evaluate each stage independently</td></tr>
+                        <tr><td>Assuming retrieval quality equals answer quality</td><td>The model can still ignore or misuse correctly retrieved context</td><td>Measure groundedness of the final answer separately from retrieval metrics</td></tr>
+                        <tr><td>No "I don't know" path</td><td>Without a refusal threshold, low-relevance retrieval still produces a confident-sounding answer</td><td>Add a similarity-score or confidence threshold that triggers a refusal</td></tr>
+                        <tr><td>Re-embedding the entire corpus on every update</td><td>Wastes compute and time for small incremental changes</td><td>Track document versions; only re-chunk/re-embed changed documents</td></tr>
+                        <tr><td>Confusing offline and online cost</td><td>Expensive embedding work accidentally runs synchronously per query</td><td>Embedding of the corpus is offline/batch; only the query is embedded live</td></tr>
+                        <tr><td>Feeding raw whole documents instead of chunks</td><td>Dilutes the embedding, wastes context tokens, buries the relevant sentence</td><td>Chunk documents to a size appropriate for the embedding model and task (Ch. 4)</td></tr>
+                        <tr><td>Testing only with hand-picked "it works" demo questions</td><td>Demo questions are usually phrased like the source text; real users are not</td><td>Build an evaluation set with realistically varied phrasing (Ch. 5)</td></tr>
+                        <tr><td>Ignoring multi-turn context</td><td>Follow-up questions embedded in isolation retrieve nothing relevant</td><td>Rewrite follow-ups into standalone queries before retrieval</td></tr>
+                        <tr><td>One fixed k for every question type</td><td>Simple lookups need k=1-2; comparison/aggregation questions need many more chunks or a different strategy entirely</td><td>Tune k per query type, or detect aggregation questions and handle them separately</td></tr>
+                        <tr><td>Burying the best chunk in the middle of the prompt</td><td>Long-context models recall the start and end of context better than the middle</td><td>Order chunks by relevance and place the strongest evidence first or last</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                       RAG CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────────┤
+│  RAG = retrieve relevant text, then generate conditioned     │
+│        on it, instead of answering from weights alone        │
+│                                                                │
+│  p(y|x) ≈ Σ_{z in top-k(x)} p(y|x,z)                          │
+│                                                                │
+│  OFFLINE:  docs -&gt; chunk -&gt; embed -&gt; index                    │
+│  ONLINE:   query -&gt; embed -&gt; retrieve top-k -&gt; (rerank)       │
+│            -&gt; prompt -&gt; generate                              │
+│                                                                │
+│  Fixes: staleness, hallucination-from-missing-knowledge       │
+│  Does NOT fix: model ignoring context, silent failures        │
+│  Always evaluate: retrieval quality AND answer groundedness   │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Indexing and query phases are clearly separated in the architecture</li>
+                    <li>Chunking strategy matches the embedding model and the kind of question asked</li>
+                    <li>A "no relevant context found" refusal path exists and is tested</li>
+                    <li>Retrieval and generation quality are logged/evaluated separately</li>
+                    <li>The index has a defined freshness/update strategy</li>
+                    <li>Multi-turn queries are rewritten to standalone form before retrieval</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="../part8/chapter9.html" class="prev">&laquo; Previous: Part 8 - KV Cache &amp; Streaming</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter2.html" class="next">Next: Chapter 2 - Vector Database &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

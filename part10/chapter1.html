@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 1: Agent Fundamentals - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 1: Agent Fundamentals</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html" class="active">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 1: Agent Fundamentals</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Makes a Program an "Agent"</h3>
+                <p>Every part of this handbook so far has treated the language model as a function: text goes in, text comes out. An <strong>AI agent</strong> is what you get when you wrap that function in a loop and give it the ability to affect — and be affected by — something outside itself. Concretely, an agent is a program with three ingredients:</p>
+                <ul>
+                    <li><strong>A policy</strong> — usually an LLM call — that decides the next action given the current state.</li>
+                    <li><strong>A set of tools</strong> — functions the policy can invoke to read or change the world (search the web, run code, query a database, send an email).</li>
+                    <li><strong>A loop</strong> that feeds the results of each action back into the state, and asks the policy to decide again, until some stopping condition is met.</li>
+                </ul>
+                <p>Nothing here requires a specific library. An agent is a control-flow pattern, not a product. LangChain, LangGraph, and the OpenAI Agents SDK (covered in Chapters 7&ndash;9) are conveniences for wiring this loop, retrying failures, and rendering traces — they do not add a new capability the loop does not already have. This chapter, and Chapters 2&ndash;6, build the loop from nothing but the standard library and an LLM client, so that when you later use a framework you know exactly what it is doing for you and what it is hiding from you.</p>
+
+                <h3>The Observe &rarr; Think &rarr; Act Loop</h3>
+                <p>The canonical shape of every agent, regardless of framework, is a four-stage cycle repeated until termination:</p>
+                <ol>
+                    <li><strong>Observe.</strong> Collect the current state: the user's goal, the results of the previous action, any new information from the environment.</li>
+                    <li><strong>Think.</strong> Call the LLM with the observation and the history so far. The model produces either a final answer or a request to use a tool.</li>
+                    <li><strong>Act.</strong> If the model requested a tool, execute it against the real world (a file system, an API, a calculator) and capture the result.</li>
+                    <li><strong>Update.</strong> Append the action and its result to the state, and go back to Observe.</li>
+                </ol>
+                <p>The loop terminates when the model emits a final answer instead of a tool call, when a maximum number of steps is reached, when a cost or time budget is exhausted, or when a human intervenes. Every agent framework you will meet in this part is a variation on this same four-stage cycle with different bookkeeping around it.</p>
+
+                <h3>Agent vs. Pipeline vs. Chatbot</h3>
+                <p>These three are frequently confused, and the difference matters for how you build and debug them:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">System</th><th scope="col">Control flow</th><th scope="col">Number of LLM calls</th><th scope="col">Decides its own next step?</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Chatbot</td><td>One request, one response</td><td>1 per turn</td><td>No — the human always drives</td></tr>
+                        <tr><td>Pipeline (Part 9, RAG)</td><td>Fixed sequence of stages written by the engineer</td><td>Usually 1&ndash;2, fixed positions</td><td>No — stage order is hardcoded</td></tr>
+                        <tr><td>Agent</td><td>Loop whose next step is chosen by the model itself</td><td>Variable, unknown in advance</td><td>Yes — the model decides whether to call a tool, which one, and when to stop</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>This is the defining property: in a pipeline, <em>you</em> decide that step 2 follows step 1. In an agent, the <em>model</em> decides what happens next, which means the number of LLM calls, the tools used, and the total cost of a single request are no longer known ahead of time. Everything else in Chapters 1&ndash;6 is about managing the consequences of that one design choice.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>An agent is not a smarter model. It is the <strong>same model</strong>, called repeatedly inside a loop that lets it read tool results and change its mind. All of an agent's apparent intelligence comes from re-reading its own trace, not from a different weights file.</p>
+                </div>
+
+                <h3>The Autonomy Spectrum</h3>
+                <p>"Agent" is used loosely in industry to describe systems with very different amounts of independence. It helps to place a system on a spectrum rather than treat "agent" as a binary label:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Level</th><th scope="col">Description</th><th scope="col">Example</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>0 - No autonomy</td><td>Single LLM call, no tools, no loop</td><td>A chatbot answering one question</td></tr>
+                        <tr><td>1 - Tool-augmented</td><td>One LLM call may invoke one tool, then produces a final answer</td><td>"What's the weather in Paris?" with one weather-API call</td></tr>
+                        <tr><td>2 - Bounded loop</td><td>Multiple think-act cycles, human approves before high-impact actions, hard step ceiling</td><td>A coding assistant that edits files but asks before running <code>git push</code></td></tr>
+                        <tr><td>3 - Autonomous within a domain</td><td>Runs many steps unattended inside a narrow, sandboxed environment</td><td>A CI agent that fixes a failing test and opens a pull request</td></tr>
+                        <tr><td>4 - Open-ended autonomy</td><td>Long-running, self-directed goals, minimal human checkpoints</td><td>AutoGPT-style "run until the goal is done" agents — the least reliable tier (Chapter 4)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Most production systems in 2026 sit at level 2 or 3. Level 4 systems make compelling demos but, per the compounding-reliability math in this chapter's Mathematics section, are the hardest to make trustworthy — every extra unattended step is one more chance to fail silently.</p>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The Model Never "Does" Anything</h3>
+                <p>A language model cannot browse the web, run code, or send an email. It can only produce text. Every action an agent appears to take is really: the model produces text that names an action and its arguments; <strong>your code</strong> parses that text and performs the action; your code feeds the result back as more text. The model is the decision-maker, never the actor. Keeping this distinction sharp is the single most useful mental model in this part — it explains why tool schemas exist (Chapter 2), why hallucinated tool calls happen, and why sandboxing (this chapter's safety section) is non-negotiable.</p>
+
+                <h3>A Thermostat With a Vocabulary</h3>
+                <p>A thermostat observes temperature, decides "too cold," and acts by turning on the heater — then observes again. That is a control loop, but its "thinking" step is a single fixed rule. An LLM agent replaces the fixed rule with a general-purpose reasoner that can read arbitrary text and decide among arbitrary actions described in natural language. The loop shape is identical to the thermostat; what changed is the vocabulary and flexibility of the "think" step.</p>
+
+                <h3>Why Agents Feel Unpredictable</h3>
+                <p>A pipeline fails in a small number of well-understood ways because you wrote every step. An agent can fail in as many ways as the model can misinterpret a situation, because <em>the model</em> wrote the steps. This is the central engineering tension of this part: agents are more capable than pipelines precisely because they are less predictable, and most of Chapters 2&ndash;6 exist to buy back predictability without giving up capability.</p>
+
+                <div class="ascii-diagram">
+Pipeline (you decide the order):
+
+  fetch_docs() -&gt; rerank() -&gt; summarize()   (always this order)
+
+Agent (the model decides the order, and whether to loop):
+
+  observe -&gt; think -&gt; [search? read_file? answer?] -&gt; act -&gt; observe -&gt; ...
+                            ^ chosen by the LLM, step by step
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1950s&ndash;1990s</td><td>Classical AI planning agents (STRIPS, BDI architectures) — hand-built symbolic state spaces, no natural-language reasoning</td></tr>
+                        <tr><td>2016</td><td>Deep reinforcement learning agents (AlphaGo, Atari) — learn a policy by trial and error in a fixed, narrow environment</td></tr>
+                        <tr><td>2022 (Oct)</td><td><strong>ReAct</strong> paper (Yao et al.) formalizes interleaving reasoning traces ("Thought:") with actions ("Action:") for LLMs — the template nearly every text agent still follows</td></tr>
+                        <tr><td>2023 (Mar)</td><td>OpenAI ships function calling in the Chat Completions API — the model can return structured JSON naming a function and arguments instead of free text</td></tr>
+                        <tr><td>2023 (Mar&ndash;Apr)</td><td>AutoGPT and BabyAGI popularize fully autonomous, long-running agent loops with self-generated task lists — and just as quickly expose how badly unconstrained loops degrade (Chapter 4)</td></tr>
+                        <tr><td>2023</td><td>LangChain's <code>AgentExecutor</code> and early ReAct agents become the default way to prototype tool-using LLMs</td></tr>
+                        <tr><td>2024</td><td>LangGraph introduces explicit graph-based control flow for agents, trading some of the "let the model decide everything" flexibility for reliability and inspectability (Chapter 8)</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>Anthropic and OpenAI ship native multi-step "extended thinking" and agentic tool loops directly in the model API; coding agents (Claude Code, Cursor, Devin-style agents) become the mainstream production use case</td></tr>
+                        <tr><td>2025</td><td>OpenAI Agents SDK and Anthropic's Agent SDK formalize handoffs, guardrails, and sessions as first-class primitives instead of framework-specific glue (Chapter 9)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>AutoGPT reached the #1 trending spot on GitHub within a week of release in April 2023, before most users had a working example of it completing a nontrivial task end to end. It was the demo of the loop, not evidence the loop was reliable, that drove the hype — a distinction this part keeps returning to.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The State Object</h3>
+                <p>Everything an agent "remembers" during a run lives in one data structure, usually a list of messages: the system prompt, the user's goal, every model response, and every tool result, in order. This is the same message list used for ordinary chat completions (Part 8) — an agent is simply a chat conversation where some of the "user" turns are actually tool outputs your code inserted.</p>
+
+                <h3>Termination Conditions</h3>
+                <p>An agent loop without an exit condition is a bug waiting to burn your API budget. Production loops check, on every iteration:</p>
+                <ul>
+                    <li><strong>Final answer reached</strong> — the model returned text with no tool call.</li>
+                    <li><strong>Max steps exceeded</strong> — a hard iteration ceiling (e.g. 15 tool calls), independent of what the model wants.</li>
+                    <li><strong>Max cost / max tokens exceeded</strong> — track cumulative token usage and stop before a runaway loop becomes a runaway bill.</li>
+                    <li><strong>Wall-clock timeout</strong> — a slow tool (a flaky API, a long-running search) must not hang the loop forever.</li>
+                    <li><strong>Repeated-state detection</strong> — if the last N actions are identical, the agent is stuck in a cycle and should stop or escalate to a human.</li>
+                </ul>
+
+                <h3>Error Handling Is Not Optional</h3>
+                <p>Three classes of failure are routine, not exceptional, in an agent loop, and each needs its own handling:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Failure</th><th scope="col">Cause</th><th scope="col">Handling</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Malformed tool call</td><td>Model emits invalid JSON or an unknown tool name</td><td>Catch the parse error, return it to the model as a tool result, let it retry (Chapter 2)</td></tr>
+                        <tr><td>Tool execution error</td><td>The underlying API/function raises (network timeout, 404, bad input)</td><td>Catch and return the error message as the tool result, not as a crash</td></tr>
+                        <tr><td>Model refuses or stalls</td><td>Ambiguous instructions, contradictory context, exhausted context window</td><td>Detect no-progress and either re-prompt with a clarifying nudge or hand off to a human</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Observability</h3>
+                <p>Because the number and order of steps are not known in advance, agent debugging depends entirely on logging the full trace: every prompt sent, every raw model output, every tool call and its result, and the running token/cost total. Treat the trace as a first-class artifact of the system, not incidental logging — it is what you will read when the agent does something surprising in production.</p>
+
+                <h3>Human-in-the-Loop Checkpoints</h3>
+                <p>Not every action should run unattended. A useful design habit is to classify tools by <strong>blast radius</strong> before wiring them into a loop:</p>
+                <ul>
+                    <li><strong>Read-only</strong> (search, read a file, query a database) — safe to run without approval; the worst case is a wasted step.</li>
+                    <li><strong>Reversible write</strong> (create a draft, write to a scratch file, open — but not merge — a pull request) — safe to run automatically, but log conspicuously.</li>
+                    <li><strong>Irreversible or high-impact</strong> (send an email, charge a card, delete data, deploy to production) — gate behind an explicit human approval step, regardless of how confident the agent's trace looks.</li>
+                </ul>
+                <p>This classification is the cheapest safety mechanism available: it costs nothing to write and it catches the failure mode where an agent is <em>locally</em> confident (each step looked reasonable) but <em>globally</em> wrong (the accumulated plan should never have been executed unattended).</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Compounding Step Reliability</h3>
+                <p>If each step of an agent's loop succeeds independently with probability <code>p</code>, and a task requires <code>n</code> sequential steps to all succeed, the probability the whole run succeeds falls off exponentially in <code>n</code>:</p>
+                <div class="math">
+P(task succeeds) = p^n
+
+Example: p = 0.95 (95% per-step reliability)
+
+  n = 1   -&gt;  0.95      (95%)
+  n = 5   -&gt;  0.95^5  ≈ 0.774  (77%)
+  n = 10  -&gt;  0.95^10 ≈ 0.599  (60%)
+  n = 20  -&gt;  0.95^20 ≈ 0.358  (36%)
+  n = 50  -&gt;  0.95^50 ≈ 0.077  (7.7%)
+                </div>
+                <p>This is the mathematical reason long-horizon agents are hard (Chapter 4 covers it in depth): even a per-step accuracy that looks excellent in isolation compounds into an unreliable end-to-end system once you chain enough steps. Two practical levers follow directly from the formula: raise <code>p</code> (better tools, better prompts, verification steps — Chapter 5), or lower <code>n</code> (better planning, fewer unnecessary steps — Chapter 4).</p>
+
+                <h3>Expected Cost of a Loop</h3>
+                <p>Let <code>c</code> be the average token cost of one think-act cycle and <code>P(stop)</code> the per-step probability the loop terminates. If termination is modeled as an independent coin flip each step (a simplification, but a useful budgeting tool), the expected number of steps follows a geometric distribution:</p>
+                <div class="math">
+E[steps] = 1 / P(stop)
+
+Expected total cost  E[cost] = c * E[steps] = c / P(stop)
+
+Example: c = $0.01/step, P(stop) = 0.2 (loop tends to run ~5 steps)
+  E[steps] = 1 / 0.2 = 5
+  E[cost]  = $0.01 * 5 = $0.05 per request
+
+If a bug drops P(stop) to 0.05 (agent rarely finishes):
+  E[steps] = 20   -&gt;   E[cost] = $0.20 per request  (4x)
+                </div>
+                <p>This is why a hard <code>max_steps</code> ceiling is a cost control, not just a safety feature: without it, <code>E[cost]</code> is unbounded whenever <code>P(stop)</code> drifts toward zero, which is exactly what happens when an agent gets stuck in a retry cycle.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The Full Agent Loop</h3>
+                <div class="ascii-diagram">
+                         ┌───────────────────────────────┐
+                         │            STATE               │
+                         │  system prompt + history +     │
+                         │  latest tool result             │
+                         └───────────────┬─────────────────┘
+                                          │  Observe
+                                          ▼
+                         ┌───────────────────────────────┐
+                         │             THINK               │
+                         │   LLM call: decide next step    │
+                         └───────────────┬─────────────────┘
+                                          │
+                    final answer? ───────┤────── tool call requested?
+                        │                                    │
+                        ▼                                    ▼
+                 ┌─────────────┐                    ┌─────────────────┐
+                 │   RETURN     │                    │       ACT        │
+                 │  to caller   │                    │  execute tool    │
+                 └─────────────┘                    └────────┬─────────┘
+                                                               │
+                                                               ▼
+                                                     ┌───────────────────┐
+                                                     │      UPDATE        │
+                                                     │ append result to   │
+                                                     │ state, loop back   │
+                                                     └──────────┬──────────┘
+                                                                │
+                                                                └────────► back to STATE
+                </div>
+
+                <h3>2. Where Termination Checks Sit</h3>
+                <div class="ascii-diagram">
+for step in range(MAX_STEPS):              (hard ceiling)
+    if total_cost &gt; MAX_COST:  break        (budget guard)
+    if elapsed() &gt; MAX_SECONDS: break        (wall-clock guard)
+    if last_n_actions_repeat(): break        (stuck-loop guard)
+
+    response = think(state)
+    if response.is_final_answer:
+        return response.text              (normal exit)
+    result = act(response.tool_call)       (may itself raise)
+    state = update(state, response, result)
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Two-Step Successful Run</h3>
+                <p>Goal: "What is the population of the capital of France, doubled?" Trace:</p>
+                <ol>
+                    <li><strong>Think:</strong> model requests <code>search("capital of France")</code>.</li>
+                    <li><strong>Act:</strong> tool returns "Paris".</li>
+                    <li><strong>Think:</strong> model requests <code>search("population of Paris")</code>.</li>
+                    <li><strong>Act:</strong> tool returns "2,102,650 (2023 estimate)".</li>
+                    <li><strong>Think:</strong> model computes <code>2,102,650 * 2 = 4,205,300</code> and returns a final answer. No tool needed for arithmetic reasoning the model can do in text, though a calculator tool would be safer for larger numbers (Chapter 2).</li>
+                </ol>
+
+                <h3>Example 2: A Malformed Tool Call, Recovered</h3>
+                <p>The model emits <code>{"tool": "serach", "args": {"query": "France capital"}}</code> — the tool name is misspelled. The loop does not crash; it catches the <code>KeyError</code> when looking up <code>"serach"</code> in the tool registry, and returns the error <code>"Unknown tool 'serach'. Available tools: search, calculator."</code> as the next observation. The model reads this, corrects itself, and calls <code>search</code> correctly on the next turn. This recovery pattern — treat model mistakes as more input, not as program crashes — is the backbone of Chapter 2.</p>
+
+                <h3>Example 3: Hitting the Step Ceiling</h3>
+                <p>A vague goal ("improve this codebase") gives the model no natural stopping point. It keeps requesting <code>read_file</code> on more and more files. At step 15, <code>MAX_STEPS</code> is hit; the loop returns its best partial answer along with a note that the step budget was exhausted, rather than continuing to burn tokens indefinitely.</p>
+
+                <h3>Example 4: A High-Impact Action Blocked for Approval</h3>
+                <p>Goal: "Find our top customer's email and send them a discount code." The agent searches a CRM tool (read-only, auto-approved), then requests <code>send_email</code>, which is tagged <code>HIGH_IMPACT</code>. Instead of executing immediately, the loop pauses, surfaces the drafted email to a human reviewer, and only calls the real email API after approval — or, in an unattended batch job, logs the drafted action for a later audit instead of sending it at all. The agent's reasoning up to that point may be entirely correct; the gate exists because "the agent was confident" is not the same guarantee as "the action was safe to run unattended."</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The New Employee With a Phone Line</h3>
+                <p>Imagine hiring someone who has never seen your building, and who can only interact with the world through a phone: they can ask you to fetch a document, run a report, or check a calendar, and you read the result back to them. They never touch anything directly — they only reason over what you tell them and decide what to ask for next. That is exactly the relationship between the model (the caller) and your code (the hands).</p>
+
+                <h3>2. A Detective's Case Notebook</h3>
+                <p>A detective does not solve a case in one leap. They observe a clue, form a hypothesis, take an action (interview a witness), observe the result, and update the notebook — repeating until the case closes or they run out of leads. The notebook is the agent's state; each interview is a tool call; running out of leads is the step ceiling.</p>
+
+                <h3>3. Thermostat, Scaled Up</h3>
+                <p>A thermostat's loop is: read temperature &rarr; compare to target &rarr; act (heat/cool/idle) &rarr; read again. An LLM agent is the same loop with a general-purpose "compare to target" step that can reason over open-ended goals instead of a single numeric threshold.</p>
+
+                <div class="ascii-diagram">
+Thermostat:  read_temp -&gt; if too_cold: heat_on -&gt; read_temp -&gt; ...
+Agent:       observe    -&gt; think (LLM) -&gt; act (tool)  -&gt; observe -&gt; ...
+                </div>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Minimal Agent Loop From Scratch</h3>
+                <p>No framework, no external LLM call — a fake "model" function stands in for the LLM so the loop's control flow is fully visible. Chapter 2 replaces this fake with a real structured-output call.</p>
+                <pre><code># Part 10, Chapter 1 - a from-scratch observe/think/act/update loop.
+# The "model" is faked with simple string matching so the control
+# flow of the AGENT LOOP itself is the thing on display.
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+
+@dataclass
+class Message:
+    role: str      # "system" | "user" | "assistant" | "tool"
+    content: str
+
+
+@dataclass
+class AgentState:
+    messages: list = field(default_factory=list)
+    steps_taken: int = 0
+
+
+# ---- Tools: plain Python functions the loop can call ----
+def tool_search(query: str) -&gt; str:
+    """A fake search tool with a tiny hardcoded knowledge base."""
+    facts = {
+        "capital of france": "Paris",
+        "population of paris": "2,102,650",
+    }
+    return facts.get(query.lower(), "No results found.")
+
+
+TOOLS: dict[str, Callable[[str], str]] = {
+    "search": tool_search,
+}
+
+
+# ---- Fake "model": rule-based stand-in for an LLM call ----
+def fake_llm_think(state: AgentState) -&gt; dict:
+    """
+    Looks at the conversation so far and decides the next step.
+    Returns either {"type": "tool_call", "tool": ..., "arg": ...}
+    or {"type": "final_answer", "text": ...}.
+    This is a stand-in for a real LLM call (Chapter 2 makes it real).
+    """
+    history_text = " ".join(m.content for m in state.messages)
+
+    if "Paris" not in history_text:
+        return {"type": "tool_call", "tool": "search", "arg": "capital of France"}
+    if "2,102,650" not in history_text:
+        return {"type": "tool_call", "tool": "search", "arg": "population of Paris"}
+    return {"type": "final_answer", "text": "The capital of France is Paris, population 2,102,650."}
+
+
+# ---- The agent loop itself ----
+def run_agent(goal: str, max_steps: int = 10) -&gt; str:
+    state = AgentState(messages=[Message("user", goal)])
+
+    for _ in range(max_steps):
+        state.steps_taken += 1
+
+        # THINK
+        decision = fake_llm_think(state)
+
+        if decision["type"] == "final_answer":
+            return decision["text"]
+
+        # ACT
+        tool_name = decision["tool"]
+        tool_fn = TOOLS.get(tool_name)
+        if tool_fn is None:
+            result = f"Error: unknown tool '{tool_name}'"
+        else:
+            result = tool_fn(decision["arg"])
+
+        # UPDATE: fold the action and its result back into state
+        state.messages.append(Message("assistant", f"call {tool_name}({decision['arg']})"))
+        state.messages.append(Message("tool", result))
+
+    return "Stopped: max_steps exceeded without a final answer."
+
+
+if __name__ == "__main__":
+    answer = run_agent("What is the population of the capital of France?")
+    print(answer)
+    # -&gt; The capital of France is Paris, population 2,102,650.
+</code></pre>
+
+                <h3>Adding Guard Rails: Cost, Time, and Loop Detection</h3>
+                <pre><code># Extends the loop above with the termination guards discussed
+# in Engineering: step ceiling, cost ceiling, wall-clock ceiling,
+# and stuck-loop (repeated action) detection.
+
+import time
+from collections import deque
+
+
+class BudgetExceeded(Exception):
+    pass
+
+
+class AgentLoopGuard:
+    def __init__(self, max_steps=15, max_cost_usd=0.50, max_seconds=30, repeat_window=3):
+        self.max_steps = max_steps
+        self.max_cost_usd = max_cost_usd
+        self.max_seconds = max_seconds
+        self.repeat_window = repeat_window
+        self.start_time = time.monotonic()
+        self.total_cost = 0.0
+        self.step_count = 0
+        self.recent_actions = deque(maxlen=repeat_window)
+
+    def check(self, action_signature: str, step_cost: float) -&gt; None:
+        self.step_count += 1
+        self.total_cost += step_cost
+        self.recent_actions.append(action_signature)
+
+        if self.step_count &gt; self.max_steps:
+            raise BudgetExceeded(f"max_steps ({self.max_steps}) exceeded")
+        if self.total_cost &gt; self.max_cost_usd:
+            raise BudgetExceeded(f"max_cost_usd (${self.max_cost_usd}) exceeded")
+        if time.monotonic() - self.start_time &gt; self.max_seconds:
+            raise BudgetExceeded(f"max_seconds ({self.max_seconds}) exceeded")
+        if (
+            len(self.recent_actions) == self.repeat_window
+            and len(set(self.recent_actions)) == 1
+        ):
+            raise BudgetExceeded(
+                f"repeated action '{action_signature}' "
+                f"{self.repeat_window}x in a row - agent appears stuck"
+            )
+
+
+def run_guarded_agent(goal: str) -&gt; str:
+    guard = AgentLoopGuard(max_steps=5, max_cost_usd=1.00, max_seconds=10)
+    state = AgentState(messages=[Message("user", goal)])
+
+    try:
+        while True:
+            decision = fake_llm_think(state)
+            if decision["type"] == "final_answer":
+                return decision["text"]
+
+            signature = f"{decision['tool']}:{decision['arg']}"
+            guard.check(signature, step_cost=0.01)   # pretend each call costs 1 cent
+
+            tool_fn = TOOLS.get(decision["tool"])
+            result = tool_fn(decision["arg"]) if tool_fn else "Error: unknown tool"
+            state.messages.append(Message("assistant", signature))
+            state.messages.append(Message("tool", result))
+    except BudgetExceeded as e:
+        return f"Stopped early: {e}"
+
+
+if __name__ == "__main__":
+    print(run_guarded_agent("What is the population of the capital of France?"))
+</code></pre>
+
+                <h3>A Reusable, Class-Based Agent With Blast-Radius Gating</h3>
+                <pre><code># A more production-shaped version: tools declare their own risk
+# level, and the loop pauses for approval before running anything
+# above "read_only". This implements the Human-in-the-Loop
+# Checkpoints idea from the Engineering section as real code.
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Callable, Optional
+
+
+class RiskLevel(Enum):
+    READ_ONLY = "read_only"
+    REVERSIBLE_WRITE = "reversible_write"
+    HIGH_IMPACT = "high_impact"
+
+
+@dataclass
+class Tool:
+    name: str
+    fn: Callable[[str], str]
+    risk: RiskLevel
+
+
+class Agent:
+    def __init__(self, think_fn, tools: list[Tool], max_steps: int = 10,
+                 approve_fn: Optional[Callable[[Tool, str], bool]] = None):
+        self.think_fn = think_fn                # decides the next step
+        self.tools = {t.name: t for t in tools}
+        self.max_steps = max_steps
+        # approve_fn(tool, arg) -&gt; bool ; defaults to auto-approving everything
+        self.approve_fn = approve_fn or (lambda tool, arg: True)
+
+    def run(self, goal: str) -&gt; str:
+        state = AgentState(messages=[Message("user", goal)])
+
+        for step in range(self.max_steps):
+            decision = self.think_fn(state)
+
+            if decision["type"] == "final_answer":
+                return decision["text"]
+
+            tool = self.tools.get(decision["tool"])
+            if tool is None:
+                result = f"Error: unknown tool '{decision['tool']}'"
+            elif tool.risk is not RiskLevel.READ_ONLY and not self.approve_fn(tool, decision["arg"]):
+                result = f"Error: action '{tool.name}' was not approved by the operator"
+            else:
+                try:
+                    result = tool.fn(decision["arg"])
+                except Exception as exc:                 # tool errors are observations
+                    result = f"Error running {tool.name}: {exc}"
+
+            state.messages.append(Message("assistant", f"{decision.get('tool')}({decision.get('arg')})"))
+            state.messages.append(Message("tool", result))
+
+        return "Stopped: max_steps exceeded."
+
+
+def cli_approval(tool: Tool, arg: str) -&gt; bool:
+    """A real deployment would show this to a human; here we auto-deny
+    HIGH_IMPACT tools to demonstrate the gate actually blocking."""
+    return tool.risk != RiskLevel.HIGH_IMPACT
+
+
+def tool_send_email(arg: str) -&gt; str:
+    return f"Email sent: {arg}"
+
+
+tools = [
+    Tool("search", tool_search, RiskLevel.READ_ONLY),
+    Tool("send_email", tool_send_email, RiskLevel.HIGH_IMPACT),
+]
+
+if __name__ == "__main__":
+    def think(state: AgentState) -&gt; dict:
+        history_text = " ".join(m.content for m in state.messages)
+        if "Paris" not in history_text:
+            return {"type": "tool_call", "tool": "search", "arg": "capital of France"}
+        if "Email sent" not in history_text:
+            return {"type": "tool_call", "tool": "send_email", "arg": "capital is Paris"}
+        return {"type": "final_answer", "text": "Done."}
+
+    agent = Agent(think, tools, max_steps=5, approve_fn=cli_approval)
+    print(agent.run("Find the capital of France and email it to the team."))
+    # -&gt; the search step succeeds; send_email is HIGH_IMPACT and gets
+    #    blocked by cli_approval, so the loop reports the denial and
+    #    the model would see it as a tool result on the next turn.
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What fundamentally distinguishes an agent from a fixed pipeline?
+                        <ol type="a">
+                            <li>Agents use a bigger model</li>
+                            <li>Agents decide their own next step at runtime; a pipeline's step order is fixed by the engineer</li>
+                            <li>Agents never call external tools</li>
+                            <li>Agents always run faster</li>
+                        </ol>
+                    </li>
+                    <li>In the observe-think-act loop, which stage actually executes a tool?
+                        <ol type="a">
+                            <li>Observe</li>
+                            <li>Think</li>
+                            <li>Act</li>
+                            <li>The LLM itself, directly</li>
+                        </ol>
+                    </li>
+                    <li>Can a language model directly execute a Python function?
+                        <ol type="a">
+                            <li>Yes, always</li>
+                            <li>No — it can only produce text; your code must parse and execute the call</li>
+                            <li>Only if the function is under 100 lines</li>
+                            <li>Only for search tools</li>
+                        </ol>
+                    </li>
+                    <li>If each of 20 sequential agent steps succeeds independently with probability 0.9, the approximate end-to-end success probability is:
+                        <ol type="a">
+                            <li>0.9</li>
+                            <li>0.18</li>
+                            <li>0.9^20 ≈ 0.12</li>
+                            <li>1.0</li>
+                        </ol>
+                    </li>
+                    <li>Which of these is NOT a standard termination condition for an agent loop?
+                        <ol type="a">
+                            <li>Max steps exceeded</li>
+                            <li>Cost budget exceeded</li>
+                            <li>The model's temperature reaches zero</li>
+                            <li>Final answer with no tool call returned</li>
+                        </ol>
+                    </li>
+                    <li>A malformed tool call from the model should be handled by:
+                        <ol type="a">
+                            <li>Crashing the process immediately</li>
+                            <li>Silently ignoring the entire turn</li>
+                            <li>Returning the error as a tool result so the model can self-correct</li>
+                            <li>Restarting the conversation from scratch</li>
+                        </ol>
+                    </li>
+                    <li>The ReAct paper's core contribution was:
+                        <ol type="a">
+                            <li>The first neural network</li>
+                            <li>Interleaving explicit reasoning text with actions in the same trace</li>
+                            <li>Reinforcement learning from human feedback</li>
+                            <li>The transformer architecture</li>
+                        </ol>
+                    </li>
+                    <li>What does the "state" of an agent typically consist of?
+                        <ol type="a">
+                            <li>Only the system prompt</li>
+                            <li>The message history: system prompt, goal, model outputs, and tool results in order</li>
+                            <li>The weights of the model</li>
+                            <li>Nothing persists between steps</li>
+                        </ol>
+                    </li>
+                    <li>Why is a hard max_steps ceiling considered a cost control, not just a safety feature?
+                        <ol type="a">
+                            <li>It has no relation to cost</li>
+                            <li>Expected cost of a loop grows unbounded as the per-step stop probability shrinks toward zero</li>
+                            <li>It only affects latency, never cost</li>
+                            <li>Cost is fixed regardless of steps</li>
+                        </ol>
+                    </li>
+                    <li>What should trigger "stuck-loop" detection in a guard?
+                        <ol type="a">
+                            <li>A single tool call</li>
+                            <li>The same action repeated identically several times in a row</li>
+                            <li>Any use of the search tool</li>
+                            <li>The model returning a final answer</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(c), 5(c), 6(c), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>fake_llm_think</code> with a third fact and a third search query so the loop takes three tool calls to answer.</li>
+                    <li>Add a <code>calculator</code> tool to <code>TOOLS</code> and route arithmetic questions to it instead of letting the fake model compute in free text.</li>
+                    <li>Modify <code>AgentLoopGuard</code> so <code>max_cost_usd</code> depends on a per-call token count rather than a flat per-step cost.</li>
+                    <li>Write a test that deliberately makes <code>fake_llm_think</code> loop forever and assert that <code>run_guarded_agent</code> still returns within <code>max_steps</code>.</li>
+                    <li>Add structured logging (one JSON line per loop iteration) to <code>run_agent</code> and print the full trace after the loop ends.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Replace <code>fake_llm_think</code> with a real call to an LLM API that returns plain text containing either <code>ACTION: tool_name(arg)</code> or <code>FINAL: answer</code>, and parse it with a regular expression. This is the ReAct pattern before structured tool calling (Chapter 2) existed.</li>
+                    <li>Build a small CLI that runs the guarded agent interactively, prints the running cost after each step, and lets the user abort with Ctrl-C without losing the partial trace.</li>
+                    <li>Instrument the loop to record wall-clock time per step and produce a small report of which tool is the latency bottleneck.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Define an AI agent in terms of its control loop. How does it differ from a chatbot and from a fixed RAG pipeline?</li>
+                    <li>Walk through the observe-think-act-update cycle and name which component of your code owns each stage.</li>
+                    <li>Why can a language model never "directly" call a tool? What has to sit between the model and the real world?</li>
+                    <li>Name four termination conditions a production agent loop should implement, and explain the failure each one guards against.</li>
+                    <li>Explain, with the compounding-reliability formula, why a 10-step agent with 95% per-step accuracy is riskier than it sounds.</li>
+                    <li>What is "blast radius" gating and why is it cheaper to implement than most other agent-safety mechanisms?</li>
+                    <li>Where on the autonomy spectrum (level 0-4) does a typical customer-support bot with tool access sit, and what would move it up or down a level?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>An agent in production is burning far more tokens than expected on some requests. Walk through how you would diagnose whether this is a stuck loop, a malformed-tool-call retry storm, or a genuinely long task.</li>
+                    <li>You inherit an agent with no step ceiling and no cost tracking. What is the first change you make before touching anything else, and why?</li>
+                    <li>A user reports the agent "did nothing" on a request. What in the trace would tell you whether the model returned a final answer immediately, hit an error, or was cut off by a guard?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design the state object and termination guards for a customer-support agent that must never run longer than 20 seconds per user turn and must never exceed $0.05 in model cost per turn.</li>
+                    <li>How would you add per-tenant cost budgets to an agent platform serving many customers, so one runaway agent cannot exhaust a shared LLM quota?</li>
+                    <li>Design a trace-logging schema for agent runs that lets an engineer reconstruct exactly what happened in production without re-running the agent.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Building a loop with no max_steps</td><td>A confused model can loop indefinitely, burning cost and latency</td><td>Always set a hard iteration ceiling independent of the model's own judgment</td></tr>
+                        <tr><td>Treating a tool error as a crash</td><td>Kills the whole request instead of letting the model recover</td><td>Catch tool exceptions and feed the error text back as a tool result</td></tr>
+                        <tr><td>Assuming the model "knows" it called a tool wrong</td><td>Without the error text in context, the model repeats the same mistake</td><td>Always return failures as observations, not silence</td></tr>
+                        <tr><td>Confusing "agent" with "uses an LLM"</td><td>A single LLM call that answers a question is not an agent — there is no loop</td><td>Reserve the term for systems where the model controls the next step</td></tr>
+                        <tr><td>No cost tracking per request</td><td>Runaway loops are invisible until the bill arrives</td><td>Sum token cost per step and enforce a budget guard in the loop itself</td></tr>
+                        <tr><td>Logging only the final answer</td><td>Debugging an agent without the full trace is close to impossible</td><td>Log every think/act pair, including failed and malformed ones</td></tr>
+                        <tr><td>Letting the agent decide when it is "stuck"</td><td>A looping model rarely recognizes its own loop</td><td>Detect repeated actions externally and break the loop from outside</td></tr>
+                        <tr><td>Reaching for a framework before understanding the loop</td><td>Framework abstractions hide the exact bugs described above</td><td>Build the raw loop once (as in this chapter) before adopting LangChain/LangGraph</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│              AGENT FUNDAMENTALS CHEAT SHEET                   │
+├─────────────────────────────────────────────────────────────┤
+│  Agent = policy (LLM) + tools + loop                          │
+│  Loop: Observe -&gt; Think -&gt; Act -&gt; Update -&gt; repeat            │
+│  Model never acts directly - it only requests actions in text │
+│  Pipeline: engineer decides order. Agent: model decides order │
+│  P(success) = p^n over n sequential steps -&gt; reliability decays│
+│  E[cost] = cost_per_step / P(stop) -&gt; unbounded if stuck       │
+│  Guards: max_steps, max_cost, max_seconds, repeated-action     │
+│  Errors are observations, not crashes                          │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Loop has a hard max_steps ceiling</li>
+                    <li>Loop tracks cumulative cost and enforces a budget</li>
+                    <li>Loop tracks wall-clock time and enforces a timeout</li>
+                    <li>Loop detects repeated/stuck actions and exits</li>
+                    <li>Tool errors are caught and returned as observations, never raised uncaught</li>
+                    <li>Every step (think, act, result) is logged for later inspection</li>
+                    <li>State object is a plain, inspectable data structure, not hidden framework state</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="../part9/chapter7.html" class="prev">&laquo; Previous: Part 9 - Hybrid Search</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter2.html" class="next">Next: Chapter 2 - Tool Calling &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: Positional Encoding - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: Positional Encoding</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: Positional Encoding</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Problem: Attention Has No Notion of Order</h3>
+                <p>Chapter 3 turned token IDs into dense vectors <code>e_1, &hellip;, e_T &isin; R^d</code>. The next mechanism in the stack — attention, covered starting Chapter 5 — computes its output as a <strong>weighted sum</strong> over the value vectors of every position, where the weights come from dot products between queries and keys. That operation is, by construction, a <strong>set function</strong>: it treats its input as an unordered bag of vectors. If you permute the input positions and permute the output the same way, the result is identical.</p>
+
+                <div class="math">
+Let Attn(X) be self-attention applied to a sequence X = (x_1, ..., x_T).
+Let P be any permutation matrix. Then:
+
+    Attn(P X) = P &middot; Attn(X)
+
+This property is called PERMUTATION EQUIVARIANCE.
+
+Consequence: "the cat sat on the mat" and
+             "mat the on sat cat the"
+produce the SAME set of output vectors, merely reordered.
+Attention alone cannot tell "dog bites man" from "man bites dog."
+                </div>
+
+                <p>This is a real defect, not a pedantic one — word order carries most of the syntactic and much of the semantic content of language. The fix has to inject position information <em>before</em> attention runs, because attention itself is structurally blind to it. <strong>Positional encoding</strong> is the mechanism that does this: a function <code>PE(pos)</code>, either fixed or learned, that is combined with each token's embedding so the resulting vector carries both "what token is this" and "where in the sequence is it."</p>
+
+                <div class="math">
+x_t = e_t + PE(t)             (the original, additive scheme)
+
+  e_t   = token embedding from Chapter 3, position-agnostic
+  PE(t) = a vector in R^d, a deterministic or learned function of
+          the integer position t &isin; {0, 1, ..., T-1}
+  x_t   = the vector that actually enters the first attention layer
+
+Design requirements for PE(t):
+  1. Unique per position (otherwise positions become indistinguishable)
+  2. Bounded (must not dominate or destabilize the embedding scale)
+  3. Generalizes to sequence lengths not seen during training, ideally
+  4. Encodes RELATIVE distance, not just absolute index, ideally --
+     "token i is 3 positions before token j" matters more to language
+     than "token i is at absolute index 47"
+</div>
+
+                <h3>Two Families: Absolute and Relative</h3>
+                <p>Every positional scheme in production falls into one of two families, distinguished by <em>what information is actually injected</em>:</p>
+                <ul>
+                    <li><strong>Absolute position encodings</strong> attach a vector to each index <code>t</code> independent of any other position — sinusoidal encodings (the original Transformer) and learned absolute embeddings (GPT-2, BERT) are both in this family.</li>
+                    <li><strong>Relative position encodings</strong> inject information about the <em>offset</em> <code>i &minus; j</code> between a query position and a key position directly into the attention computation itself, rather than into the input vectors — Rotary Position Embedding (RoPE, used by Llama, Mistral, Qwen, PaLM) and ALiBi (used by BLOOM, MPT) are the dominant modern examples.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Positional encoding is the single piece of architecture that makes a Transformer <em>order-aware</em>. Every other component — attention, feed-forward, LayerNorm — operates identically regardless of position. Get positional encoding wrong (or omit it) and the model degenerates toward a bag-of-tokens model no matter how large or deep it is.</p>
+                </div>
+
+                <h3>Where This Sits in the Pipeline</h3>
+                <p>Chapter 3's embedding lookup produces <code>(B, T, d)</code>. Positional encoding is applied immediately afterward (for additive schemes) or is folded into the attention computation itself (for RoPE/ALiBi), and only then does the result enter the first self-attention block of Chapter 6.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Deck of Cards Without Numbers</h3>
+                <p>Imagine handing someone a deck of playing cards with the numbers sanded off — only suit and color remain. They can tell you what cards are in the deck, but never what order they were dealt in. Token embeddings are exactly this: they tell the model <em>which</em> tokens are present, but attention shuffles freely among them. Positional encoding is stamping a number on each card before it is dealt.</p>
+
+                <h3>Why Sines and Cosines?</h3>
+                <p>The original Transformer's choice — sums of sine and cosine waves at geometrically increasing wavelengths — looks arbitrary at first glance. The intuition: think of an old mechanical odometer with several dials spinning at different speeds. The fastest dial (shortest wavelength) distinguishes neighboring positions; the slowest dial (longest wavelength) distinguishes positions that are far apart. Reading all the dials together gives you a unique fingerprint for every position, the same way reading hours, minutes and seconds together tells you a precise time even though each dial alone is ambiguous (the minute hand alone repeats every hour).</p>
+
+                <div class="ascii-diagram">
+Odometer analogy: dials spinning at different frequencies
+
+  dial 1 (fastest):  0 1 2 3 4 5 6 7 8 9 0 1 2 3 ...
+  dial 2 (slower):   0 0 1 1 2 2 3 3 4 4 5 5 6 6 ...
+  dial 3 (slowest):  0 0 0 0 1 1 1 1 2 2 2 2 3 3 ...
+
+  Reading all three dials together at any instant gives a
+  UNIQUE combination -- exactly what sin/cos at many
+  frequencies do for position t.
+                </div>
+
+                <h3>Why Not Just Use the Raw Integer?</h3>
+                <p>The naive idea — append the scalar <code>t</code> itself to the embedding — fails for three concrete reasons: (1) for long sequences <code>t</code> grows unboundedly and swamps the embedding's scale; (2) a neural network has no reason to treat "distance 5" consistently whether it starts at position 10 or position 10,000 — a raw integer carries no built-in notion of relative offset; (3) it does not generalize: a model trained on sequences up to length 512 has literally never seen the number 1000 and has no learned behavior for it. Sinusoidal encoding, learned embeddings, RoPE and ALiBi are all, in different ways, answers to these three failures.</p>
+
+                <h3>Rotary Encoding, Intuitively</h3>
+                <p>RoPE takes a different approach entirely: instead of <em>adding</em> a position vector, it <strong>rotates</strong> the query and key vectors by an angle proportional to their position, in a set of 2-D planes. Two vectors that are rotated by the same relative angle keep the same dot product no matter where in the sequence they sit — so the attention score between a query and a key ends up depending only on their <em>distance</em>, not their absolute positions. Picture query and key as clock hands: what matters for their "similarity" is the angle between them, not the hour shown on the clock face.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>Vaswani et al., "Attention Is All You Need" — introduces sinusoidal positional encoding, added to input embeddings, chosen specifically because it "may allow the model to extrapolate to sequence lengths longer than those encountered during training"</td></tr>
+                        <tr><td>2018</td><td>BERT (Devlin et al.) replaces sinusoids with a fully <strong>learned</strong> absolute position embedding table of shape <code>(max_len, d)</code> — simpler, but hard-capped at the trained max length</td></tr>
+                        <tr><td>2018</td><td>Shaw, Uszkoreit &amp; Vaswani, "Self-Attention with Relative Position Representations" — the first widely used relative scheme, injecting learned offset vectors directly into the attention score and value computation</td></tr>
+                        <tr><td>2019</td><td>Transformer-XL (Dai et al.) introduces a relative positional formulation that supports segment-level recurrence, decoupling content and position terms in the attention score</td></tr>
+                        <tr><td>2020</td><td>T5 (Raffel et al.) uses simplified relative position <strong>bias scalars</strong> bucketed by log-distance, added directly to attention logits — no positional term in Q/K/V at all</td></tr>
+                        <tr><td>2021</td><td>Su et al., "RoFormer: Enhanced Transformer with Rotary Position Embedding" — introduces <strong>RoPE</strong>, rotating query/key pairs by position-dependent angles; becomes the dominant scheme in the LLM era</td></tr>
+                        <tr><td>2021</td><td>Press, Smith &amp; Lewis, "Train Short, Test Long" — introduces <strong>ALiBi</strong>, a static linear penalty on attention scores proportional to distance, with no learned or sinusoidal parameters at all, optimized for length extrapolation</td></tr>
+                        <tr><td>2022&ndash;2023</td><td>GPT-NeoX, PaLM, LLaMA, Mistral, Qwen and most open frontier models adopt RoPE as the default; BLOOM and MPT adopt ALiBi</td></tr>
+                        <tr><td>2023</td><td>"YaRN" (Peng et al.) and "Position Interpolation" (Chen et al.) show RoPE's frequencies can be rescaled after pretraining to extend a model's context window far beyond its trained length, without retraining from scratch</td></tr>
+                        <tr><td>2024</td><td>Llama 3 ships RoPE with an increased base frequency (&theta; = 500,000 instead of 10,000) specifically to support a longer 8k&ndash;128k context window</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The original Transformer paper reports trying <em>both</em> sinusoidal and learned absolute encodings and finding "nearly identical" results — the choice of sinusoids was made for the extrapolation intuition, not measured superiority. It took four more years (RoPE, 2021) for a scheme to convincingly outperform both on long-context behavior.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Absolute Encodings: Cheap but Length-Capped</h3>
+                <p>Both sinusoidal and learned absolute encodings are computed or looked up once per position and simply added to the embedding, so they cost essentially nothing at inference time — a single elementwise add on a <code>(B, T, d)</code> tensor. Learned absolute embeddings (BERT, GPT-2) additionally cost <code>max_len &times; d</code> trainable parameters, and — critically — cannot represent any position beyond <code>max_len</code>. Feed GPT-2 a sequence longer than its trained 1024 positions and the model has no embedding row to look up; frameworks either error or silently wrap/clamp the index, both of which degrade quality sharply.</p>
+
+                <h3>RoPE: No Extra Parameters, Applied Inside Attention</h3>
+                <p>RoPE adds <strong>zero</strong> parameters. It is not applied to the input embedding at all — it is applied to the query and key vectors <em>inside every attention layer</em>, immediately after the Q/K linear projections and before the dot product (Chapter 5). Because it is reapplied per layer, RoPE composes cleanly with grouped-query attention and KV-caching, and it is the reason most modern open-weight LLMs (Llama, Mistral, Qwen, Gemma, DeepSeek) can be extended to longer contexts after the fact by simply rescaling its frequency schedule.</p>
+
+                <div class="ascii-diagram">
+Where each scheme is applied in the forward pass:
+
+Sinusoidal / Learned absolute:
+  token_emb (B,T,d) + PE(pos) (T,d)  --&gt;  attention layers (unchanged)
+
+RoPE:
+  token_emb (B,T,d)  --&gt;  [ attention layer: Q,K get rotated by
+                            position BEFORE the dot product ]
+                             (applied fresh in EVERY layer)
+
+ALiBi:
+  token_emb (B,T,d)  --&gt;  [ attention layer: raw score gets
+                            "- m * |i-j|" subtracted BEFORE softmax ]
+                             (applied fresh in EVERY layer, every head
+                              with a different slope m)
+                </div>
+
+                <h3>ALiBi: No Position Signal in Q/K/V at All</h3>
+                <p>ALiBi is the simplest scheme mechanically: it does not touch the embeddings or the Q/K vectors whatsoever. It only modifies the raw attention <em>logits</em> before softmax, subtracting a penalty proportional to the distance between query and key position, scaled by a per-head constant slope. Because the penalty is linear and unlearned, a model trained at length 1024 with ALiBi generalizes far better to length 4096+ than sinusoidal or learned absolute schemes — this was ALiBi's headline result.</p>
+
+                <h3>Choosing a Scheme</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Scheme</th><th scope="col">Extra params</th><th scope="col">Length extrapolation</th><th scope="col">Used by</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Sinusoidal (fixed)</td><td>0</td><td>Weak in practice despite the original motivation</td><td>Original Transformer</td></tr>
+                        <tr><td>Learned absolute</td><td><code>max_len &times; d</code></td><td>None beyond <code>max_len</code></td><td>BERT, GPT-2</td></tr>
+                        <tr><td>RoPE</td><td>0</td><td>Good, and rescalable post-hoc (YaRN, NTK-aware scaling)</td><td>Llama, Mistral, Qwen, PaLM, Gemma</td></tr>
+                        <tr><td>ALiBi</td><td>0 (fixed per-head slopes)</td><td>Best out-of-the-box</td><td>BLOOM, MPT</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Positional Encoding Must Match at Train and Serve Time</h4>
+                    <p>The <code>&theta;</code> base frequency in RoPE, the maximum position table size in learned absolute encodings, and any length-extrapolation rescaling factor are all part of the model's checkpoint contract, exactly like the tokenizer (Chapters 1&ndash;2). Loading a model's weights into an inference engine with a different RoPE <code>&theta;</code> or a different scaling method silently produces degraded, sometimes catastrophically wrong, output — with no error raised.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Sinusoidal Encoding, Defined and Derived</h3>
+                <p>The original Transformer defines, for position <code>pos</code> and embedding dimension index <code>i</code> (with <code>d</code> the total embedding dimension, always even):</p>
+
+                <div class="math">
+PE(pos, 2i)   = sin( pos / 10000^(2i/d) )
+PE(pos, 2i+1) = cos( pos / 10000^(2i/d) )
+
+  pos &isin; {0, ..., T-1}      the token position
+  i   &isin; {0, ..., d/2-1}    which frequency pair
+  d                          embedding dimension (e.g. 512)
+
+Each pair of dimensions (2i, 2i+1) forms a sine/cosine pair at
+angular frequency  &omega;_i = 1 / 10000^(2i/d) = 10000^(-2i/d)
+
+  i = 0       -&gt;  &omega;_0 = 1            (wavelength 2&pi;, fastest)
+  i = d/2-1   -&gt;  &omega;_(d/2-1) &asymp; 1/10000  (wavelength &asymp; 62832, slowest)
+
+The wavelengths form a GEOMETRIC progression from 2&pi; to
+2&pi;&middot;10000, exactly like the odometer dials in the Intuition
+section: the fastest pair changes every position, the slowest
+pair barely changes across the whole sequence.
+                </div>
+
+                <h3>2. Why This Choice: The Relative-Position Identity</h3>
+                <p>The defining mathematical property that motivated this specific construction is that <code>PE(pos+k)</code> can be written as a <strong>linear function</strong> of <code>PE(pos)</code> for any fixed offset <code>k</code> — meaning the network could in principle learn to attend by relative offset using only a linear operation, even though the encoding itself is absolute.</p>
+
+                <div class="math">
+Fix one frequency &omega; and consider the 2-D pair
+    (sin(&omega;&middot;pos), cos(&omega;&middot;pos))
+
+Using the angle-addition formulas:
+    sin(&omega;(pos+k)) = sin(&omega;pos)cos(&omega;k) + cos(&omega;pos)sin(&omega;k)
+    cos(&omega;(pos+k)) = cos(&omega;pos)cos(&omega;k) - sin(&omega;pos)sin(&omega;k)
+
+In matrix form, this is EXACTLY a rotation by angle &omega;k:
+
+  [ sin(&omega;(pos+k)) ]   [ cos(&omega;k)   sin(&omega;k) ] [ sin(&omega;pos) ]
+  [ cos(&omega;(pos+k)) ] = [ -sin(&omega;k)  cos(&omega;k) ] [ cos(&omega;pos) ]
+
+                              R(&omega;k)  &lt;- depends ONLY on k, not on pos
+
+So PE(pos+k) = R(&omega;k) &middot; PE(pos) for every frequency pair,
+independently. A LINEAR transformation (rotation) maps any
+position's encoding to any other position offset by k -- the
+"linear function of relative position" property.
+
+This same rotation-by-fixed-angle identity is precisely what
+RoPE (below) exploits directly inside attention, rather than
+merely as a property of the additive input encoding.
+                </div>
+
+                <h3>3. Deriving RoPE From the Relative-Offset Requirement</h3>
+                <p>RoPE asks a sharper question: can we design a function <code>f(x, pos)</code> applied separately to queries and keys such that the dot product <code>f(q, m)&middot;f(k, n)</code> depends <em>only</em> on the relative offset <code>m &minus; n</code>, and on the content of <code>q</code> and <code>k</code> — never on <code>m</code> and <code>n</code> individually? Work in 2 dimensions first, then generalize.</p>
+
+                <div class="math">
+GOAL: find f such that   &lang; f(q,m), f(k,n) &rang;  =  g(q, k, m-n)
+
+TRY treating the 2-D vector as a complex number and ROTATING it
+by an angle proportional to position:
+
+    f(x, pos) = x &middot; e^(i &middot; pos &middot; &theta;)      (complex multiplication = 2D rotation)
+
+Then the (complex) inner product of the rotated query and key is
+
+    f(q,m) &middot; conj(f(k,n))
+      = (q e^(im&theta;)) &middot; conj(k e^(in&theta;))
+      = q &middot; conj(k) &middot; e^(im&theta;) &middot; e^(-in&theta;)
+      = q &middot; conj(k) &middot; e^(i(m-n)&theta;)
+
+The result depends on m and n ONLY through (m - n). QED --
+rotation is a valid, indeed the natural, solution to the
+relative-offset requirement in 2 dimensions.
+
+REAL-VALUED FORM (what code actually implements): treat each
+consecutive pair of dimensions (x_{2i}, x_{2i+1}) as a 2-D vector
+and apply the 2x2 rotation matrix at angle m&theta;_i:
+
+  [ x'_{2i}   ]   [ cos(m&theta;_i)  -sin(m&theta;_i) ] [ x_{2i}   ]
+  [ x'_{2i+1} ] = [ sin(m&theta;_i)   cos(m&theta;_i) ] [ x_{2i+1} ]
+
+  &theta;_i = base^(-2i/d),   base = 10000 (or 500000 in Llama 3)
+
+Apply this to q at position m and to k at position n, for every
+one of the d/2 pairs. The resulting dot product q'&middot;k' depends
+only on (m-n) in each 2D subspace -- and since dot product is
+additive across subspaces, the FULL d-dimensional dot product
+also depends only on (m-n).
+                </div>
+
+                <h3>4. RoPE Preserves Vector Norms</h3>
+                <div class="math">
+A rotation matrix is orthogonal: R(&theta;)^T R(&theta;) = I. Therefore
+
+    || R(&theta;) x ||  =  || x ||        for any angle &theta;
+
+RoPE changes the DIRECTION of q and k but never their magnitude.
+This matters numerically: unlike additive schemes, RoPE cannot
+blow up activation scale as position grows, which is one reason
+it degrades more gracefully at long context lengths than naive
+additive positional vectors.
+                </div>
+
+                <h3>5. ALiBi: The Linear Bias, Derived From Its Goal</h3>
+                <p>ALiBi's authors start from an empirical requirement — "the model should attend to nearby tokens more than far tokens, and this preference should not depend on absolute position" — and implement it as directly as possible: a constant penalty per unit of distance, subtracted from the raw attention score before softmax.</p>
+
+                <div class="math">
+Standard attention score (Chapter 5), before ALiBi:
+    score(i,j) = (q_i &middot; k_j) / sqrt(d_k)
+
+ALiBi score, for query position i attending to key position j (j &le; i
+in a causal model):
+    score(i,j) = (q_i &middot; k_j) / sqrt(d_k)   -   m &middot; (i - j)
+
+  m = a FIXED, per-head slope, no learned parameters.
+      For a model with H heads, the slopes form a geometric
+      sequence:
+          m_h = 2^(-8h/H)    for h = 1, ..., H
+      e.g. H=8  -&gt;  slopes 2^-1, 2^-2, ..., 2^-8
+                 =  0.5, 0.25, 0.125, ..., 0.0039
+
+Because the penalty is LINEAR in distance and identical in form
+at every position, a model trained on short sequences learns a
+distance-decay behavior that holds unchanged for distances it
+has never seen -- this is the mathematical basis of ALiBi's
+strong length extrapolation.
+                </div>
+
+                <h3>6. Why Sinusoidal / Learned Absolute Encodings Extrapolate Poorly</h3>
+                <div class="math">
+Learned absolute:  PE is a LOOKUP TABLE of shape (max_len, d).
+    For pos &gt;= max_len there is no row -- undefined behavior.
+
+Sinusoidal: PE(pos) IS defined for any pos (it's a formula), but
+the network's attention weights W_Q, W_K were only ever trained
+on inputs built from PE(0..max_len-1). For pos &gt; max_len the
+input vector x_t = e_t + PE(pos) lies in a region of R^d the
+attention weights never saw during training -- an
+out-of-distribution input, not a mathematical impossibility.
+This is why "sinusoidal generalizes because the formula is
+defined for all pos" is a common but incorrect argument: the
+formula being defined does not imply the learned weights behave
+sensibly on its output.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Sinusoidal Encoding Matrix</h3>
+                <div class="ascii-diagram">
+d dimensions (columns), fast-changing on the left, slow on the right
+
+pos=0  [ 0.00  1.00  0.00  1.00  0.00  1.00 ... ]
+pos=1  [ 0.84  0.54  0.10  0.99  0.01  1.00 ... ]
+pos=2  [ 0.91 -0.42  0.20  0.98  0.02  1.00 ... ]
+pos=3  [ 0.14 -0.99  0.30  0.96  0.03  1.00 ... ]
+  :          :     :     :     :     :     :
+pos=T-1[  ...   ...   ...   ...   ...   ... ]
+
+Column 0 (sin, &omega;=1):     oscillates every ~6 positions
+Column 4 (sin, &omega; small): barely moves across the whole row
+=&gt; every row (position) is a UNIQUE combination of fast + slow
+   waves, like the odometer dials.
+                </div>
+
+                <h3>2. RoPE: Rotating a 2-D Slice by Position</h3>
+                <div class="ascii-diagram">
+One (x_{2i}, x_{2i+1}) pair, plotted in its own 2D plane.
+Rotation angle grows LINEARLY with position: m * theta_i.
+
+        y                 y                   y
+        |  q               |    q               |      q
+        | /                |   /                |    /
+        |/                 |  /                 |   /
+--------+------ x    ------+/------ x    -------+/-------- x
+        pos=0              pos=1                pos=2
+        angle=0            angle=theta_i         angle=2*theta_i
+
+The VECTOR sweeps around the origin as position increases; its
+LENGTH never changes (rotation is norm-preserving, see Math #4).
+Attention compares two rotated vectors; only the ANGLE BETWEEN
+them survives into the dot product -- and that angle depends
+only on (m - n).
+                </div>
+
+                <h3>3. ALiBi: A Distance Penalty Added to the Score Matrix</h3>
+                <div class="ascii-diagram">
+Raw attention scores (i = query row, j = key column), causal,
+T=5, one head with slope m=0.5:
+
+  raw score matrix           distance penalty  -m*(i-j)      final (before softmax)
+  q\k  0   1   2   3   4       0    1    2    3   4          0    1    2    3    4
+  0 [ 2.1  -    -    -    - ]  0    -    -   -   -         2.1   -    -    -    -
+  1 [ 1.8  2.4  -    -    - ] -0.5   0   -   -   -         1.3  2.4   -    -    -
+  2 [ 0.9  1.5  2.0  -    - ] -1.0 -0.5  0   -   -        -0.1  1.0  2.0   -    -
+  3 [ 1.2  0.7  1.9  2.2  - ] -1.5 -1.0 -0.5 0   -        -0.3 -0.3  1.4  2.2   -
+  4 [ 0.5  1.1  0.8  1.6  2.5]-2.0 -1.5 -1.0-0.5 0        -1.5 -0.4 -0.2  1.1  2.5
+
+Notice the penalty grows with distance |i-j| regardless of WHERE
+i and j sit in the sequence -- the same decay pattern would apply
+if this were a 500-token window instead of 5.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Two Positions, Same Relative Offset</h3>
+                <p>With RoPE, the query at position 10 and key at position 13 (offset 3) produce the same relative rotation, and hence — for identical content vectors — the same attention score contribution, as the query at position 1007 and key at position 1010 (also offset 3). Sinusoidal/learned absolute encodings do not guarantee this; the network has to learn the invariance from data, and only within the range of positions it was trained on.</p>
+
+                <h3>Example 2: Learned Absolute Embedding Table Lookup</h3>
+                <p>GPT-2 has <code>max_len = 1024</code>. A batch with sequence length 1024 looks up positional rows <code>0..1023</code> from a <code>(1024, 768)</code> trainable table and adds them elementwise to the token embeddings — shape stays <code>(B, 1024, 768)</code>. Feeding it a 1025-token sequence raises an index error in the reference implementation.</p>
+
+                <h3>Example 3: ALiBi Slope Assignment Across Heads</h3>
+                <p>An 8-head model gets slopes <code>2<sup>-1</sup>, 2<sup>-2</sup>, &hellip;, 2<sup>-8</sup></code>. The head with slope <code>2<sup>-1</sup> = 0.5</code> penalizes distance heavily and ends up specializing in very local, short-range attention; the head with slope <code>2<sup>-8</sup> &asymp; 0.0039</code> is nearly undamped and can attend broadly across the whole context. The slopes are fixed before training — the model does not learn them, only how to use each pre-biased head.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Odometer / Clock Hands Analogy</h3>
+                <p>Sinusoidal encoding is a set of clock hands moving at geometrically spaced speeds. Reading all of them together at any moment gives a unique "time" — the position — the same way reading hours, minutes and seconds together disambiguates a moment that any single hand alone could not.</p>
+
+                <h3>2. RoPE as a Compass Bearing</h3>
+                <p>Think of the query and key as arrows on a compass. RoPE spins each arrow by an amount proportional to how far into the sequence it sits. What the attention mechanism ultimately measures is the angle <em>between</em> the two arrows — and spinning both arrows by the same background amount (moving both positions forward together) never changes the angle between them. Only their <em>relative</em> spin — their distance apart — matters.</p>
+
+                <h3>3. ALiBi as "Whispering Fades With Distance"</h3>
+                <p>ALiBi is like people in a large room: you can hear someone whispering right next to you clearly, someone across the room faintly, and someone in the next building not at all. The falloff is a fixed physical law (distance), not something anyone has to learn — which is exactly why it transfers unchanged to a bigger room (a longer sequence) without retraining.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Sinusoidal Positional Encoding From Scratch</h3>
+                <pre><code># Part 7, Chapter 4 - Positional Encoding
+# Implements the original Transformer's fixed sinusoidal PE.
+
+import torch
+import torch.nn as nn
+import math
+
+class SinusoidalPositionalEncoding(nn.Module):
+    """Fixed (non-trainable) sinusoidal positional encoding."""
+
+    def __init__(self, d_model: int, max_len: int = 5000):
+        super().__init__()
+        assert d_model % 2 == 0, "d_model must be even"
+
+        pe = torch.zeros(max_len, d_model)                 # (max_len, d)
+        position = torch.arange(0, max_len).unsqueeze(1).float()  # (max_len, 1)
+
+        # div_term[i] = 10000^(-2i/d), computed stably in log space
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model)
+        )                                                   # (d/2,)
+
+        pe[:, 0::2] = torch.sin(position * div_term)        # even dims
+        pe[:, 1::2] = torch.cos(position * div_term)        # odd dims
+
+        self.register_buffer("pe", pe.unsqueeze(0))         # (1, max_len, d)
+
+    def forward(self, x: torch.Tensor) -&gt; torch.Tensor:
+        # x: (B, T, d) token embeddings from Chapter 3
+        B, T, d = x.shape
+        return x + self.pe[:, :T, :]                        # broadcast over B
+
+
+# ---- Demo ----
+torch.manual_seed(0)
+d_model, max_len, B, T = 16, 100, 2, 10
+
+pe_layer = SinusoidalPositionalEncoding(d_model, max_len)
+token_emb = torch.randn(B, T, d_model)
+x = pe_layer(token_emb)
+print("input shape :", token_emb.shape)
+print("output shape:", x.shape)          # (2, 10, 16), unchanged shape
+
+# Verify the relative-offset rotation identity from Mathematics #2:
+# PE(pos+k) should equal R(w*k) @ PE(pos) for a fixed frequency pair.
+pe = pe_layer.pe[0]                      # (max_len, d)
+pos, k, i = 5, 3, 0                      # check dimension pair (0,1)
+omega = math.exp(-math.log(10000.0) * (2 * i) / d_model)
+
+cos_k, sin_k = math.cos(omega * k), math.sin(omega * k)
+R = torch.tensor([[cos_k, sin_k], [-sin_k, cos_k]])
+lhs = pe[pos + k, 0:2]
+rhs = R @ pe[pos, 0:2]
+print("PE(pos+k)      :", lhs)
+print("R(wk) @ PE(pos) :", rhs)
+print("match:", torch.allclose(lhs, rhs, atol=1e-5))
+</code></pre>
+
+                <h3>PyTorch: Rotary Position Embedding (RoPE) From Scratch</h3>
+                <pre><code># RoPE is applied to Q and K INSIDE attention, not to the input
+# embedding. This module rotates a (B, H, T, d_head) tensor.
+
+import torch
+import torch.nn as nn
+
+class RotaryPositionalEmbedding(nn.Module):
+    def __init__(self, dim: int, base: float = 10000.0, max_len: int = 4096):
+        super().__init__()
+        assert dim % 2 == 0, "RoPE requires an even head dimension"
+        # theta_i = base^(-2i/dim), one per (x_2i, x_2i+1) pair
+        theta = 1.0 / (base ** (torch.arange(0, dim, 2).float() / dim))
+        positions = torch.arange(max_len).float()
+        # angles[pos, i] = pos * theta_i
+        angles = torch.einsum("p,i-&gt;pi", positions, theta)   # (max_len, dim/2)
+        self.register_buffer("cos", angles.cos())             # (max_len, dim/2)
+        self.register_buffer("sin", angles.sin())             # (max_len, dim/2)
+
+    def forward(self, x: torch.Tensor) -&gt; torch.Tensor:
+        # x: (B, H, T, dim). Rotate each (even, odd) dimension pair.
+        B, H, T, dim = x.shape
+        cos = self.cos[:T].view(1, 1, T, dim // 2)
+        sin = self.sin[:T].view(1, 1, T, dim // 2)
+
+        x_even = x[..., 0::2]                 # (B,H,T,dim/2)
+        x_odd = x[..., 1::2]                  # (B,H,T,dim/2)
+
+        # 2x2 rotation applied to every pair, per the derivation
+        # in Mathematics #3:
+        rot_even = x_even * cos - x_odd * sin
+        rot_odd = x_even * sin + x_odd * cos
+
+        out = torch.empty_like(x)
+        out[..., 0::2] = rot_even
+        out[..., 1::2] = rot_odd
+        return out
+
+
+# ---- Demo: verify RoPE's relative-offset property ----
+torch.manual_seed(0)
+dim, T = 8, 20
+rope = RotaryPositionalEmbedding(dim, max_len=T)
+
+q = torch.randn(1, 1, T, dim)   # a single "query" content vector per position
+k = q.clone()                    # use identical content so only position differs
+
+q_rot = rope(q)
+k_rot = rope(k)
+
+def score(a, b):
+    return (a * b).sum(-1)
+
+# Dot product between rotated position m=5 and m=8 (offset 3)
+s1 = score(q_rot[0, 0, 5], k_rot[0, 0, 8]).item()
+# Dot product between rotated position m=10 and m=13 (also offset 3)
+s2 = score(q_rot[0, 0, 10], k_rot[0, 0, 13]).item()
+print(f"score(pos 5, pos 8)   [offset 3]: {s1:.4f}")
+print(f"score(pos 10, pos 13) [offset 3]: {s2:.4f}")
+print("Equal (relative-offset invariance):", abs(s1 - s2) &lt; 1e-4)
+</code></pre>
+
+                <h3>PyTorch: ALiBi Bias Matrix</h3>
+                <pre><code># ALiBi computes a static (B-independent) bias matrix once and
+# adds it to raw attention scores, before softmax (Chapter 5).
+
+import torch
+
+def alibi_slopes(num_heads: int) -&gt; torch.Tensor:
+    """Geometric sequence of per-head slopes, as in Su/Press et al."""
+    return torch.tensor([2 ** (-8 * (h + 1) / num_heads) for h in range(num_heads)])
+
+def alibi_bias(T: int, num_heads: int) -&gt; torch.Tensor:
+    """Returns (num_heads, T, T) bias to ADD to attention logits."""
+    slopes = alibi_slopes(num_heads).view(num_heads, 1, 1)     # (H,1,1)
+    pos = torch.arange(T)
+    distance = pos.view(1, -1) - pos.view(-1, 1)                # (T,T), i-j
+    distance = distance.clamp(max=0).float()                    # causal: only j&lt;=i
+    bias = slopes * distance                                    # (H,T,T), &lt;= 0
+    return bias
+
+H, T = 4, 6
+bias = alibi_bias(T, H)
+print("bias shape:", bias.shape)          # (4, 6, 6)
+print("slopes:", alibi_slopes(H))
+print("head 0 bias matrix (closer to 0 = less penalty):")
+print(bias[0].round(decimals=2))
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why does attention need positional encoding at all?
+                        <ol type="a">
+                            <li>Attention is too slow without it</li>
+                            <li>Attention is permutation-equivariant and cannot otherwise tell positions apart</li>
+                            <li>Embeddings are not differentiable</li>
+                            <li>It reduces the vocabulary size</li>
+                        </ol>
+                    </li>
+                    <li>In the sinusoidal encoding, what varies across dimension pairs?
+                        <ol type="a">
+                            <li>Nothing; every pair is identical</li>
+                            <li>The frequency (wavelength) of the sine/cosine wave</li>
+                            <li>The vocabulary size</li>
+                            <li>The batch size</li>
+                        </ol>
+                    </li>
+                    <li>What is the key property that motivated the sinusoidal formula?
+                        <ol type="a">
+                            <li>PE(pos+k) is a linear function of PE(pos) for fixed k</li>
+                            <li>PE values are always integers</li>
+                            <li>PE is identical for every position</li>
+                            <li>PE requires a learned lookup table</li>
+                        </ol>
+                    </li>
+                    <li>Where is RoPE applied in the forward pass?
+                        <ol type="a">
+                            <li>Added to the token embedding before any layer</li>
+                            <li>To Q and K vectors, inside every attention layer</li>
+                            <li>Only to the final output logits</li>
+                            <li>Only during tokenization</li>
+                        </ol>
+                    </li>
+                    <li>What geometric operation does RoPE perform on Q/K pairs?
+                        <ol type="a">
+                            <li>Translation</li>
+                            <li>Scaling</li>
+                            <li>Rotation</li>
+                            <li>Reflection</li>
+                        </ol>
+                    </li>
+                    <li>What does ALiBi add to the attention computation?
+                        <ol type="a">
+                            <li>A learned positional embedding vector</li>
+                            <li>A distance-proportional penalty subtracted from raw scores</li>
+                            <li>A rotation matrix applied to values</li>
+                            <li>Nothing; it modifies only the loss</li>
+                        </ol>
+                    </li>
+                    <li>Why can't learned absolute position embeddings (BERT/GPT-2 style) handle sequences longer than max_len?
+                        <ol type="a">
+                            <li>They can; there is no limit</li>
+                            <li>There is no table row for positions beyond max_len</li>
+                            <li>The vocabulary is too small</li>
+                            <li>Attention breaks down mathematically</li>
+                        </ol>
+                    </li>
+                    <li>How many extra trainable parameters does RoPE add?
+                        <ol type="a">
+                            <li>max_len &times; d</li>
+                            <li>d &times; d</li>
+                            <li>Zero</li>
+                            <li>One per head</li>
+                        </ol>
+                    </li>
+                    <li>Which property does a rotation matrix have that keeps RoPE numerically stable?
+                        <ol type="a">
+                            <li>It doubles vector norms</li>
+                            <li>It preserves vector norms (orthogonality)</li>
+                            <li>It sets all values to zero</li>
+                            <li>It is non-invertible</li>
+                        </ol>
+                    </li>
+                    <li>Why did ALiBi extrapolate to longer sequences better than sinusoidal PE in the original paper's experiments?
+                        <ol type="a">
+                            <li>It uses more parameters</li>
+                            <li>Its distance penalty has the same fixed functional form at any distance, so it needs no out-of-distribution generalization</li>
+                            <li>It ignores position entirely</li>
+                            <li>It only works on short sequences</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(a), 4(b), 5(c), 6(b), 7(b), 8(c), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement the sinusoidal PE for <code>d_model=64</code>, plot (print as an ASCII heatmap of + / - / 0) the first 20 positions of dimension 0 and dimension 60, and confirm the frequency difference.</li>
+                    <li>Extend the <code>RotaryPositionalEmbedding</code> class to support a "position interpolation" rescaling factor (multiply positions by <code>max_len_original / max_len_new</code> before computing angles) and verify it changes the effective rotation angle.</li>
+                    <li>Implement a learned absolute positional embedding module (<code>nn.Embedding(max_len, d_model)</code>) and show it raises an index error beyond <code>max_len</code>.</li>
+                    <li>Compute ALiBi bias matrices for 2, 4, and 8 heads and print the resulting slope sequences; verify they follow the <code>2^(-8h/H)</code> formula.</li>
+                    <li>Empirically verify RoPE's relative-offset invariance (as in the chapter's demo) across 5 different offsets and confirm all scores for a given offset match regardless of absolute position.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train two tiny character-level Transformers on the same toy corpus — one with sinusoidal PE, one with RoPE — and compare validation loss when evaluated on sequences 2&times; longer than training length.</li>
+                    <li>Implement YaRN-style frequency rescaling for RoPE (partial NTK-aware interpolation across frequency bands) and compare it to naive linear position interpolation on a length-extrapolation task.</li>
+                    <li>Build a small ALiBi-based decoder and visualize the learned attention patterns per head, correlating them with each head's fixed slope.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Why is self-attention permutation-equivariant, and why does that make positional encoding necessary?</li>
+                    <li>Derive why PE(pos+k) is a linear function of PE(pos) in the sinusoidal scheme.</li>
+                    <li>Explain, step by step, why RoPE's attention score depends only on relative position.</li>
+                    <li>Why does a rotation matrix preserve vector norms, and why does that matter for RoPE's numerical stability?</li>
+                    <li>What is ALiBi and why does it extrapolate to unseen sequence lengths better than learned or sinusoidal encodings?</li>
+                    <li>Where exactly in the Transformer forward pass is RoPE applied, and how does that differ from where sinusoidal PE is applied?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your model was trained with a learned absolute positional embedding capped at 2048 tokens. Production needs 8192-token contexts. What are your options, and what are the trade-offs of each?</li>
+                    <li>A colleague proposes concatenating the raw integer position to the embedding vector instead of using sinusoids. What breaks, concretely?</li>
+                    <li>You swap a model's RoPE base frequency (&theta;) at inference time without retraining. Predict and explain the effect on output quality.</li>
+                    <li>Design an experiment to empirically measure whether a given model's positional scheme extrapolates beyond its training length.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>You need to serve a model at both 4k and 128k context lengths cost-efficiently. How does the choice of positional scheme affect your serving architecture?</li>
+                    <li>Design a migration plan to convert a pretrained learned-absolute-PE model to RoPE without full retraining.</li>
+                    <li>How would KV-caching interact with RoPE versus ALiBi during autoregressive generation? What has to be recomputed each step versus cached?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Assuming attention "knows" word order on its own</td>
+                            <td>Attention is permutation-equivariant by construction</td>
+                            <td>Always inject positional information before or inside attention</td>
+                        </tr>
+                        <tr>
+                            <td>Applying RoPE to the token embedding, not to Q/K</td>
+                            <td>RoPE is defined to act inside attention, per layer</td>
+                            <td>Rotate Q and K after their linear projections in each attention layer</td>
+                        </tr>
+                        <tr>
+                            <td>Feeding a learned-absolute-PE model sequences beyond max_len</td>
+                            <td>No embedding row exists for out-of-range positions</td>
+                            <td>Check max_len; use RoPE/ALiBi or interpolation techniques for long context</td>
+                        </tr>
+                        <tr>
+                            <td>Changing RoPE's base frequency at serve time without retraining</td>
+                            <td>The learned Q/K projections were trained against a specific angle schedule</td>
+                            <td>Treat &theta; as part of the checkpoint; use documented rescaling methods (YaRN, PI) if extending context</td>
+                        </tr>
+                        <tr>
+                            <td>Concatenating a raw scalar position to the embedding</td>
+                            <td>Unbounded scale, no relative-distance structure, no generalization</td>
+                            <td>Use sinusoidal, learned, RoPE, or ALiBi schemes</td>
+                        </tr>
+                        <tr>
+                            <td>Believing sinusoidal PE extrapolates well because the formula is defined everywhere</td>
+                            <td>The learned attention weights are only trained on positions seen in training</td>
+                            <td>Do not rely on sinusoidal PE for length extrapolation; use RoPE with rescaling or ALiBi</td>
+                        </tr>
+                        <tr>
+                            <td>Forgetting ALiBi bias must respect the causal mask</td>
+                            <td>Future positions must remain unreachable regardless of the distance bias</td>
+                            <td>Apply causal masking and ALiBi bias together, before softmax</td>
+                        </tr>
+                        <tr>
+                            <td>Using an odd embedding dimension with sinusoidal PE or RoPE</td>
+                            <td>Both require pairing dimensions (sin/cos, or 2D rotation)</td>
+                            <td>Keep <code>d_model</code> (or head dimension) even</td>
+                        </tr>
+                        <tr>
+                            <td>Assuming ALiBi slopes are learned</td>
+                            <td>They are a fixed geometric sequence set before training</td>
+                            <td>Treat slopes as a hyperparameter schedule, not trainable weights</td>
+                        </tr>
+                        <tr>
+                            <td>Ignoring that positional scheme choice is architecture, not preprocessing</td>
+                            <td>It changes attention's mathematical behavior, not just the input format</td>
+                            <td>Document and version the positional scheme alongside model weights</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│           POSITIONAL ENCODING CHEAT SHEET                │
+├─────────────────────────────────────────────────────────┤
+│  Attention is permutation-equivariant -&gt; needs position  │
+│  Sinusoidal: PE(pos,2i)=sin(pos/10000^(2i/d)), fixed     │
+│    Property: PE(pos+k) = R(wk) . PE(pos), linear in k    │
+│  Learned absolute: embedding table (max_len, d)          │
+│    Hard cap at max_len; simplest but no extrapolation    │
+│  RoPE: rotates Q,K by angle ~ position, INSIDE attention │
+│    Score depends only on relative offset (m-n)           │
+│    Zero extra params; norm-preserving; rescalable        │
+│  ALiBi: subtracts m*(i-j) from raw attention logits       │
+│    Zero extra params; best raw extrapolation              │
+│  All applied before/inside the FIRST attention layer      │
+│  (Chapters 5-7)                                            │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Positional Encoding Checklist</h3>
+                <ol>
+                    <li>Confirmed attention alone cannot distinguish token order</li>
+                    <li>Chosen scheme matches the model's target context length behavior</li>
+                    <li>d_model (or head dim) is even if using sinusoidal/RoPE</li>
+                    <li>RoPE/ALiBi applied inside attention, not to raw embeddings</li>
+                    <li>max_len respected for learned absolute encodings</li>
+                    <li>Base frequency / slopes versioned with the checkpoint</li>
+                    <li>Causal mask and positional bias combined correctly (if using ALiBi)</li>
+                    <li>Length extrapolation tested empirically, not assumed</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Embeddings</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Attention &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

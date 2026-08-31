@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 4: RAG in Production - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 16: Forward Deploy Engineer</h3>
                 <ul>
@@ -454,13 +457,13 @@ class ProductionRAG:
     def _chunk(self, text, size=400, overlap=60):
         words = text.split()
         chunks, i = [], 0
-        while i < len(words):
+        while i &lt; len(words):
             chunks.append(" ".join(words[i:i + size]))
             i += size - overlap
         return chunks
 
     def retrieve(self, query: str, top_k: int = 5,
-                 meta_filter: dict = None) -> List[dict]:
+                 meta_filter: dict = None) -&gt; List[dict]:
         """Hybrid search: semantic + keyword, merged by RRF."""
         q_vec = self._embed([query])[0]
 
@@ -473,7 +476,7 @@ class ProductionRAG:
         where = []
         if meta_filter:
             for k, v in meta_filter.items():
-                where.append(f"metadata->>'{k}' = %s")
+                where.append(f"metadata-&gt;&gt;'{k}' = %s")
                 params.append(v)
         if where:
             sql += " WHERE " + " AND ".join(where)
@@ -517,8 +520,8 @@ class ProductionRAG:
         ]
 
     def ask(self, query: str, top_k: int = 5,
-            meta_filter: dict = None) -> dict:
-        """Retrieve -> prompt -> answer with citations."""
+            meta_filter: dict = None) -&gt; dict:
+        """Retrieve -&gt; prompt -&gt; answer with citations."""
         hits = self.retrieve(query, top_k, meta_filter)
         context = "\n\n".join(
             f"[{i + 1}] (source: {h['source']})\n{h['content']}"
@@ -554,7 +557,7 @@ if __name__ == "__main__":
 </code></pre>
 
                 <h3>Python: Reranking with a cross-encoder</h3>
-                <pre><code># Top-50 raw results -> cross-encoder -> top-5
+                <pre><code># Top-50 raw results -&gt; cross-encoder -&gt; top-5
 # sentence-transformers + CrossEncoder
 
 from sentence_transformers import CrossEncoder
@@ -564,7 +567,7 @@ reranker = CrossEncoder(
     "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
 
-def rerank(query: str, candidates: list, top_n: int = 5) -> list:
+def rerank(query: str, candidates: list, top_n: int = 5) -&gt; list:
     """Score (query, doc) pairs and keep the best top_n."""
     pairs = [(query, c["content"]) for c in candidates]
     scores = reranker.predict(pairs)

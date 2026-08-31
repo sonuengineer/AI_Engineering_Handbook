@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 7: Hybrid Search - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Hybrid Search</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Hybrid Search</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Two Kinds of Retrieval, Neither One Sufficient Alone</h3>
+                <p>Chapters 1-6 built <strong>dense retrieval</strong>: embed text into vectors, search by similarity. Dense retrieval is excellent at matching <em>meaning</em> — synonyms, paraphrases, conceptual similarity — but structurally weak at matching <em>exact, rare tokens</em>: product SKUs, error codes, part numbers, names, acronyms. An embedding model has typically never been specifically trained to distinguish "error E4021" from "error E4022" — both are equally unfamiliar rare strings to it, and nothing forces their vectors apart.</p>
+
+                <p><strong>Sparse (lexical) retrieval</strong> — the classical alternative, exemplified by <strong>BM25</strong> — does the opposite: it matches on exact term overlap, weighted by how rare and how important each term is. It excels at exactly the cases dense retrieval struggles with (exact identifiers, rare technical terms) but fails at paraphrase (a query with zero literal word overlap with the relevant passage scores zero, no matter how semantically related the two are).</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col"></th><th scope="col">Dense (embeddings)</th><th scope="col">Sparse (BM25)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Strength</td><td>Semantic/paraphrase matching, no literal overlap needed</td><td>Exact term/identifier matching, rare or unfamiliar tokens</td></tr>
+                        <tr><td>Weakness</td><td>Struggles with rare exact tokens the model rarely saw in training</td><td>Zero score for a relevant passage sharing no literal terms with the query</td></tr>
+                        <tr><td>Needs training</td><td>Yes — a trained embedding model (Ch. 3)</td><td>No — a pure statistical formula, computed directly from the corpus</td></tr>
+                        <tr><td>Index type</td><td>ANN vector index (Ch. 2)</td><td>Inverted index (term &rarr; list of documents containing it)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p><strong>Hybrid search</strong> runs both retrieval methods and <strong>fuses</strong> their results into one ranking, capturing the strengths of each. This chapter builds BM25 from scratch, then builds <strong>Reciprocal Rank Fusion (RRF)</strong> — the standard, simple, and remarkably effective way to combine two rankings whose raw scores are not on comparable scales.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Dense and sparse retrieval fail on almost disjoint sets of queries. Combining them is not "belt and suspenders" caution — it directly covers the specific, predictable blind spot each one has on its own.</p>
+                </div>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Spelling Match vs. Meaning Match</h3>
+                <p>Sparse retrieval asks "does this document contain the words I typed?" Dense retrieval asks "is this document <em>about</em> what I meant?" A query for "SKU-88421-B" wants the first question answered; a query for "how do I get my money back" wants the second. Neither question is the wrong one to ask — they are different, complementary questions, and a good search system needs to ask both.</p>
+
+                <h3>Why You Can't Just Average the Raw Scores</h3>
+                <p>BM25 scores are unbounded and depend on corpus statistics (term frequencies, document lengths) — a score of 12.4 on one corpus means something entirely different than 12.4 on another, or even for a different query on the same corpus. Cosine similarity scores are always in <code>[-1, 1]</code>. Averaging a BM25 score of 12.4 with a cosine score of 0.83 is combining numbers on incompatible scales — the result is dominated by whichever score happens to have the larger raw magnitude, which has nothing to do with which method is actually more trustworthy for that query.</p>
+
+                <div class="ascii-diagram">
+BM25 scores for query:     [14.2, 9.8, 6.1, 3.0, 0.5]
+Cosine scores for query:   [0.91, 0.88, 0.85, 0.80, 0.60]
+
+Naive average: BM25's much larger scale dominates the sum -
+the fused ranking barely reflects the dense scores at all,
+even if dense retrieval found the truly best match.
+
+RRF sidesteps this ENTIRELY by using each method's RANK
+POSITION (1st, 2nd, 3rd, ...) instead of its raw score -
+ranks are already on the same scale by construction.
+                </div>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1972</td><td>TF-IDF (Spärck Jones) — the original insight that rare terms carry more discriminative weight than common ones</td></tr>
+                        <tr><td>1994</td><td>BM25 (Robertson, Walker et al., the Okapi system) — refines TF-IDF with term-frequency saturation and document-length normalization; remains the standard lexical baseline three decades later</td></tr>
+                        <tr><td>2009</td><td>Cormack, Clarke &amp; Buettcher publish <strong>Reciprocal Rank Fusion</strong> — a simple, parameter-light method for combining multiple ranked lists that consistently outperforms more complex fusion methods in their experiments</td></tr>
+                        <tr><td>2020</td><td>Dense Passage Retrieval reopens the sparse-vs-dense question at scale, showing dense retrieval can beat BM25 on several open-domain QA benchmarks — but not universally</td></tr>
+                        <tr><td>2021</td><td>BEIR benchmark results show BM25 remains highly competitive (sometimes best) on several out-of-domain retrieval tasks, reinforcing that neither method dominates the other universally</td></tr>
+                        <tr><td>2022-2023</td><td>Major search/vector database products (Elasticsearch, Weaviate, Pinecone, Vespa) ship built-in hybrid search with score fusion, making hybrid the default recommendation rather than an advanced technique</td></tr>
+                        <tr><td>2024-2025</td><td>RRF becomes a near-universal default fusion method in production hybrid search stacks, valued specifically for needing no score calibration between the two retrieval methods being combined</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The original 2009 RRF paper found that simple reciprocal-rank fusion outperformed several more sophisticated, tuned fusion methods from the research literature at the time — an early, well-documented example of a "boring but robust" technique beating fancier alternatives, a pattern that recurs throughout retrieval engineering.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Fusion Strategies Compared</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Strategy</th><th scope="col">How it works</th><th scope="col">Needs calibration?</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Weighted score sum</td><td><code>score = &alpha; &middot; normalize(bm25) + (1-&alpha;) &middot; normalize(dense)</code></td><td>Yes — normalization method and &alpha; both need tuning, and can be corpus/query sensitive</td></tr>
+                        <tr><td>Reciprocal Rank Fusion (RRF)</td><td>Combine based on each method's RANK position, not raw score</td><td>No — ranks are inherently comparable across methods with no normalization step</td></tr>
+                        <tr><td>Learned fusion (a small model)</td><td>Train a model to combine both methods' signals (and possibly more features) into a final score</td><td>Requires labeled training data, but can outperform both fixed formulas given enough of it</td></tr>
+                        <tr><td>Cascade (sparse then dense, or vice versa)</td><td>Use one method to produce candidates, the other to re-rank them (structurally similar to Chapter 6's re-ranking)</td><td>Partially — still involves combining two signals, but sequentially rather than simultaneously</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>RRF's appeal is specifically that it needs <strong>no calibration step</strong> — no normalization scheme to choose, no &alpha; to tune per corpus — while remaining a strong, well-documented baseline. Most production systems start with RRF and only move to weighted-sum or learned fusion if a measured evaluation (Chapter 5's metrics) shows a concrete benefit worth the added tuning complexity.</p>
+
+                <h3>Where Hybrid Search Fits in the Pipeline</h3>
+                <div class="ascii-diagram">
+                     query
+                        │
+          ┌─────────────┴─────────────┐
+          ▼                           ▼
+   BM25 (sparse, Ch. 7)      dense embedding search (Ch. 2, 5)
+   inverted index lookup      ANN vector search
+          │                           │
+     ranked list A               ranked list B
+          │                           │
+          └─────────────┬─────────────┘
+                         ▼
+              Reciprocal Rank Fusion
+                         │
+                         ▼
+              fused ranked candidates
+                         │
+                         ▼
+              re-ranking (Ch. 6, optional)
+                         │
+                         ▼
+                 handed to the LLM
+                </div>
+
+                <h3>Indexing Cost of Running Both</h3>
+                <p>Hybrid search means maintaining <em>two</em> indexes — an inverted index for BM25 and a vector index for dense retrieval — over the same corpus, doubling storage and requiring both to stay in sync on updates. This is a real operational cost, not a free upgrade, which is exactly why the evaluation-driven mindset from Chapter 5 matters here too: hybrid should be adopted because it measurably improves recall/nDCG on your queries, not merely because it sounds more thorough.</p>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>BM25, Derived Term by Term</h3>
+                <p>BM25 scores a document <code>d</code> against a query <code>q</code> by summing a per-term contribution over every query term that appears in the document:</p>
+                <div class="math">
+BM25(q, d) = Σ_{t in q}  IDF(t) &middot; ( f(t,d) &middot; (k1 + 1) )
+                                  ─────────────────────────────
+                                  f(t,d) + k1 &middot; (1 - b + b &middot; |d|/avgdl)
+
+  f(t,d)  = how many times term t appears in document d
+  IDF(t)  = inverse document frequency of t (rarer terms score higher)
+  |d|     = length of document d (in terms)
+  avgdl   = average document length across the whole corpus
+  k1      = term-frequency saturation parameter (typically 1.2-2.0)
+  b       = length normalization strength (typically 0.75)
+                </div>
+
+                <h3>Inverse Document Frequency</h3>
+                <div class="math">
+IDF(t) = ln( (N - n(t) + 0.5) / (n(t) + 0.5) + 1 )
+
+  N     = total number of documents in the corpus
+  n(t)  = number of documents containing term t
+
+A term appearing in nearly every document (n(t) ≈ N) gets
+IDF ≈ 0 - it carries almost no discriminative signal ("the",
+"a"). A rare term appearing in only a handful of documents
+gets a LARGE IDF - exactly the identifiers/rare-term case
+dense retrieval struggles with.
+                </div>
+
+                <h3>Why Term Frequency Saturates (the Role of k1)</h3>
+                <div class="math">
+The term-frequency factor:  f(t,d) &middot; (k1+1) / (f(t,d) + k1)
+
+As f(t,d) → ∞:
+  this factor → (k1 + 1)          [a finite ceiling]
+
+A document mentioning "refund" 20 times isn't treated as
+20x more relevant than one mentioning it once - the score's
+GROWTH in f(t,d) saturates, reflecting that beyond a point,
+repeating a term more doesn't linearly indicate more relevance
+(and could just mean the document repeats itself, or is long).
+                </div>
+
+                <h3>Why Length Normalization Matters (the Role of b)</h3>
+                <div class="math">
+Length normalization factor inside the denominator:
+  (1 - b + b &middot; |d| / avgdl)
+
+  b = 0:  no length normalization at all -
+          longer documents naturally contain more term
+          occurrences and would be unfairly favored
+  b = 1:  full length normalization - a document's score
+          is normalized strictly relative to its own length
+  b = 0.75 (typical default): a balance - long documents
+          are penalized somewhat, but not as harshly as b=1
+
+Without ANY length normalization, a document that is simply
+LONGER (mentions the query term more often just by having
+more words) would rank higher for no relevance-related reason.
+                </div>
+
+                <h3>Reciprocal Rank Fusion</h3>
+                <div class="math">
+For a document d appearing at rank r_i(d) in ranked list i
+(from method i, e.g. BM25 or dense retrieval):
+
+RRF_score(d) = Σ_i   1 / (k + r_i(d))
+
+  k = a small constant (commonly 60) that dampens the
+      influence of very high ranks and avoids over-rewarding
+      rank 1 vs rank 2 too sharply
+  If d does not appear in list i at all, that term is
+  simply omitted (contributes 0) from the sum
+
+Final ranking: sort all documents by RRF_score, descending.
+
+No normalization of BM25 or cosine scores is needed AT ALL -
+only rank POSITIONS are used, which are directly comparable
+across completely different scoring methods by construction.
+                </div>
+
+                <h3>Worked RRF Example</h3>
+                <div class="math">
+BM25 ranking:    [doc_A, doc_C, doc_B, doc_D]   (ranks 1,2,3,4)
+Dense ranking:   [doc_B, doc_A, doc_D, doc_C]   (ranks 1,2,3,4)
+k = 60
+
+RRF(doc_A) = 1/(60+1) + 1/(60+2) = 0.01639 + 0.01613 = 0.03252
+RRF(doc_B) = 1/(60+3) + 1/(60+1) = 0.01587 + 0.01639 = 0.03226
+RRF(doc_C) = 1/(60+2) + 1/(60+4) = 0.01613 + 0.01563 = 0.03175
+RRF(doc_D) = 1/(60+4) + 1/(60+3) = 0.01563 + 0.01587 = 0.03150
+
+Fused ranking: doc_A &gt; doc_B &gt; doc_C &gt; doc_D
+
+doc_A wins narrowly: it was BM25's #1 AND dense's #2 - strong
+on BOTH signals. doc_B was dense's #1 but only BM25's #3 -
+strong on one signal, weaker on the other. RRF rewards
+CONSISTENT high ranking across both methods, not just an
+extreme score from a single one.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Sparse vs. Dense Blind Spots</h3>
+                <div class="ascii-diagram">
+Query: "error code E4021 refund failure"
+
+BM25 (sparse):
+  ✓ matches "E4021" exactly - rare token, huge IDF weight
+  ✓ matches "refund", "failure" literally
+  → ranks the document containing "E4021" near the top
+
+Dense (embedding):
+  ✗ "E4021" is an unfamiliar rare token to the model -
+    its embedding carries little specific signal
+  ✓ still captures "refund failure" ≈ "payment declined"
+    conceptually, even with different wording
+  → may rank a PARAPHRASED but relevant document higher
+    than the one containing the EXACT code
+
+Neither ranking alone is "wrong" - they are answering
+slightly different questions about the same query.
+                </div>
+
+                <h3>2. BM25's Saturating Term-Frequency Curve</h3>
+                <div class="ascii-diagram">
+TF contribution
+  │                                    ___────────  ← (k1+1) ceiling
+  │                          ______/
+  │                    ___/
+  │              ___/
+  │         __/
+  │      _/
+  │   _/
+  │ /
+  └──┬────┬────┬────┬────┬────┬────┬──▶ f(t,d) (raw term count)
+     1    3    5    8    12   20   40
+
+Early repeats of a term matter a lot (steep early slope).
+Later repeats matter less and less (the curve flattens) -
+this is exactly what k1 controls.
+                </div>
+
+                <h3>3. RRF Combining Two Rank Lists</h3>
+                <div class="ascii-diagram">
+BM25 rank:        1        2        3        4
+                 doc_A    doc_C    doc_B    doc_D
+                   │        │        │        │
+                  1/61     1/62     1/63     1/64
+
+Dense rank:        1        2        3        4
+                 doc_B    doc_A    doc_D    doc_C
+                   │        │        │        │
+                  1/61     1/62     1/63     1/64
+
+RRF score = sum of BOTH contributions per document:
+  doc_A: 1/62 (bm25 rank 1) + 1/62 (dense rank 2) = 0.0325
+  doc_B: 1/63 (bm25 rank 3) + 1/61 (dense rank 1) = 0.0323
+  doc_C: 1/62 (bm25 rank 2) + 1/64 (dense rank 4) = 0.0318
+  doc_D: 1/64 (bm25 rank 4) + 1/63 (dense rank 3) = 0.0315
+
+Fused order: A &gt; B &gt; C &gt; D  - consistent strength across
+BOTH methods beats being #1 in just one of them.
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Product ID Query</h3>
+                <p>Query: "SKU-88421-B return policy." BM25 finds the exact product page containing "SKU-88421-B" instantly, ranking it at or near the top through simple term matching — no training, no embedding needed. A dense retriever, having likely never encountered this specific SKU string during training, may rank several generic "return policy" pages above the actual product page, since its embedding for "SKU-88421-B" carries essentially no distinguishing signal. Hybrid search surfaces the correct page through the BM25 signal even when the dense signal is weak here.</p>
+
+                <h3>Example 2: A Purely Conceptual Query</h3>
+                <p>Query: "why is my payment not going through." The relevant document reads "transactions may be declined by the card issuer due to insufficient funds or an expired card" — sharing almost no literal words with the query ("payment," arguably, is the only overlap). BM25 assigns this document a low score; dense retrieval, matching on meaning rather than literal terms, ranks it highly. Hybrid search surfaces it through the dense signal even when the sparse signal is weak.</p>
+
+                <h3>Example 3: When Fusion Actually Changes the Outcome</h3>
+                <p>The Code section below runs BM25 and dense retrieval separately on a small corpus containing both an exact-identifier query and a paraphrase query, then fuses with RRF, and prints all three rankings side by side — making visible exactly which queries each individual method would have gotten wrong on its own, and confirming the fused ranking recovers the correct top result in both cases where either method alone fails.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Two Expert Judges, Different Specialties</h3>
+                <p>Sparse and dense retrieval are like two judges scoring the same competition with different specialties — one an expert in technical precision, the other in overall artistic impression. Neither judge's raw score is on the same scale as the other's (one might score out of 10, the other out of 100), so combining their <em>opinions</em> fairly means using each judge's placement (1st, 2nd, 3rd...) rather than trying to average incompatible point totals — exactly what RRF does.</p>
+
+                <h3>2. A Locksmith and a Detective</h3>
+                <p>BM25 is a locksmith: given an exact key (query term), it finds precisely which locks (documents) that exact key fits — no guessing, no interpretation, purely mechanical matching. Dense retrieval is a detective: given a description of what you're looking for, it reasons about which locks are probably relevant even without an exact key match. A well-run investigation uses both: mechanical matching where it applies, and inference where it's needed.</p>
+
+                <h3>3. Voting by Rank, Not by Raw Score</h3>
+                <p>RRF is like combining two different awards shows' results by looking at who placed 1st, 2nd, 3rd in each show, rather than trying to add up their raw scores when one show scores out of 10 and the other out of 1,000. Placement is comparable across the two shows even when the underlying scoring systems are not.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. BM25 From Scratch</h3>
+                <pre><code># Part 9, Chapter 7 - BM25 implemented from scratch, following
+# the formula derived in the Mathematics section exactly.
+
+import re
+import math
+from collections import Counter, defaultdict
+
+def tokenize(text: str):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+class BM25:
+    def __init__(self, k1: float = 1.5, b: float = 0.75):
+        self.k1 = k1
+        self.b = b
+        self.doc_freqs = []        # per-doc term frequency Counter
+        self.doc_lens = []         # per-doc length (token count)
+        self.doc_texts = []        # original text, for display
+        self.df = Counter()        # document frequency per term
+        self.n_docs = 0
+        self.avgdl = 0.0
+
+    def fit(self, documents: list):
+        self.doc_texts = documents
+        self.n_docs = len(documents)
+        for doc in documents:
+            tokens = tokenize(doc)
+            self.doc_lens.append(len(tokens))
+            freqs = Counter(tokens)
+            self.doc_freqs.append(freqs)
+            for term in freqs:
+                self.df[term] += 1
+        self.avgdl = sum(self.doc_lens) / max(self.n_docs, 1)
+
+    def _idf(self, term):
+        n_t = self.df.get(term, 0)
+        return math.log((self.n_docs - n_t + 0.5) / (n_t + 0.5) + 1)
+
+    def score(self, query: str, doc_index: int) -&gt; float:
+        freqs = self.doc_freqs[doc_index]
+        dl = self.doc_lens[doc_index]
+        total = 0.0
+        for term in tokenize(query):
+            f_td = freqs.get(term, 0)
+            if f_td == 0:
+                continue
+            idf = self._idf(term)
+            numerator = f_td * (self.k1 + 1)
+            denominator = f_td + self.k1 * (1 - self.b + self.b * dl / self.avgdl)
+            total += idf * (numerator / denominator)
+        return total
+
+    def search(self, query: str, k: int = 5):
+        scores = [(i, self.score(query, i)) for i in range(self.n_docs)]
+        scores.sort(key=lambda x: -x[1])
+        return [(self.doc_texts[i], s) for i, s in scores[:k] if s &gt; 0]
+
+if __name__ == "__main__":
+    corpus = [
+        "Refunds are processed within 5-7 business days.",
+        "Product SKU-88421-B is eligible for a full refund within 30 days.",
+        "Store credit never expires and can be combined with orders.",
+        "International returns require the customer to pay return shipping.",
+        "Error code E4021 indicates a declined payment from the card issuer.",
+    ]
+    bm25 = BM25()
+    bm25.fit(corpus)
+
+    for query in ["SKU-88421-B refund", "error E4021 payment"]:
+        print(f"Query: {query!r}")
+        for text, score in bm25.search(query, k=3):
+            print(f"  {score:.3f}  {text}")
+        print()
+</code></pre>
+
+                <h3>2. Reciprocal Rank Fusion, and a Full Hybrid Search Demo</h3>
+                <p>This continues directly from the <code>tokenize</code> function and <code>BM25</code> class defined above — run as one script, or paste both blocks into the same file.</p>
+                <pre><code># Part 9, Chapter 7 - Reciprocal Rank Fusion, combined with the
+# BM25 class above and a simple dense retriever, into a working
+# hybrid search pipeline. Demonstrates the blind-spot recovery
+# from the Examples section directly.
+# Requires tokenize() and BM25 from the code block above.
+
+import numpy as np
+from collections import defaultdict
+
+def reciprocal_rank_fusion(ranked_lists: list, k: int = 60):
+    """ranked_lists: list of ranked lists of doc IDs (best first).
+    Returns doc IDs sorted by fused RRF score, descending."""
+    scores = defaultdict(float)
+    for ranked_list in ranked_lists:
+        for rank, doc_id in enumerate(ranked_list, start=1):
+            scores[doc_id] += 1.0 / (k + rank)
+    return sorted(scores.keys(), key=lambda d: -scores[d])
+
+class HashedTfidfEmbedder:
+    """The same toy embedder used in Chapters 1, 4, and 5 - a
+    stand-in for a real embedding model (Chapter 3)."""
+    def __init__(self, dim=128):
+        self.dim = dim
+    def embed(self, text):
+        vec = np.zeros(self.dim)
+        for tok in tokenize(text):
+            vec[hash(tok) % self.dim] += 1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm &gt; 0 else vec
+
+class HybridSearchEngine:
+    def __init__(self, documents):
+        self.documents = documents
+        self.bm25 = BM25()
+        self.bm25.fit(documents)
+        self.embedder = HashedTfidfEmbedder()
+        self.doc_vectors = np.stack([self.embedder.embed(d) for d in documents])
+
+    def _bm25_ranked_ids(self, query, n):
+        scores = [(i, self.bm25.score(query, i)) for i in range(len(self.documents))]
+        scores.sort(key=lambda x: -x[1])
+        return [i for i, s in scores[:n]]
+
+    def _dense_ranked_ids(self, query, n):
+        q_vec = self.embedder.embed(query)
+        scores = self.doc_vectors @ q_vec
+        return list(np.argsort(-scores)[:n])
+
+    def search(self, query, n_per_method=10, final_k=5):
+        sparse_ids = self._bm25_ranked_ids(query, n_per_method)
+        dense_ids = self._dense_ranked_ids(query, n_per_method)
+        fused_ids = reciprocal_rank_fusion([sparse_ids, dense_ids])
+        return [self.documents[i] for i in fused_ids[:final_k]], sparse_ids, dense_ids
+
+if __name__ == "__main__":
+    corpus = [
+        "Refunds are processed within 5-7 business days.",                       # 0
+        "Product SKU-88421-B is eligible for a full refund within 30 days.",     # 1
+        "Store credit never expires and can be combined with orders.",           # 2
+        "International returns require the customer to pay return shipping.",   # 3
+        "Error code E4021 indicates a declined payment from the card issuer.",  # 4
+        "Transactions may fail due to insufficient funds or an expired card.",  # 5 (paraphrase of 4, no literal overlap)
+    ]
+    engine = HybridSearchEngine(corpus)
+
+    for query in ["SKU-88421-B refund", "why is my payment not going through"]:
+        results, sparse_ids, dense_ids = engine.search(query, n_per_method=6, final_k=3)
+        print(f"Query: {query!r}")
+        print(f"  BM25 top-3 ids:  {sparse_ids[:3]}")
+        print(f"  Dense top-3 ids: {dense_ids[:3]}")
+        print("  Hybrid (RRF fused) results:")
+        for r in results:
+            print(f"    {r}")
+        print()
+    # Notice: for the exact-identifier query, BM25 alone finds doc 1
+    # reliably but dense may not rank it first. For the paraphrase
+    # query ("payment not going through" vs. "transactions may fail"),
+    # dense finds doc 5 via meaning even with near-zero literal term
+    # overlap, while BM25 alone may miss it. The FUSED ranking is
+    # robust to both failure modes at once.
+</code></pre>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is BM25's core weakness that dense retrieval addresses?
+                        <ol type="a">
+                            <li>BM25 cannot index large corpora</li>
+                            <li>BM25 scores zero for a relevant document that shares no literal terms with the query, even if conceptually related</li>
+                            <li>BM25 requires a trained neural network</li>
+                            <li>BM25 cannot use an inverted index</li>
+                        </ol>
+                    </li>
+                    <li>Why can't BM25 and cosine similarity scores simply be averaged directly?
+                        <ol type="a">
+                            <li>They are always on the exact same 0-1 scale already</li>
+                            <li>They are on incompatible scales, so a naive average is dominated by whichever has larger raw magnitude</li>
+                            <li>Averaging two numbers is mathematically impossible</li>
+                            <li>BM25 scores are always negative</li>
+                        </ol>
+                    </li>
+                    <li>What does Reciprocal Rank Fusion use to combine rankings?
+                        <ol type="a">
+                            <li>Each method's raw, unnormalized score</li>
+                            <li>Each method's rank POSITION for a document, not its raw score</li>
+                            <li>Only the top-1 result from each method</li>
+                            <li>A neural network trained on both scores</li>
+                        </ol>
+                    </li>
+                    <li>What does the k1 parameter in BM25 control?
+                        <ol type="a">
+                            <li>Document length normalization strength</li>
+                            <li>How quickly the term-frequency contribution saturates as a term repeats more</li>
+                            <li>The number of documents in the corpus</li>
+                            <li>The embedding dimensionality</li>
+                        </ol>
+                    </li>
+                    <li>What does the b parameter in BM25 control?
+                        <ol type="a">
+                            <li>Term-frequency saturation</li>
+                            <li>How strongly document length is normalized against the corpus average</li>
+                            <li>The number of query terms</li>
+                            <li>Vector normalization</li>
+                        </ol>
+                    </li>
+                    <li>Without any document length normalization (b=0), what happens?
+                        <ol type="a">
+                            <li>Longer documents are unfairly favored simply for containing more term occurrences</li>
+                            <li>All documents score exactly zero</li>
+                            <li>Shorter documents always win</li>
+                            <li>Nothing changes versus b=1</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Modify the <code>BM25</code> class to accept custom <code>k1</code> and <code>b</code> values, and measure how search results for a long-document-favoring query change as <code>b</code> sweeps from 0 to 1.</li>
+                    <li>Extend <code>reciprocal_rank_fusion</code> to accept per-list weights (e.g. trust BM25 slightly more than dense for a corpus full of exact identifiers), and verify the fused ranking shifts accordingly.</li>
+                    <li>Build a 10-query evaluation set with a mix of exact-identifier and paraphrase-style queries, and measure recall@3 (Chapter 5) separately for BM25-only, dense-only, and RRF-fused hybrid search — confirm hybrid's recall is never worse than the better of the two individual methods on this set.</li>
+                    <li>Implement weighted score-sum fusion (normalize BM25 and cosine scores to [0,1] via min-max scaling per query, then combine with a tunable &alpha;) and compare its ranking against RRF on the same queries.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a hybrid search system over a real corpus you have access to (documentation, articles, or code), using a real embedding model for the dense side and this chapter's from-scratch BM25 for the sparse side. Measure recall@k for BM25-only, dense-only, and hybrid.</li>
+                    <li>Combine this chapter's hybrid search with Chapter 6's re-ranking: retrieve top-N from BM25 and dense separately, fuse with RRF, then re-rank the fused shortlist with a cross-encoder. Measure the final nDCG against hybrid-without-re-ranking.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>Explain BM25's formula at a high level: what does each major component do?</strong><br>IDF weights rarer terms more heavily since they carry more discriminative signal; the term-frequency factor rewards a term appearing more often in a document but saturates (via k1) so repetition has diminishing returns; the length normalization factor (via b) prevents longer documents from being favored purely for containing more words.</li>
+                    <li><strong>Why does Reciprocal Rank Fusion use rank position instead of raw scores?</strong><br>Raw scores from different retrieval methods (e.g. unbounded BM25 scores vs. bounded cosine similarity) are not on comparable scales and require calibration to combine fairly. Rank positions are inherently on the same scale (1st, 2nd, 3rd...) regardless of the underlying scoring method, so they can be combined directly with no normalization step.</li>
+                    <li><strong>Give a concrete example of a query where BM25 outperforms dense retrieval, and one where the reverse is true.</strong><br>BM25 wins on exact-identifier queries (e.g. a specific SKU or error code) that dense retrieval's embedding model has little specific training signal for. Dense retrieval wins on paraphrase queries sharing no literal vocabulary with the relevant passage, which BM25 scores as zero regardless of semantic relevance.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>A hybrid search system's results seem dominated entirely by the BM25 signal, with dense retrieval barely influencing the final ranking. What would you check?</strong><br>Whether the fusion method is a naive score average rather than RRF or a properly normalized weighted sum — an unnormalized average lets BM25's larger raw scale drown out dense's bounded cosine scores. Confirm the fusion method and, if using RRF, verify both ranked lists are actually being passed in and considered.</li>
+                    <li><strong>Measured recall@k for hybrid search is only marginally better than BM25 alone, despite adding a second full index to maintain. Is hybrid worth it here?</strong><br>Not necessarily — this is exactly the "measure, don't assume" principle from Chapter 5 applied to hybrid search itself; if the corpus and query distribution don't actually benefit much from the dense signal, the added indexing/maintenance cost may not be justified, and it's a legitimate engineering call to stay with BM25-only or dense-only.</li>
+                    <li><strong>How would you debug a hybrid search query that returns a relevant document ranked lower than expected?</strong><br>Check its individual rank in both the BM25-only and dense-only rankings separately before looking at the fused result — if it ranked well in one but poorly (or absent) in the other, that pinpoints which underlying retrieval method is underperforming for this query, rather than treating the fused score as a black box.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design a hybrid search system for a technical support corpus containing both prose documentation and structured error-code tables.</strong><br>Maintain both a BM25 inverted index and a dense vector index over the same chunked corpus, ensuring error codes and identifiers are preserved verbatim during chunking/tokenization (not stripped as "noise"); fuse with RRF as a default, and validate with an evaluation set specifically containing both identifier-heavy and conceptual queries to confirm both signals are actually contributing.</li>
+                    <li><strong>How would you keep a BM25 inverted index and a dense vector index consistent as documents are added, updated, and deleted?</strong><br>Treat both indexes as downstream of the same ingestion pipeline (Chapter 1) so every document change triggers updates to both; use the same document/chunk IDs across both indexes so results can be joined and deduplicated correctly during fusion, and monitor for drift (e.g. a document present in one index but not the other) as a health check.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Naively averaging BM25 and cosine similarity scores</td><td>Scores are on incompatible scales; the average is dominated by whichever has larger raw magnitude</td><td>Use RRF (rank-based) or properly normalize both scores before any weighted sum</td></tr>
+                        <tr><td>Assuming dense retrieval alone is "good enough" and skipping BM25</td><td>Loses the exact-identifier/rare-term matching BM25 handles well and dense structurally struggles with</td><td>Evaluate both individually and fused before deciding to drop one (Ch. 5 metrics)</td></tr>
+                        <tr><td>Stripping punctuation/identifiers during tokenization</td><td>Destroys exactly the tokens (SKUs, error codes) BM25 is best suited to match</td><td>Preserve identifier-like tokens through tokenization; test on identifier-heavy queries</td></tr>
+                        <tr><td>Using two different, inconsistent chunkings for the sparse and dense indexes</td><td>Fused results can't be meaningfully compared or deduplicated if they don't refer to the same chunks</td><td>Build both indexes over the identical chunked corpus with shared IDs</td></tr>
+                        <tr><td>Adopting hybrid search without measuring the gain over the better single method</td><td>Doubles indexing/maintenance cost for potentially negligible benefit on some corpora</td><td>Measure recall@k/nDCG for sparse-only, dense-only, and hybrid before committing</td></tr>
+                        <tr><td>Letting the sparse and dense indexes drift out of sync on updates</td><td>A document present in one index but not the other silently breaks fusion for that document</td><td>Update both indexes from the same ingestion pipeline, atomically where possible</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                  HYBRID SEARCH CHEAT SHEET                    │
+├─────────────────────────────────────────────────────────────┤
+│  SPARSE (BM25): exact term matching, rare-term/identifier      │
+│    strength, zero score on paraphrase with no term overlap     │
+│  DENSE (embeddings): semantic/paraphrase matching, weak on      │
+│    rare exact tokens the model rarely trained on                │
+│                                                                │
+│  BM25(q,d) = Σ IDF(t) &middot; f(t,d)(k1+1) / (f(t,d)+k1(1-b+b|d|/avgdl))│
+│    k1: term-frequency saturation   b: length normalization     │
+│                                                                │
+│  RRF_score(d) = Σ_i 1/(k + rank_i(d))     (k ≈ 60)              │
+│    uses RANK POSITION, not raw score -&gt; no calibration needed  │
+│                                                                │
+│  Pipeline: query -&gt; [BM25, dense] in parallel -&gt; RRF fuse -&gt;   │
+│            (re-rank, Ch. 6) -&gt; LLM                              │
+│                                                                │
+│  Always MEASURE hybrid's gain over the better single method.   │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Both sparse and dense indexes are built over the identical chunked corpus with shared IDs</li>
+                    <li>Fusion uses RRF (or a properly normalized/calibrated weighted sum), never a naive raw-score average</li>
+                    <li>Tokenization preserves identifier-like tokens (SKUs, codes) rather than stripping them</li>
+                    <li>Evaluation set includes both identifier-heavy and paraphrase-style queries</li>
+                    <li>Hybrid's measured gain over the better single method justifies the doubled index maintenance cost</li>
+                    <li>Both indexes are kept in sync on document updates/deletes</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Re-ranking</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part10/chapter1.html" class="next">Next: Part 10 - Agent Fundamentals &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

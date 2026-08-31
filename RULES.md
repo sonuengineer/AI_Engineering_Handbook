@@ -20,6 +20,7 @@ linking to the single shared stylesheet `styles.css`.
 | 6 | **Never use hex colours in markup.** The theme is token-driven; see section 5. |
 | 7 | **Always copy the page skeleton in section 1 exactly**, changing only the marked parts. |
 | 8 | **Always use monospace containers for ASCII art** (`.ascii-diagram`). In a proportional font, box-drawing characters do not line up and the diagram is destroyed. |
+| 9 | **Always include `reader.css` and `reader.js`** in the `<head>` (see section 1). They provide the reading mode; a page without them is broken. |
 
 ---
 
@@ -39,6 +40,8 @@ Replace only the `‹…›` placeholders. `‹N›` = part number, `‹C›` = 
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -366,3 +369,50 @@ Do not do any of these — each one was removed from this project on purpose.
 | Hardcoded `rgba(…)` repeated across the file | Makes theming impossible |
 | Links to pages that do not exist | 404s. Mark them `is-planned` instead |
 | A second accent colour | Destroys hierarchy — the accent stops meaning "interactive" |
+
+---
+
+## 9. The reader (`reader.css` + `reader.js`)
+
+Every page loads a reading layer that turns the site into an e-reader. It is
+**self-mounting**: it builds its own UI at runtime, so chapter pages need no extra
+markup beyond the two `<head>` lines in section 1.
+
+### What it gives the reader
+
+| Control | Keyboard | Notes |
+|---|---|---|
+| Page theme — Dark / Paper / Sepia / Night | `t` cycles | Re-declares the `:root` tokens only |
+| Typeface — sans or serif | — | Serif pulls Literata on demand; code stays monospace |
+| Text size — 7 steps, 88 %–145 % | `+` / `−` | Scales prose only, never the chrome |
+| Line spacing, column width, justification | — | Tight/Normal/Loose · Narrow/Medium/Wide |
+| Focus mode | `f` | Hides topbar, sidebar and in-page TOC; prose sits on the page |
+| Contents overlay | `c` | Chapters in the part + sections in the chapter |
+| Turn chapter | `←` / `→` | Reads the hrefs out of `.nav-links` |
+| Progress bar, time-to-read, minutes left | — | Inserted as `.reader-meta` under the `<h1>` |
+| Resume where you stopped | — | Per chapter, restored on return |
+| "Continue reading" + read markers | — | On the home page only |
+
+Everything persists in `localStorage` under the `aih:` prefix and applies across all pages.
+
+### Rules for authors
+
+- The theme is **token-driven**. A new theme means re-declaring the tokens from
+  section 5 under `html[data-reader-theme="…"]` — nothing else. If a page hardcodes a
+  colour, it will not follow the theme. This is why rule 6 exists.
+- The reader inserts `.reader-meta` immediately after your `<h1>`. Do not put anything
+  between `<h1>` and the first `<section>` that must stay flush.
+- `←` / `→` only work if `.nav-links` is present and wired. This is another reason the
+  bottom pager is mandatory.
+- The contents overlay reads `<section id="…"> > h2`. Chapters that skip the required
+  section ids get an incomplete overlay.
+- Reader classes are **owned by `reader.js`**. Never write `reader-*` classes by hand
+  into a chapter page.
+
+### Reader-owned classes (do not author these)
+
+`reader-progress` `reader-progress-fill` `reader-meta` `reader-bar` `reader-btn`
+`reader-aa` `reader-panel` `reader-row` `reader-row-label` `reader-seg` `reader-themes`
+`reader-theme` `reader-swatch` `reader-hint` `reader-sheet` `reader-sheet-inner`
+`reader-sheet-close` `reader-list` `reader-tick` `reader-toast` `reader-continue`
+`reader-continue-label` `reader-continue-title` `is-read`

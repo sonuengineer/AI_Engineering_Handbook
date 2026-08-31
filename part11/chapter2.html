@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 2: Docker - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: Docker</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: Docker</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>The FastAPI service from Chapter 1 runs correctly on your laptop. It will not, without more work, run correctly on a teammate's laptop, a CI runner, or a production GPU node — because "runs correctly" secretly depends on the exact Python version, the exact CUDA driver, the exact set of system libraries, and the exact contents of every directory your code assumes exist. <strong>Docker</strong> solves this by packaging an application and everything it depends on — down to the operating system's userland — into a single, portable unit called an <strong>image</strong>, which runs as an isolated, reproducible process called a <strong>container</strong>.</p>
+
+                <p>A container is not a virtual machine. A VM virtualizes hardware and boots a full guest operating system, including its own kernel — heavy, slow to start, strongly isolated. A container shares the host machine's kernel and instead isolates the <em>process's view</em> of the system, using two Linux kernel features: <strong>namespaces</strong> (which give a process its own view of process IDs, network interfaces, mount points, and hostnames) and <strong>cgroups</strong> (control groups, which limit and account for CPU, memory, and — critically for this handbook — GPU device access). The result is a process that starts in milliseconds, has near-native performance, and believes it is the only thing running on the machine, while actually sharing the host kernel with every other container.</p>
+
+                <p>An image is built from a <strong>Dockerfile</strong>: a sequence of instructions, each of which produces an immutable, content-addressed <strong>layer</strong>. Layers stack to form the final filesystem the container sees. Because layers are cached and content-addressed, Docker can skip rebuilding any layer whose instruction and inputs have not changed — this caching behavior is the single most important thing to understand for building images efficiently, and it drives almost every rule in this chapter about instruction ordering.</p>
+
+                <p>For ML and LLM services specifically, Docker solves a second problem beyond "it works on my machine": it packages the <strong>CUDA toolkit and driver-compatible runtime libraries</strong> a GPU workload needs, via NVIDIA's container images and the <strong>NVIDIA Container Toolkit</strong>, which exposes the host's GPU devices into an otherwise isolated container. Without this, a container has no way to see the GPU at all — GPU access is not part of the default Linux namespace isolation and must be explicitly granted.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>An image is a recipe plus its cached, layered output. A container is a running instance of that recipe. The same image can be started as many independent containers, each with its own writable layer on top of the same shared, read-only base — which is exactly how Kubernetes (Chapter 3) can run ten identical replicas of your inference service from one image.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Think of a Dockerfile as a series of checkpoints in a save file, not a script that reruns from scratch every time. Each instruction (<code>FROM</code>, <code>RUN</code>, <code>COPY</code>, ...) produces a layer, and Docker hashes that layer's inputs (the instruction text plus, for <code>COPY</code>, the actual file contents). If you rebuild the image and a layer's inputs are byte-for-byte identical to a previous build, Docker reuses the cached layer instead of re-executing it. The moment one layer's inputs change, every layer <em>after</em> it in the file must be rebuilt, even if their own inputs didn't change — the cache is invalidated top-down from the first change.</p>
+
+                <p>This single fact explains why Dockerfile instruction order matters enormously for ML images specifically. Installing PyTorch and CUDA dependencies can take minutes and produce gigabytes; copying your application code takes milliseconds. If you copy your code <em>before</em> installing dependencies, every single code change forces a full dependency reinstall on rebuild. If you install dependencies first, from a separate, rarely-changing requirements file, then copy code last, changing a single line of Python triggers only the fast final layer.</p>
+
+                <div class="ascii-diagram">
+Bad ordering (cache busts on every code change):
+
+  FROM nvidia/cuda:...
+  COPY . /app                  &lt;- code changes here EVERY time
+  RUN pip install -r req.txt   &lt;- cache invalidated, reinstalls EVERY time (slow!)
+
+Good ordering (dependencies cached, code layer stays cheap):
+
+  FROM nvidia/cuda:...
+  COPY requirements.txt /app/  &lt;- only changes when deps change
+  RUN pip install -r req.txt   &lt;- cached across code-only rebuilds
+  COPY . /app                  &lt;- fast layer, rebuilds every time, but it's cheap
+                </div>
+
+                <p>The second intuition to build is about <strong>image size</strong>. Every byte in every layer of the final image has to be pulled from a registry before a new node can start the container — and CUDA base images plus model weights routinely reach many gigabytes. A slow image pull directly delays autoscaling (Chapter 3): if a spike in traffic needs a new pod and that pod takes four minutes to pull a 12GB image before it can even start loading the model, users are already gone. Multi-stage builds and careful base image choice (covered in Engineering) exist specifically to keep this pull time bounded.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1979</td><td><code>chroot</code> introduces filesystem isolation for a process, the conceptual ancestor of containers</td></tr>
+                        <tr><td>2000s</td><td>Linux cgroups (Google) and namespaces mature, giving the kernel primitives containers eventually rely on</td></tr>
+                        <tr><td>2013</td><td>Docker, Inc. releases Docker, packaging namespaces + cgroups + a layered image format behind a simple CLI and Dockerfile syntax</td></tr>
+                        <tr><td>2015</td><td>Open Container Initiative (OCI) forms to standardize image and runtime formats across vendors</td></tr>
+                        <tr><td>2016</td><td>Multi-stage builds are added to Docker, allowing a build-time stage to be discarded from the final image</td></tr>
+                        <tr><td>2017</td><td>NVIDIA releases <code>nvidia-docker</code> (later the NVIDIA Container Toolkit), exposing GPU devices into containers</td></tr>
+                        <tr><td>2019</td><td>BuildKit becomes Docker's default builder, enabling parallel layer builds and better caching primitives (cache mounts)</td></tr>
+                        <tr><td>2020&ndash;2022</td><td>CUDA base images from NVIDIA (<code>nvidia/cuda</code>) become the standard foundation for ML serving containers</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>Model-weight image size becomes a first-class concern as LLM checkpoints reach tens to hundreds of GB, pushing teams toward mounted-volume weight strategies (this chapter, Engineering)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Docker's name and whale logo reference the shipping container revolution of the 1950s-60s: standardized containers let cargo be loaded onto any ship, train, or truck without unpacking, because every carrier agreed on one shape. Docker's bet was that software could work the same way if every runtime agreed on one image format.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Multi-stage builds</h3>
+                <p>A multi-stage Dockerfile has more than one <code>FROM</code> instruction, each starting a new, independent build stage. Earlier stages can contain compilers, build tools, and large intermediate artifacts (e.g. a full CUDA devel image with <code>nvcc</code> for compiling a custom kernel); the <em>final</em> stage copies only the specific compiled artifacts it needs from earlier stages, via <code>COPY --from=&lt;stage&gt;</code>, and everything else — the compiler toolchain, build caches, intermediate object files — never enters the final image at all. This is the primary lever for image size reduction: it separates "what I need to <em>build</em> the thing" from "what I need to <em>run</em> the thing."</p>
+
+                <h3>CUDA base images: devel vs. runtime</h3>
+                <p>NVIDIA publishes CUDA base images in several flavors. The <code>devel</code> variant includes the full CUDA toolkit — headers, static libraries, the <code>nvcc</code> compiler — needed to <em>compile</em> GPU code, and is large (several GB). The <code>runtime</code> variant includes only the shared libraries needed to <em>run</em> already-compiled CUDA applications (like a PyTorch wheel with bundled CUDA kernels), and is substantially smaller. A well-built inference image uses <code>devel</code> only in an early build stage (if it needs to compile anything at all — often it does not, since PyTorch ships prebuilt CUDA kernels) and <code>runtime</code> (or even a minimal <code>cudnn</code>/<code>base</code> variant) for the final stage that actually serves traffic.</p>
+
+                <h3>Layer caching for dependencies vs. code vs. weights</h3>
+                <p>A production ML Dockerfile should separate three things that change at very different frequencies, ordered from least to most frequently changing:</p>
+                <ul>
+                    <li><strong>System and Python dependencies</strong> (change rarely — weeks) &mdash; installed early, from a lockfile, so this layer is cached across almost every rebuild.</li>
+                    <li><strong>Model weights</strong> (change occasionally — per model release) &mdash; handled specially; see the trade-off below.</li>
+                    <li><strong>Application code</strong> (changes constantly — every commit) &mdash; copied last, so only this cheap layer rebuilds on a normal code change.</li>
+                </ul>
+
+                <h3>Model weights in the image vs. a mounted volume</h3>
+                <p>This is the central production decision for ML container images, and there is no universally correct answer — it is a real trade-off:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Approach</th><th scope="col">Pros</th><th scope="col">Cons</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>Weights baked into the image</strong> (<code>COPY</code>'d at build time)</td><td>Image is self-contained and immutable; a given image tag <em>is</em> a given model version, simplifying rollback and reproducibility; no external dependency at container start</td><td>Images become tens to hundreds of GB; every model update requires a full image rebuild and push; slow pulls delay autoscaling and node replacement; registry storage costs grow fast</td></tr>
+                        <tr><td><strong>Weights mounted from external storage</strong> (volume, object storage, network filesystem, fetched at startup)</td><td>Image stays small and fast to pull/build; swapping a model version does not require a rebuild; multiple services can share one weight cache on a node</td><td>Container startup now depends on an external system being available and fast; version skew is possible if the mount changes independently of the image; requires its own integrity/versioning discipline (e.g. content-addressed weight paths)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>In practice, most mature LLM serving setups land on a hybrid: the image is small and contains only code + dependencies, and weights are pulled once per node (not per container) into a shared cache — either via an init container, a <code>PersistentVolume</code> pre-populated by a separate pipeline, or a startup script that downloads from object storage with checksum verification and reuses a local cache directory across restarts.</p>
+
+                <h3>Image size reduction, concretely</h3>
+                <ul>
+                    <li>Use multi-stage builds; discard build tools from the final stage.</li>
+                    <li>Prefer <code>runtime</code> over <code>devel</code> CUDA base images when no compilation happens at runtime.</li>
+                    <li>Combine related <code>RUN</code> instructions to avoid leaving stale files in intermediate layers (e.g. <code>apt-get update &amp;&amp; apt-get install -y ... &amp;&amp; rm -rf /var/lib/apt/lists/*</code> in a single <code>RUN</code>).</li>
+                    <li>Use <code>.dockerignore</code> to exclude <code>.git</code>, local venvs, notebooks, and test data from the build context.</li>
+                    <li>Pin dependency versions so a rebuild months later does not silently pull a different, larger set of transitive packages.</li>
+                    <li>Use BuildKit cache mounts (<code>--mount=type=cache</code>) for package manager caches (pip, apt) so re-runs are fast without bloating layers.</li>
+                </ul>
+
+                <h3>Registry storage and image tagging strategy</h3>
+                <p>A registry (Docker Hub, a cloud provider's container registry, or a self-hosted one) stores images as content-addressed layers, which means two images sharing a base layer only store that layer once, regardless of how many image tags reference it. This matters for tagging discipline: tagging every build with a unique, immutable identifier (a git commit SHA or a semantic version, never <code>latest</code> alone for anything deployed to production) lets Kubernetes (Chapter 3) roll back deterministically to a known-good image, and lets a registry's garbage collection reclaim storage from genuinely unreferenced layers without risking an in-use image.</p>
+
+                <h3>Reproducible builds</h3>
+                <p>A Dockerfile that pins exact base image digests (not just tags, which can be repointed to a different underlying image later) and exact dependency versions produces a byte-for-byte reproducible build months or years later — critical for security audits, incident postmortems ("what exactly was running in production on this date"), and regulatory compliance in some industries. Pinning by tag alone (<code>nvidia/cuda:12.4.1-runtime-ubuntu22.04</code>) is convenient but not fully reproducible, since a registry maintainer can, in principle, push a different image under the same tag; pinning by digest (<code>@sha256:...</code>) is fully reproducible but requires updating the Dockerfile explicitly whenever you want a newer base image.</p>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>Deleting a file in a later <code>RUN</code> layer does <em>not</em> shrink the image — the file still exists in the earlier layer and is part of the image's total size; only the final merged filesystem view hides it. If you download a large temporary file and delete it, do both the download and delete <em>within the same <code>RUN</code> instruction</em> so they collapse into one layer that never contains the large file in its diff.</p>
+                </div>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Image pull time as a function of layer size</h3>
+                <p>Total time to start a new container on a fresh node is dominated, for large ML images, by network transfer, not by container start itself:</p>
+                <div class="math">
+T_start = T_pull + T_extract + T_boot
+
+T_pull    ≈ (Σ uncached layer sizes) / bandwidth
+T_extract ≈ (Σ uncached layer sizes) / disk_write_speed
+T_boot    ≈ small, constant (namespace setup, process exec)
+
+Example: 14 GB image, 500 Mbit/s node bandwidth (~62.5 MB/s)
+  T_pull ≈ 14,000 MB / 62.5 MB/s ≈ 224 s  (~3.7 minutes)
+
+Same image split so only a 400 MB code+deps layer changes,
+with the 13.6 GB CUDA/weights layers already cached on the node:
+  T_pull ≈ 400 MB / 62.5 MB/s ≈ 6.4 s
+                </div>
+                <p>This is the quantitative reason layer ordering and separation of rarely-changing from frequently-changing content matters: on a node that has already pulled the base image once, a well-layered image adds seconds to a deploy; a poorly-layered one re-pulls gigabytes every time.</p>
+
+                <h3>Effective cache hit rate across a build history</h3>
+                <p>If a Dockerfile has <code>k</code> ordered instructions and a change occurs at instruction index <code>i</code> (1-indexed from the top), instructions <code>1..i-1</code> are cache hits and <code>i..k</code> must rerun:</p>
+                <div class="math">
+cache_hit_layers(i) = i - 1
+rebuild_layers(i)    = k - i + 1
+
+Expected rebuild cost over many commits depends on WHERE in the
+file changes typically land. Putting volatile instructions (code
+COPY) near the end minimizes k - i + 1 for the common case
+(i = k, i.e. only the last instruction changes):
+  rebuild_layers(k) = 1        &lt;- best case, code-only change
+  rebuild_layers(1) = k        &lt;- worst case, base image change
+                </div>
+                <p>This formalizes the intuition section's rule: instructions that change most often belong as close to the bottom of the Dockerfile as correctness allows.</p>
+
+                <h3>Registry storage savings from shared layers</h3>
+                <p>Because layers are content-addressed, storage cost across many image tags that share a common base scales with the number of <em>distinct</em> layers, not the number of tags:</p>
+                <div class="math">
+naive_storage = num_images &times; avg_image_size
+
+shared_layer_storage = distinct_shared_layers_size
+                        + Σ (unique_layers_size per image)
+
+Example: 20 service images, each 14 GB, all sharing the same
+         13.6 GB CUDA base + dependency layers, differing only
+         in a 400 MB application-code layer:
+
+  naive_storage ≈ 20 &times; 14 GB = 280 GB
+
+  shared_layer_storage ≈ 13.6 GB (stored ONCE)
+                          + 20 &times; 400 MB (unique layers)
+                       ≈ 13.6 GB + 8 GB = 21.6 GB
+
+  storage_savings ≈ (280 - 21.6) / 280 ≈ 92.3%
+                </div>
+                <p>This is why a shared base image across a team's services is both a build-speed win (more cache hits) and a registry-cost win (far less duplicated storage) — provided every service's Dockerfile genuinely starts <code>FROM</code> the same base image and tag/digest, not merely similar but distinct ones.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Layered image filesystem</h3>
+                <div class="ascii-diagram">
+Container's merged view (union filesystem)
+┌───────────────────────────────────────────┐
+│  writable container layer (ephemeral)      │  &lt;- created per container, discarded on rm
+├───────────────────────────────────────────┤
+│  layer 4: COPY . /app          (code)      │  &lt;- changes every commit
+├───────────────────────────────────────────┤
+│  layer 3: RUN pip install -r requirements  │  &lt;- changes when deps change
+├───────────────────────────────────────────┤
+│  layer 2: COPY requirements.txt            │  &lt;- changes when deps change
+├───────────────────────────────────────────┤
+│  layer 1: FROM nvidia/cuda:12.4-runtime    │  &lt;- changes rarely
+└───────────────────────────────────────────┘
+  All layers below the writable layer are READ-ONLY
+  and shared across every container started from this image.
+                </div>
+
+                <h3>2. Multi-stage build: builder discarded, runtime kept small</h3>
+                <div class="ascii-diagram">
+Stage 1: "builder"                    Stage 2: "final" (this is what ships)
+┌─────────────────────────┐           ┌─────────────────────────┐
+│ FROM nvidia/cuda:devel   │           │ FROM nvidia/cuda:runtime │
+│  - full CUDA toolkit     │           │  - minimal CUDA runtime  │
+│  - compilers, headers    │  COPY     │  - python + libs         │
+│  - pip install (wheels,  │ --from=   │                          │
+│    build deps)           │ builder ─►│  /opt/venv (just the     │
+│  - venv built here       │           │   installed packages)    │
+└─────────────────────────┘           │  app code                │
+        discarded entirely             └─────────────────────────┘
+        after the build finishes         this is the pushed image
+                </div>
+
+                <h3>3. Weights-in-image vs. mounted volume, at container start</h3>
+                <div class="ascii-diagram">
+Baked-in weights:                        Mounted weights:
+┌──────────────────────┐                 ┌──────────────────────┐
+│ pull image (60 GB)    │                 │ pull image (1.2 GB)   │
+│  includes weights     │                 │  code + deps only     │
+│  ────────────────     │                 │  ────────────────     │
+│ start container       │                 │ start container       │
+│ model already on disk │                 │ init: fetch/attach    │
+│ load into GPU memory  │                 │   weights from        │
+│                        │                 │   object store/PV      │
+│                        │                 │ load into GPU memory  │
+└──────────────────────┘                 └──────────────────────┘
+  slow pull, fast start                    fast pull, startup depends
+  once cached on node                      on external fetch step
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Rebuild time with good vs. bad layer ordering</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Change</th><th scope="col">Bad ordering (code before deps)</th><th scope="col">Good ordering (deps before code)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>One-line code fix</td><td>Full <code>pip install</code> reruns: ~3 min</td><td>Only code layer rebuilds: ~2 sec</td></tr>
+                        <tr><td>New dependency added</td><td>~3 min (same either way)</td><td>~3 min (same either way)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 2: Image size across strategies</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Strategy</th><th scope="col">Approx. image size</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>nvidia/cuda:devel</code> base, no multi-stage, weights baked in (7B model, fp16)</td><td>~35 GB</td></tr>
+                        <tr><td><code>nvidia/cuda:runtime</code> base, multi-stage, weights baked in</td><td>~16 GB</td></tr>
+                        <tr><td><code>nvidia/cuda:runtime</code> base, multi-stage, weights mounted externally</td><td>~1.5 GB</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 3: GPU visibility inside a container</h3>
+                <p>A container started without GPU access sees no CUDA devices at all, even if the host has 8 GPUs — <code>torch.cuda.is_available()</code> returns <code>False</code>. Starting the same image with the NVIDIA Container Toolkit's runtime and requesting devices makes the GPUs appear inside the container's device namespace, and <code>nvidia-smi</code> run inside the container shows the host's physical GPUs.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Layers as a stack of transparent sheets</h3>
+                <p>Think of each Dockerfile instruction as drawing on a transparent sheet, and the final image as stacking every sheet on top of each other and looking through the stack from above. Changing sheet 2 does not require redrawing sheet 1 — but if you view the stack, sheet 2's drawing is still there underneath sheet 3. Docker's build cache works the same way: it reuses any sheet whose drawing instructions haven't changed, and only redraws from the first changed sheet upward.</p>
+
+                <h3>2. Multi-stage build as a kitchen vs. a dining room</h3>
+                <p>The builder stage is the kitchen: messy, full of knives, cutting boards, raw ingredients, and equipment no diner ever needs to see. The final stage is the dining room: only the finished plate is carried out. A multi-stage Dockerfile is the rule that nothing from the kitchen — the compiler, the build cache, the intermediate object files — is allowed to walk into the dining room.</p>
+
+                <h3>3. Weights-in-image as a moving truck vs. weights-on-a-shelf</h3>
+                <p>Baking weights into the image is like packing your entire library into the moving truck every time you move apartments — self-contained, but slow to load and unload each time. Mounting weights externally is like leaving the library on a shelf in a storage unit and only carrying a library card in your pocket — fast to move, but you need the storage unit to be open and reachable the moment you arrive.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Multi-stage Dockerfile for the Chapter 1 FastAPI service</h3>
+                <p>This Dockerfile builds Python dependencies in a builder stage on a CUDA devel-adjacent base, then copies only the installed virtual environment into a slim runtime stage. Weights are intentionally <em>not</em> baked in — they are expected to be mounted at <code>/models</code> at container start, per the trade-off discussed above.</p>
+                <pre><code># Dockerfile
+# ---------------------------------------------------------------
+# Stage 1: builder - installs Python dependencies into a venv.
+# This stage is discarded after the build; only /opt/venv survives.
+# ---------------------------------------------------------------
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04 AS builder
+
+# Install Python and build tooling needed only to build wheels.
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends \
+        python3.11 python3.11-venv python3-pip build-essential \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+# Create an isolated venv so the runtime stage can copy it wholesale.
+RUN python3.11 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+WORKDIR /build
+
+# Copy ONLY the dependency manifest first, so this expensive layer
+# is cached across every rebuild that does not touch dependencies.
+COPY requirements.txt .
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir -r requirements.txt
+
+# ---------------------------------------------------------------
+# Stage 2: final - slim runtime image, no compilers, no build cache.
+# ---------------------------------------------------------------
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04 AS final
+
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends \
+        python3.11 \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+# Pull in only the already-installed dependencies, not the toolchain
+# that built them.
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Non-root user: containers should not run as root in production.
+RUN useradd --create-home --uid 1000 appuser
+WORKDIR /app
+
+# Application code copied LAST - the layer that changes every commit
+# stays cheap because everything above it is cached.
+COPY --chown=appuser:appuser app.py .
+
+# Weights are mounted at runtime, not baked in. The image stays
+# under ~1.5 GB regardless of model size.
+ENV MODEL_DIR=/models
+VOLUME ["/models"]
+
+USER appuser
+EXPOSE 8000
+
+# Readiness/liveness probes (Chapter 1) rely on the process actually
+# starting cleanly; the healthcheck here is a coarse, container-level
+# backstop, not a replacement for Kubernetes probes (Chapter 3).
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)" || exit 1
+
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+</code></pre>
+
+                <h3>2. .dockerignore</h3>
+                <pre><code># .dockerignore - keeps the build context small and the cache stable
+.git
+.gitignore
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.ipynb
+notebooks/
+tests/
+.pytest_cache/
+.mypy_cache/
+*.md
+Dockerfile
+docker-compose.yml
+.env
+</code></pre>
+
+                <h3>3. Startup script that fetches and verifies model weights into the mounted volume</h3>
+                <pre><code>#!/usr/bin/env bash
+# fetch_weights.sh - run once per node (e.g. as a Kubernetes init
+# container) to populate the shared weights volume before the main
+# inference container starts, avoiding a per-container download.
+set -euo pipefail
+
+MODEL_URI="${MODEL_URI:?MODEL_URI env var required, e.g. s3://models/llama-3-8b/}"
+DEST_DIR="${DEST_DIR:-/models}"
+EXPECTED_SHA256="${EXPECTED_SHA256:?checksum required for integrity}"
+
+mkdir -p "$DEST_DIR"
+
+if [ -f "$DEST_DIR/.ready" ]; then
+    echo "weights already present at $DEST_DIR, skipping download"
+    exit 0
+fi
+
+echo "downloading weights from $MODEL_URI to $DEST_DIR ..."
+aws s3 sync "$MODEL_URI" "$DEST_DIR" --no-progress
+
+echo "verifying checksum ..."
+ACTUAL_SHA256=$(find "$DEST_DIR" -type f -name '*.safetensors' -exec sha256sum {} \; \
+    | sort | sha256sum | cut -d' ' -f1)
+
+if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+    echo "CHECKSUM MISMATCH: expected $EXPECTED_SHA256, got $ACTUAL_SHA256" &gt;&amp;2
+    exit 1
+fi
+
+touch "$DEST_DIR/.ready"
+echo "weights verified and ready at $DEST_DIR"
+</code></pre>
+
+                <h3>4. Local multi-container development with docker-compose</h3>
+                <pre><code># docker-compose.yml - local dev: service + a bind-mounted local
+# weights directory, so rebuilding the image never re-copies weights.
+version: "3.9"
+services:
+  inference:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./local_models:/models:ro
+    environment:
+      - MODEL_DIR=/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+</code></pre>
+
+                <h3>5. A CI step enforcing an image size budget</h3>
+                <p>A small script that fails a build pipeline if the produced image exceeds a set size budget, catching accidental bloat (a forgotten <code>devel</code> base image, an un-cleaned package cache) before it reaches a registry, using the registry-cost arithmetic from Mathematics as the justification for the budget itself.</p>
+                <pre><code>#!/usr/bin/env bash
+# check_image_size.sh - CI gate: fail the build if the produced
+# image exceeds a size budget, catching accidental bloat early.
+set -euo pipefail
+
+IMAGE="${1:?usage: check_image_size.sh &lt;image:tag&gt; &lt;budget_mb&gt;}"
+BUDGET_MB="${2:?usage: check_image_size.sh &lt;image:tag&gt; &lt;budget_mb&gt;}"
+
+SIZE_BYTES=$(docker image inspect "$IMAGE" --format='{{.Size}}')
+SIZE_MB=$((SIZE_BYTES / 1024 / 1024))
+
+echo "image: $IMAGE"
+echo "size:  ${SIZE_MB} MB (budget: ${BUDGET_MB} MB)"
+
+if [ "$SIZE_MB" -gt "$BUDGET_MB" ]; then
+    echo "FAIL: image exceeds size budget by $((SIZE_MB - BUDGET_MB)) MB" &gt;&amp;2
+    echo "Run 'docker history $IMAGE' to find the largest layers." &gt;&amp;2
+    exit 1
+fi
+
+echo "OK: image is within budget"
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What two Linux kernel features do containers primarily rely on for isolation and resource limits?
+                        <ol type="a"><li>Hypervisor and virtual disks</li><li>Namespaces and cgroups</li><li>chroot and SELinux only</li><li>Docker Engine and containerd only</li></ol>
+                    </li>
+                    <li>Why should application code be copied near the bottom of a Dockerfile?
+                        <ol type="a"><li>Docker requires it syntactically</li><li>It minimizes the number of layers invalidated by a routine code change</li><li>It reduces the final image size</li><li>It is required for GPU access</li></ol>
+                    </li>
+                    <li>What is the main benefit of a multi-stage build?
+                        <ol type="a"><li>Faster CPU execution at runtime</li><li>Build tools and intermediate artifacts are excluded from the final image</li><li>It enables GPU access</li><li>It removes the need for a requirements file</li></ol>
+                    </li>
+                    <li>If a large file is downloaded and deleted in two separate <code>RUN</code> instructions, what happens to the final image size?
+                        <ol type="a"><li>The file's size is not included, since it was deleted</li><li>The file still contributes to the image size because it exists in an earlier layer</li><li>Docker automatically merges the layers</li><li>The build fails</li></ol>
+                    </li>
+                    <li>What does the NVIDIA Container Toolkit primarily provide?
+                        <ol type="a"><li>A faster Python interpreter</li><li>Exposure of host GPU devices into an otherwise isolated container</li><li>Automatic model quantization</li><li>A replacement for Docker itself</li></ol>
+                    </li>
+                    <li>What is a key downside of baking model weights directly into a Docker image?
+                        <ol type="a"><li>The model cannot be loaded into GPU memory</li><li>Every model update requires a full image rebuild and slow re-pull</li><li>It is not possible technically</li><li>It disables health checks</li></ol>
+                    </li>
+                    <li>Why is pinning a base image by tag alone (not digest) not fully reproducible?
+                        <ol type="a"><li>Tags cannot be used in a Dockerfile</li><li>A registry maintainer could, in principle, repoint the same tag at a different underlying image later</li><li>Docker ignores tags entirely</li><li>Digests are slower to pull than tags</li></ol>
+                    </li>
+                    <li>Why do many services sharing the same base image save significant registry storage?
+                        <ol type="a"><li>Registries automatically delete duplicate images</li><li>Content-addressed layers are stored once and shared across every image tag that references them</li><li>Storage cost is unrelated to layer sharing</li><li>Docker compresses all images into one file</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Rewrite the Dockerfile above to add a build argument for the CUDA version, so the same file can target 12.1 or 12.4 without editing the file.</li>
+                    <li>Add a <code>.dockerignore</code> entry that would have been missing and explain, with a concrete before/after image size, what it saved.</li>
+                    <li>Modify <code>fetch_weights.sh</code> to support resuming a partial download instead of restarting from zero.</li>
+                    <li>Write a second, alternate final stage that bakes weights in (for comparison), and measure the resulting image size difference against the mounted-volume version.</li>
+                    <li>Extend <code>check_image_size.sh</code> to also report the three largest layers by size, using <code>docker history</code>, so a failing size budget check points directly at the cause.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build the Chapter 1 service into an image, run <code>docker history</code> on it, and identify which layer contributes the most size; reduce it by at least 30%.</li>
+                    <li>Set up a CI step that builds the image on every push and fails the build if the final image exceeds a size budget (e.g. 2 GB).</li>
+                    <li>Benchmark cold-start time (image pull + container start + model load) for the baked-in-weights vs. mounted-volume strategies on a machine with a throttled network connection, and write up the trade-off with real numbers.</li>
+                    <li>Refactor two or three real service Dockerfiles in a project to share one common base image, then measure the registry storage savings using the arithmetic from Mathematics.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the difference between a container and a virtual machine at the kernel level.</li>
+                    <li>What is Docker's layer cache, and how does instruction ordering in a Dockerfile affect build performance?</li>
+                    <li>What is the difference between a CUDA <code>devel</code> and <code>runtime</code> base image, and when would you need each?</li>
+                    <li>Why does a container need special tooling (the NVIDIA Container Toolkit) to access a GPU, when it can access the CPU and RAM without any special tooling?</li>
+                    <li>Explain how a multi-stage build reduces final image size, with a concrete example.</li>
+                    <li>What is the difference between pinning a base image by tag versus by digest, and why does it matter for reproducibility?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your team's Docker image grew from 4 GB to 22 GB after a routine dependency bump. Walk through how you would diagnose which layer caused the growth and how you would fix it.</li>
+                    <li>A production incident: pods take 6 minutes to become ready during a traffic spike because of slow image pulls. Propose two different fixes at two different layers of the stack (image design vs. infrastructure).</li>
+                    <li>You must decide between baking a 40 GB model into the image or mounting it from object storage. Walk through the decision factors you would weigh for a latency-sensitive real-time chat service versus a batch offline scoring job.</li>
+                    <li>A security audit needs to know exactly what was running in production six months ago, but your Dockerfile pins base images by tag only. How would you reconstruct this, and what would you change going forward?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a build pipeline that produces a small, fast-pulling inference image while still guaranteeing a specific image tag maps to an exact, reproducible model version.</li>
+                    <li>Design a node-local weight caching strategy so that ten pods scheduled to the same GPU node do not each independently download the same 30 GB model.</li>
+                    <li>How would you structure Dockerfiles across a monorepo with five different model-serving services that share 90% of their dependencies?</li>
+                    <li>Design a registry cleanup policy that safely garbage-collects unreferenced layers without risking an image still in use by a running deployment.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Copying application code before installing dependencies</td><td>Every code change invalidates the dependency install layer, forcing a slow reinstall on every rebuild</td><td>Copy the dependency manifest first, install, then copy code last</td></tr>
+                        <tr><td>Using a <code>devel</code> CUDA base image for the final runtime stage</td><td>Ships an unnecessary compiler toolchain, bloating the image by gigabytes</td><td>Use a multi-stage build; keep only <code>runtime</code> in the final stage unless runtime compilation is genuinely required</td></tr>
+                        <tr><td>Downloading and deleting a large file across separate <code>RUN</code> instructions</td><td>The file persists in an earlier layer regardless of later deletion, bloating image size</td><td>Download and clean up within the same <code>RUN</code> instruction</td></tr>
+                        <tr><td>No <code>.dockerignore</code></td><td>Local venvs, notebooks, and <code>.git</code> history bloat the build context and can slow every build</td><td>Maintain a <code>.dockerignore</code> that excludes everything not needed to build or run the image</td></tr>
+                        <tr><td>Running the container process as root</td><td>A container compromise has root privileges inside the container's namespace, widening the blast radius</td><td>Create and switch to a non-root user in the Dockerfile</td></tr>
+                        <tr><td>Baking weights into the image without a strategy for updates</td><td>Every model refresh means rebuilding and re-pushing tens of GB, and rollbacks require the old image to still exist</td><td>Decide deliberately between baked-in and mounted weights based on update frequency and latency needs</td></tr>
+                        <tr><td>No checksum verification when fetching weights at startup</td><td>A corrupted or wrong-version download silently serves a broken or mismatched model</td><td>Verify checksums after every external weight fetch before marking the service ready</td></tr>
+                        <tr><td>Forgetting to request GPU devices when running the container</td><td><code>torch.cuda.is_available()</code> returns False even on a GPU host, and the service silently falls back to CPU</td><td>Explicitly request GPU access via the container runtime (e.g. <code>--gpus</code>) and assert GPU availability at startup</td></tr>
+                        <tr><td>Not pinning dependency versions</td><td>A rebuild months later can silently pull different, larger, or incompatible transitive packages</td><td>Pin exact versions in a lockfile and rebuild deliberately when updating</td></tr>
+                        <tr><td>Tagging production images only with <code>latest</code></td><td>Makes rollback and audit impossible - there is no way to know exactly which build is running</td><td>Tag every build with an immutable identifier (git SHA or semantic version) and reserve <code>latest</code> for local development only</td></tr>
+                        <tr><td>Letting each service's Dockerfile drift to a slightly different base image</td><td>Loses both the build-cache and registry-storage sharing benefits of a common base</td><td>Standardize on one shared base image per team/organization where practical</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                   DOCKER CHEAT SHEET                      │
+├─────────────────────────────────────────────────────────┤
+│  Container = namespaces (isolation) + cgroups (limits)   │
+│  Container != VM: shares host kernel, starts in ms       │
+│  Image = stack of cached, content-addressed layers       │
+│  Order Dockerfile: rarely-changing -&gt; frequently-changing│
+│  Multi-stage: build tools live in "builder", not "final" │
+│  devel base = compiler included; runtime base = slim     │
+│  GPU needs NVIDIA Container Toolkit to be visible at all │
+│  Weights-in-image: reproducible, slow rebuild/pull        │
+│  Weights-mounted: fast image, needs external fetch at start│
+│  Deleting a file in a later layer does NOT shrink the image│
+│  Pin base images by DIGEST, not just tag, for reproducibility│
+│  Shared base image across services = shared registry storage│
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Dependencies installed before code is copied</li>
+                    <li>Multi-stage build separates builder from runtime</li>
+                    <li><code>runtime</code> CUDA base used unless compilation is genuinely needed at build time</li>
+                    <li><code>.dockerignore</code> excludes everything not needed in the build</li>
+                    <li>Non-root user configured</li>
+                    <li>Weights strategy (baked vs. mounted) chosen deliberately, with checksum verification if mounted</li>
+                    <li>Image size measured and budgeted, not left to grow silently</li>
+                    <li>GPU access explicitly requested and verified at container start</li>
+                    <li>Production images tagged with an immutable identifier, never <code>latest</code> alone</li>
+                    <li>Team's services share a common base image where practical, for cache and storage efficiency</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - FastAPI</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - Kubernetes &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 5: Attention - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Attention</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Attention</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Attention as a Differentiable Lookup</h3>
+                <p>Chapter 4 gave every token a vector that encodes both content and position. <strong>Attention</strong> is the mechanism that lets each token gather information from every other token, weighted by relevance — the core computation of a Transformer, and the reason the architecture displaced recurrence entirely. At its heart, attention is a <em>differentiable, weighted, fuzzy dictionary lookup</em>: instead of an exact key match, every key contributes to the output in proportion to how well it matches the query.</p>
+
+                <p>Attention operates on three learned projections of the input, called <strong>queries, keys, and values</strong>:</p>
+
+                <div class="math">
+Given input vectors packed as a matrix X &isin; R^(T &times; d):
+
+    Q = X W_Q      Q &isin; R^(T &times; d_k)     "what am I looking for?"
+    K = X W_K      K &isin; R^(T &times; d_k)     "what do I contain?"
+    V = X W_V      V &isin; R^(T &times; d_v)     "what do I offer if picked?"
+
+  W_Q &isin; R^(d &times; d_k), W_K &isin; R^(d &times; d_k), W_V &isin; R^(d &times; d_v)
+  are LEARNED weight matrices (no bias, in the original formulation)
+
+Attention(Q, K, V) = softmax( Q K^T / sqrt(d_k) ) V
+</div>
+
+                <p>Read left to right: <code>Q K^T</code> is a <code>(T &times; T)</code> matrix of raw similarity scores between every query and every key; dividing by <code>sqrt(d_k)</code> rescales those scores (derived below); <code>softmax</code> turns each row into a probability distribution over the <code>T</code> keys; and multiplying by <code>V</code> produces, for every query position, a weighted average of all value vectors. The output has the same number of rows as the query set and <code>d_v</code> columns.</p>
+
+                <h3>Query, Key, Value — Why Three Separate Projections?</h3>
+                <p>A natural first question: why not just use the raw vectors <code>X</code> directly for similarity and for the output, instead of learning three separate projections? Because the role a vector plays as "something to be found" (key), "something searching" (query), and "something to be returned" (value) are three different jobs, and forcing one vector to do all three jobs simultaneously is a needless constraint. Separate weight matrices let the network learn, for example, that "similarity for retrieval purposes" should ignore certain features (giving the key projection freedom to discard them) while "what to actually return" should preserve them (giving the value projection freedom to keep them). This chapter builds general query/key/value attention; Chapter 6 specializes it to <em>self</em>-attention, where Q, K and V all come from the same sequence.</p>
+
+                <h3>The Causal Mask</h3>
+                <p>A decoder-only language model (GPT-style) must never let a position attend to a future position — otherwise predicting token <code>t</code> could "see" token <code>t</code> itself (or later tokens) and the training objective becomes trivial and useless at inference time, when future tokens do not exist yet. The fix is a <strong>causal mask</strong>: before the softmax, every score <code>(i, j)</code> with <code>j &gt; i</code> is set to <code>&minus;&infin;</code>, so it receives exactly zero probability after softmax.</p>
+
+                <div class="math">
+Masked attention:
+
+    scores = Q K^T / sqrt(d_k)                     (T x T)
+    scores[i, j] = -infinity   for all j &gt; i        (mask upper triangle)
+    A = softmax(scores, dim=-1)                     (T x T), row i sums to 1
+    output = A V                                    (T x d_v)
+
+Row i of A is nonzero only for columns 0..i:
+position i can only attend to itself and all EARLIER positions.
+</div>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Attention is a weighted average, computed once per query, over every key/value pair — with the weights themselves computed from the data, not fixed in advance. That "the weights are computed from the input, not learned as fixed parameters" is exactly what distinguishes attention from an ordinary linear layer, and it is what lets the same mechanism handle sequences of any length with a single set of learned weight matrices.</p>
+            </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>The Library Search Analogy</h3>
+                <p>Picture a librarian (a query) searching a card catalog. Every book has a catalog card (a key) summarizing its contents, and the book itself (the value) is what you actually want. Instead of an exact match, the librarian scores every card by how relevant it is to the search, and — rather than returning just the single best book — brings back a <em>blend</em> of all the books, weighted by relevance: mostly the highly relevant one, a little of the somewhat relevant ones, essentially none of the irrelevant ones. That blend is the attention output.</p>
+
+                <div class="ascii-diagram">
+Query: "capital of France"
+
+Catalog cards (keys) scored by relevance:
+  "Paris - European capitals"        score 9.2  --&gt; weight 0.81
+  "Geography of Europe"              score 5.1  --&gt; weight 0.14
+  "History of French cuisine"        score 2.0  --&gt; weight 0.04
+  "Auto repair manual"               score -3.0 --&gt; weight 0.01
+
+Output = 0.81*(book1) + 0.14*(book2) + 0.04*(book3) + 0.01*(book4)
+
+Mostly book 1, a dash of book 2, almost nothing else.
+</div>
+
+                <h3>Why Divide by sqrt(d_k)? An Intuition Before the Proof</h3>
+                <p>Dot products between two random vectors grow with the number of dimensions being summed — more terms, more chances for the sum to be large in magnitude. Left unchecked, as <code>d_k</code> grows, raw scores become huge, and softmax of huge numbers becomes an almost one-hot distribution: nearly all the weight collapses onto whichever key has the (possibly only slightly) largest score. That kills the "soft blend" property attention is supposed to have and, worse, drives softmax into a region where gradients vanish almost everywhere. Dividing by <code>sqrt(d_k)</code> rescales the scores back down to a stable range regardless of <code>d_k</code> — a full derivation follows in Mathematics.</p>
+
+                <h3>Why the Causal Mask Feels Obvious in Hindsight</h3>
+                <p>Imagine taking a reading comprehension test where you are also allowed to peek at the answer key while answering — you would "learn" nothing, and score perfectly on the practice test while failing every real one. Letting a language model attend to the token it is trying to predict is exactly this cheat: perfect training loss, useless generation. The causal mask removes the answer key from view.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>2014</td><td>Bahdanau, Cho &amp; Bengio, "Neural Machine Translation by Jointly Learning to Align and Translate" — the first attention mechanism, layered on top of an RNN encoder-decoder, learning soft alignment scores between source and target words</td></tr>
+                        <tr><td>2015</td><td>Luong, Pham &amp; Manning propose "global" and "local" attention variants, including the simpler <strong>dot-product</strong> scoring function that scaled dot-product attention later generalizes</td></tr>
+                        <tr><td>2016</td><td>Cheng, Dong &amp; Lapata, "Long Short-Term Memory-Networks for Machine Reading" — introduce <strong>self</strong>-attention (intra-attention), where a sequence attends to itself rather than to a separate sequence</td></tr>
+                        <tr><td>2017</td><td>Vaswani et al., <strong>"Attention Is All You Need"</strong> — removes recurrence entirely, introduces <strong>scaled</strong> dot-product attention with the <code>1/sqrt(d_k)</code> factor, and shows attention alone (plus feed-forward and normalization) is sufficient for state-of-the-art translation</td></tr>
+                        <tr><td>2018</td><td>Radford et al. (GPT-1) and Devlin et al. (BERT) show the causally-masked and bidirectionally-masked attention variants scale to large pretraining corpora, launching the pretrain-then-finetune paradigm</td></tr>
+                        <tr><td>2019&ndash;2020</td><td>Sparse and linear attention variants (Sparse Transformer, Longformer, Linformer, Performer) attempt to reduce attention's <code>O(T&sup2;)</code> cost for long sequences</td></tr>
+                        <tr><td>2022</td><td>Dao et al., <strong>"FlashAttention"</strong> — an I/O-aware exact attention algorithm that avoids materializing the full <code>T&times;T</code> score matrix in slow GPU memory, giving 2&ndash;4&times; wall-clock speedups with no approximation</td></tr>
+                        <tr><td>2023</td><td>FlashAttention-2 and later FlashAttention-3 push hardware utilization further, becoming the default attention kernel in nearly every production LLM training and inference stack</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>Grouped-query and multi-query attention (used by Llama 2/3, Mistral, PaLM) trade some expressiveness in the key/value projections for dramatically cheaper inference-time memory — covered fully in Chapter 7</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Attention predates the Transformer by three years. What "Attention Is All You Need" actually invented was the audacious claim — proven true — that you could delete the recurrent network entirely and build a whole sequence model out of attention plus simple feed-forward layers, none of which had ever been tried before 2017.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Shapes Through the Pipeline</h3>
+                <div class="ascii-diagram">
+Input X: (B, T, d)                       [B=batch, T=seq len, d=model dim]
+
+  Q = X W_Q  -&gt; (B, T, d_k)
+  K = X W_K  -&gt; (B, T, d_k)
+  V = X W_V  -&gt; (B, T, d_v)
+
+  scores = Q K^T          -&gt; (B, T, T)        one score per (query,key) pair
+  scores / sqrt(d_k)      -&gt; (B, T, T)        rescaled
+  + causal mask (if any)  -&gt; (B, T, T)        upper triangle set to -inf
+  A = softmax(scores, -1) -&gt; (B, T, T)        each row sums to 1
+
+  output = A V            -&gt; (B, T, d_v)      same T as queries, d_v columns
+</div>
+
+                <h3>Compute and Memory Cost</h3>
+                <p>Attention's defining cost is quadratic in sequence length: forming <code>Q K^T</code> is <code>O(T&sup2; d_k)</code> FLOPs and the score matrix itself occupies <code>O(T&sup2;)</code> memory per head, per batch element. This is the single biggest scalability bottleneck in Transformers — doubling the context length quadruples the attention compute and memory, while every other component in the network (embeddings, feed-forward, LayerNorm) scales only linearly in <code>T</code>.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Sequence length T</th><th scope="col">Score matrix size (per head)</th><th scope="col">Relative FLOPs</th></tr></thead>
+                    <tbody>
+                        <tr><td>512</td><td>262,144 entries</td><td>1&times;</td></tr>
+                        <tr><td>2,048</td><td>4,194,304 entries</td><td>16&times;</td></tr>
+                        <tr><td>8,192</td><td>67,108,864 entries</td><td>256&times;</td></tr>
+                        <tr><td>32,768</td><td>1,073,741,824 entries</td><td>4,096&times;</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>FlashAttention: Same Math, Different Memory Access Pattern</h3>
+                <p>The naive implementation above materializes the full <code>(T, T)</code> score matrix in GPU high-bandwidth memory (HBM), which is slow to read/write relative to on-chip SRAM. <strong>FlashAttention</strong> computes the exact same mathematical result — bit-for-bit equivalent softmax(QK<sup>T</sup>/&radic;d_k)V — by tiling the computation into SRAM-sized blocks and using the online-softmax trick (running max and running sum, updated incrementally) so the full score matrix is never written to HBM. It is an engineering optimization of memory movement, not an approximation: the output is exact attention, computed faster and with far less memory traffic.</p>
+
+                <h3>Causal Masking: Implementation Detail That Matters</h3>
+                <p>The mask must be applied <em>before</em> softmax, not after — masking after softmax (e.g. zeroing out post-softmax weights) breaks the row-sums-to-one invariant and silently produces wrong gradients. The standard implementation adds a large negative number (or <code>-inf</code>, handled carefully to avoid NaN when an entire row would be masked) to the disallowed score positions before the softmax call.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: Padding Tokens Need Masking Too</h4>
+                    <p>Beyond the causal mask, batched sequences padded to a common length (Chapter 2) must also be masked out of attention — a real token must never attend to a <code>&lt;pad&gt;</code> key. Forgetting the padding mask, while remembering the causal mask, is one of the most common silent bugs in Transformer implementations: training loss looks reasonable, but outputs vary with batch composition.</p>
+                </div>
+
+                <h3>Numerical Stability of Softmax</h3>
+                <p>Computing <code>exp(z_i)</code> directly can overflow for large scores. Every production implementation subtracts the row-wise maximum before exponentiating: <code>softmax(z)_i = exp(z_i &minus; max(z)) / &sum;_k exp(z_k &minus; max(z))</code>, which is mathematically identical (Chapter 11 covers this in full) but numerically stable.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Full Derivation: Why Scaled Dot-Product Attention Looks Like This</h3>
+                <p>Start from the goal: compute, for each query, a weighted average of value vectors, where the weight reflects similarity between that query and each key. The dot product is the natural similarity score between two vectors of the same dimension:</p>
+
+                <div class="math">
+sim(q, k) = q &middot; k = &sum;_{l=1}^{d_k} q_l k_l
+
+To turn a vector of similarity scores s = (s_1, ..., s_T) into
+weights that sum to 1 and are all non-negative, apply softmax
+(derived rigorously in Chapter 11 from first principles):
+
+    w_i = exp(s_i) / &sum;_j exp(s_j)
+
+The output for one query is then a convex combination of values:
+
+    output = &sum;_i w_i v_i
+</div>
+
+                <h3>2. Deriving Why the Scale Factor Is Needed</h3>
+                <p>Assume, as is standard at initialization, that the components of <code>q</code> and <code>k</code> are independent random variables with mean 0 and variance 1 (a reasonable approximation after LayerNorm and standard weight initialization, Chapter 9). Compute the variance of the raw dot product.</p>
+
+                <div class="math">
+Let q, k &isin; R^(d_k), with q_l, k_l i.i.d., E[q_l] = E[k_l] = 0,
+Var(q_l) = Var(k_l) = 1, and q_l independent of k_l.
+
+    s = q &middot; k = &sum;_{l=1}^{d_k} q_l k_l
+
+E[s] = &sum;_l E[q_l k_l] = &sum;_l E[q_l]E[k_l] = 0     (independence)
+
+Var(s) = &sum;_l Var(q_l k_l)              (sum of independent terms)
+
+For each term, using Var(XY) = E[X&sup2;]E[Y&sup2;] - (E[X]E[Y])&sup2;
+with E[X]=E[Y]=0:
+    Var(q_l k_l) = E[q_l&sup2;] E[k_l&sup2;] = Var(q_l) &middot; Var(k_l) = 1 &middot; 1 = 1
+
+Therefore:
+    Var(s) = d_k &middot; 1 = d_k
+    std(s) = sqrt(d_k)
+
+CONCLUSION: the standard deviation of a raw dot-product score
+grows as sqrt(d_k). For d_k = 64 (typical per-head dimension),
+std(s) &asymp; 8 -- scores routinely land in the range of tens.
+</div>
+
+                <p>Now examine what a large-magnitude score does to softmax and its gradient.</p>
+
+                <div class="math">
+Consider a toy 2-key softmax with scores (s, 0), s large:
+
+    w_1 = e^s / (e^s + e^0) = 1 / (1 + e^(-s))     (a sigmoid in s)
+
+    s = 1   -&gt; w_1 = 0.731
+    s = 8   -&gt; w_1 = 0.99966
+    s = 20  -&gt; w_1 = 1 - 2e-9  (effectively one-hot)
+
+GRADIENT of softmax with respect to its input (Chapter 11 derives
+this fully): for a 2-way softmax,
+    dw_1/ds = w_1 (1 - w_1)
+
+    s = 1  -&gt; dw_1/ds = 0.731 * 0.269 = 0.197
+    s = 8  -&gt; dw_1/ds = 0.99966 * 0.00034 = 0.00034
+    s = 20 -&gt; dw_1/ds &asymp; 2e-9                    (vanishing gradient)
+
+As |s| grows, softmax saturates and its gradient collapses toward
+zero -- exactly the regime raw, unscaled dot products push toward
+as d_k grows (std(s) = sqrt(d_k) unbounded in d_k).
+</div>
+
+                <div class="math">
+THE FIX: divide every score by sqrt(d_k) BEFORE softmax.
+
+    s' = s / sqrt(d_k)
+
+    Var(s') = Var(s) / d_k = d_k / d_k = 1        (constant in d_k!)
+    std(s') = 1                                    regardless of d_k
+
+Scaled dot-product attention:
+
+    Attention(Q,K,V) = softmax( QK^T / sqrt(d_k) ) V
+
+This single division keeps the softmax input variance at a FIXED,
+dimension-independent scale (approximately unit variance at
+initialization), so softmax stays in its well-behaved, gradient-rich
+regime no matter how large d_k is. This is exactly the justification
+given in Vaswani et al. (2017), &sect;3.2.1.
+</div>
+
+                <div class="info-box">
+                    <h4>Why sqrt(d_k) and Not d_k or log(d_k)?</h4>
+                    <p>Because variance scales <em>linearly</em> in <code>d_k</code> (proven above), dividing the score by <code>sqrt(d_k)</code> — so that variance is divided by <code>d_k</code> — exactly cancels the growth, leaving a constant-variance distribution for any head dimension. Dividing by <code>d_k</code> instead would over-correct (variance would shrink as <code>1/d_k</code>, making scores too uniform and washing out real signal); dividing by <code>log(d_k)</code> would under-correct and still saturate softmax for large <code>d_k</code>.</p>
+            </div>
+
+                <h3>3. The Causal Mask, Formally</h3>
+                <div class="math">
+Define a mask matrix M &isin; R^(T x T):
+
+    M[i,j] = 0          if j &lt;= i     (allowed: present or past)
+    M[i,j] = -infinity  if j &gt; i      (forbidden: future)
+
+Masked scaled dot-product attention:
+
+    scores = QK^T / sqrt(d_k) + M
+    A = softmax(scores, dim=-1)
+    output = A V
+
+Because softmax(z)_j = exp(z_j) / sum_k exp(z_k), and
+exp(-infinity) = 0, every forbidden position contributes EXACTLY
+zero probability -- not approximately zero, exactly zero, and the
+remaining allowed entries in row i renormalize to sum to 1 among
+themselves:
+
+    A[i, j] = 0                       for j &gt; i
+    sum_{j=0}^{i} A[i, j] = 1          for every row i
+</div>
+
+                <h3>4. Attention Is a Convex Combination — What That Guarantees</h3>
+                <div class="math">
+Since A[i, :] is a probability distribution (non-negative, sums
+to 1), each output row is a CONVEX COMBINATION of the value
+vectors:
+
+    output_i = sum_j A[i,j] v_j,     A[i,j] &gt;= 0,  sum_j A[i,j] = 1
+
+Consequence: output_i always lies within the CONVEX HULL of
+{v_1, ..., v_T} (the allowed ones under masking). Attention can
+never produce a value "outside the range" spanned by its inputs
+-- it can only interpolate among them, never extrapolate beyond
+their convex hull. This is a real expressive limitation, one
+reason the feed-forward block (Chapter 8) that follows every
+attention layer is essential: it is where genuinely new
+directions in representation space get introduced.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Full Attention Computation, Shape by Shape</h3>
+                <div class="ascii-diagram">
+X (T=4, d=8)
+   |         W_Q          W_K          W_V
+   +----&gt; Q (4,dk) --+  K (4,dk) --+  V (4,dv)
+                      |            |
+                      v            |
+              Q K^T = scores (4,4) |
+                      |            |
+              / sqrt(dk)           |
+                      |            |
+            + causal mask (4,4)    |
+                      |            |
+              softmax(dim=-1)      |
+                      |            |
+              A (4,4), rows sum to 1
+                      |            |
+                      +----------&gt; A @ V = output (4, dv)
+</div>
+
+                <h3>2. The Causal Mask, Visualized</h3>
+                <div class="ascii-diagram">
+T=5, "X" = allowed (unmasked), "." = forbidden (masked to -inf)
+
+query\key   0   1   2   3   4
+  0       [ X   .   .   .   . ]   pos 0 sees only itself
+  1       [ X   X   .   .   . ]   pos 1 sees 0,1
+  2       [ X   X   X   .   . ]   pos 2 sees 0,1,2
+  3       [ X   X   X   X   . ]   pos 3 sees 0,1,2,3
+  4       [ X   X   X   X   X ]   pos 4 sees everything so far
+
+Lower triangular (including diagonal) = allowed.
+Strictly upper triangular = forbidden (the future).
+</div>
+
+                <h3>3. Softmax Saturation as Scores Grow (Why We Scale)</h3>
+                <div class="ascii-diagram">
+2-key softmax weight w_1 = sigmoid(s), scores (s, 0):
+
+s=0    w_1=0.50  |#####-----|  gradient HIGH  (0.25)
+s=2    w_1=0.88  |########--|  gradient medium (0.11)
+s=4    w_1=0.98  |##########|  gradient low    (0.02)
+s=8    w_1=1.00  |##########|  gradient ~0     (0.0003) &lt;- unscaled,
+                                                            d_k=64 regime
+s=1(scaled)  w_1=0.73 |#######---| gradient HIGH (0.20) &lt;- after /sqrt(dk)
+
+Scaling keeps scores near the LEFT of this curve, where softmax
+still has meaningful gradient and produces genuinely SOFT (not
+one-hot) attention weights.
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Concrete 3-Token Attention Pass</h3>
+                <p>Given <code>Q, K &isin; R^(3&times;2)</code> and scores <code>QK<sup>T</sup> = [[4, 2, 0], [1, 3, -1], [0, 1, 5]]</code> with <code>d_k = 2</code> (so divide by <code>&radic;2 &asymp; 1.41</code>): row 0 becomes <code>[2.83, 1.41, 0]</code>, and softmax of that row concentrates most weight on key 0, some on key 1, almost none on key 2 — the query at position 0 mostly retrieves value 0.</p>
+
+                <h3>Example 2: Effect of Omitting the Causal Mask</h3>
+                <p>Train a decoder-style model without a causal mask on next-token prediction: at every position <code>t</code>, the model can directly copy token <code>t</code> from the input through a near-identity attention weight to itself as key — because position <code>t</code>'s own vector is also the target for loss purposes only through the label shift, but with no mask the model can "see" position <code>t</code>'s own future context. Loss collapses to near zero during training; at inference, where future tokens genuinely do not exist yet, generation is incoherent. This mismatch is the textbook symptom of a missing causal mask.</p>
+
+                <h3>Example 3: Cost of Doubling Context</h3>
+                <p>A model serving 4,096-token contexts that scales to 8,192 tokens pays 4&times; the attention FLOPs and 4&times; the score-matrix memory per layer, per head — even though every other component (feed-forward, LayerNorm, embeddings) only doubles in cost. This asymmetry is exactly why long-context serving is dominated by attention-specific engineering (FlashAttention, KV-cache management, sparse/linear attention variants).</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Search Engine Analogy</h3>
+                <p>A query goes out; every document (key) gets a relevance score; instead of returning only the top result, a search engine could in principle blend the content of every result weighted by its score. Attention is that blend, computed for every query position simultaneously and trained end-to-end.</p>
+
+                <h3>2. The Classroom Roll-Call Analogy for the Causal Mask</h3>
+                <p>Imagine a teacher calling on students in order, and each student may reference anything already said by earlier students, but never something a later student hasn't said yet — because it hasn't happened. That is exactly the causal mask: position <code>i</code> can look backward at <code>0..i</code>, never forward.</p>
+
+                <h3>3. The Spotlight-Dimmer Analogy for sqrt(d_k) Scaling</h3>
+                <p>Think of raw dot-product scores as a spotlight dimmer with no calibration — as more dimensions are summed, the dimmer's range creeps up uncontrollably, until the spotlight is either fully on one person or fully off everyone else, with no graceful in-between. Dividing by <code>&radic;d_k</code> recalibrates the dimmer to a fixed, predictable range no matter how many dimensions feed into it, keeping the spotlight softly adjustable.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Scaled Dot-Product Attention From First Principles</h3>
+                <pre><code># Part 7, Chapter 5 - Attention
+# Implements Attention(Q,K,V) = softmax(QK^T / sqrt(d_k)) V from
+# scratch, with an optional causal mask, matching
+# torch.nn.functional.scaled_dot_product_attention's semantics.
+
+import torch
+import torch.nn.functional as F
+import math
+
+def attention(q, k, v, causal: bool = False):
+    """
+    q: (B, T_q, d_k)
+    k: (B, T_k, d_k)
+    v: (B, T_k, d_v)
+    returns: (B, T_q, d_v), and the attention weights (B, T_q, T_k)
+    """
+    d_k = q.shape[-1]
+
+    # 1. Raw similarity scores
+    scores = q @ k.transpose(-2, -1)              # (B, T_q, T_k)
+
+    # 2. Scale -- derived in Mathematics #2: keeps variance ~constant
+    scores = scores / math.sqrt(d_k)
+
+    # 3. Optional causal mask: forbid attending to future keys
+    if causal:
+        T_q, T_k = scores.shape[-2], scores.shape[-1]
+        mask = torch.triu(torch.ones(T_q, T_k, dtype=torch.bool), diagonal=1)
+        scores = scores.masked_fill(mask, float("-inf"))
+
+    # 4. Softmax over the key dimension -- each query row sums to 1
+    weights = F.softmax(scores, dim=-1)            # (B, T_q, T_k)
+
+    # 5. Weighted sum of values
+    output = weights @ v                            # (B, T_q, d_v)
+    return output, weights
+
+
+# ---- Demo ----
+torch.manual_seed(0)
+B, T, d, d_k, d_v = 1, 5, 16, 8, 8
+
+X = torch.randn(B, T, d)
+W_Q = torch.randn(d, d_k) * d ** -0.5
+W_K = torch.randn(d, d_k) * d ** -0.5
+W_V = torch.randn(d, d_v) * d ** -0.5
+
+Q, K, V = X @ W_Q, X @ W_K, X @ W_V
+
+out, weights = attention(Q, K, V, causal=True)
+print("output shape :", out.shape)          # (1, 5, 8)
+print("weights shape:", weights.shape)      # (1, 5, 5)
+print("row sums (should all be 1.0):", weights.sum(dim=-1))
+print("causal mask respected (upper triangle ~0):")
+print(weights[0].round(decimals=3))
+
+# Cross-check against PyTorch's built-in fused implementation
+ref = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
+print("matches F.scaled_dot_product_attention:",
+      torch.allclose(out, ref, atol=1e-5))
+</code></pre>
+
+                <h3>PyTorch: Demonstrating the Scaling Effect Empirically</h3>
+                <pre><code># Empirically confirm Mathematics #2: raw dot-product score
+# variance grows linearly with d_k, and scaling by sqrt(d_k)
+# restores a constant variance regardless of dimension.
+
+import torch
+
+torch.manual_seed(0)
+
+for d_k in [8, 32, 128, 512, 2048]:
+    q = torch.randn(10000, d_k)   # many samples, unit-variance entries
+    k = torch.randn(10000, d_k)
+    raw_scores = (q * k).sum(dim=-1)               # dot product per row
+    scaled_scores = raw_scores / (d_k ** 0.5)
+
+    print(f"d_k={d_k:5d}  "
+          f"raw std={raw_scores.std():7.3f}  "
+          f"(predicted sqrt(d_k)={d_k**0.5:7.3f})  "
+          f"scaled std={scaled_scores.std():.3f}  (should stay ~1.0)")
+</code></pre>
+
+                <h3>PyTorch: A Reusable Attention Module</h3>
+                <pre><code># A minimal, general-purpose attention module: projects an input
+# into Q, K, V and applies scaled dot-product attention with an
+# optional causal mask. Chapter 6 specializes this to self-attention
+# (Q, K, V all from the SAME sequence); Chapter 7 splits it into
+# multiple heads.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class Attention(nn.Module):
+    def __init__(self, d_model: int, d_k: int, d_v: int):
+        super().__init__()
+        self.d_k = d_k
+        self.W_Q = nn.Linear(d_model, d_k, bias=False)
+        self.W_K = nn.Linear(d_model, d_k, bias=False)
+        self.W_V = nn.Linear(d_model, d_v, bias=False)
+
+    def forward(self, x_q, x_kv, causal: bool = False):
+        Q = self.W_Q(x_q)             # (B, T_q, d_k)
+        K = self.W_K(x_kv)            # (B, T_k, d_k)
+        V = self.W_V(x_kv)            # (B, T_k, d_v)
+
+        scores = Q @ K.transpose(-2, -1) / math.sqrt(self.d_k)
+
+        if causal:
+            T_q, T_k = scores.shape[-2], scores.shape[-1]
+            mask = torch.triu(torch.ones(T_q, T_k, dtype=torch.bool,
+                                          device=scores.device), diagonal=1)
+            scores = scores.masked_fill(mask, float("-inf"))
+
+        weights = F.softmax(scores, dim=-1)
+        return weights @ V, weights
+
+
+torch.manual_seed(0)
+attn = Attention(d_model=32, d_k=16, d_v=16)
+x = torch.randn(2, 6, 32)
+out, w = attn(x, x, causal=True)     # self-attention usage
+print("output:", out.shape)          # (2, 6, 16)
+print("weights:", w.shape)           # (2, 6, 6)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the formula for scaled dot-product attention?
+                        <ol type="a">
+                            <li>softmax(QK^T) V / sqrt(d_k)</li>
+                            <li>softmax(QK^T / sqrt(d_k)) V</li>
+                            <li>QK^T V / d_k</li>
+                            <li>softmax(Q + K) V</li>
+                        </ol>
+                    </li>
+                    <li>Why does the raw (unscaled) dot product QK^T grow in magnitude with d_k?
+                        <ol type="a">
+                            <li>It doesn't; magnitude is independent of d_k</li>
+                            <li>Its variance grows linearly with d_k under standard random initialization</li>
+                            <li>Softmax forces it to grow</li>
+                            <li>Because of the causal mask</li>
+                        </ol>
+                    </li>
+                    <li>What problem does large-magnitude softmax input cause?
+                        <ol type="a">
+                            <li>Faster training</li>
+                            <li>Softmax saturates toward one-hot, and gradients vanish</li>
+                            <li>The output becomes negative</li>
+                            <li>Nothing; it is harmless</li>
+                        </ol>
+                    </li>
+                    <li>What does the causal mask set forbidden score positions to, before softmax?
+                        <ol type="a">
+                            <li>Zero</li>
+                            <li>One</li>
+                            <li>Negative infinity</li>
+                            <li>The mean of the row</li>
+                        </ol>
+                    </li>
+                    <li>Attention output is always:
+                        <ol type="a">
+                            <li>Outside the range of the value vectors</li>
+                            <li>A convex combination of the value vectors</li>
+                            <li>Equal to the query vector</li>
+                            <li>Independent of the values</li>
+                        </ol>
+                    </li>
+                    <li>What does FlashAttention change about attention computation?
+                        <ol type="a">
+                            <li>The mathematical result (it's an approximation)</li>
+                            <li>Only the memory access pattern; the result is mathematically exact</li>
+                            <li>It removes the softmax</li>
+                            <li>It removes the causal mask</li>
+                        </ol>
+                    </li>
+                    <li>What is the computational complexity of attention with respect to sequence length T?
+                        <ol type="a">
+                            <li>O(T)</li>
+                            <li>O(T log T)</li>
+                            <li>O(T^2)</li>
+                            <li>O(1)</li>
+                        </ol>
+                    </li>
+                    <li>Why are Q, K, V computed with separate weight matrices instead of reusing the raw input directly?
+                        <ol type="a">
+                            <li>To save memory</li>
+                            <li>Because "search," "match," and "content to return" are different roles that benefit from independent learned projections</li>
+                            <li>PyTorch requires it</li>
+                            <li>To make training slower on purpose</li>
+                        </ol>
+                    </li>
+                    <li>What must also be masked, in addition to the causal mask, in batched training?
+                        <ol type="a">
+                            <li>Nothing else is needed</li>
+                            <li>Padding tokens, so real tokens never attend to them</li>
+                            <li>The first token always</li>
+                            <li>The embedding layer</li>
+                        </ol>
+                    </li>
+                    <li>Dividing scores by sqrt(d_k) (instead of d_k) is correct because:
+                        <ol type="a">
+                            <li>Variance of the dot product scales linearly in d_k, so dividing by sqrt(d_k) restores constant variance</li>
+                            <li>It is an arbitrary convention with no mathematical basis</li>
+                            <li>d_k is always 1</li>
+                            <li>It matches the vocabulary size</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(c), 5(b), 6(b), 7(c), 8(b), 9(b), 10(a)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement scaled dot-product attention without using any PyTorch built-in softmax (write your own numerically stable softmax) and verify it matches <code>F.softmax</code>.</li>
+                    <li>Empirically measure attention output variance with and without the sqrt(d_k) scaling for d_k in {8, 64, 512} and explain the trend.</li>
+                    <li>Implement padding-mask support in the <code>attention()</code> function from the chapter, combined with the causal mask, and verify padded positions receive exactly zero weight.</li>
+                    <li>Visualize (print as ASCII) the attention weight matrix for a small toy sequence and confirm the lower-triangular structure under causal masking.</li>
+                    <li>Benchmark wall-clock time of the naive attention implementation versus <code>F.scaled_dot_product_attention</code> at T=2048, and report the speedup.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a minimal 1-layer attention-only model (no feed-forward) for a toy copy task and observe why it plateaus, connecting the result to the convex-hull limitation from Mathematics #4.</li>
+                    <li>Implement both causal and bidirectional (encoder-style) attention in the same module with a flag, and compare their behavior on a masked-token-prediction toy task.</li>
+                    <li>Profile GPU memory usage of naive attention versus FlashAttention-style chunked computation at increasing sequence lengths, and plot the memory curve.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Write out the scaled dot-product attention formula and explain every term.</li>
+                    <li>Derive why the variance of a raw dot product of two random d_k-dimensional vectors is proportional to d_k.</li>
+                    <li>Explain, precisely, what softmax saturation does to gradients, and how that connects to the choice of scaling factor.</li>
+                    <li>What is the causal mask, where is it applied, and why must it be applied before softmax rather than after?</li>
+                    <li>Why is attention output guaranteed to lie in the convex hull of the value vectors, and what does that limit?</li>
+                    <li>What does FlashAttention change, and what does it explicitly not change?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A junior engineer removes the sqrt(d_k) scaling "to simplify the code." Predict the training symptoms you would observe.</li>
+                    <li>Your model trains to near-zero loss almost instantly on a next-token-prediction task, but generates garbage at inference. Diagnose the likely bug.</li>
+                    <li>You need to serve a model at 4x its trained context length. Which part of the architecture becomes the dominant cost, and why?</li>
+                    <li>Design a test that would catch a missing padding mask bug before it reaches production.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>You are serving a 100k-context-length model. What attention-specific engineering choices (kernel, memory layout, caching) would you prioritize, and why?</li>
+                    <li>Compare the memory/compute trade-offs of dense attention versus a sparse attention pattern for a document-length (50k token) use case.</li>
+                    <li>Design a batching strategy that minimizes wasted attention compute on padding for highly variable-length inputs.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Forgetting the sqrt(d_k) scaling</td><td>Softmax saturates for large d_k, killing gradients</td><td>Always scale scores by 1/sqrt(d_k) before softmax</td></tr>
+                        <tr><td>Applying the causal mask after softmax</td><td>Breaks the row-sums-to-one property and gradients</td><td>Add -infinity to forbidden scores BEFORE softmax</td></tr>
+                        <tr><td>Forgetting padding masks in batched training</td><td>Real tokens attend to filler, output depends on batch composition</td><td>Combine causal mask AND padding mask before softmax</td></tr>
+                        <tr><td>Using the same weight matrix for Q, K, and V</td><td>Removes the network's ability to learn distinct roles</td><td>Use three independent learned projections</td></tr>
+                        <tr><td>Computing softmax without subtracting the row max</td><td>exp() can overflow for large scores</td><td>Use a numerically stable softmax (subtract max first)</td></tr>
+                        <tr><td>Assuming attention output can extrapolate beyond the values</td><td>Output is a convex combination, bounded by the values' convex hull</td><td>Rely on feed-forward layers (Ch 8) to introduce new directions</td></tr>
+                        <tr><td>Believing FlashAttention is an approximation</td><td>It is a mathematically exact reformulation, only I/O pattern differs</td><td>Treat it as a drop-in exact replacement, not a lossy speedup</td></tr>
+                        <tr><td>Ignoring O(T^2) cost when scaling context length</td><td>Doubling T quadruples attention compute and memory</td><td>Budget compute/memory quadratically, consider sparse/linear variants for very long T</td></tr>
+                        <tr><td>Masking with a finite large negative number incorrectly cast to a low-precision dtype</td><td>Can overflow to -inf or wrap in fp16, corrupting softmax</td><td>Use the dtype's actual min value or torch's built-in masked_fill(-inf) carefully</td></tr>
+                        <tr><td>Confusing attention weights with learned parameters</td><td>Weights are computed per input, not stored as trainable parameters</td><td>Only W_Q, W_K, W_V are learned; the attention matrix A is a function of the input</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                  ATTENTION CHEAT SHEET                    │
+├─────────────────────────────────────────────────────────┤
+│  Attention(Q,K,V) = softmax( QK^T / sqrt(d_k) ) V         │
+│  Q = X W_Q, K = X W_K, V = X W_V   (learned projections)  │
+│  Var(raw QK^T) grows as d_k  -&gt;  scale by sqrt(d_k)        │
+│  Softmax saturates for large |score| -&gt; vanishing gradient│
+│  Causal mask: scores[i,j] = -inf for j &gt; i, BEFORE softmax│
+│  Output = convex combination of V rows (bounded, no       │
+│           extrapolation beyond values)                     │
+│  Cost: O(T^2) compute and memory in sequence length        │
+│  FlashAttention: same math, tiled I/O, no approximation    │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Attention Checklist</h3>
+                <ol>
+                    <li>Q, K, V computed via independent learned linear projections</li>
+                    <li>Scores scaled by 1/sqrt(d_k) before softmax</li>
+                    <li>Causal mask applied (decoder) as -infinity before softmax, not after</li>
+                    <li>Padding mask combined with causal mask where applicable</li>
+                    <li>Softmax implemented in a numerically stable way (subtract row max)</li>
+                    <li>Row sums of the attention matrix verified to equal 1</li>
+                    <li>O(T^2) cost budgeted for the target context length</li>
+                    <li>Fused/optimized kernel (e.g. FlashAttention) used in production</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - Positional Encoding</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Self Attention &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: GPT - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: GPT</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: GPT</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <div class="info-box">
+                <h4>Scope of This Chapter</h4>
+                <p>This chapter is about the <strong>papers</strong> — "Improving Language Understanding by Generative Pre-Training" (GPT-1), "Language Models are Unsupervised Multitask Learners" (GPT-2), and "Language Models are Few-Shot Learners" (GPT-3) — and the specific claims and experiments each one made. Part 8 (GPT Models) covers GPT-1 through GPT-4 as engineered systems: architecture details, training pipelines, inference, sampling and serving. Treat this chapter as "what the authors argued and showed," and Part 8 as "how the systems are built and run."</p>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Paper 1: GPT-1 — Generative Pre-Training as a Recipe</h3>
+                <p>Radford, Narasimhan, Salimans and Sutskever, <strong>"Improving Language Understanding by Generative Pre-Training"</strong>, OpenAI, 2018 (released as a technical report, not published with an arXiv identifier in the usual way — it circulated as an OpenAI blog post and PDF). Its contribution is a two-stage recipe: (1) pretrain a Transformer <em>decoder</em> (a stack of masked self-attention blocks, identical in shape to the decoder half of Chapter 1's architecture but without the cross-attention sublayer, since there is no encoder to attend to) on a large corpus of unlabeled text with a standard left-to-right language modeling objective; (2) fine-tune the same model, with a small task-specific input transformation and output layer, on each downstream supervised task individually. The paper's claim was that this generic recipe outperformed task-specific architectures across a range of NLP benchmarks (natural language inference, question answering, semantic similarity, classification) at the time.</p>
+
+                <h3>Paper 2: GPT-2 — Scale and Zero-Shot Transfer</h3>
+                <p>Radford, Wu, Child, Luan, Amodei and Sutskever, <strong>"Language Models are Unsupervised Multitask Learners"</strong>, OpenAI, 2019. Its central claim is stronger and more surprising than GPT-1's: a sufficiently large language model, trained only on the generic objective of predicting the next word on a large and diverse web-text corpus (WebText, built from outbound Reddit links with some curation), begins to perform many downstream tasks — summarization, translation, question answering — <strong>without any fine-tuning or task-specific training data at all</strong> ("zero-shot"), simply by being prompted with the task framed as natural text. The paper positions this as evidence that language modeling, at sufficient scale and data diversity, implicitly learns to perform many tasks because those tasks appear, in some form, within the training distribution.</p>
+
+                <h3>Paper 3: GPT-3 — Few-Shot In-Context Learning</h3>
+                <p>Brown, Mann, Ryder, Subbiah, Kaplan, Dhariwal, Neelakantan, Shyam, Sastry, Askell, et al. (a large author list — the GPT-3 paper has over 30 listed authors), <strong>"Language Models are Few-Shot Learners"</strong>, OpenAI, arXiv:2005.14165, 2020. Its claim: scaling the same decoder-only architecture up to 175 billion parameters produces a qualitative jump in <strong>in-context learning</strong> — the ability to perform a new task after seeing only a handful of input-output examples given directly in the prompt, with <strong>no gradient updates at all</strong>. The paper systematically studies zero-shot, one-shot, and few-shot performance as a function of model scale across dozens of benchmarks, and reports that few-shot performance improves smoothly and substantially with model size, in many cases approaching or matching prior fine-tuned state-of-the-art without any fine-tuning.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Across all three papers, the architecture barely changes — a Transformer decoder stack trained to predict the next token. What changes each time is <strong>scale</strong> (parameters, data, compute) and, as a consequence, <strong>what the model can do without task-specific training</strong>: GPT-1 needs fine-tuning per task; GPT-2 shows zero-shot transfer starts to emerge; GPT-3 shows few-shot in-context learning becomes strong enough to rival fine-tuned baselines on many tasks. The throughline is the field's clearest single case study for the idea that scale changes capability qualitatively, not just quantitatively.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Predicting the Next Word Teaches So Much</h3>
+                <p>To predict the next word of arbitrary internet text accurately, a model implicitly has to learn grammar (to produce fluent continuations), facts (to complete "The capital of France is ___"), reasoning patterns (to complete a worked arithmetic problem), and even task formats (to complete "English: hello. French: ___" correctly, having seen many such translation pairs in raw text). The GPT lineage's bet is that next-word prediction, at large enough scale over large enough data, is a strong enough training signal to acquire all of this indirectly — no explicit supervision for grammar, facts, or tasks is ever provided.</p>
+
+                <h3>From Fine-Tuning to Prompting</h3>
+                <p>GPT-1's fine-tuning step still requires labeled examples and a gradient-update pass per task — the pretrained model's job is to be a good initialization. GPT-2 and GPT-3's central intuition shift is that if the pretraining distribution is broad and large enough, many tasks are already implicitly "in there," and you can elicit the task by describing it in the input text itself (a <strong>prompt</strong>) rather than by updating weights. GPT-3's few-shot setting takes this further: a handful of input-output examples placed in the prompt act as a description of the task, read and used by the frozen model's forward pass alone — the "learning" happens in-context, at inference time, not via gradient descent.</p>
+
+                <div class="ascii-diagram">
+GPT-1:  pretrain (next-token) --&gt; fine-tune per task (labeled data, gradient updates)
+
+GPT-2:  pretrain (next-token, bigger + more diverse data)
+          --&gt; prompt with task description, zero examples --&gt; zero-shot output
+             (no gradient updates, no labeled data at inference time)
+
+GPT-3:  pretrain (next-token, 175B params, even more data)
+          --&gt; prompt with task description + a FEW examples --&gt; few-shot output
+             (still no gradient updates -- the examples live only in the prompt)
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>"Attention Is All You Need" provides the decoder block GPT will adopt (Chapter 1 of this part)</td></tr>
+                        <tr><td>Jun 2018</td><td>GPT-1: "Improving Language Understanding by Generative Pre-Training" (Radford et al., OpenAI) — 12-layer decoder-only Transformer, ~117M parameters, pretrained on the BooksCorpus, then fine-tuned per task</td></tr>
+                        <tr><td>Oct 2018</td><td>BERT (Devlin et al.) is released, directly responding to and outperforming GPT-1 on several benchmarks by using bidirectional attention (Chapter 2)</td></tr>
+                        <tr><td>Feb 2019</td><td>GPT-2: "Language Models are Unsupervised Multitask Learners" (Radford et al., OpenAI). Trained on WebText; released in stages, with OpenAI initially withholding the largest (1.5B parameter) checkpoint citing misuse concerns — a widely discussed early instance of a lab staging a model release for safety reasons</td></tr>
+                        <tr><td>Nov 2019</td><td>OpenAI releases the full 1.5B-parameter GPT-2 model after a staged release period</td></tr>
+                        <tr><td>May 2020</td><td>GPT-3: "Language Models are Few-Shot Learners" (Brown et al., OpenAI, arXiv:2005.14165) — 175B parameters, the paper that establishes in-context few-shot learning as a major research direction</td></tr>
+                        <tr><td>2020 onward</td><td>GPT-3 access via API (rather than open weights) becomes OpenAI's primary release model, a departure from GPT-1/GPT-2's open publication of weights; this shift is itself widely discussed in the field</td></tr>
+                        <tr><td>2022 onward</td><td>InstructGPT and ChatGPT apply instruction tuning and RLHF (Chapter 5 of this part) on top of GPT-3-class base models, and GPT-4 follows — covered as systems in Part 8, not in this chapter</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>GPT-2's staged release — withholding the full model for months while studying misuse — was one of the first times a major lab treated a language model's release itself as a safety decision rather than a purely engineering one. It set a precedent that later, larger releases would continue to reference.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Decoder-Only, Not Encoder-Decoder</h3>
+                <p>All three papers use only the decoder half of Chapter 1's architecture, and drop the cross-attention sublayer entirely since there is no separate encoder — each block is masked (causal) self-attention followed by a position-wise feed-forward network, with residual connections and layer normalization around each. This is the architectural family this handbook calls "decoder-only" throughout Part 7 and Part 8.</p>
+
+                <h3>What Changed Across the Three Papers, Concretely</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Aspect</th><th scope="col">GPT-1</th><th scope="col">GPT-2</th><th scope="col">GPT-3</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Parameters</td><td>~117M</td><td>up to 1.5B (largest of four released sizes)</td><td>175B (largest of eight sizes studied)</td></tr>
+                        <tr><td>Layers</td><td>12</td><td>up to 48</td><td>96</td></tr>
+                        <tr><td>Training data</td><td>BooksCorpus (~7,000 unpublished books)</td><td>WebText (~40GB of curated outbound Reddit links)</td><td>A mixture including a filtered Common Crawl, an expanded WebText, internet-based books corpora, and Wikipedia</td></tr>
+                        <tr><td>How tasks are solved</td><td>Supervised fine-tuning per task</td><td>Zero-shot prompting; no fine-tuning studied</td><td>Zero/one/few-shot prompting studied systematically; fine-tuning intentionally not used as the focus</td></tr>
+                        <tr><td>Task input format</td><td>Structured input transformation (task-specific delimiters) plus a linear+softmax head added on top</td><td>Natural language task description in the raw prompt, e.g. "TL;DR:" to elicit summarization</td><td>Natural language task description plus a handful of demonstrated input-output pairs, all as plain text in the prompt</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>GPT-2's "TL;DR:" Trick</h3>
+                <p>GPT-2's paper demonstrates zero-shot summarization by appending the literal string "TL;DR:" after an article and sampling a continuation — the model, having seen this pattern (a summary following "TL;DR:") many times in its training data, produces a plausible summary without ever being explicitly trained to summarize. This example is frequently cited as the clearest illustration of "the task is elicited by the prompt, not by training."</p>
+
+                <h3>GPT-3's Compute and Access Model</h3>
+                <p>The GPT-3 paper is explicit that training a 175B-parameter model represents a very large compute investment, and the paper includes an analysis of validation loss as a smooth function of compute, parameters, and data — consistent with the neural scaling-law literature that had emerged shortly before (Kaplan et al., 2020). Unlike GPT-1 and GPT-2, whose weights were published, GPT-3 was made available primarily through a hosted API — an engineering and access decision, not a claim made within the paper itself, but one that shaped how the research community could study and reproduce the paper's results.</p>
+
+                <h3>Byte-Pair Encoding Tokenization</h3>
+                <p>All three papers tokenize with a variant of byte-pair encoding (BPE): a subword vocabulary built by iteratively merging the most frequent adjacent symbol pairs in a training corpus, starting from individual bytes or characters. GPT-2's paper specifically describes operating BPE at the <strong>byte</strong> level rather than the Unicode-character level, which guarantees any input string — including unusual Unicode, typos, or code — can always be tokenized without an out-of-vocabulary symbol, at the cost of a larger base alphabet (256 byte values) before any merges are learned. This is a small but deliberate engineering choice the GPT-2 paper calls out explicitly, distinct from WordPiece (Chapter 2's BERT) which operates at the character/Unicode level and can still hit unknown-character cases in principle.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Shared Pretraining Objective</h3>
+                <p>All three GPT papers pretrain with the same functional form: maximize the likelihood of each token given all preceding tokens, i.e. minimize the negative log-likelihood (standard autoregressive language modeling loss):</p>
+
+                <div class="math">
+Given a corpus of tokens U = {u_1, u_2, ..., u_n}:
+
+L_1(U) = Σ_i  log P(u_i | u_{i-k}, ..., u_{i-1} ; θ)
+
+  k = context window size
+  θ = model parameters
+  Maximized via gradient ascent (equivalently, cross-entropy
+  loss minimized) using a decoder-only Transformer to model
+  the conditional distribution P(u_i | u_{&lt;i}).
+
+This is exactly the causal, autoregressive case of the decoder
+self-attention introduced in Chapter 1 -- position i can only
+attend to positions &lt;= i.
+                </div>
+
+                <h3>GPT-1's Fine-Tuning Objective</h3>
+                <p>GPT-1 fine-tunes with a supervised objective on the labeled task dataset, and the paper reports that mixing in the language-modeling loss as an auxiliary term during fine-tuning improves generalization and speeds convergence:</p>
+
+                <div class="math">
+L_2(C) = Σ_(x,y)  log P(y | x_1, ..., x_m)
+
+L_3(C) = L_2(C) + λ · L_1(C)
+
+  C = labeled fine-tuning dataset of (input, label) pairs
+  λ = weight on the auxiliary language-modeling loss
+  (the paper reports this combination outperforming L_2 alone)
+                </div>
+
+                <h3>Zero-Shot and Few-Shot as Conditional Generation, Not New Objectives</h3>
+                <p>A subtlety worth making explicit: GPT-2 and GPT-3 do not introduce a new training loss for zero/few-shot behavior. The model is trained with exactly the language-modeling objective <code>L_1</code> above, on more data, at larger scale. "Zero-shot" and "few-shot" describe how the <em>already-trained, frozen</em> model is used at inference time — the task examples (if any) simply become part of the conditioning context <code>u_{&lt;i}</code> that the model was always trained to condition on:</p>
+
+                <div class="math">
+Zero-shot:  P( answer | task_description, question )
+One-shot:   P( answer | task_description, example_1, question )
+Few-shot:   P( answer | task_description, example_1, ..., example_K, question )
+
+  All three use the SAME frozen θ and the SAME forward pass
+  mechanism as ordinary next-token prediction.
+  No gradient step is taken between "seeing" the examples and
+  producing the answer -- the model must extract the task's
+  pattern purely from attending over the examples in the prompt.
+                </div>
+
+                <h3>GPT-3's Empirical Scaling Trend</h3>
+                <p>The GPT-3 paper reports (Figure 1.2 of the paper) that few-shot accuracy on aggregate benchmarks increases roughly smoothly with the logarithm of model size, across the eight model sizes studied (from 125M to 175B parameters) — an empirical curve, not a proven law, but a striking and heavily cited one:</p>
+
+                <div class="math">
+aggregate few-shot accuracy  ≈  a + b · log(N)     (approximately, empirically)
+
+  N = number of non-embedding parameters
+  The paper is explicit this is an observed trend on their specific
+  benchmark suite, not a universal theorem; later work (scaling-law
+  papers, and later critiques of few-shot evaluation methodology)
+  refines and complicates this picture.
+                </div>
+
+                <h3>Perplexity: How the Papers Measure Raw Language-Modeling Quality</h3>
+                <p>Before any downstream task is considered, all three papers report perplexity — the standard intrinsic measure of how well a language model predicts held-out text, directly derived from the L_1 loss above:</p>
+
+                <div class="math">
+Perplexity(U) = exp( -(1/n) · Σ_i log P(u_i | u_&lt;i ; θ) )
+              = exp( average negative log-likelihood per token )
+
+Intuition: perplexity is the model's average "branching factor" --
+a perplexity of 20 means the model is, on average, as uncertain
+about the next token as if it were choosing uniformly among 20
+equally likely options. Lower is better; a perfect model achieves
+perplexity 1 on data it can predict with certainty.
+
+This is the metric GPT-2's zero-shot language-modeling results
+(Example 2 below) are reported in, distinct from the downstream
+task-accuracy metrics (BLEU, F1, exact-match) used elsewhere.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Decoder-Only Block (No Cross-Attention)</h3>
+                <div class="ascii-diagram">
+tokens (causal, left-context only)
+     │
+┌────▼────────────────┐
+│  Masked Self-Attn     │   x N layers (N = 12 / up to 48 / 96
+│  (causal mask)        │              for GPT-1 / GPT-2 / GPT-3)
+└────┬──────────────────┘
+   Add &amp; Norm
+┌────▼────────────────┐
+│  Feed-Forward          │
+└────┬──────────────────┘
+   Add &amp; Norm
+     │
+     ▼
+Linear + Softmax -&gt; next-token distribution
+
+No encoder. No cross-attention sublayer -- there is nothing
+external to attend to; the only context is the sequence itself.
+                </div>
+
+                <h3>2. Three Papers, Same Weights Used Three Different Ways</h3>
+                <div class="ascii-diagram">
+                    ┌─────────────────────────┐
+                    │  pretrained decoder-only │
+                    │  Transformer (frozen at  │
+                    │  inference in GPT-2/3)   │
+                    └────────────┬────────────┘
+             ┌───────────────────┼───────────────────┐
+             ▼                   ▼                    ▼
+    GPT-1: gradient        GPT-2: prompt         GPT-3: prompt with
+    update per task           only, zero            a few examples,
+    (fine-tuning)              examples               no gradient update
+    weights CHANGE            weights FROZEN         weights FROZEN
+                </div>
+
+                <h3>3. GPT-2's Zero-Shot Summarization Trick</h3>
+                <div class="ascii-diagram">
+Input text fed to the model:
+
+  "&lt;article text ... several paragraphs ...&gt;
+   TL;DR:"
+                              │
+                              ▼  model samples a continuation
+   "&lt;article text ...&gt;
+   TL;DR: &lt;model-generated summary appears here&gt;"
+
+No summarization label was ever given during training --
+the pattern "article + TL;DR: + summary" occurred naturally
+in the web-text training distribution.
+                </div>
+
+                <h3>4. Byte-Level BPE Tokenization</h3>
+                <div class="ascii-diagram">
+Raw text:   "unbelievable!"
+              │
+              ▼  encode to bytes (always succeeds, any input)
+bytes:      [117, 110, 98, 101, 108, 105, 101, 118, 97, 98, 108, 101, 33]
+              │
+              ▼  apply learned BPE merges (most frequent pairs first)
+subwords:   ["un", "believ", "able", "!"]
+              │
+              ▼  vocabulary lookup
+token ids:  [403, 12891, 540, 0]
+
+No &lt;unk&gt; token is ever needed -- worst case, a string falls
+back to individual bytes, which are always in the vocabulary.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: GPT-1's Reported Results</h3>
+                <p>The GPT-1 paper reports state-of-the-art results (at the time) on a range of the twelve tasks it evaluates, including natural language inference, question answering, semantic similarity, and text classification, generally outperforming task-specific architectures trained without generative pretraining — the paper's core evidence that the pretrain-then-fine-tune recipe transfers well across task types.</p>
+
+                <h3>Example 2: GPT-2's Zero-Shot Results — a Mixed Picture</h3>
+                <p>The GPT-2 paper reports that its largest model achieves state-of-the-art zero-shot results on several language modeling benchmarks it evaluates, and produces coherent zero-shot summaries, translations, and question answers well above chance. But the paper is candid that zero-shot GPT-2 does <em>not</em> match dedicated, fine-tuned, supervised systems on most tasks — for example, its zero-shot summarization quality trails dedicated summarization models by a wide margin on standard metrics. The paper's claim is about a capability existing and scaling with size, not about GPT-2 being competitive with specialized systems out of the box.</p>
+
+                <h3>Example 3: GPT-3's Few-Shot vs Fine-Tuned Comparison</h3>
+                <p>The GPT-3 paper reports that few-shot GPT-3 performs strongly on many benchmarks — on some, approaching or matching prior fine-tuned state-of-the-art systems — while on others (several reading-comprehension and natural-language-inference benchmarks are noted explicitly in the paper) few-shot GPT-3 lags well behind fine-tuned models. The paper is explicit that few-shot in-context learning is not a uniform replacement for fine-tuning across all tasks studied.</p>
+
+                <h3>Example 4: Arithmetic as an Emergent-Looking Capability</h3>
+                <p>The GPT-3 paper reports a striking result on simple few-shot arithmetic (e.g. two- and three-digit addition): accuracy is near zero for the smallest models tested and rises sharply for the largest, with the largest model achieving high accuracy on several arithmetic sub-tasks despite no explicit arithmetic training data being curated into the corpus. The paper is careful to note this cannot be fully disentangled from the possibility that some arithmetic examples appeared incidentally in the training data — an important caveat about interpreting capability results from an uncurated web-scale corpus.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Widely-Read Generalist Analogy</h3>
+                <p>GPT-1 is like someone who read broadly, then went to trade school for each specific job they wanted (fine-tuning). GPT-2 is the same reader who, having read even more broadly, can often improvise a decent attempt at a new job just from a one-line job description, no training required. GPT-3 is that reader shown a couple of worked examples of the new job before being asked to do it — still no formal training, just enough demonstration to infer the pattern.</p>
+
+                <h3>2. The Recipe-Card-in-the-Margin Analogy</h3>
+                <p>Few-shot prompting is like handing a competent cook a recipe card scribbled in the margin of the order ticket rather than sending them to culinary school. The cook (frozen model weights) doesn't learn anything permanently from the card — but reads it once and applies the pattern to the dish in front of them, right now.</p>
+
+                <h3>3. The Improv Actor Analogy</h3>
+                <p>Zero-shot prompting is like an improv actor handed a one-line scene description and asked to perform — no rehearsal, no script, just enough context to infer what's expected and produce something plausible on the spot, drawing entirely on accumulated general experience rather than task-specific training.</p>
+
+                <h3>4. The Apprentice-to-Journeyman-to-Master Analogy</h3>
+                <p>GPT-1 is an apprentice who must be walked through each new task's specific steps before performing it (fine-tuning). GPT-2 is a journeyman who, having handled a much wider range of jobs, can often figure out a new one from just a verbal description. GPT-3 is closer to a master craftsperson who, shown one or two examples of an unfamiliar technique, can generalize the pattern and apply it correctly on the very next piece of work — without ever formally training on that specific technique.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Minimal Decoder-Only Language Model (the Shared GPT-Family Skeleton)</h3>
+                <pre><code># Part 12, Chapter 3 - GPT papers
+# A minimal decoder-only Transformer, matching the shape used by
+# GPT-1/2/3 (causal self-attention + feed-forward, no encoder, no
+# cross-attention). This is deliberately tiny -- for the full
+# production-scale architecture and training pipeline, see Part 8.
+
+import torch
+import torch.nn as nn
+import math
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, d_model, num_heads):
+        super().__init__()
+        assert d_model % num_heads == 0
+        self.h, self.d_k = num_heads, d_model // num_heads
+        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.out = nn.Linear(d_model, d_model, bias=False)
+
+    def forward(self, x):
+        B, T, D = x.shape
+        q, k, v = self.qkv(x).chunk(3, dim=-1)
+        q = q.view(B, T, self.h, self.d_k).transpose(1, 2)
+        k = k.view(B, T, self.h, self.d_k).transpose(1, 2)
+        v = v.view(B, T, self.h, self.d_k).transpose(1, 2)
+
+        scores = q @ k.transpose(-2, -1) / math.sqrt(self.d_k)
+        causal_mask = torch.tril(torch.ones(T, T, device=x.device, dtype=torch.bool))
+        scores = scores.masked_fill(~causal_mask, float("-inf"))
+        weights = torch.softmax(scores, dim=-1)
+        out = (weights @ v).transpose(1, 2).contiguous().view(B, T, D)
+        return self.out(out)
+
+
+class GPTBlock(nn.Module):
+    """Decoder-only block: causal self-attn + feed-forward, pre-norm."""
+    def __init__(self, d_model, num_heads, d_ff):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(d_model)
+        self.attn = CausalSelfAttention(d_model, num_heads)
+        self.ln2 = nn.LayerNorm(d_model)
+        self.ff = nn.Sequential(nn.Linear(d_model, d_ff), nn.GELU(),
+                                 nn.Linear(d_ff, d_model))
+
+    def forward(self, x):
+        x = x + self.attn(self.ln1(x))    # residual around attention
+        x = x + self.ff(self.ln2(x))      # residual around feed-forward
+        return x
+
+
+class TinyGPT(nn.Module):
+    def __init__(self, vocab_size, d_model, num_heads, d_ff, num_layers, max_len):
+        super().__init__()
+        self.token_embed = nn.Embedding(vocab_size, d_model)
+        self.pos_embed = nn.Embedding(max_len, d_model)   # learned, GPT-style
+        self.blocks = nn.ModuleList(
+            [GPTBlock(d_model, num_heads, d_ff) for _ in range(num_layers)])
+        self.ln_f = nn.LayerNorm(d_model)
+        self.head = nn.Linear(d_model, vocab_size, bias=False)
+        self.head.weight = self.token_embed.weight   # weight tying
+
+    def forward(self, ids):
+        B, T = ids.shape
+        pos = torch.arange(T, device=ids.device).unsqueeze(0)
+        x = self.token_embed(ids) + self.pos_embed(pos)
+        for block in self.blocks:
+            x = block(x)
+        x = self.ln_f(x)
+        return self.head(x)                           # (B, T, vocab_size)
+
+
+# --- demo: forward pass and the shared L_1 objective ---
+torch.manual_seed(0)
+V, D, H, FF, L, MAXLEN = 500, 64, 4, 256, 2, 32
+model = TinyGPT(V, D, H, FF, L, MAXLEN)
+
+ids = torch.randint(0, V, (2, 16))
+logits = model(ids)
+print("logits shape:", logits.shape)                  # (2, 16, 500)
+
+# Autoregressive LM loss L_1: predict token t+1 from tokens &lt;= t
+targets = torch.roll(ids, shifts=-1, dims=1)           # shift left
+loss = nn.functional.cross_entropy(
+    logits[:, :-1, :].reshape(-1, V), targets[:, :-1].reshape(-1))
+print("next-token loss:", loss.item())
+</code></pre>
+
+                <h3>Zero-Shot and Few-Shot Prompting Against the Same Frozen Model</h3>
+                <pre><code># Part 12, Chapter 3 - Illustrating the GPT-2/GPT-3 papers' central
+# engineering point: zero-shot and few-shot use the SAME frozen model
+# and the SAME generation procedure; only the prompt text changes.
+# (Real sampling covered in depth in Part 8, Chapter 8.)
+
+import torch
+
+@torch.no_grad()
+def greedy_generate(model, ids, max_new_tokens):
+    """Simplest possible decoding loop: always pick the argmax next token."""
+    for _ in range(max_new_tokens):
+        logits = model(ids)                     # (B, T, V)
+        next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
+        ids = torch.cat([ids, next_token], dim=1)
+    return ids
+
+# Toy "tokenizer": map words to ids for a tiny illustrative vocabulary
+vocab = {"task:": 0, "translate": 1, "cat": 2, "-&gt;": 3, "chat": 4,
+         "dog": 5, "chien": 6, "PAD": 7}
+inv_vocab = {v: k for k, v in vocab.items()}
+
+def encode(words):
+    return torch.tensor([[vocab[w] for w in words]])
+
+# Zero-shot prompt: task description only, no worked examples
+zero_shot_prompt = encode(["task:", "translate", "cat", "-&gt;"])
+
+# Few-shot prompt: task description + one worked example, then the query
+few_shot_prompt = encode(["task:", "translate", "dog", "-&gt;", "chien",
+                           "cat", "-&gt;"])
+
+model = TinyGPT(len(vocab), D, H, FF, L, MAXLEN)   # untrained, illustrative only
+
+zs_out = greedy_generate(model, zero_shot_prompt, max_new_tokens=1)
+fs_out = greedy_generate(model, few_shot_prompt, max_new_tokens=1)
+
+print("zero-shot completion id:", zs_out[0, -1].item())
+print("few-shot completion id:", fs_out[0, -1].item())
+print("NOTE: same untrained weights and same generation loop were used")
+print("for both -- only the prompt differed, exactly as GPT-2/3 describe.")
+</code></pre>
+
+                <h3>Computing Perplexity on Held-Out Text</h3>
+                <pre><code># Part 12, Chapter 3 - implementing the perplexity metric from the
+# Mathematics section: exp(average negative log-likelihood per token).
+# This is the intrinsic language-modeling metric all three papers
+# report before any downstream task is considered.
+
+import torch
+import torch.nn.functional as F
+
+@torch.no_grad()
+def perplexity(model, ids):
+    """
+    ids: (B, T) token ids of held-out text.
+    Returns: scalar perplexity, averaged over all predicted positions.
+    """
+    logits = model(ids)                                 # (B, T, V)
+    # Predict token t+1 from tokens &lt;= t, exactly as in training
+    pred_logits = logits[:, :-1, :]                       # (B, T-1, V)
+    targets = ids[:, 1:]                                   # (B, T-1)
+
+    log_probs = F.log_softmax(pred_logits, dim=-1)
+    token_log_probs = log_probs.gather(
+        -1, targets.unsqueeze(-1)).squeeze(-1)             # (B, T-1)
+
+    avg_neg_log_likelihood = -token_log_probs.mean()
+    return torch.exp(avg_neg_log_likelihood).item()
+
+
+# --- demo: compare an untrained model's perplexity to a trained one ---
+torch.manual_seed(0)
+V, D, H, FF, L, MAXLEN = 200, 32, 2, 128, 2, 32
+model = TinyGPT(V, D, H, FF, L, MAXLEN)
+
+held_out = torch.randint(0, V, (4, 20))
+print("untrained model perplexity:", round(perplexity(model, held_out), 2))
+# For an untrained model on random tokens, perplexity should be close
+# to the vocabulary size V (uniform-guessing baseline) -- a sanity
+# check worth running on any new perplexity implementation.
+print("vocabulary size (uniform-guess baseline):", V)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does the GPT-1 paper add on top of pretraining for each downstream task?
+                        <ol type="a">
+                            <li>Nothing — zero-shot only</li>
+                            <li>Supervised fine-tuning with a small task-specific head</li>
+                            <li>A separate encoder</li>
+                            <li>Reinforcement learning from human feedback</li>
+                        </ol>
+                    </li>
+                    <li>GPT-2's central claim is that a language model trained only to predict the next word can:
+                        <ol type="a">
+                            <li>Only perform the exact task it was fine-tuned for</li>
+                            <li>Perform many tasks zero-shot, without fine-tuning, when prompted appropriately</li>
+                            <li>Only translate between languages</li>
+                            <li>Never generalize beyond its training data</li>
+                        </ol>
+                    </li>
+                    <li>What is the key new capability GPT-3's paper studies and demonstrates at scale?
+                        <ol type="a">
+                            <li>Bidirectional attention</li>
+                            <li>Few-shot in-context learning with no gradient updates</li>
+                            <li>Convolutional feature extraction</li>
+                            <li>Masked language modeling</li>
+                        </ol>
+                    </li>
+                    <li>What architectural component do all three GPT papers use, that BERT does not?
+                        <ol type="a">
+                            <li>Layer normalization</li>
+                            <li>A causal (masked) self-attention mask</li>
+                            <li>Positional encoding</li>
+                            <li>Residual connections</li>
+                        </ol>
+                    </li>
+                    <li>In GPT-3's few-shot setting, what happens to the model's weights when given example input-output pairs in the prompt?
+                        <ol type="a">
+                            <li>They are updated via a few gradient steps</li>
+                            <li>They remain frozen; the examples are just additional input tokens</li>
+                            <li>Only the output head is updated</li>
+                            <li>The entire model is retrained from scratch</li>
+                        </ol>
+                    </li>
+                    <li>GPT-2's "TL;DR:" example illustrates:
+                        <ol type="a">
+                            <li>A dedicated summarization training objective</li>
+                            <li>Zero-shot task elicitation from a pattern present in training data</li>
+                            <li>A fine-tuning procedure</li>
+                            <li>A bug in the tokenizer</li>
+                        </ol>
+                    </li>
+                    <li>According to the GPT-3 paper itself, how does few-shot GPT-3 compare to fine-tuned state-of-the-art models across all benchmarks studied?
+                        <ol type="a">
+                            <li>It always exceeds fine-tuned state-of-the-art</li>
+                            <li>It performs well on many benchmarks but notably lags on some, per the paper's own results</li>
+                            <li>It never comes close on any benchmark</li>
+                            <li>The paper does not compare against fine-tuned baselines</li>
+                        </ol>
+                    </li>
+                    <li>Which paper introduced staged/delayed release of model weights, citing misuse concerns?
+                        <ol type="a">
+                            <li>GPT-1</li>
+                            <li>GPT-2</li>
+                            <li>GPT-3</li>
+                            <li>None of the three</li>
+                        </ol>
+                    </li>
+                    <li>What loss function is used for pretraining in all three GPT papers?
+                        <ol type="a">
+                            <li>Masked language modeling loss</li>
+                            <li>Contrastive loss</li>
+                            <li>Autoregressive next-token cross-entropy loss</li>
+                            <li>Next-sentence-prediction loss</li>
+                        </ol>
+                    </li>
+                    <li>This chapter covers the GPT papers' claims. Where does this handbook cover GPT-1 through GPT-4 as engineered systems (training pipeline, inference, sampling)?
+                        <ol type="a">
+                            <li>Part 7</li>
+                            <li>Part 8</li>
+                            <li>Part 9</li>
+                            <li>Nowhere else</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>TinyGPT</code> with weight tying verification: assert that <code>model.head.weight</code> and <code>model.token_embed.weight</code> are the same tensor object, and explain why the GPT-2 paper's use of weight tying reduces parameter count.</li>
+                    <li>Train <code>TinyGPT</code> on a small repeated toy corpus (e.g. a fixed set of arithmetic strings like "2+2=4") and test whether it can complete "2+2=" correctly zero-shot after training only on next-token prediction, never on an explicit "answer the equation" objective.</li>
+                    <li>Implement one-shot and few-shot prompt construction as a function that takes a list of (input, output) example pairs and a query, and returns the concatenated token sequence.</li>
+                    <li>Modify the greedy decoding loop to implement simple temperature sampling and compare zero-shot completions across temperature 0.1 vs 1.5 on the toy model.</li>
+                    <li>Measure how loss on a held-out toy set changes as you scale <code>d_model</code> and <code>num_layers</code> for <code>TinyGPT</code>, and plot (or tabulate) loss against parameter count — a toy version of a scaling-law study.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Using a small pretrained GPT-family model (via a library), reproduce a miniature version of GPT-2's zero-shot "TL;DR:" summarization demo on a handful of news articles and qualitatively assess the outputs.</li>
+                    <li>Design and run a small few-shot benchmark (e.g. 5 arithmetic or classification tasks) against a pretrained model at two different sizes, and report whether few-shot accuracy improves with model size, as GPT-3's paper found.</li>
+                    <li>Compare GPT-1-style fine-tuning versus few-shot prompting for one downstream classification task using a small pretrained model, and report the accuracy and effort trade-off.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What architectural difference distinguishes the GPT family (decoder-only) from BERT (encoder-only), and how does that shape what each is trained to do?</li>
+                    <li>Explain the difference between fine-tuning (GPT-1), zero-shot prompting (GPT-2), and few-shot in-context learning (GPT-3) in terms of what changes: the weights, the prompt, or both.</li>
+                    <li>Why does the GPT-2 paper treat "TL;DR:" as evidence of emergent task capability rather than an explicitly trained skill?</li>
+                    <li>What is the pretraining loss function shared by all three GPT papers, and how does causal masking make it well-defined?</li>
+                    <li>According to the GPT-3 paper's own results, is few-shot in-context learning a strict improvement over fine-tuning? Cite specific evidence for your answer.</li>
+                    <li>What does weight tying mean in the GPT architecture, and why does it matter more as vocabulary size grows?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A stakeholder claims "GPT-2 proved that language models don't need fine-tuning anymore." How would you correct this using the paper's own reported results?</li>
+                    <li>You want to evaluate whether a new model exhibits GPT-3-style few-shot learning. Design an experiment, referencing the zero/one/few-shot comparison methodology the GPT-3 paper uses.</li>
+                    <li>Your few-shot prompt performs worse than a zero-shot prompt on the same task. What in the GPT-3 paper's findings would help you reason about why that might happen?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Contrast the engineering implications of GPT-1/GPT-2's open weight releases versus GPT-3's API-first access model, for a team building on top of these models.</li>
+                    <li>Design an evaluation harness that can score a model in zero-shot, one-shot, and few-shot modes across a benchmark suite, matching the methodology described in the GPT-3 paper.</li>
+                    <li>How would you decide, for a new internal NLP task, whether to fine-tune a smaller model or use few-shot prompting with a much larger one — referencing the trade-offs surfaced by these three papers?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Treating "GPT" as one paper with one set of claims</td><td>GPT-1, GPT-2, and GPT-3 are three separate papers with distinct, increasingly strong claims</td><td>Name the specific paper when citing a claim (fine-tuning vs zero-shot vs few-shot)</td></tr>
+                        <tr><td>Claiming GPT-2 "proved" zero-shot beats fine-tuning</td><td>The paper reports zero-shot GPT-2 trailing dedicated fine-tuned systems on most tasks it studies</td><td>State the paper's actual, more modest claim: zero-shot capability exists and scales with size</td></tr>
+                        <tr><td>Believing few-shot prompting updates the model's weights</td><td>GPT-3's few-shot setting performs no gradient updates; the examples are only extra input tokens</td><td>Describe few-shot learning as in-context, using the frozen forward pass only</td></tr>
+                        <tr><td>Confusing this chapter's paper claims with Part 8's systems coverage (RLHF, product-level ChatGPT behavior, etc.)</td><td>InstructGPT, RLHF, and ChatGPT are separate later developments layered on top of GPT-3-class base models</td><td>Keep "what the base-model paper claims" separate from "what a fine-tuned product does" (see Chapter 5, RLHF)</td></tr>
+                        <tr><td>Assuming the GPT-3 scaling trend is a proven mathematical law</td><td>The paper presents it as an observed empirical trend on its specific benchmark suite</td><td>Describe it as an empirical finding, and note later work refines/complicates the picture</td></tr>
+                        <tr><td>Assuming decoder-only models can't use bidirectional context at all</td><td>Only self-attention within one forward pass is causal; the model can still be given full context up front as a prompt (it just cannot attend forward from any generated position)</td><td>Be precise: causal masking restricts what a token can attend to among tokens generated so far, not what context can be provided</td></tr>
+                        <tr><td>Citing exact parameter/data figures for GPT-2's intermediate model sizes from memory with false precision</td><td>Several exact figures (dataset filtering details, some intermediate size specifics) vary across public descriptions</td><td>State the range/order of magnitude confidently, verify exact figures against the paper before quoting them precisely</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                     GPT PAPERS — CHEAT SHEET                   │
+├─────────────────────────────────────────────────────────────┤
+│  GPT-1 (2018): Radford et al. Decoder-only Transformer.        │
+│    Pretrain (next-token) -&gt; supervised FINE-TUNE per task      │
+│  GPT-2 (2019): Radford et al. Bigger + WebText.                │
+│    Claim: ZERO-SHOT task transfer emerges from scale           │
+│    ("TL;DR:" summarization trick; frozen weights)              │
+│  GPT-3 (2020): Brown et al., arXiv:2005.14165. 175B params.    │
+│    Claim: FEW-SHOT in-context learning, no gradient updates,   │
+│    improves smoothly with scale (paper's own reported trend)   │
+│  Shared: causal self-attention decoder, L_1 next-token loss    │
+│  Not shared: how each paper says the pretrained model should   │
+│    be adapted to a new task (fine-tune / zero-shot / few-shot) │
+│  This chapter = the papers' claims. Part 8 = the systems.      │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can name each paper's exact title and what specifically changed relative to the previous one</li>
+                    <li>Can explain the shared L_1 autoregressive loss and why it needs no labels</li>
+                    <li>Can distinguish fine-tuning, zero-shot, and few-shot precisely by what happens to the weights</li>
+                    <li>Can cite GPT-3's own caveat: few-shot does not universally beat fine-tuning across all benchmarks studied</li>
+                    <li>Knows GPT-2's staged release is a historical/access fact, not a claim within the paper's science</li>
+                    <li>Knows to route "how is GPT-4 actually built and served" questions to Part 8, not this chapter</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - BERT</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - LoRA &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

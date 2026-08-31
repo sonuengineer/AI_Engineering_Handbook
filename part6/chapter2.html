@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 2: AlexNet - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 6: ImageNet Story</h3>
                 <ul>
@@ -78,7 +81,7 @@
                     <li><strong>Data Augmentation:</strong> Random crops, horizontal flips, PCA color jittering - effectively dataset बढ़ाया</li>
                     <li><strong>GPU Training:</strong> 2 GTX 580 GPUs पर parallel training - 60M parameters train करना possible बनाया</li>
                     <li><strong>LRN (Local Response Normalization):</strong> Lateral inhibition mimic करना - कुछ improvement दिया</li>
-                    <li><strong>Overlapping Pooling:</strong> Stride < pool size - spatial information बेहतर preserve किया</li>
+                    <li><strong>Overlapping Pooling:</strong> Stride &lt; pool size - spatial information बेहतर preserve किया</li>
                 </ol>
             </section>
 
@@ -91,7 +94,7 @@
                 
                 <p>सोचिए: पहले आप एक बच्चे को बताते थे "बिल्ली के कान नुकीले होते हैं, पूंछ लंबी होती है" (hand-crafted features)। AlexNet ने बच्चे को बस हजारों बिल्लियों की फोटो दिखाईं और बच्चे ने खुद सीख लिया कि बिल्ली कैसी दिखती है (learned features)।</p>
 
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 Traditional CV Pipeline:          AlexNet Pipeline:
 ┌─────────────────────┐           ┌─────────────────────┐
 │   Image             │           │   Image             │
@@ -119,8 +122,8 @@ Traditional CV Pipeline:          AlexNet Pipeline:
                 <table>
                     <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>Event</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Event</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -175,7 +178,7 @@ Traditional CV Pipeline:          AlexNet Pipeline:
                 <h2>Engineering</h2>
 
                 <h3>AlexNet Architecture Details</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 AlexNet Architecture (60M parameters):
 ┌────────────────────────────────────────────────────────────────────┐
 │ INPUT: 224×224×3 (actually 227×227×3 due to padding)              │
@@ -211,7 +214,7 @@ AlexNet Architecture (60M parameters):
                 <h3>Two-GPU Parallel Training</h3>
                 <p>AlexNet को 2 GTX 580 GPUs (प्रत्येक 3GB VRAM) पर train किया गया था। Model इतना बड़ा था कि single GPU में fit नहीं होता था।</p>
                 
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 Two-GPU Split (Model Parallelism):
 ┌─────────────────────────────────────────────────────────────┐
 │                     GPU 0                                   │
@@ -245,11 +248,11 @@ Two-GPU Split (Model Parallelism):
 
                 <h3>ReLU Activation Function</h3>
                 <p>AlexNet ने ReLU (Rectified Linear Unit) popularize किया:</p>
-                <div class="math>
+                <div class="math">
 f(x) = max(0, x)
 
 Derivative:
-f'(x) = 1 if x > 0
+f'(x) = 1 if x &gt; 0
 f'(x) = 0 if x ≤ 0
                 </div>
                 
@@ -263,7 +266,7 @@ f'(x) = 0 if x ≤ 0
 
                 <h3>Local Response Normalization (LRN)</h3>
                 <p>Lateral inhibition in biological neurons से inspired:</p>
-                <div class="math>
+                <div class="math">
 b_{x,y}^i = a_{x,y}^i / (k + α Σ_{j=max(0,i-n/2)}^{min(N-1,i+n/2)} (a_{x,y}^j)^2 )^β
 
 Where:
@@ -276,7 +279,7 @@ k, α, β = hyperparameters (k=2, α=10⁻⁴, β=0.75)
 
                 <h3>Dropout</h3>
                 <p>Training के दौरान randomly neurons को zero कर देना:</p>
-                <div class="math>
+                <div class="math">
 During training:
 y = x * m / (1-p)  where m ~ Bernoulli(1-p)
 
@@ -287,8 +290,8 @@ y = x  (no dropout, but weights scaled by 1-p)
 
                 <h3>Overlapping Pooling</h3>
                 <p>Traditional: stride = pool size (non-overlapping)</p>
-                <p>AlexNet: stride < pool size (overlapping)</p>
-                <div class="ascii-diagram>
+                <p>AlexNet: stride &lt; pool size (overlapping)</p>
+                <div class="ascii-diagram">
 Non-overlapping (stride=3, pool=3):    Overlapping (stride=2, pool=3):
 ┌───┬───┬───┐                          ┌───┬───┬───┐
 │███│   │   │                          │███│███│   │
@@ -305,9 +308,9 @@ Output: 3×3                            Output: 4×4 (more spatial info)
                 <table>
                     <thead>
                         <tr>
-                            <th>Layer</th>
-                            <th>Parameters</th>
-                            <th>%</th>
+                            <th scope="col">Layer</th>
+                            <th scope="col">Parameters</th>
+                            <th scope="col">%</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -367,7 +370,7 @@ Output: 3×3                            Output: 4×4 (more spatial info)
                 <h2>Visual Explanations (ASCII Diagrams)</h2>
 
                 <h3>1. Learned Filters Visualization (CONV1)</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 CONV1 Learned Filters (96 filters, 11×11×3):
 ┌─────────────────────────────────────────────────────────────┐
 │  Gabor-like filters (edges at different orientations)       │
@@ -384,7 +387,7 @@ CONV1 Learned Filters (96 filters, 11×11×3):
                 </div>
 
                 <h3>2. Feature Hierarchy</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 Layer-by-Layer Feature Evolution:
 ┌─────────────────────────────────────────────────────────────┐
 │ CONV1 (11×11, stride 4): Edges, colors, simple gradients   │
@@ -408,7 +411,7 @@ Layer-by-Layer Feature Evolution:
                 </div>
 
                 <h3>3. Training Curve Comparison</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 Training Error (Top-1) over Epochs:
 Error %
  40 ┤╲ Traditional (Sigmoid)
@@ -430,7 +433,7 @@ Error %
 
                 <h3>Example 1: Computing AlexNet Output Dimensions</h3>
                 <p>Input: 227×227×3 (paper says 224×224 but padding makes it 227×227)</p>
-                <div class="math>
+                <div class="math">
 CONV1: (227 - 11)/4 + 1 = 55  →  55×55×96
 POOL1: (55 - 3)/2 + 1 = 27    →  27×27×96
 
@@ -449,7 +452,7 @@ FC8: 4096 → 1000
 
                 <h3>Example 2: PCA Color Jittering</h3>
                 <p>ImageNet पर PCA करके eigenvalues/eigenvectors compute किए:</p>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 ImageNet PCA (on RGB pixels):
 Eigenvalues:  λ₁=0.2175, λ₂=0.0188, λ₃=0.0045
 Eigenvectors: v₁, v₂, v₃ (3×3 matrix)
@@ -487,7 +490,7 @@ Effect: Natural color variations (lighting changes)
                     <li>CONV3: Part manufacturing (eyes, wheels)</li>
                     <li>CONV4: Sub-assembly (faces, car bodies)</li>
                     <li>CONV5: Final assembly (complete objects)</li>
-                    <li>FC6/FC7: Quality control & classification</li>
+                    <li>FC6/FC7: Quality control &amp; classification</li>
                     <li>FC8: Final label assignment</li>
                 </ul>
 
@@ -504,7 +507,7 @@ Effect: Natural color variations (lighting changes)
 
                 <h3>3. The Two-Brain Analogy (Dual GPU)</h3>
                 <p>AlexNet का two-GPU design दो hemispheres की तरह है:</p>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 Left Brain (GPU 0)          Right Brain (GPU 1)
 ┌─────────────────┐         ┌─────────────────┐
 │ CONV1 (48 filt) │         │ CONV1 (48 filt) │
@@ -625,11 +628,11 @@ def print_model_summary(model, input_size=(1, 3, 227, 227)):
             params = sum(p.numel() for p in module.parameters())
             print(f"{module.__class__.__name__:20s} | "
                   f"Out: {tuple(output.shape):20s} | "
-                  f"Params: {params:>12,}")
+                  f"Params: {params:&gt;12,}")
         else:
             print(f"{module.__class__.__name__:20s} | "
                   f"Out: {tuple(output.shape):20s} | "
-                  f"Params: {'0':>12s}")
+                  f"Params: {'0':&gt;12s}")
     
     # Register hooks
     hooks = []
@@ -648,8 +651,8 @@ def print_model_summary(model, input_size=(1, 3, 227, 227)):
     
     total, trainable = count_parameters(model)
     print("-" * 70)
-    print(f"{'Total Parameters:':30s} {total:>12,}")
-    print(f"{'Trainable Parameters:':30s} {trainable:>12,}")
+    print(f"{'Total Parameters:':30s} {total:&gt;12,}")
+    print(f"{'Trainable Parameters:':30s} {trainable:&gt;12,}")
     print("=" * 70)
 
 
@@ -885,7 +888,7 @@ def main():
               f"Val Loss: {val_loss:.4f} | Val@1: {val_top1:.2f}% | Val@5: {val_top5:.2f}%")
         
         # Save best model
-        if val_top1 > best_top1:
+        if val_top1 &gt; best_top1:
             best_top1 = val_top1
             torch.save({
                 'epoch': epoch,
@@ -1074,9 +1077,9 @@ if __name__ == "__main__":
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1140,7 +1143,7 @@ if __name__ == "__main__":
                 <h2>Revision Notes</h2>
 
                 <h3>Quick Summary</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 ┌─────────────────────────────────────────────────────────────┐
 │                      ALEXNET KEY POINTS                       │
 ├─────────────────────────────────────────────────────────────┤
@@ -1156,7 +1159,7 @@ if __name__ == "__main__":
                 </div>
 
                 <h3>Architecture Specs</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 ALEXNET LAYER-BY-LAYER:
 ========================
 Layer    Type         Kernel  Stride  Pad  Out Size      Params
@@ -1179,7 +1182,7 @@ TOTAL: ~62.4M parameters (97.7% in FC layers)
                 </div>
 
                 <h3>Training Hyperparameters</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 HYPERPARAMETERS:
 ================
 Batch Size:      128 (per GPU, 256 total)
@@ -1206,7 +1209,7 @@ Test Aug:        10-crop (5 crops × 2 flips)
                 </ol>
 
                 <h3>One-Page Cheat Sheet</h3>
-                <div class="ascii-diagram>
+                <div class="ascii-diagram">
 ALEXNET CHEAT SHEET
 ===================
 
@@ -1242,13 +1245,13 @@ Time: ~6 days on 2×GTX 580
 
 MODERN IMPROVEMENTS:
 --------------------
-• BatchNorm > LRN
-• GlobalAvgPool + 1FC > 3FC (massive param reduction)
+• BatchNorm &gt; LRN
+• GlobalAvgPool + 1FC &gt; 3FC (massive param reduction)
 • 224×224 standard input
 • Better augmentation (RandAugment, Mixup)
 • Cosine LR schedule
 • Mixed precision
-• Data parallelism (DDP) > Model parallelism
+• Data parallelism (DDP) &gt; Model parallelism
 
 PARAMETER BREAKDOWN:
 --------------------
@@ -1270,7 +1273,7 @@ FC8: Class probabilities
 
             <!-- Navigation Links -->
             <div class="nav-links">
-                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Why ImageNet Changed AI</a>
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Why ImageNet changed AI</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>
                 <a href="chapter3.html" class="next">Next: Chapter 3 - CNN Revolution &raquo;</a>
             </div>

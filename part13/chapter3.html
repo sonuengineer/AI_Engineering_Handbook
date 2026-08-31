@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: 50 Advanced Projects - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part13">Part 13 &middot; Projects</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: 50 Advanced Projects</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 13: Projects</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: 50 Beginner Projects</a></li>
+                    <li><a href="chapter2.html">Chapter 2: 50 Intermediate Projects</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: 50 Advanced Projects</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: 50 Advanced Projects</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What Changes at Advanced Scale</h3>
+                <p>Chapter 2's projects composed a handful of well-built components correctly. Advanced projects require you to <strong>build a component that does not exist as a library call</strong> — a custom CUDA kernel, a from-scratch pretraining run, a multi-tenant serving system with its own scheduling logic. The theoretical shift is from "compose existing primitives correctly" to "the primitive itself is the deliverable," which means the failure surface expands to include numerical stability, hardware utilization, and distributed coordination — problems that simply do not exist at single-GPU, single-process scale.</p>
+
+                <h3>Scoping a Weeks-Long Project</h3>
+                <p>The same scoping funnel applies, but the MVP step now needs a <strong>toy-scale proof of correctness before any scale-up</strong>. Nobody debugs a distributed training bug at 64 GPUs — you debug it at 2, on a tiny model, where you can single-step through the code and check gradients by hand. Every advanced project below should be built at the smallest scale that still exercises the real mechanism, then scaled up only once correctness is verified.</p>
+
+                <div class="ascii-diagram">
+┌────────────────┐    ┌────────────────┐    ┌────────────────┐    ┌────────────────┐
+│  1. CORRECTNESS│    │  2. SINGLE-GPU │    │  3. MULTI-GPU  │    │  4. SCALE /     │
+│  AT TOY SCALE  │───►│  BASELINE      │───►│  / DISTRIBUTED │───►│  PRODUCTIONIZE  │
+│  (tiny model,  │    │  (does it match│    │  (does it match│    │  (does it hold  │
+│  tiny data,    │    │  the toy-scale │    │  the single-GPU│    │  up under real  │
+│  single process│    │  result within │    │  result within │    │  load/scale?)   │
+│  step-through) │    │  numerical     │    │  numerical     │    │                 │
+│                │    │  tolerance?)   │    │  tolerance?)   │    │                 │
+└────────────────┘    └────────────────┘    └────────────────┘    └────────────────┘
+   hours                  a day                 a few days           the remaining time
+                </div>
+
+                <h3>Weeks, Not Days: A Different Definition of Done</h3>
+                <p>An advanced project is scoped in weeks because it usually has an irreducible sequential dependency: you cannot validate a distributed training setup until the single-GPU baseline is correct, and you cannot productionize a serving system until the underlying inference path is correct and benchmarked. "Done" adds a fifth criterion on top of Chapter 2's four: <strong>the system's limits are quantified, not just documented</strong> — you know the throughput ceiling, the memory ceiling, or the accuracy ceiling under stated conditions, with numbers, because at this scale "roughly works" is not a defensible engineering claim.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>An advanced project is not "an intermediate project with more GPUs." It is usually the reimplementation, at a level below the library API, of something a library gave you for free in Chapter 2 — your own attention kernel instead of <code>F.scaled_dot_product_attention</code>, your own KV-cache manager instead of what vLLM does internally. The goal is to understand the mechanism well enough to have built it, not merely to have called it.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>From "Is It Right" to "Is It Right Under Contention"</h3>
+                <p>An intermediate RAG system can be correct in isolation and still fail in production because ten users query the vector index simultaneously, or the KV cache fills up under concurrent requests, or a training job's gradient sync silently corrupts under a network partition. The intuition shift at advanced scale is that correctness is a function of <strong>load and concurrency</strong>, not just of a single well-formed input — the same code path that works perfectly for one user can deadlock, starve, or silently corrupt state under many.</p>
+
+                <h3>Distributed Training Is Sequential Training With a Synchronization Tax</h3>
+                <p>A useful mental model for data-parallel training: mathematically, splitting a batch across <code>N</code> GPUs and averaging gradients should be equivalent to running the same batch on one very fast GPU. The entire engineering difficulty of distributed training is making the <em>synchronization</em> — getting every GPU's gradient onto every other GPU, reliably, without becoming the bottleneck — cheap enough that this equivalence holds in practice, not just in theory. Every distributed-training project in this chapter is really a project about hiding communication latency behind computation.</p>
+
+                <div class="ascii-diagram">
+Single (imaginary) huge GPU:              N real GPUs, data-parallel:
+
+  batch of 256                              64 + 64 + 64 + 64  (split across 4 GPUs)
+       │                                          │    │    │    │
+   forward + backward                        forward+backward (each GPU, in parallel)
+       │                                          │    │    │    │
+   one gradient                              4 different gradients
+                                                   │    │    │    │
+                                                   └────┴────┴────┘
+                                                   ALL-REDUCE (average)
+                                                          │
+                                              every GPU now has the SAME
+                                              averaged gradient - equivalent
+                                              to the single-GPU case, IF the
+                                              all-reduce is fast enough to
+                                              not dominate the step time
+                </div>
+
+                <h3>A Custom Kernel Is a Bet That the Compiler Left Performance on the Table</h3>
+                <p>PyTorch's default execution launches one GPU kernel per operation, reading and writing to slow global memory between each. A fused custom kernel (FlashAttention, a fused LayerNorm) is a bet that combining several operations into one kernel — keeping intermediate results in fast on-chip memory instead of round-tripping to global memory — pays for the engineering effort with a real, measured speedup. Writing a custom kernel without first profiling to confirm memory bandwidth (not compute) is the bottleneck is the single most common wasted-effort mistake at this scale.</p>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>FlashAttention (Dao et al., 2022) did not reduce the number of floating-point operations attention requires — it reduced how many times data moved between GPU high-bandwidth memory and on-chip SRAM, by tiling the computation. The algorithm is mathematically identical to standard attention; the entire speedup (2-4x on the hardware of the time) comes from being "IO-aware" rather than "FLOP-aware," a distinction that only matters once you are optimizing at the kernel level.</p>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <p>The advanced techniques below — from distributed pretraining to production multi-tenant serving — trace directly to the scaling race among frontier labs. Each row is a point where an engineering technique moved from "how OpenAI/Google/Meta do it internally" to "documented, reproducible, and buildable by an individual with enough patience and a cloud GPU budget."</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>"Attention Is All You Need" introduces the transformer, the architecture nearly every project in this chapter ultimately trains, serves, or accelerates</td></tr>
+                        <tr><td>2019</td><td>Megatron-LM (NVIDIA) demonstrates tensor and pipeline parallelism for training multi-billion-parameter transformers across many GPUs</td></tr>
+                        <tr><td>2020</td><td>The Kaplan et al. scaling laws paper quantifies how loss falls predictably with model size, data size, and compute — turning "how big should I train" into a fittable curve</td></tr>
+                        <tr><td>2020</td><td>ZeRO (Rajbhandari et al., DeepSpeed) shows optimizer-state, gradient, and parameter sharding can train models far larger than any single GPU's memory</td></tr>
+                        <tr><td>2022</td><td>FlashAttention introduces IO-aware, tiled attention computation, becoming a standard fused kernel in nearly every serious transformer implementation</td></tr>
+                        <tr><td>2022</td><td>InstructGPT's RLHF pipeline (SFT + reward model + PPO) becomes the reference alignment recipe, later reproduced end-to-end by open efforts</td></tr>
+                        <tr><td>2023</td><td>vLLM introduces PagedAttention, treating the KV cache like paged virtual memory to eliminate fragmentation and enable efficient continuous batching</td></tr>
+                        <tr><td>2023</td><td>Mixtral and other sparse Mixture-of-Experts releases make MoE routing a practical, reproducible architecture rather than a research curiosity</td></tr>
+                        <tr><td>2023</td><td>QLoRA and llama.cpp/GGUF quantization make running and even fine-tuning large models on a single GPU or a laptop CPU newly feasible</td></tr>
+                        <tr><td>2024–2025</td><td>Multi-agent frameworks and long-horizon autonomous agents move from research demos to production patterns with defined orchestration, memory, and sandboxing practices</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Why This Matters for Chapter 3</h4>
+                    <p>Every technique above was, at the time of its paper, something only a well-resourced lab could run. Open-source reimplementations (Megatron-LM, DeepSpeed, vLLM, llama.cpp, TRL) closed that gap within one to two years each. This chapter's projects deliberately have you reimplement simplified versions of these techniques yourself — not because the libraries are bad, but because building a toy FlashAttention or a toy ZeRO shard is the fastest way to genuinely understand why the real ones are built the way they are.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Repository Layout for a Systems-Level Project</h3>
+                <p>Advanced projects add layers Chapter 2 did not need: a benchmarking harness (because performance claims must be measured, not assumed), a scale-testing script (toy-scale correctness vs full-scale numbers), and often infrastructure-as-code for the cluster or containers involved.</p>
+
+                <div class="ascii-diagram">
+my-distributed-trainer/
+├── README.md               &lt;- includes measured throughput/memory numbers
+├── requirements.txt
+├── config/
+│   ├── toy.yaml             &lt;- tiny model/data, single process, for correctness
+│   └── full.yaml             &lt;- full-scale run configuration
+├── src/
+│   ├── model.py             &lt;- architecture (may include a custom kernel/op)
+│   ├── train.py              &lt;- training loop, distributed-aware
+│   ├── kernels/               &lt;- custom CUDA/Triton kernels, if any
+│   │   └── fused_layernorm.cu
+│   └── serve.py               &lt;- inference/serving path, if applicable
+├── bench/
+│   ├── bench_correctness.py  &lt;- toy-scale output matches a reference implementation
+│   └── bench_throughput.py   &lt;- tokens/sec, memory, latency under load
+├── infra/
+│   ├── Dockerfile
+│   └── launch_multi_node.sh  &lt;- torchrun / Kubernetes / SLURM launch script
+└── tests/
+    └── test_kernel_matches_reference.py
+                </div>
+
+                <h3>Correctness Before Speed</h3>
+                <p>Every custom kernel or distributed implementation needs a <strong>reference-implementation test</strong>: run the same tiny input through your custom code and through the framework's built-in equivalent (a custom attention kernel vs <code>F.scaled_dot_product_attention</code>; a custom sharded optimizer vs single-GPU Adam on the same data), and assert the outputs match within numerical tolerance. Never trust a speed number from code that has not passed this check — a fast wrong answer is worse than a slow right one, because it is harder to catch downstream.</p>
+
+                <h3>Benchmarking Discipline</h3>
+                <p>A throughput or latency claim needs: a warm-up period excluded from the measurement (the first few iterations include compilation/caching overhead), multiple runs reported as mean ± standard deviation (not a single lucky number), and the exact hardware, batch size, and precision (fp32/fp16/bf16) stated alongside the number. "My kernel is faster" is not a claim; "on an A100, batch 32, bf16, my kernel achieves 1.8x the tokens/sec of the eager PyTorch baseline, averaged over 20 runs" is.</p>
+
+                <h3>Reproducibility at Scale</h3>
+                <p>Beyond pinned dependencies and versioned checkpoints (Chapter 2), advanced projects need <strong>checkpointing that supports resume</strong> — a training run that fails at hour 40 of a planned 60-hour run should not restart from zero. Save optimizer state, not just model weights, and periodically verify a checkpoint actually restores training to a consistent loss curve, not just that the file exists.</p>
+
+                <h3>Datasets and Compute at Advanced Scale</h3>
+                <p>Pretraining and large-scale fine-tuning projects need deliberate data pipeline engineering: streaming datasets that never fully fit in memory (WebDataset-style sharded tar files), deduplication, and quality filtering — because at this scale, a data pipeline bug silently degrading 5% of your batches can waste days of compute before anyone notices in the loss curve.</p>
+
+                <h3>Deployment: Multi-Tenant, Observable, and Cost-Aware</h3>
+                <p>The bar rises again from Chapter 2's "single container that serves requests" to a system that must handle <strong>multiple users/models sharing hardware</strong>, report per-tenant usage for cost attribution, autoscale under variable load, and expose metrics (latency percentiles, GPU utilization, queue depth) to an observability stack. This is also where security and isolation between tenants become first-class engineering concerns, not afterthoughts.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Estimating Pretraining Compute (FLOPs)</h3>
+                <p>The widely used approximation for the total training compute of a dense transformer, from Kaplan et al. (2020) and refined by Hoffmann et al. (2022, "Chinchilla"):</p>
+
+                <div class="math">
+C ≈ 6 x N x D
+
+  C = total training compute, in FLOPs
+  N = number of model parameters
+  D = number of training tokens
+  6 = approx. 2 FLOPs/parameter for forward pass, 4 for backward pass
+
+Example: a 1.3B-parameter model trained on 26B tokens (a 20x tokens-per-
+         parameter ratio, roughly Chinchilla-optimal)
+  C ≈ 6 x 1.3e9 x 26e9 ≈ 2.03e20 FLOPs
+
+Converting to wall-clock time on a given GPU:
+  T = C / (GPU peak FLOPs x utilization fraction)
+
+  Example: A100 bf16 peak ≈ 312 TFLOPs/s, realistic utilization ≈ 40%
+    effective throughput ≈ 312e12 x 0.40 ≈ 1.25e14 FLOPs/s
+    T ≈ 2.03e20 / 1.25e14 ≈ 1,624 seconds per GPU ≈ 27 minutes
+    (for 1 GPU; divide roughly by GPU count for a multi-GPU estimate,
+    minus communication overhead)
+                </div>
+
+                <h3>Chinchilla-Optimal Data-to-Parameter Ratio</h3>
+                <div class="math">
+For a fixed compute budget C, loss is minimized (approximately) when:
+
+  D_optimal / N_optimal ≈ 20 tokens per parameter
+
+Example: with a compute budget for a 7B-parameter model
+  D_optimal ≈ 20 x 7e9 = 140e9 = 140 billion tokens
+
+Training the same model on far fewer tokens (under-trained) or far more
+parameters than the budget supports (over-parameterized) both waste
+compute relative to this ratio - this is why the LLaMA family of models
+deliberately trained smaller models on MORE tokens than pre-Chinchilla
+scaling suggested.
+                </div>
+
+                <h3>Estimating Distributed Training Communication Cost</h3>
+                <p>For data-parallel training with an all-reduce (ring all-reduce, the standard algorithm), the communication time for gradient synchronization across <code>P</code> GPUs is approximately independent of <code>P</code> for the bandwidth term, but the key ratio that determines whether communication becomes the bottleneck is:</p>
+
+                <div class="math">
+t_compute (per GPU, per step) = FLOPs_per_step / GPU_FLOPs_per_sec
+
+t_comm (ring all-reduce)      ≈ 2 x (P-1)/P x (gradient_size_bytes / bandwidth)
+
+  Efficient scaling requires:  t_comm &lt;&lt; t_compute
+
+Example: 175B-parameter model (fp16 gradients = 350GB), 8 GPUs,
+         600 GB/s interconnect (NVLink-class)
+  t_comm ≈ 2 x (7/8) x (350e9 / 600e9) ≈ 1.02 seconds per step
+
+If t_compute per step is also ~1 second, communication roughly DOUBLES
+step time - this is exactly why gradient compression, larger batch
+sizes (amortizing fixed communication cost), and faster interconnects
+(NVLink vs PCIe vs Ethernet) are central design decisions, not details.
+                </div>
+
+                <h3>Estimating Serving Cost and Throughput</h3>
+                <div class="math">
+Continuous-batching inference server, rough throughput model:
+
+  tokens/sec ≈ (GPU memory bandwidth) / (bytes per parameter x 2)
+               [memory-bandwidth-bound regime, typical for autoregressive
+                decoding at small-to-medium batch size]
+
+Example: A100 80GB, 2TB/s memory bandwidth, 7B model in fp16 (2 bytes/param)
+  tokens/sec ≈ 2e12 / (7e9 x 2) ≈ 143 tokens/sec  (single request, no batching)
+
+With continuous batching (many concurrent requests sharing GPU passes),
+achievable aggregate throughput rises toward the COMPUTE-bound ceiling
+instead, often 5-20x higher - which is precisely the optimization a
+production multi-tenant server (Project 21) is built to capture.
+
+Cost per 1M output tokens:
+  cost = (GPU $/hour) / (tokens/sec x 3600) x 1,000,000
+
+Example: $2/hr A100, 143 tok/s unbatched
+  cost ≈ 2 / (143 x 3600) x 1e6 ≈ $3.88 per 1M tokens (unbatched - expensive)
+  -&gt; the entire point of batching is driving this number down 10x or more
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Data, Tensor, and Pipeline Parallelism, Side by Side</h3>
+                <div class="ascii-diagram">
+DATA PARALLEL              TENSOR PARALLEL             PIPELINE PARALLEL
+(split the BATCH)          (split a LAYER's math)      (split LAYERS across GPUs)
+
+ GPU0: batch[0:64]          GPU0: half of each          GPU0: layers 1-8
+       full model                 matmul in every        GPU1: layers 9-16
+ GPU1: batch[64:128]              layer                  GPU2: layers 17-24
+       full model            GPU1: other half           GPU3: layers 25-32
+ GPU2: batch[128:192]             of each matmul
+       full model                                        activations flow
+ GPU3: batch[192:256]        every layer needs an        GPU0 -&gt; GPU1 -&gt; GPU2
+       full model            all-reduce/split each        -&gt; GPU3, like an
+                              forward pass                 assembly line
+ sync: average gradients
+ at the end of each step     used when a single layer     used when the model
+                              is too big for one GPU's     doesn't fit on one
+ used when the MODEL fits    memory even at batch size 1   GPU, but no single
+ on one GPU, but you want                                  layer is the problem
+ more throughput
+                </div>
+
+                <h3>2. The Multi-Tenant Inference Server Shape</h3>
+                <div class="ascii-diagram">
+  Tenant A req ─┐
+  Tenant B req ─┼─► ┌─────────────┐    ┌──────────────────┐
+  Tenant C req ─┘   │  SCHEDULER  │───►│  CONTINUOUS       │
+  (arrive at         │  (queue,   │    │  BATCHING ENGINE  │
+   different times,   │  priority, │    │  (packs requests  │
+   different lengths)  │  fairness) │    │  into GPU passes, │
+                       └─────────────┘    │  evicts finished   │
+                                            │  sequences,        │
+                                            │  admits new ones    │
+                                            │  mid-batch)          │
+                                            └──────────┬───────────┘
+                                                        ▼
+                                            ┌──────────────────┐
+                                            │  PAGED KV CACHE   │
+                                            │  (blocks allocated │
+                                            │  per-sequence,      │
+                                            │  freed on eviction) │
+                                            └──────────┬───────────┘
+                                                        ▼
+                                              GPU forward pass,
+                                              tokens streamed back
+                                              to the right tenant
+                </div>
+
+                <h3>3. The Toy-to-Scale Validation Ladder</h3>
+                <div class="ascii-diagram">
+  Toy scale (1 process)          Single GPU              Multi-GPU / distributed
+┌────────────────────┐         ┌────────────────┐      ┌────────────────────────┐
+│ tiny model, tiny    │  match  │ full model,     │ match│ full model, full data,  │
+│ data, step-through  │────────►│ full batch,     │─────►│ N GPUs, real cluster    │
+│ debuggable in a     │  loss   │ single device   │ loss │ networking              │
+│ Python debugger      │ within │                 │ within│                        │
+└────────────────────┘  1e-4   └────────────────┘  1e-3 └────────────────────────┘
+  minutes to build                 hours to run             days, needs the two
+  and check                        and verify                earlier stages first
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <p>Fifty advanced projects, grouped into five themed sets of ten. Each project typically takes one to four weeks, assumes access to at least one GPU (often several, or a simulated multi-process setup on a single machine as a substitute), and every deliverable should include measured benchmark numbers, not just working code.</p>
+
+                <h3>Group A — Distributed Training &amp; Custom Kernels (Projects 1–10)</h3>
+                <p>Below the library API: implement the mechanisms that <code>torch.distributed</code>, DeepSpeed, and cuDNN normally hide from you.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1</td><td>Multi-GPU Data-Parallel Training From Scratch</td><td>Implement DDP-style training manually</td><td>PyTorch, torch.distributed, NCCL</td><td>Data parallelism, gradient synchronization</td><td>Multi-GPU training script</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>2</td><td>Pretrain a Small Transformer LM From Scratch</td><td>Train a GPT-style model on a real corpus</td><td>PyTorch, custom BPE tokenizer</td><td>Pretraining, loss curves, scaling</td><td>Trained small LM + loss curves</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>3</td><td>Fused CUDA Kernel for LayerNorm</td><td>Write and benchmark a custom CUDA kernel</td><td>CUDA C++, PyTorch C++ extension</td><td>GPU programming, kernel fusion</td><td>Benchmarked custom op</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>4</td><td>FlashAttention-Style Tiled Attention</td><td>Implement memory-efficient, IO-aware attention</td><td>Triton or CUDA, PyTorch</td><td>IO-aware algorithm design</td><td>Custom attention kernel + benchmark</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>5</td><td>Pipeline-Parallel Training Across GPUs</td><td>Split model layers across devices with a pipeline schedule</td><td>PyTorch, custom pipeline scheduler</td><td>Pipeline parallelism, bubble minimization</td><td>Working pipeline-parallel trainer</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>6</td><td>ZeRO-Style Optimizer State Sharding</td><td>Shard optimizer state across GPUs to save memory</td><td>PyTorch, DeepSpeed concepts</td><td>Memory optimization, sharding</td><td>Sharded optimizer implementation</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>7</td><td>Gradient Checkpointing + Mixed Precision Trainer</td><td>Build a memory-efficient training loop</td><td>PyTorch AMP, activation checkpointing</td><td>Memory/compute tradeoffs</td><td>Trainer + benchmark report</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>8</td><td>Distributed Streaming Data Loader</td><td>Build a sharded, streaming data pipeline for training</td><td>WebDataset, PyTorch</td><td>I/O bottlenecks, sharding at scale</td><td>Scalable data pipeline</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>9</td><td>Triton Kernel: Fused Softmax + Cross-Entropy</td><td>Write and benchmark a fused Triton kernel</td><td>OpenAI Triton</td><td>Kernel fusion, GPU performance</td><td>Benchmarked kernel</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>10</td><td>Elastic, Fault-Tolerant Training Job</td><td>A training job that survives a node failure and resumes</td><td>torchrun elastic, checkpointing</td><td>Fault tolerance, resumability</td><td>Resilient training job</td><td>Advanced / 1–2 weeks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group B — LLM Pretraining, Scaling &amp; Alignment (Projects 11–20)</h3>
+                <p>Full-lifecycle language model work: tokenization at scale, scaling-law studies, RLHF, and sparse architectures.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>11</td><td>Custom BPE Tokenizer at Scale</td><td>Train a tokenizer on a large corpus and analyze its vocabulary</td><td>tokenizers (Rust), a large text corpus</td><td>Subword tokenization at scale</td><td>Trained tokenizer + vocab analysis</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>12</td><td>Scaling Law Study on a Model Family</td><td>Train models at several scales and fit a scaling curve</td><td>PyTorch, matplotlib</td><td>Compute-optimal training, curve fitting</td><td>Scaling law report</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>13</td><td>RLHF Pipeline End-to-End</td><td>Full SFT + reward model + PPO alignment pipeline</td><td>TRL, PyTorch</td><td>RLHF</td><td>Aligned model + eval</td><td>Advanced / 2–3 weeks</td></tr>
+                        <tr><td>14</td><td>Mixture-of-Experts Transformer From Scratch</td><td>Implement sparse MoE routing and load balancing</td><td>PyTorch</td><td>Sparse models, expert routing</td><td>Trained MoE model</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>15</td><td>Continual Pretraining With Forgetting Mitigation</td><td>Extend a base model's knowledge without erasing old skills</td><td>PyTorch, replay buffer / EWC</td><td>Continual learning, catastrophic forgetting</td><td>Continually-trained model + eval</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>16</td><td>Custom Speculative Decoding</td><td>Speed up inference using a small draft model</td><td>PyTorch</td><td>Speculative decoding</td><td>Accelerated inference demo</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>17</td><td>Long-Context Extension (RoPE Scaling)</td><td>Extend a pretrained model's context window</td><td>PyTorch, RoPE interpolation</td><td>Positional encoding extrapolation</td><td>Long-context model + eval</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>18</td><td>Model Merging and Weight Averaging Study</td><td>Merge several fine-tuned checkpoints into one</td><td>mergekit</td><td>Model merging techniques</td><td>Merged model + benchmark</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>19</td><td>Synthetic Data Pipeline for Alignment</td><td>Generate and filter synthetic training data</td><td>LLM API, filtering heuristics</td><td>Data generation, quality filtering</td><td>Curated dataset + trained model delta</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>20</td><td>Custom LLM Evaluation Harness</td><td>Build an MMLU-style benchmark suite</td><td>Python, lm-eval-harness patterns</td><td>Benchmark design</td><td>Evaluation report across models</td><td>Advanced / 1 week</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group C — Production Inference &amp; Serving Systems (Projects 21–30)</h3>
+                <p>The engineering behind serving models cheaply, quickly, and reliably to many simultaneous users.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>21</td><td>Multi-Tenant LLM Inference Server</td><td>Serve many users/models efficiently on shared GPUs</td><td>vLLM/TGI internals, FastAPI</td><td>Continuous batching, tenancy</td><td>Production-style server</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>22</td><td>Custom Paged KV-Cache Manager</td><td>Implement paged-attention-style KV cache memory management</td><td>CUDA/PyTorch</td><td>Memory management, fragmentation avoidance</td><td>Custom KV cache system</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>23</td><td>Quantization Framework From Scratch</td><td>Implement INT8/INT4 weight and activation quantization</td><td>PyTorch, custom kernels</td><td>Quantization theory and error analysis</td><td>Quantized model + accuracy/speed report</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>24</td><td>Model Distillation Pipeline</td><td>Compress a large teacher model into a small student</td><td>PyTorch, distillation loss</td><td>Knowledge distillation</td><td>Distilled model + eval</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>25</td><td>Autoscaling GPU Inference Cluster</td><td>Scale inference pods with real-time load</td><td>Kubernetes, KEDA, Docker</td><td>Autoscaling, orchestration</td><td>Deployed autoscaling cluster</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>26</td><td>Edge-Deployed On-Device LLM</td><td>Run a quantized LLM on a phone or embedded device</td><td>GGUF/llama.cpp, ONNX Runtime</td><td>Edge inference, aggressive quantization</td><td>On-device demo app</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>27</td><td>Semantic Caching Layer for LLM APIs</td><td>Cache and reuse near-duplicate LLM requests</td><td>Vector DB, embeddings</td><td>Caching, cost reduction</td><td>Caching proxy service</td><td>Advanced / 1 week</td></tr>
+                        <tr><td>28</td><td>Multi-Model Routing and Fallback System</td><td>Route each request to the cheapest capable model</td><td>Python, multiple LLM APIs</td><td>Model routing, cost/latency tradeoffs</td><td>Routing service + dashboard</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>29</td><td>Load Balancer for Heterogeneous GPUs</td><td>Balance requests across mixed GPU hardware fairly</td><td>Python, gRPC</td><td>Load balancing, hardware-aware scheduling</td><td>Load balancer service</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>30</td><td>Observability Stack for LLM Production Systems</td><td>Full tracing, logging, and cost dashboard</td><td>OpenTelemetry, Grafana</td><td>Observability, SLOs</td><td>Monitoring stack</td><td>Advanced / 2 weeks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group D — Advanced Agents, Multi-Agent &amp; RL (Projects 31–40)</h3>
+                <p>Beyond a single agent loop: coordination, sandboxed execution, and reinforcement learning integration.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>31</td><td>Multi-Agent Debate System</td><td>Agents critique each other's answers to improve reasoning</td><td>LLM API, orchestration framework</td><td>Multi-agent coordination</td><td>Debate pipeline + eval</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>32</td><td>Autonomous Coding Agent, Sandboxed</td><td>An agent that writes, runs, and iterates on code safely</td><td>Docker sandbox, LLM API</td><td>Sandboxing, feedback loops</td><td>Working coding agent</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>33</td><td>Hierarchical Planning Agent</td><td>A manager agent decomposes tasks across worker agents</td><td>LLM API, task graph</td><td>Hierarchical planning</td><td>Multi-agent system</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>34</td><td>RL Agent Trained With PPO</td><td>Train a policy on a custom environment with PPO</td><td>Gymnasium, Stable-Baselines3 or custom PPO</td><td>Reinforcement learning fundamentals</td><td>Trained policy + reward curve</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>35</td><td>LLM-in-the-Loop RL for Text Games</td><td>Combine LLM reasoning with RL fine-tuning</td><td>TRL, custom text environment</td><td>RL + LLM integration</td><td>Trained agent</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>36</td><td>Long-Horizon Autonomous Research Agent</td><td>An agent that plans, searches, and writes a report over hours</td><td>LLM API, tool orchestration, persistence</td><td>Long-horizon planning, memory</td><td>Autonomous research report generator</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>37</td><td>Simulated Multi-Agent Marketplace</td><td>Agents negotiate over shared resources</td><td>LLM API, game-theoretic environment</td><td>Emergent behavior, negotiation</td><td>Simulation + analysis</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>38</td><td>Self-Improving Agent With Reflection Memory</td><td>An agent that stores and learns from past mistakes</td><td>Vector DB, LLM API</td><td>Reflection, episodic memory</td><td>Self-improving agent demo</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>39</td><td>Voice-to-Action Real-Time Agent Pipeline</td><td>Speech in, tool-executing agent, speech out</td><td>Whisper, LLM API, TTS, streaming</td><td>Real-time multimodal pipelines</td><td>End-to-end voice agent</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>40</td><td>Custom Multi-Agent Orchestration Framework</td><td>Build a graph-based agent orchestration engine from scratch</td><td>Python, graph execution engine</td><td>Framework design</td><td>Reusable agent framework</td><td>Advanced / 2 weeks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Group E — Research-Grade Systems &amp; Multimodal (Projects 41–50)</h3>
+                <p>Frontier-adjacent builds: diffusion models, custom search indexes, interpretability tools, and a final capstone.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Project</th><th scope="col">Goal</th><th scope="col">Stack</th><th scope="col">Concepts exercised</th><th scope="col">Deliverable</th><th scope="col">Difficulty / Time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>41</td><td>Custom Vision-Language Model Fine-Tune</td><td>Fine-tune a VLM on custom image-text pairs</td><td>PyTorch, CLIP/LLaVA-style architecture</td><td>Multimodal fusion</td><td>Trained VLM + eval</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>42</td><td>Text-to-Image Diffusion Fine-Tuning</td><td>Custom LoRA/DreamBooth fine-tune of a diffusion model</td><td>diffusers, PyTorch</td><td>Diffusion models, LoRA for diffusion</td><td>Fine-tuned diffusion model + samples</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>43</td><td>Diffusion Model From Scratch (DDPM)</td><td>Implement a denoising diffusion model from first principles</td><td>PyTorch</td><td>Score-based generative modeling</td><td>Trained DDPM + samples</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>44</td><td>Custom Vector Database Engine (ANN Index)</td><td>Implement an approximate nearest-neighbor index from scratch</td><td>Python/C++/Rust</td><td>Approximate nearest neighbor search (HNSW/IVF)</td><td>Working ANN index + benchmark</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>45</td><td>Retrieval-Augmented Pretraining (RETRO-Style)</td><td>Condition pretraining directly on retrieved chunks</td><td>PyTorch, vector DB</td><td>Retrieval-augmented architectures</td><td>Trained retrieval-augmented model</td><td>Advanced / 2–3 weeks</td></tr>
+                        <tr><td>46</td><td>Neural Architecture Search</td><td>Automatically search architectures for a small model family</td><td>PyTorch, a NAS framework</td><td>Architecture search, search spaces</td><td>Discovered architecture + report</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>47</td><td>Federated Learning System</td><td>Train across simulated clients without centralizing data</td><td>PyTorch, Flower framework</td><td>Federated learning, privacy</td><td>Federated training system</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>48</td><td>Transformer Interpretability Toolkit</td><td>Probe and visualize a transformer's internal circuits</td><td>PyTorch hooks, transformer_lens</td><td>Mechanistic interpretability</td><td>Interpretability report + tool</td><td>Advanced / 2 weeks</td></tr>
+                        <tr><td>49</td><td>Mini AutoML System</td><td>Automated model selection and hyperparameter search</td><td>Optuna, scikit-learn/PyTorch</td><td>Hyperparameter optimization, meta-learning</td><td>AutoML tool + benchmark</td><td>Advanced / 1–2 weeks</td></tr>
+                        <tr><td>50</td><td>End-to-End Production LLM Platform (Capstone)</td><td>Combine training, RAG, agents, serving, and monitoring into one platform</td><td>Everything from Chapters 1–3</td><td>Full-stack system integration</td><td>Deployed capstone platform</td><td>Advanced / 3–4 weeks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Full Walkthrough 1 — Project 2: Pretrain a Small Transformer LM From Scratch</h3>
+                <p>The definitive advanced rite of passage: a decoder-only transformer, trained token-by-token-prediction on a real corpus, with the full pretraining loop (tokenizer, data loader, model, optimizer, loss curve) built and understood end to end.</p>
+
+                <div class="ascii-diagram">
+raw text corpus         BPE tokenizer         sliding windows of        GPT-style
+(e.g. a book or          (trained on the       length T, next-token      decoder-only
+Wikipedia subset)        same corpus)          targets shifted by 1      transformer
+┌───────────────┐       ┌───────────────┐      ┌───────────────┐       ┌───────────────┐
+│ "The quick    │──────►│ [464, 2068,   │─────►│ input:  [464,  │──────►│ predicts next │
+│  brown fox..."│        │  7586, ...]   │       │  2068, 7586]   │        │ token logits  │
+└───────────────┘       └───────────────┘      │ target: [2068, │       │ (B, T, |V|)   │
+                                                  │  7586, ...]    │       └───────┬───────┘
+                                                  └───────────────┘               │
+                                                                          cross-entropy loss
+                                                                          vs shifted targets
+                </div>
+
+                <pre><code># pretrain_gpt.py - a minimal decoder-only transformer pretraining loop
+# Educational scale: run on a small corpus (a few MB of text) to see the
+# full mechanism; a real pretrain run needs orders of magnitude more data
+# and compute (see the Mathematics section's FLOPs estimate).
+
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, d_model, n_heads):
+        super().__init__()
+        self.n_heads = n_heads
+        self.head_dim = d_model // n_heads
+        self.qkv = nn.Linear(d_model, 3 * d_model)
+        self.proj = nn.Linear(d_model, d_model)
+
+    def forward(self, x):
+        B, T, C = x.shape
+        qkv = self.qkv(x).reshape(B, T, 3, self.n_heads, self.head_dim)
+        q, k, v = qkv.permute(2, 0, 3, 1, 4)  # each: (B, n_heads, T, head_dim)
+
+        # Scaled dot-product attention with a causal mask
+        att = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        causal_mask = torch.triu(torch.ones(T, T, device=x.device), diagonal=1).bool()
+        att = att.masked_fill(causal_mask, float("-inf"))
+        att = F.softmax(att, dim=-1)
+
+        out = att @ v                                  # (B, n_heads, T, head_dim)
+        out = out.transpose(1, 2).reshape(B, T, C)      # (B, T, C)
+        return self.proj(out)
+
+
+class TransformerBlock(nn.Module):
+    def __init__(self, d_model, n_heads):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(d_model)
+        self.attn = CausalSelfAttention(d_model, n_heads)
+        self.ln2 = nn.LayerNorm(d_model)
+        self.mlp = nn.Sequential(
+            nn.Linear(d_model, 4 * d_model), nn.GELU(), nn.Linear(4 * d_model, d_model)
+        )
+
+    def forward(self, x):
+        x = x + self.attn(self.ln1(x))   # pre-norm residual attention
+        x = x + self.mlp(self.ln2(x))    # pre-norm residual MLP
+        return x
+
+
+class GPTSmall(nn.Module):
+    def __init__(self, vocab_size, d_model=256, n_heads=4, n_layers=4, max_len=256):
+        super().__init__()
+        self.tok_embed = nn.Embedding(vocab_size, d_model)
+        self.pos_embed = nn.Embedding(max_len, d_model)
+        self.blocks = nn.ModuleList([TransformerBlock(d_model, n_heads) for _ in range(n_layers)])
+        self.ln_f = nn.LayerNorm(d_model)
+        self.head = nn.Linear(d_model, vocab_size, bias=False)
+        self.head.weight = self.tok_embed.weight   # weight tying (see Part 7, Ch. 3)
+
+    def forward(self, idx):
+        B, T = idx.shape
+        positions = torch.arange(T, device=idx.device)
+        x = self.tok_embed(idx) + self.pos_embed(positions)
+        for block in self.blocks:
+            x = block(x)
+        x = self.ln_f(x)
+        return self.head(x)   # (B, T, vocab_size)
+
+
+def get_batch(data, batch_size, block_size):
+    ix = torch.randint(len(data) - block_size - 1, (batch_size,))
+    x = torch.stack([data[i:i+block_size] for i in ix])
+    y = torch.stack([data[i+1:i+block_size+1] for i in ix])
+    return x.to(device), y.to(device)
+
+
+# ---- Training loop ----
+# `data` is a 1-D LongTensor of token ids from your trained tokenizer
+def train(data, vocab_size, steps=2000, batch_size=32, block_size=128):
+    model = GPTSmall(vocab_size).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)
+
+    for step in range(steps):
+        x, y = get_batch(data, batch_size, block_size)
+        logits = model(x)
+        loss = F.cross_entropy(logits.view(-1, vocab_size), y.view(-1))
+
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)  # stability
+        optimizer.step()
+
+        if step % 100 == 0:
+            print(f"step {step}: loss {loss.item():.4f}  ppl {math.exp(loss.item()):.2f}")
+
+    return model
+</code></pre>
+
+                <h3>Full Walkthrough 2 — Project 13: RLHF Pipeline End-to-End</h3>
+                <p>The alignment recipe behind InstructGPT-style models: supervised fine-tuning, then a reward model trained on preference pairs, then PPO optimizing the policy against that reward model.</p>
+
+                <div class="ascii-diagram">
+Stage 1: SFT                  Stage 2: Reward Model        Stage 3: PPO
+┌───────────────┐            ┌───────────────────┐       ┌────────────────────┐
+│ base model     │            │ SFT model + a      │       │ SFT model as the    │
+│ fine-tuned on   │───────────►│ linear head,        │──────►│ POLICY, reward       │
+│ (prompt, good   │            │ trained on          │       │ model scores its     │
+│ response) pairs │            │ (chosen, rejected)   │       │ generations, PPO      │
+│                  │            │ preference pairs      │       │ updates the policy    │
+└───────────────┘            └───────────────────┘       │ to maximize reward,   │
+                                                              │ with a KL penalty      │
+                                                              │ back to the SFT model  │
+                                                              │ (prevents drifting too │
+                                                              │ far / reward hacking)  │
+                                                              └────────────────────┘
+                </div>
+
+                <pre><code># rlhf_pipeline.py - a minimal three-stage RLHF pipeline using TRL
+# pip install trl transformers peft accelerate
+
+from datasets import load_dataset
+from transformers import AutoTokenizer, AutoModelForCausalLM, AutoModelForSequenceClassification
+from trl import SFTTrainer, SFTConfig, RewardTrainer, RewardConfig, PPOTrainer, PPOConfig
+from trl import AutoModelForCausalLMWithValueHead
+
+BASE_MODEL = "gpt2"  # small model for a tractable educational pipeline
+
+# ---- STAGE 1: Supervised Fine-Tuning (SFT) ----
+sft_dataset = load_dataset("json", data_files="data/sft_pairs.jsonl", split="train")
+# Each line: {"text": "Prompt: ...\nResponse: ..."}
+
+sft_model = AutoModelForCausalLM.from_pretrained(BASE_MODEL)
+tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
+tokenizer.pad_token = tokenizer.eos_token
+
+sft_trainer = SFTTrainer(
+    model=sft_model,
+    args=SFTConfig(output_dir="outputs/sft", num_train_epochs=3, max_seq_length=256),
+    train_dataset=sft_dataset,
+)
+sft_trainer.train()
+sft_trainer.save_model("outputs/sft/final")
+
+# ---- STAGE 2: Reward Model Training ----
+# Each line: {"chosen": "...", "rejected": "..."} - same prompt, two responses
+reward_dataset = load_dataset("json", data_files="data/preferences.jsonl", split="train")
+
+reward_model = AutoModelForSequenceClassification.from_pretrained(BASE_MODEL, num_labels=1)
+reward_trainer = RewardTrainer(
+    model=reward_model,
+    args=RewardConfig(output_dir="outputs/reward_model", num_train_epochs=1),
+    train_dataset=reward_dataset,
+)
+reward_trainer.train()
+reward_trainer.save_model("outputs/reward_model/final")
+
+# ---- STAGE 3: PPO - optimize the SFT policy against the reward model ----
+policy_model = AutoModelForCausalLMWithValueHead.from_pretrained("outputs/sft/final")
+
+ppo_config = PPOConfig(
+    learning_rate=1.4e-5,
+    batch_size=16,
+    mini_batch_size=4,
+    kl_penalty="kl",     # penalize drifting too far from the SFT reference policy
+    init_kl_coef=0.2,
+)
+
+ppo_trainer = PPOTrainer(config=ppo_config, model=policy_model, tokenizer=tokenizer)
+
+# Simplified PPO loop sketch - a real run needs a prompt dataset and the
+# reward model scoring each generated response every step:
+#
+# for batch in prompt_dataloader:
+#     responses = ppo_trainer.generate(batch["input_ids"])
+#     rewards = [score_with_reward_model(r) for r in responses]
+#     stats = ppo_trainer.step(batch["input_ids"], responses, rewards)
+#     print(stats["ppo/mean_scores"])
+</code></pre>
+
+                <h3>Full Walkthrough 3 — Project 21: Multi-Tenant LLM Inference Server</h3>
+                <p>The production serving pattern behind vLLM/TGI-style systems: a scheduler that packs multiple in-flight requests into shared GPU forward passes (continuous batching), rather than processing one request at a time.</p>
+
+                <div class="ascii-diagram">
+Naive serving (one request at a time):     Continuous batching (this project):
+
+  req A ──► GPU pass ──► done                req A ─┐
+  (GPU idle waiting for req B to arrive)      req B ─┼──► one GPU pass covers
+  req B ──► GPU pass ──► done                 req C ─┘    all three simultaneously,
+                                                            evicting A/B/C as each
+  GPU utilization: LOW, lots of idle time     finishes, admitting new requests
+                                                mid-batch
+
+                                              GPU utilization: HIGH, near-
+                                              continuous compute
+                </div>
+
+                <pre><code># simplified_batching_server.py - a toy continuous-batching scheduler
+# This is a simplified educational version of the mechanism vLLM/TGI
+# implement in optimized C++/CUDA - it demonstrates the SCHEDULING idea,
+# not a production-grade implementation.
+
+import asyncio
+import time
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Request:
+    request_id: str
+    prompt_tokens: list[int]
+    generated_tokens: list[int] = field(default_factory=list)
+    max_new_tokens: int = 50
+    done: bool = False
+
+
+class ContinuousBatchScheduler:
+    def __init__(self, model_step_fn, max_batch_size: int = 8):
+        self.model_step_fn = model_step_fn   # simulates one GPU forward pass
+        self.max_batch_size = max_batch_size
+        self.active_requests: dict[str, Request] = {}
+        self.pending_queue: asyncio.Queue = asyncio.Queue()
+
+    async def submit(self, request: Request):
+        await self.pending_queue.put(request)
+
+    async def run(self):
+        """The core loop: every iteration, admit new requests up to the
+        batch size limit, run ONE shared forward pass for all active
+        requests, then evict any that finished."""
+        while True:
+            # Admit new requests if there's room in the batch
+            while len(self.active_requests) &lt; self.max_batch_size and not self.pending_queue.empty():
+                req = await self.pending_queue.get()
+                self.active_requests[req.request_id] = req
+
+            if not self.active_requests:
+                await asyncio.sleep(0.01)
+                continue
+
+            # One shared forward pass covers every active request's next token
+            next_tokens = self.model_step_fn(list(self.active_requests.values()))
+
+            finished_ids = []
+            for req, next_token in zip(self.active_requests.values(), next_tokens):
+                req.generated_tokens.append(next_token)
+                if len(req.generated_tokens) &gt;= req.max_new_tokens or next_token == 0:  # 0 = EOS
+                    req.done = True
+                    finished_ids.append(req.request_id)
+
+            for rid in finished_ids:
+                print(f"request {rid} finished with {len(self.active_requests[rid].generated_tokens)} tokens")
+                del self.active_requests[rid]
+
+            await asyncio.sleep(0)  # yield control, simulating one GPU step's duration
+</code></pre>
+
+                <h3>Full Walkthrough 4 — Project 32: Autonomous Coding Agent, Sandboxed</h3>
+                <p>An agent loop that writes code, runs it in an isolated Docker container, reads back the test results, and iterates — the closed feedback loop that separates "an agent that writes code" from "an agent that ships working code."</p>
+
+                <div class="ascii-diagram">
+┌────────────────────────────────────────────────────────────────┐
+│                                                                  │
+▼                                                                  │
+┌─────────────┐   ┌─────────────┐   ┌─────────────┐   tests fail  │
+│  LLM writes │──►│  Write file │──►│  Run pytest │───────────────┘
+│  code for   │   │  into sandbox│   │  INSIDE the │
+│  the task   │   │  container   │   │  sandbox     │
+└─────────────┘   └─────────────┘   └──────┬──────┘
+                                             │ tests pass
+                                             ▼
+                                     ┌─────────────┐
+                                     │  Done: return│
+                                     │  working code│
+                                     └─────────────┘
+  The sandbox means a buggy or malicious LLM-generated command
+  can never touch the host filesystem or network directly.
+                </div>
+
+                <pre><code># coding_agent.py - a sandboxed autonomous coding agent
+# pip install anthropic docker
+
+import os
+import docker
+from anthropic import Anthropic
+
+client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+docker_client = docker.from_env()
+MODEL = "claude-sonnet-4-5"
+MAX_ITERATIONS = 5
+
+
+def run_in_sandbox(code: str, test_code: str) -&gt; tuple[bool, str]:
+    """Write code + tests into a throwaway container, run pytest, return
+    (passed, output). The container has no network access and is
+    destroyed after every attempt."""
+    container = docker_client.containers.run(
+        "python:3.11-slim",
+        command="sh -c 'pip install -q pytest &amp;&amp; python -m pytest solution_test.py -v'",
+        volumes={},  # in a real implementation, mount a temp dir with the files
+        network_disabled=True,       # no network access from generated code
+        mem_limit="256m",             # bound resource usage
+        detach=True,
+    )
+    # (Simplified: a real implementation writes `code` to solution.py and
+    # `test_code` to solution_test.py in a mounted temp directory first.)
+    result = container.wait(timeout=30)
+    logs = container.logs().decode()
+    container.remove()
+    return result["StatusCode"] == 0, logs
+
+
+def coding_agent(task_description: str, test_code: str) -&gt; str:
+    messages = [{
+        "role": "user",
+        "content": f"""Write Python code that satisfies this task, so that
+the following pytest tests pass:
+
+Task: {task_description}
+
+Tests:
+{test_code}
+
+Respond with ONLY the solution.py code, no explanation."""
+    }]
+
+    for iteration in range(MAX_ITERATIONS):
+        response = client.messages.create(model=MODEL, max_tokens=1024, messages=messages)
+        code = response.content[0].text
+
+        passed, output = run_in_sandbox(code, test_code)
+        print(f"--- Iteration {iteration + 1}: {'PASSED' if passed else 'FAILED'} ---")
+
+        if passed:
+            return code
+
+        # Feed the failure back to the model for the next attempt
+        messages.append({"role": "assistant", "content": code})
+        messages.append({"role": "user", "content": f"Tests failed with this output:\n{output}\nFix the code."})
+
+    raise RuntimeError(f"Agent failed to pass tests after {MAX_ITERATIONS} iterations")
+</code></pre>
+
+                <h3>Full Walkthrough 5 — Project 43: Diffusion Model From Scratch (DDPM)</h3>
+                <p>Implementing the forward noising process and the reverse denoising network of a Denoising Diffusion Probabilistic Model, the generative-modeling foundation behind Stable Diffusion and its descendants.</p>
+
+                <div class="ascii-diagram">
+FORWARD PROCESS (fixed, no learning - adds noise step by step)
+
+  x_0 (clean image) ──► x_1 ──► x_2 ──► ... ──► x_T (pure noise)
+       add a little        add a little            after T steps,
+       Gaussian noise       Gaussian noise           looks like
+                                                       random noise
+
+REVERSE PROCESS (learned - a U-Net predicts the noise to REMOVE)
+
+  x_T (pure noise) ──► x_T-1 ──► ... ──► x_1 ──► x_0 (generated image)
+        U-Net predicts        U-Net predicts          each step removes
+        the noise added        the noise added          a bit of the
+        at this step,           at this step,             predicted noise
+        subtract it              subtract it
+                </div>
+
+                <pre><code># ddpm_from_scratch.py - a minimal DDPM implementation
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+T = 1000                                     # number of diffusion steps
+betas = torch.linspace(1e-4, 0.02, T)         # noise schedule
+alphas = 1.0 - betas
+alphas_cumprod = torch.cumprod(alphas, dim=0)  # \bar{alpha}_t
+
+
+def forward_diffusion(x0, t, noise=None):
+    """Add noise to x0 to produce x_t directly (closed-form, no need to
+    step through t=1,2,...,t one at a time thanks to the reparameterization
+    trick for Gaussians)."""
+    if noise is None:
+        noise = torch.randn_like(x0)
+    sqrt_alpha_cumprod_t = alphas_cumprod[t].sqrt().view(-1, 1, 1, 1)
+    sqrt_one_minus_alpha_cumprod_t = (1 - alphas_cumprod[t]).sqrt().view(-1, 1, 1, 1)
+    x_t = sqrt_alpha_cumprod_t * x0 + sqrt_one_minus_alpha_cumprod_t * noise
+    return x_t, noise
+
+
+class TinyUNet(nn.Module):
+    """A drastically simplified noise-prediction network for teaching
+    purposes - a real DDPM uses a much deeper U-Net with attention."""
+    def __init__(self, channels=3, time_dim=64):
+        super().__init__()
+        self.time_embed = nn.Sequential(nn.Linear(1, time_dim), nn.ReLU())
+        self.conv1 = nn.Conv2d(channels, 64, 3, padding=1)
+        self.conv2 = nn.Conv2d(64 + time_dim, 64, 3, padding=1)
+        self.conv_out = nn.Conv2d(64, channels, 3, padding=1)
+
+    def forward(self, x, t):
+        B, C, H, W = x.shape
+        t_embed = self.time_embed(t.float().view(-1, 1) / T)      # (B, time_dim)
+        t_embed = t_embed.view(B, -1, 1, 1).expand(-1, -1, H, W)   # broadcast spatially
+
+        h = F.relu(self.conv1(x))
+        h = torch.cat([h, t_embed], dim=1)
+        h = F.relu(self.conv2(h))
+        return self.conv_out(h)   # predicted noise, same shape as x
+
+
+def training_step(model, x0, optimizer):
+    """One DDPM training step: sample a random timestep, add that much
+    noise, and train the model to predict the noise that was added."""
+    batch_size = x0.size(0)
+    t = torch.randint(0, T, (batch_size,), device=x0.device)
+
+    x_t, true_noise = forward_diffusion(x0, t)
+    predicted_noise = model(x_t, t)
+
+    loss = F.mse_loss(predicted_noise, true_noise)  # the entire DDPM objective
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    return loss.item()
+
+
+@torch.no_grad()
+def sample(model, shape, device):
+    """Reverse process: start from pure noise, iteratively denoise."""
+    x = torch.randn(shape, device=device)
+    for t_step in reversed(range(T)):
+        t = torch.full((shape[0],), t_step, device=device, dtype=torch.long)
+        predicted_noise = model(x, t)
+
+        alpha_t = alphas[t_step]
+        alpha_cumprod_t = alphas_cumprod[t_step]
+        beta_t = betas[t_step]
+
+        # Remove the predicted noise (DDPM reverse update rule)
+        mean = (1 / alpha_t.sqrt()) * (x - (beta_t / (1 - alpha_cumprod_t).sqrt()) * predicted_noise)
+        if t_step &gt; 0:
+            noise = torch.randn_like(x)
+            x = mean + beta_t.sqrt() * noise
+        else:
+            x = mean   # no noise added on the final step
+    return x
+</code></pre>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Distributed Training Is an Orchestra, Not Soloists</h3>
+                <p>A single-GPU trainer is a soloist: fast, simple, no coordination needed. Data-parallel training across many GPUs is an orchestra — each musician (GPU) plays their own part (batch shard) correctly on their own, but the entire performance is only as good as the conductor's ability to keep everyone synchronized (the all-reduce). A single musician playing out of sync (a slow or failed GPU) can degrade the whole performance, which is exactly why fault tolerance (Project 10) matters at this scale in a way it never did for a soloist.</p>
+
+                <h3>2. Continuous Batching Is a Restaurant Kitchen, Not a Drive-Through</h3>
+                <p>A naive one-request-at-a-time server is a drive-through with one lane: car A is served completely before car B even pulls up, and the kitchen sits idle between cars. A continuous-batching server is a real kitchen: many orders (requests) are in flight simultaneously, the chef (GPU) works on whatever is ready across all tickets in one motion, and a finished order leaves while a new one is admitted — without ever leaving the kitchen idle waiting for one single order to complete.</p>
+
+                <h3>3. A Sandboxed Agent Is a Supervised Apprentice, Not an Unsupervised Employee</h3>
+                <p>Letting an LLM execute arbitrary commands directly on your machine is like handing an apprentice the master keys on day one. A sandboxed coding agent is the apprentice working in a separate practice workshop (the Docker container) with no access to the real building (your host filesystem/network) — they can make any mistake, even a dangerous one, and the only consequence is that practice workshop gets reset. This isolation is what makes it safe to let the agent iterate autonomously through several failed attempts.</p>
+
+                <div class="ascii-diagram">
+Naive agent:                      Sandboxed agent (this chapter's approach):
+
+  LLM output ──► executed          LLM output ──► executed INSIDE an
+  directly on host machine          isolated container (no network,
+                                     no host filesystem access, resource-
+  ANY mistake = real damage         limited)
+
+                                    A mistake = the container is destroyed,
+                                    nothing else is affected
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Starter Scaffold 1: Distributed Training Launcher + DDP Boilerplate</h3>
+                <p>Every distributed training project in Group A shares this launch pattern: a per-process entry point that initializes the process group, wraps the model, and shards the data — launched via <code>torchrun</code> rather than <code>python</code> directly.</p>
+
+                <pre><code># distributed_scaffold.py - standard multi-GPU DDP boilerplate
+# Launch with: torchrun --nproc_per_node=4 distributed_scaffold.py
+
+import os
+import torch
+import torch.distributed as dist
+from torch.nn.parallel import DistributedDataParallel as DDP
+from torch.utils.data.distributed import DistributedSampler
+
+
+def setup_distributed():
+    dist.init_process_group(backend="nccl")
+    local_rank = int(os.environ["LOCAL_RANK"])
+    torch.cuda.set_device(local_rank)
+    return local_rank, dist.get_rank(), dist.get_world_size()
+
+
+def build_model_and_data(local_rank, dataset):
+    model = MyModel().to(local_rank)          # TODO: define MyModel
+    model = DDP(model, device_ids=[local_rank])
+
+    sampler = DistributedSampler(dataset)      # each rank sees a distinct shard
+    loader = torch.utils.data.DataLoader(dataset, batch_size=32, sampler=sampler)
+    return model, loader, sampler
+
+
+def train(model, loader, sampler, optimizer, epochs, rank):
+    for epoch in range(epochs):
+        sampler.set_epoch(epoch)  # reshuffles differently each epoch, per rank
+        for batch in loader:
+            loss = model(batch).loss  # forward pass computes loss internally
+            optimizer.zero_grad()
+            loss.backward()            # DDP automatically all-reduces gradients here
+            optimizer.step()
+
+        if rank == 0:  # only the main process logs/saves, to avoid duplication
+            print(f"epoch {epoch}: loss {loss.item():.4f}")
+
+
+def main():
+    local_rank, rank, world_size = setup_distributed()
+    print(f"rank {rank}/{world_size} on local GPU {local_rank}")
+
+    # TODO: replace with a real dataset
+    dataset = torch.utils.data.TensorDataset(torch.randn(1000, 128))
+    model, loader, sampler = build_model_and_data(local_rank, dataset)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4)
+
+    train(model, loader, sampler, optimizer, epochs=10, rank=rank)
+    dist.destroy_process_group()
+
+
+if __name__ == "__main__":
+    main()
+</code></pre>
+
+                <h3>Starter Scaffold 2: Correctness Benchmark Harness (Toy vs Reference)</h3>
+                <p>Every custom kernel or distributed implementation needs this pattern before any speed claim: compare against a trusted reference on identical, small, seeded input.</p>
+
+                <pre><code># correctness_bench.py - verify a custom implementation against a reference
+# before trusting ANY speed benchmark. Fill in your_custom_fn and
+# reference_fn for the specific kernel/algorithm you're testing.
+
+import torch
+import time
+
+torch.manual_seed(0)
+
+
+def your_custom_fn(x):
+    """TODO: your custom kernel/algorithm implementation."""
+    raise NotImplementedError
+
+
+def reference_fn(x):
+    """TODO: the trusted framework equivalent, e.g.
+    torch.nn.functional.scaled_dot_product_attention, or single-GPU Adam."""
+    raise NotImplementedError
+
+
+def check_correctness(shape=(4, 128, 256), atol=1e-4, rtol=1e-3) -&gt; bool:
+    x = torch.randn(*shape)
+    custom_out = your_custom_fn(x)
+    reference_out = reference_fn(x)
+
+    matches = torch.allclose(custom_out, reference_out, atol=atol, rtol=rtol)
+    max_diff = (custom_out - reference_out).abs().max().item()
+    print(f"Correctness check: {'PASS' if matches else 'FAIL'}  (max diff: {max_diff:.2e})")
+    return matches
+
+
+def benchmark(fn, x, warmup=10, iterations=50) -&gt; tuple[float, float]:
+    """Return (mean, std) latency in milliseconds, excluding warmup."""
+    for _ in range(warmup):
+        fn(x)
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+
+    times = []
+    for _ in range(iterations):
+        start = time.perf_counter()
+        fn(x)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        times.append((time.perf_counter() - start) * 1000)
+
+    mean = sum(times) / len(times)
+    std = (sum((t - mean) ** 2 for t in times) / len(times)) ** 0.5
+    return mean, std
+
+
+if __name__ == "__main__":
+    x = torch.randn(4, 128, 256)
+    if not check_correctness():
+        raise SystemExit("Refusing to benchmark an incorrect implementation.")
+
+    custom_mean, custom_std = benchmark(your_custom_fn, x)
+    reference_mean, reference_std = benchmark(reference_fn, x)
+    print(f"Custom:    {custom_mean:.3f} +/- {custom_std:.3f} ms")
+    print(f"Reference: {reference_mean:.3f} +/- {reference_std:.3f} ms")
+    print(f"Speedup:   {reference_mean / custom_mean:.2f}x")
+</code></pre>
+
+                <h3>Starter Scaffold 3: Checkpoint-and-Resume Training Loop</h3>
+                <p>Every long-running training project (Group A and B) needs resumability, so a failure at hour 40 of 60 does not waste the first 40 hours.</p>
+
+                <pre><code># resumable_training.py - checkpoint + resume boilerplate for long runs
+import os
+import torch
+
+CHECKPOINT_PATH = "outputs/checkpoint.pt"
+
+
+def save_checkpoint(model, optimizer, step, loss, path=CHECKPOINT_PATH):
+    torch.save({
+        "step": step,
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),  # critical: not just weights
+        "loss": loss,
+    }, path)
+
+
+def load_checkpoint(model, optimizer, path=CHECKPOINT_PATH):
+    if not os.path.exists(path):
+        return 0  # start from step 0
+    checkpoint = torch.load(path, map_location="cpu")
+    model.load_state_dict(checkpoint["model_state_dict"])
+    optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+    print(f"Resumed from step {checkpoint['step']}, loss {checkpoint['loss']:.4f}")
+    return checkpoint["step"]
+
+
+def train_resumable(model, optimizer, data_loader, total_steps, save_every=500):
+    start_step = load_checkpoint(model, optimizer)
+
+    step = start_step
+    for batch in data_loader:
+        if step &gt;= total_steps:
+            break
+
+        loss = model(batch).loss
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+        if step % save_every == 0:
+            save_checkpoint(model, optimizer, step, loss.item())
+            print(f"step {step}: loss {loss.item():.4f} (checkpoint saved)")
+
+        step += 1
+
+    save_checkpoint(model, optimizer, step, loss.item())  # final checkpoint
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>In the C ≈ 6ND compute approximation, what does the factor of 6 approximate?
+                        <ol type="a">
+                            <li>The number of GPUs used</li>
+                            <li>Roughly 2 FLOPs/parameter for the forward pass plus 4 for the backward pass</li>
+                            <li>The number of training epochs</li>
+                            <li>The batch size</li>
+                        </ol>
+                    </li>
+                    <li>What does the Chinchilla-optimal ratio of about 20 tokens per parameter imply about a model trained on far fewer tokens than that?</li>
+                    <li>Why must a custom kernel or distributed implementation be checked against a reference implementation BEFORE benchmarking its speed?</li>
+                    <li>What does FlashAttention primarily optimize?
+                        <ol type="a">
+                            <li>The number of floating-point operations attention requires</li>
+                            <li>How many times data moves between GPU HBM and on-chip SRAM</li>
+                            <li>The model's vocabulary size</li>
+                            <li>The learning rate schedule</li>
+                        </ol>
+                    </li>
+                    <li>In continuous batching, why is GPU utilization higher than in naive one-request-at-a-time serving?</li>
+                    <li>What is the purpose of the KL penalty term in the PPO stage of RLHF?
+                        <ol type="a">
+                            <li>To speed up training</li>
+                            <li>To prevent the policy from drifting too far from the SFT reference model, discouraging reward hacking</li>
+                            <li>To reduce the reward model's size</li>
+                            <li>To increase exploration randomness only</li>
+                        </ol>
+                    </li>
+                    <li>Why does data-parallel training's communication cost matter more as model size grows?</li>
+                    <li>What does a paged KV cache primarily solve?
+                        <ol type="a">
+                            <li>Model accuracy</li>
+                            <li>Memory fragmentation from variable-length sequences sharing GPU memory</li>
+                            <li>Tokenizer vocabulary size</li>
+                            <li>Training data quality</li>
+                        </ol>
+                    </li>
+                    <li>Why must optimizer state (not just model weights) be saved in a resumable training checkpoint?</li>
+                    <li>Why is sandboxing critical for an autonomous coding agent?</li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 4(b), 6(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the toy DDPM walkthrough to log a visual grid of generated samples every 500 training steps, and observe how sample quality changes over training.</li>
+                    <li>Extend the continuous-batching scheduler walkthrough to track and print average queue wait time per request, then compare it against a naive one-at-a-time baseline on the same synthetic workload.</li>
+                    <li>Add a maximum wall-clock timeout to the sandboxed coding agent walkthrough so a single container run cannot hang the whole pipeline.</li>
+                    <li>Using the correctness benchmark harness scaffold, implement a naive attention function and a masked/causal variant, and verify both against <code>F.scaled_dot_product_attention</code> before benchmarking either.</li>
+                    <li>Modify the pretraining walkthrough to log gradient norm alongside loss, and identify at what learning rate the gradient norm starts exploding on your corpus.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Pick one project from Group A (distributed/kernels) and build it at toy scale (2 simulated processes on one machine, or CPU-only if no multi-GPU access) — report the correctness check output and one measured benchmark number.</li>
+                    <li>Take the resumable-training scaffold and use it to train the pretraining walkthrough's model, deliberately killing the process partway through and verifying it resumes to a consistent loss.</li>
+                    <li>Combine two projects from different groups (e.g. a fine-tuned model from Project 41 served by the continuous-batching scheduler from Project 21) into one working demo, and document the integration points that required extra care.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>How to Present a Project in an Interview</h3>
+                <ol>
+                    <li>Walk me through your distributed training/custom kernel project: what correctness check did you run before trusting any performance number? <em>(This is the single most revealing question at this level — a candidate who benchmarked before verifying correctness is a red flag.)</em></li>
+                    <li>What was your measured speedup or throughput number, and under what exact conditions (hardware, batch size, precision) was it measured? <em>(Vague claims like "it's faster" fail here; state the number, hardware, and methodology.)</em></li>
+                    <li>How did you validate your implementation at toy scale before scaling up, and what would have happened if you had skipped that step? <em>(Reference the validation ladder: debugging a distributed bug at full scale is far harder than at 2 processes with a tiny model.)</em></li>
+                    <li>In your RLHF/alignment project, what stopped the policy from just learning to exploit the reward model? <em>(Reference the KL penalty against the SFT reference policy, and mention reward hacking as a known failure mode you specifically guarded against.)</em></li>
+                    <li>How does your inference server handle multiple concurrent requests, and what was the utilization improvement over naive serving? <em>(Explain continuous batching concretely, ideally with before/after GPU utilization or throughput numbers.)</em></li>
+                    <li>What happens in your system if a node/GPU fails mid-training or mid-request? <em>(Reference checkpointing with optimizer state, and for serving, graceful degradation rather than silent data loss.)</em></li>
+                    <li>How did you sandbox or isolate your autonomous agent, and what could go wrong if you hadn't? <em>(Concretely describe the isolation mechanism — container, no network, resource limits — and a specific failure mode it prevents.)</em></li>
+                    <li>If you had 10x the compute budget, what would you scale first: model size, data size, or something else — and why? <em>(Reference the Chinchilla-optimal tokens-per-parameter ratio and explain the tradeoff rather than giving an unjustified answer.)</em></li>
+                    <li>What is the single biggest bottleneck in your system right now, and how do you know? <em>(Requires having actually profiled the system — memory-bandwidth-bound vs compute-bound vs communication-bound — not a guess.)</em></li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Benchmarking a custom kernel before verifying correctness</td><td>A fast wrong answer is worse than a slow right one, and is much harder to catch downstream</td><td>Always run a reference-implementation correctness check first, with a stated numerical tolerance</td></tr>
+                        <tr><td>Debugging a distributed bug at full scale (many GPUs/nodes)</td><td>Impossible to single-step through, expensive, and slow to iterate on</td><td>Reproduce and debug at toy scale (2 processes, tiny model) first</td></tr>
+                        <tr><td>Reporting a single benchmark run as "the" speedup number</td><td>Individual runs are noisy; a single lucky/unlucky run misleads</td><td>Report mean ± standard deviation over many runs, after excluding warmup</td></tr>
+                        <tr><td>Saving only model weights in a training checkpoint</td><td>Resuming without optimizer state (especially Adam's moment estimates) can destabilize training</td><td>Save and restore optimizer state alongside model weights</td></tr>
+                        <tr><td>Training past the Chinchilla-optimal token/parameter ratio without justification</td><td>Wastes compute on an under- or over-parameterized regime for the token budget</td><td>Estimate D/N ≈ 20 (or the current literature's best estimate) before committing to a training run</td></tr>
+                        <tr><td>Letting an autonomous agent execute generated code on the host machine directly</td><td>A single mistaken or adversarial output can cause real damage</td><td>Always execute agent-generated code in an isolated, resource-limited sandbox</td></tr>
+                        <tr><td>Assuming more GPUs always means proportionally faster training</td><td>Communication overhead can dominate once GPU count is high relative to model/batch size</td><td>Estimate t_comm vs t_compute before scaling GPU count further</td></tr>
+                        <tr><td>Ignoring the KL penalty (or setting it to zero) in PPO/RLHF</td><td>The policy can learn to exploit the reward model (reward hacking) without this constraint</td><td>Keep a KL penalty against the SFT reference policy and monitor it during training</td></tr>
+                        <tr><td>Building a multi-tenant server without per-tenant usage tracking</td><td>Impossible to attribute cost, debug abuse, or enforce fair scheduling later</td><td>Log per-tenant token usage and latency from day one, not as an afterthought</td></tr>
+                        <tr><td>Treating "roughly works" as sufficient at this scale</td><td>Undocumented limits (throughput ceiling, memory ceiling, accuracy ceiling) are not a defensible engineering claim</td><td>Quantify the system's limits with numbers, under stated conditions</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────────┐
+│           50 ADVANCED PROJECTS - CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────────────┤
+│  Validation ladder: toy scale -&gt; single GPU -&gt; distributed -&gt;    │
+│    scale/productionize. Never skip a rung.                       │
+│  Correctness BEFORE speed - reference-check every custom kernel  │
+│  Pretraining compute: C ≈ 6 x N x D FLOPs                        │
+│  Chinchilla-optimal: D/N ≈ 20 tokens per parameter                │
+│  Data-parallel scaling needs t_comm &lt;&lt; t_compute                 │
+│  Continuous batching: shared GPU passes, not one-request-at-a-time│
+│  RLHF: SFT -&gt; reward model -&gt; PPO, with a KL penalty to the SFT   │
+│    reference model to prevent reward hacking                      │
+│  Checkpoints must include optimizer state, not just weights       │
+│  Sandbox ANY autonomous agent that executes generated code        │
+│  Group A: Distributed training &amp; kernels  (1-10)                  │
+│  Group B: Pretraining, scaling &amp; alignment (11-20)                │
+│  Group C: Production inference &amp; serving   (21-30)                │
+│  Group D: Advanced agents, multi-agent, RL (31-40)                │
+│  Group E: Research-grade &amp; multimodal      (41-50)                │
+└─────────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist Before Calling an Advanced Project Done</h3>
+                <ol>
+                    <li>Correctness verified at toy scale against a trusted reference, before any scale-up</li>
+                    <li>Every performance claim is a mean ± standard deviation over multiple runs, with hardware/precision/batch size stated</li>
+                    <li>Long-running jobs checkpoint (including optimizer state) and can resume after a failure</li>
+                    <li>Distributed/communication overhead was estimated or measured, not assumed negligible</li>
+                    <li>The system's throughput, memory, or accuracy ceiling is quantified under stated conditions</li>
+                    <li>Any autonomous agent executing generated code runs in an isolated sandbox</li>
+                    <li>Multi-tenant or production-facing systems log usage sufficient for cost attribution and debugging</li>
+                    <li>You can explain why each design decision (parallelism strategy, quantization scheme, batching approach) was chosen over the alternatives</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - 50 Intermediate Projects</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part14/chapter1.html" class="next">Next: Part 14 - Interview Question Bank (425 Questions) &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 6: Re-ranking - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Re-ranking</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Re-ranking</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Two-Stage Retrieval Architecture</h3>
+                <p>Chapter 3 established the core tension: bi-encoders are cheap and scale to millions of documents but never let the query and document directly interact; cross-encoders are far more accurate because they do let query and document attend to each other, but cost a full forward pass per pair and cannot be pre-computed. <strong>Re-ranking</strong> is the standard resolution: use a bi-encoder (Chapters 2-5) to cheaply narrow millions of chunks down to a shortlist of a few dozen, then spend the cross-encoder's expensive, accurate scoring only on that shortlist.</p>
+
+                <div class="ascii-diagram">
+   millions of chunks
+          │
+          ▼  bi-encoder + ANN search (Ch. 2, 5) - cheap, approximate
+   top ~50-100 candidates
+          │
+          ▼  cross-encoder re-ranking (this chapter) - expensive, accurate
+   top ~5-10 final results
+          │
+          ▼
+   handed to the LLM prompt (Ch. 1)
+                </div>
+
+                <p>This is not a minor optimization — it is what makes accurate retrieval affordable at scale at all. Running a cross-encoder over an entire million-document corpus for every query is computationally infeasible; running it over the 50-100 candidates a bi-encoder already flagged as plausible is fast and dramatically improves precision at the top of the ranking, which is exactly where it matters most (Chapter 5's DCG discount curve).</p>
+
+                <h3>Why Re-ranking Actually Improves Results</h3>
+                <p>A bi-encoder's similarity score is a comparison of two independently-computed summaries — it can miss fine-grained interactions between specific words in the query and specific words in the document, because neither encoder ever "sees" the other's input while producing its vector. A cross-encoder processes the concatenated pair through shared attention layers, letting every query token directly attend to every document token (and vice versa) before producing a single relevance score — capturing exactly the interaction a bi-encoder structurally cannot.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Re-ranking does not replace retrieval — it refines it. A cross-encoder can only re-order candidates that retrieval already surfaced; if the truly relevant chunk never made it into the initial top-N (a retrieval failure, Chapter 5), no amount of re-ranking can recover it. Re-ranking fixes ordering problems, not coverage problems.</p>
+                </div>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Hiring Funnel</h3>
+                <p>Initial retrieval is the resume screen: fast, automated, applied to every applicant (document), designed to eliminate obviously poor fits cheaply. Re-ranking is the interview: slower, more expensive per candidate, but far more discerning — and only economically viable because the resume screen already narrowed thousands of applicants down to a shortlist of a few dozen. Nobody interviews every applicant; nobody hires purely off a resume screen either.</p>
+
+                <h3>A Second, Closer Look</h3>
+                <p>Retrieval casts a wide, fast net; re-ranking is a slower, more careful look at what that net caught. The value of a second look scales with how much the first pass' ordering can be improved — which is why re-ranking earns its cost specifically at the <em>top</em> of a ranking (where the DCG discount from Chapter 5 makes position differences matter most), not by exhaustively re-scoring everything.</p>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2000s</td><td>Learning-to-rank (LTR) matures — pointwise, pairwise (RankNet, 2005), and listwise (LambdaMART, 2010) methods trained on hand-engineered features to re-order search results</td></tr>
+                        <tr><td>2019</td><td>Nogueira &amp; Cho apply BERT directly to passage re-ranking ("Passage Re-ranking with BERT") — the first strong neural cross-encoder re-ranker, dramatically beating classical LTR on MS MARCO</td></tr>
+                        <tr><td>2019-2020</td><td>monoBERT (pointwise BERT re-ranker) and duoBERT (pairwise BERT re-ranker) formalize BERT-based re-ranking pipelines</td></tr>
+                        <tr><td>2020</td><td>ColBERT introduces late-interaction (Chapter 3) as a middle ground — more expressive than a bi-encoder, far cheaper than a full cross-encoder</td></tr>
+                        <tr><td>2021-2022</td><td>Cross-encoder re-ranking becomes a standard, well-documented component in search/IR toolkits (e.g. the <code>sentence-transformers CrossEncoder</code> class)</td></tr>
+                        <tr><td>2023</td><td>RankGPT and similar work show an instruction-tuned LLM itself can act as a listwise re-ranker — given a query and a list of candidates, directly output a re-ordered ranking — no dedicated re-ranker model required</td></tr>
+                        <tr><td>2023-2025</td><td>Hosted re-ranking APIs (e.g. Cohere Rerank) and strong open cross-encoder rerankers (e.g. bge-reranker, mixedbread) become a standard, easy-to-adopt component in production RAG stacks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The original BERT re-ranking paper reported that simply feeding <code>[CLS] query [SEP] passage [SEP]</code> through BERT and reading off a relevance score from the CLS token beat the prior state-of-the-art learning-to-rank systems by a wide margin, using almost no re-ranking-specific architecture at all — the improvement came almost entirely from letting query and document tokens directly attend to each other, exactly the mechanism this chapter's Theory section describes.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Pointwise, Pairwise, and Listwise Re-ranking</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Approach</th><th scope="col">Scores</th><th scope="col">Trade-off</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Pointwise</td><td>Each (query, document) pair independently, then sort by score</td><td>Simplest, most common; doesn't directly model relative ordering between candidates</td></tr>
+                        <tr><td>Pairwise</td><td>Given two documents, which is more relevant to the query</td><td>Directly optimizes ordering, but requires O(N^2) comparisons for N candidates unless approximated</td></tr>
+                        <tr><td>Listwise</td><td>The whole candidate list at once, output a full ranking</td><td>Most directly optimizes the final metric (e.g. nDCG), but requires a model that can reason over a whole list — the basis of LLM-as-reranker approaches like RankGPT</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Latency and Cost Budget</h3>
+                <p>Re-ranking's cost scales with how many candidates you re-score, not corpus size — which is precisely why it is affordable only after retrieval has already narrowed the field. Typical production numbers: retrieve top-50 to top-100 cheaply via ANN search, re-rank down to a final top-5 to top-10. Re-ranking 100 candidates with a moderately-sized cross-encoder typically adds tens to low hundreds of milliseconds — acceptable for most interactive applications, but a real, measurable cost that should be profiled, not assumed free.</p>
+
+                <h3>When to Skip Re-ranking</h3>
+                <ul>
+                    <li>When the corpus is small and homogeneous enough that bi-encoder retrieval alone already achieves strong precision — re-ranking has little room to improve on an already-good ordering.</li>
+                    <li>When latency budget is extremely tight (e.g. sub-50ms end-to-end) and the accuracy gain doesn't justify the added round trip.</li>
+                    <li>When query volume is enormous and re-ranking cost, multiplied across every query, becomes the dominant infrastructure cost — worth comparing against the measured accuracy gain (Mathematics, below) before committing.</li>
+                </ul>
+
+                <h3>LLM-as-Reranker</h3>
+                <p>Rather than a dedicated cross-encoder model, an instruction-tuned LLM can be prompted with the query and a numbered list of candidates and asked to output a re-ordered ranking directly (listwise re-ranking). This avoids needing a separate specialized model, and can incorporate more nuanced instructions ("prefer more recent documents," "prioritize official documentation over forum posts") than a fixed-purpose cross-encoder — at the cost of higher latency and cost per call, and the general unpredictability of parsing a free-form model output into a strict ranking.</p>
+
+                <h3>Calibration and Score Comparability</h3>
+                <p>A subtlety worth flagging: cross-encoder relevance scores are not always comparable in absolute terms across different queries the way a well-calibrated probability would be — a score of 0.6 for one query and 0.6 for a completely different query do not necessarily represent the same underlying confidence. This matters most when re-ranking scores are combined with other signals (e.g. a business-rule boost, or fused with a sparse-retrieval score in Chapter 7) — comparing raw scores across queries, or across models, without checking calibration first, is a common source of subtly wrong downstream logic.</p>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Cross-Encoder Scoring Function</h3>
+                <div class="math">
+Bi-encoder score:
+  score_bi(q, d) = sim( E_query(q), E_doc(d) )
+                   ← two SEPARATE forward passes, then compared
+
+Cross-encoder score:
+  score_cross(q, d) = f( Encoder([CLS] q [SEP] d [SEP]) )
+                       ← ONE forward pass over the concatenated
+                         pair; f is typically a small classification
+                         head on top of the [CLS] output
+
+score_cross cannot be decomposed into independent per-document
+computation - q and d are entangled from the first attention
+layer onward, which is exactly the source of its higher accuracy
+AND the reason it cannot be pre-computed per document.
+                </div>
+
+                <h3>Measuring the Re-ranking Gain</h3>
+                <p>The value of re-ranking is precisely quantifiable using Chapter 5's metrics — compute nDCG@k on the initial bi-encoder ranking, then again after re-ranking, on the same evaluation set:</p>
+                <div class="math">
+gain = nDCG@k(after re-ranking) - nDCG@k(before re-ranking)
+
+If gain is small relative to the added latency/cost of
+re-ranking, it may not be worth deploying for that specific
+corpus and query distribution - this is an empirical
+question, not a foregone conclusion, and should be measured
+per system rather than assumed from a paper's reported
+numbers on a different dataset.
+                </div>
+
+                <h3>Cost Model for the Two-Stage Pipeline</h3>
+                <div class="math">
+Let N = candidates retrieved before re-ranking (e.g. 50-100)
+    T_bi   = cost of ONE bi-encoder query embedding (fixed, tiny)
+    T_ann  = cost of ANN search over the full corpus
+    T_cross = cost of ONE cross-encoder forward pass
+
+Stage 1 (retrieval) cost:   T_bi + T_ann        ← independent of N
+Stage 2 (re-ranking) cost:  N &middot; T_cross           ← scales linearly with N
+
+Total query latency ≈ T_bi + T_ann + N &middot; T_cross
+
+Since T_cross &gt;&gt; T_bi typically, N is the main lever:
+raising N improves the chance the true best document is
+IN the re-ranked set, but directly raises re-ranking latency.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Bi-Encoder Ranking Before and After Re-ranking</h3>
+                <div class="ascii-diagram">
+BEFORE re-ranking (bi-encoder similarity order):
+  rank 1: doc_C   (score 0.81)  - topically similar, not the answer
+  rank 2: doc_A   (score 0.79)  - THE actual best answer
+  rank 3: doc_F   (score 0.77)  - loosely related
+  rank 4: doc_B   (score 0.75)  - loosely related
+  rank 5: doc_A2  (score 0.74)  - partial answer
+
+AFTER cross-encoder re-ranking (same 5 candidates, re-scored):
+  rank 1: doc_A   (relevance 0.97)  ← correctly promoted to #1
+  rank 2: doc_A2  (relevance 0.61)
+  rank 3: doc_C   (relevance 0.22)  ← correctly demoted
+  rank 4: doc_F   (relevance 0.11)
+  rank 5: doc_B   (relevance 0.08)
+
+Re-ranking did not find any NEW document - it only had access
+to the same 5 candidates retrieval already surfaced. It fixed
+the ORDER, which is exactly what raised nDCG@5 here.
+                </div>
+
+                <h3>2. Why Cross-Attention Sees What Bi-Encoders Miss</h3>
+                <div class="ascii-diagram">
+BI-ENCODER: two SEPARATE attention computations
+  query tokens  ──▶ [attend only to each other] ──▶ e_query
+  doc tokens    ──▶ [attend only to each other] ──▶ e_doc
+                        (compared only AFTER both are frozen vectors)
+
+CROSS-ENCODER: ONE JOINT attention computation
+  [q1 q2 q3 SEP d1 d2 d3 d4]
+       │           │
+       └── every token can attend to EVERY other token,
+           query AND doc, in the SAME attention layers ──▶ score
+
+  e.g. query token "refund" can directly attend to doc token
+  "reimbursement" and recognize the connection DURING encoding -
+  a bi-encoder's e_query and e_doc are already frozen before
+  any such comparison happens.
+                </div>
+
+                <h3>3. Cost vs. Candidate Count</h3>
+                <div class="ascii-diagram">
+latency
+   │
+   │                                        ●  N=200
+   │                                  ●
+   │                            ●
+   │                      ●
+   │                ●
+   │          ●
+   │    ●
+   └──┬────┬────┬────┬────┬────┬────┬──────▶ N (candidates re-ranked)
+     10   30   50   70   90  120  150
+
+Re-ranking latency grows roughly LINEARLY with N.
+Retrieval latency (getting the N candidates in the first
+place) stays roughly FLAT as N grows over this range -
+which is why N is the knob you tune for the re-ranking
+stage specifically.
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Re-ranking Fixes a Near-Synonym Confusion</h3>
+                <p>Query: "how do I cancel my subscription." A bi-encoder may rank a document about "canceling an order" slightly higher than one about "canceling a subscription plan," since both share strong surface-level similarity to the query in embedding space. A cross-encoder, attending directly to "subscription" in the query against "subscription plan" versus "order" in each candidate, reliably distinguishes them — a fine-grained lexical/semantic distinction bi-encoders are structurally worse at.</p>
+
+                <h3>Example 2: Re-ranking Cannot Rescue a Missing Candidate</h3>
+                <p>If the true best answer was never retrieved into the initial top-50 (a retrieval failure — wrong chunking, wrong embedding model, or an unlucky ANN approximation), no cross-encoder can promote it, because it was never a candidate to re-score in the first place. This is why debugging a "wrong answer" always starts by checking whether the correct chunk was even in the pre-re-ranking candidate set (Chapter 5's recall@N on the retrieval stage specifically) before suspecting the re-ranker.</p>
+
+                <h3>Example 3: Diminishing Returns From Re-ranking a Small Set</h3>
+                <p>If initial retrieval already achieves nDCG@10 of 0.95 on an evaluation set — the bi-encoder ordering is already nearly ideal — adding a cross-encoder re-ranking stage may move that number to 0.97, a small absolute gain that may not justify its added latency for a latency-sensitive application. This is exactly the "measure, don't assume" gain calculation from the Mathematics section, and it can genuinely go either way depending on how good the first-stage retriever already is.</p>
+
+                <h3>Example 4: Combining Re-ranking With Business Rules</h3>
+                <p>A documentation search product wants official docs to always outrank community forum posts of similar topical relevance. Rather than hard-coding this into the bi-encoder retrieval stage, it is naturally implemented as a small adjustment after cross-encoder scoring: multiply or boost the re-ranker's relevance score by a source-trust weight before final sorting. This works cleanly precisely because re-ranking narrows to a small, already-relevant shortlist first — applying the same trust boost directly on raw bi-encoder scores over millions of documents would be far more error-prone, since the scores are noisier at that stage.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Airport Security: Metal Detector, Then Manual Check</h3>
+                <p>Initial retrieval is the metal detector every passenger walks through — fast, coarse, applied to everyone. Re-ranking is the manual bag check applied only to the small subset the detector flagged — slower and more thorough, but only affordable because it's applied to a handful of people, not the whole terminal.</p>
+
+                <h3>2. A Judge Reading the Shortlisted Finalists' Full Essays</h3>
+                <p>A writing contest with ten thousand entries can't have a judge read every essay in full. A first pass (word count, basic topic match — a "bi-encoder") narrows to twenty finalists; only then does the judge (a "cross-encoder") carefully read each finalist's full essay side by side with the prompt to pick a winner. The judge's careful reading is what makes the final decision good, but it's only feasible because the first pass already did the narrowing.</p>
+
+                <h3>3. Spell-Check vs. a Copy Editor</h3>
+                <p>A bi-encoder's similarity score is like a spell-checker flagging "this word looks plausible in this context" — fast, automated, shallow. A cross-encoder is a copy editor who reads the whole sentence and judges whether the word actually fits the meaning — slower, but catching mistakes the spell-checker structurally cannot see because it never considered the full sentence at once.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. A Toy Cross-Encoder, Trained From Scratch</h3>
+                <p>Without internet access to a pretrained cross-encoder, the code below trains a small pairwise scorer on synthetic query/document token-overlap features — deliberately simple, but it demonstrates the actual mechanism: a single model that reads query and document <em>together</em> and outputs one relevance score, trained on labeled (query, document, relevance) triples.</p>
+                <pre><code># Part 9, Chapter 6 - A minimal, from-scratch cross-encoder-style
+# re-ranker. Learns to score (query, document) pairs JOINTLY,
+# trained on synthetic labeled relevance data.
+
+import re
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+VOCAB = 300
+D = 16
+
+def tokenize(text, vocab_size=VOCAB):
+    return [hash(tok) % vocab_size for tok in re.findall(r"[a-z0-9]+", text.lower())]
+
+class ToyCrossEncoder(nn.Module):
+    """Simplified cross-encoder: embed query+doc tokens JOINTLY into
+    one sequence, self-attend once, pool, score. A real cross-encoder
+    (e.g. a fine-tuned BERT) uses many more layers; the key property -
+    query and doc tokens attending to EACH OTHER before scoring - is
+    the same."""
+    def __init__(self, vocab_size, d_model):
+        super().__init__()
+        self.embed = nn.Embedding(vocab_size, d_model)
+        self.attn = nn.MultiheadAttention(d_model, num_heads=2, batch_first=True)
+        self.score_head = nn.Sequential(
+            nn.Linear(d_model, d_model), nn.ReLU(), nn.Linear(d_model, 1)
+        )
+
+    def forward(self, query_ids, doc_ids):
+        # concatenate query and doc tokens into ONE sequence -
+        # this is what "joint" encoding means
+        combined = torch.cat([query_ids, doc_ids], dim=1)   # (B, Tq+Td)
+        x = self.embed(combined)                              # (B, T, d)
+        attended, _ = self.attn(x, x, x)                       # every token
+                                                                  # attends to
+                                                                  # every other
+        pooled = attended.mean(dim=1)                            # (B, d)
+        return self.score_head(pooled).squeeze(-1)                # (B,)
+
+def pad_batch(id_lists, max_len):
+    out = torch.zeros(len(id_lists), max_len, dtype=torch.long)
+    for i, ids in enumerate(id_lists):
+        ids = ids[:max_len]
+        out[i, :len(ids)] = torch.tensor(ids, dtype=torch.long)
+    return out
+
+# --- synthetic training data: relevance = shared-token overlap ---
+def make_pair(rng, n_shared, n_noise=4):
+    shared = [rng.integers(0, VOCAB) for _ in range(n_shared)]
+    query = shared + [rng.integers(0, VOCAB) for _ in range(n_noise)]
+    doc = shared + [rng.integers(0, VOCAB) for _ in range(n_noise)]
+    relevance = 1.0 if n_shared &gt;= 3 else 0.0
+    return query, doc, relevance
+
+rng = np.random.default_rng(0)
+model = ToyCrossEncoder(VOCAB, D)
+opt = torch.optim.Adam(model.parameters(), lr=1e-2)
+
+for step in range(300):
+    batch = [make_pair(rng, rng.integers(0, 6)) for _ in range(32)]
+    queries = pad_batch([q for q, d, r in batch], 8)
+    docs = pad_batch([d for q, d, r in batch], 8)
+    labels = torch.tensor([r for q, d, r in batch], dtype=torch.float32)
+
+    opt.zero_grad()
+    scores = model(queries, docs)
+    loss = F.binary_cross_entropy_with_logits(scores, labels)
+    loss.backward()
+    opt.step()
+    if step % 100 == 0:
+        acc = ((torch.sigmoid(scores) &gt; 0.5).float() == labels).float().mean()
+        print(f"step {step:3d}  loss {loss.item():.3f}  acc {acc.item():.2f}")
+
+def rerank(model, query_text, candidate_texts):
+    query_ids = pad_batch([tokenize(query_text)], 8)
+    results = []
+    for doc in candidate_texts:
+        doc_ids = pad_batch([tokenize(doc)], 8)
+        with torch.no_grad():
+            score = torch.sigmoid(model(query_ids, doc_ids)).item()
+        results.append((doc, score))
+    return sorted(results, key=lambda x: -x[1])
+
+if __name__ == "__main__":
+    candidates = [
+        "refunds take five to seven business days to process",
+        "store credit never expires once issued",
+        "our office is located in pune india",
+        "refund processing time is five to seven days typically",
+    ]
+    ranked = rerank(model, "how long does a refund take", candidates)
+    for doc, score in ranked:
+        print(f"{score:.3f}  {doc}")
+</code></pre>
+
+                <h3>2. Two-Stage Pipeline: Bi-Encoder Retrieval + Re-ranking</h3>
+                <pre><code># Part 9, Chapter 6 - Wiring retrieval (Ch. 5) and re-ranking
+# together, and measuring the nDCG gain from re-ranking directly.
+
+import math
+
+def dcg_at_k(ranked_relevances, k):
+    return sum(rel / math.log2(i + 2) for i, rel in enumerate(ranked_relevances[:k]))
+
+def ndcg_at_k(ranked_relevances, k):
+    dcg = dcg_at_k(ranked_relevances, k)
+    ideal = sorted(ranked_relevances, reverse=True)
+    idcg = dcg_at_k(ideal, k)
+    return dcg / idcg if idcg &gt; 0 else 0.0
+
+def two_stage_search(query, bi_encoder_results, cross_encoder_fn, top_n=5, final_k=3):
+    """bi_encoder_results: list of (doc_text, bi_score, true_relevance)
+    already sorted by bi_score, as if from Chapter 5's retrieval stage.
+    cross_encoder_fn: (query, doc_text) -&gt; relevance score."""
+    candidates = bi_encoder_results[:top_n]           # narrow the field first
+    rescored = [
+        (doc, cross_encoder_fn(query, doc), true_rel)
+        for doc, _, true_rel in candidates
+    ]
+    rescored.sort(key=lambda x: -x[1])                  # re-order by cross-encoder score
+    return rescored[:final_k]
+
+if __name__ == "__main__":
+    # true_relevance is the GROUND TRUTH label (what we're measuring
+    # against) - in a real system this comes from your qrels (Ch. 5).
+    bi_encoder_ranking = [
+        ("doc_C: topically similar, not the answer", 0.81, 0),
+        ("doc_A: the actual best answer",            0.79, 3),
+        ("doc_F: loosely related",                    0.77, 0),
+        ("doc_B: loosely related",                    0.75, 0),
+        ("doc_A2: partial answer",                    0.74, 1),
+    ]
+
+    def toy_cross_encoder(query, doc_text):
+        # Stand-in for a real cross-encoder call - scores "best answer"
+        # and "partial answer" documents higher, matching a model that
+        # correctly reads relevance rather than surface similarity.
+        if "best answer" in doc_text:
+            return 0.97
+        if "partial answer" in doc_text:
+            return 0.61
+        if "topically similar" in doc_text:
+            return 0.22
+        return 0.10
+
+    before_relevances = [true_rel for _, _, true_rel in bi_encoder_ranking]
+    reranked = two_stage_search(
+        "how long does a refund take", bi_encoder_ranking,
+        toy_cross_encoder, top_n=5, final_k=5,
+    )
+    after_relevances = [true_rel for _, _, true_rel in reranked]
+
+    print("Before re-ranking, top result:", bi_encoder_ranking[0][0])
+    print("After re-ranking, top result: ", reranked[0][0])
+    print(f"nDCG@5 before re-ranking: {ndcg_at_k(before_relevances, 5):.3f}")
+    print(f"nDCG@5 after re-ranking:  {ndcg_at_k(after_relevances, 5):.3f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why can't cross-encoder scores be pre-computed the way bi-encoder document vectors can?
+                        <ol type="a">
+                            <li>Cross-encoders don't use vectors</li>
+                            <li>The score depends jointly on the specific query/document pair via shared attention, not on the document alone</li>
+                            <li>Cross-encoders are always smaller models</li>
+                            <li>They actually can be pre-computed identically to bi-encoders</li>
+                        </ol>
+                    </li>
+                    <li>What is the standard two-stage production pattern?
+                        <ol type="a">
+                            <li>Cross-encoder over the whole corpus, then bi-encoder to narrow</li>
+                            <li>Bi-encoder retrieval to narrow the corpus, then cross-encoder re-ranking on the shortlist</li>
+                            <li>Only ever use one of the two, never both</li>
+                            <li>Re-ranking runs before retrieval</li>
+                        </ol>
+                    </li>
+                    <li>Re-ranking can never fix which kind of failure?
+                        <ol type="a">
+                            <li>Poor ordering of already-retrieved candidates</li>
+                            <li>A truly relevant document that was never retrieved into the candidate set at all</li>
+                            <li>Confusing near-synonyms</li>
+                            <li>Ranking a low-relevance document too highly</li>
+                        </ol>
+                    </li>
+                    <li>How does re-ranking latency scale with the number of candidates re-ranked (N)?
+                        <ol type="a">
+                            <li>Constant, regardless of N</li>
+                            <li>Roughly linearly with N</li>
+                            <li>It decreases as N grows</li>
+                            <li>Exponentially with N</li>
+                        </ol>
+                    </li>
+                    <li>What is listwise re-ranking?
+                        <ol type="a">
+                            <li>Scoring each document independently, one at a time</li>
+                            <li>Producing a full re-ordering of the entire candidate list at once</li>
+                            <li>Only usable with bi-encoders</li>
+                            <li>A synonym for pointwise re-ranking</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the toy cross-encoder's synthetic training data generator to include a graded relevance signal (0-3) instead of binary, and adapt the training loss to regression (MSE) instead of binary cross-entropy.</li>
+                    <li>Sweep <code>top_n</code> in <code>two_stage_search</code> from 3 to 20 and measure how nDCG@5 changes as more candidates are made available to the re-ranker before final truncation.</li>
+                    <li>Implement a simple pairwise re-ranker: given a scoring function that compares two documents directly (returns which is more relevant), implement a sort using only pairwise comparisons, and compare its output to the pointwise cross-encoder's ranking.</li>
+                    <li>Measure end-to-end latency of the two-stage pipeline (retrieval + re-ranking) versus a single-stage bi-encoder-only pipeline, and compute at what value of N the accuracy gain (nDCG) stops justifying the added latency, using your own thresholds.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Install a real, pretrained cross-encoder library (e.g. <code>sentence-transformers</code>'s <code>CrossEncoder</code> class) and re-rank the results of a real bi-encoder retrieval pipeline from Chapter 5, measuring the nDCG gain on your own evaluation set.</li>
+                    <li>Implement an LLM-as-reranker: prompt an LLM with a query and 10 numbered candidate passages, ask it to output a re-ordered ranking, and compare its nDCG against a dedicated cross-encoder reranker on the same evaluation set.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>Why does a two-stage retrieve-then-rerank architecture exist instead of just always using a cross-encoder?</strong><br>A cross-encoder's cost scales with the number of documents scored per query and cannot be pre-computed, making it infeasible over a large corpus directly. Bi-encoder retrieval narrows the field cheaply first, so the expensive, accurate cross-encoder only needs to score a small shortlist.</li>
+                    <li><strong>What can re-ranking not fix, and why does that matter for debugging?</strong><br>It cannot recover a relevant document that retrieval never surfaced into the candidate set — it only re-orders what's already there. This means a "wrong answer" bug should first check whether the correct chunk was even in the pre-re-ranking candidates before suspecting the re-ranker itself.</li>
+                    <li><strong>Explain pointwise vs. pairwise vs. listwise re-ranking.</strong><br>Pointwise scores each document independently against the query and sorts by score; pairwise directly compares pairs of documents to determine relative order; listwise considers the whole candidate list at once and produces a full ranking directly, most closely optimizing ranking-level metrics like nDCG.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>After adding a re-ranking stage, measured nDCG barely improved but latency increased noticeably. What would you investigate?</strong><br>Whether the bi-encoder retrieval stage was already producing a near-ideal ordering (little room for the re-ranker to improve, per the Mathematics section's gain calculation), or whether the re-ranker itself is poorly calibrated/trained for this domain; measure the gain explicitly rather than assuming re-ranking always helps.</li>
+                    <li><strong>A cross-encoder re-ranker consistently downranks the correct answer below an unrelated but keyword-heavy document. What's a likely cause?</strong><br>The re-ranker may be under-trained or trained on a mismatched domain, over-weighting surface lexical overlap rather than true relevance — check the re-ranker's training data domain against your corpus, similar to the embedding-model domain-mismatch question in Chapter 3.</li>
+                    <li><strong>Re-ranking adds 300ms per query, blowing the latency budget for an autocomplete-style feature. What are your options?</strong><br>Reduce N (fewer candidates re-ranked), use a smaller/faster cross-encoder or a late-interaction model (ColBERT-style, Chapter 3) as a middle ground, cache re-ranking results for repeated queries, or skip re-ranking entirely for this specific low-latency feature and rely on tuned bi-encoder retrieval alone.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design a re-ranking stage for a system with wildly varying query volume (10 req/s baseline, 1000 req/s during peak).</strong><br>Auto-scale re-ranker inference (batch requests when load is high to improve throughput per GPU), consider dynamically reducing N (fewer candidates re-ranked) under peak load as a graceful-degradation lever, and monitor nDCG alongside latency so degradation trade-offs are visible, not silent.</li>
+                    <li><strong>How would you A/B test whether adding re-ranking actually improves the production user experience, not just offline nDCG?</strong><br>Route a fraction of live traffic through the re-ranked path and the rest through retrieval-only, track downstream behavioral signals (click-through, thumbs up/down, task completion) alongside offline nDCG on a held-out qrels set, and confirm the offline metric improvement translates to a measurable difference in the online signal before fully rolling it out.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Running a cross-encoder over the entire corpus per query</td><td>Cost scales with corpus size, infeasible at scale</td><td>Use it only to re-rank a bi-encoder-narrowed shortlist</td></tr>
+                        <tr><td>Blaming the re-ranker for a missing document</td><td>Re-ranking can only re-order candidates that were already retrieved</td><td>Check retrieval recall@N first; re-ranking cannot fix a coverage gap</td></tr>
+                        <tr><td>Assuming re-ranking always improves results</td><td>If initial retrieval is already near-ideal, the gain can be small relative to added latency</td><td>Measure the nDCG gain explicitly before committing to the added cost</td></tr>
+                        <tr><td>Re-ranking too few or too many candidates without measuring</td><td>Too few misses the true best answer; too many adds unnecessary latency</td><td>Sweep N and measure the accuracy/latency trade-off directly</td></tr>
+                        <tr><td>Using a re-ranker trained on a mismatched domain</td><td>Behaves like an embedding-model domain mismatch (Ch. 3) — degraded relevance judgments</td><td>Validate the re-ranker on your own labeled data before deploying</td></tr>
+                        <tr><td>Ignoring re-ranking latency in the overall budget</td><td>Cross-encoder inference is not free and can dominate end-to-end latency</td><td>Profile and budget re-ranking latency explicitly, separate from retrieval</td></tr>
+                        <tr><td>Comparing raw re-ranker scores across different queries or models directly</td><td>Scores are not always calibrated as comparable probabilities across queries</td><td>Check calibration before combining scores across queries, models, or with business-rule boosts</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                   RE-RANKING CHEAT SHEET                      │
+├─────────────────────────────────────────────────────────────┤
+│  Two-stage: bi-encoder retrieval (cheap, wide) -&gt; cross-      │
+│  encoder re-ranking (expensive, accurate, narrow shortlist)   │
+│                                                                │
+│  score_cross(q,d) = f(Encoder([CLS] q [SEP] d [SEP]))          │
+│  - query and doc attend to EACH OTHER, jointly, before        │
+│    scoring - cannot be pre-computed, unlike a bi-encoder       │
+│                                                                │
+│  Cost ≈ T_bi + T_ann + N &middot; T_cross  (N = candidates re-ranked) │
+│                                                                │
+│  Re-ranking FIXES ORDERING, not COVERAGE.                      │
+│  A missing document cannot be rescued by re-ranking.           │
+│  MEASURE the nDCG gain - don't assume it's always worth it.    │
+│                                                                │
+│  pointwise: score each independently                           │
+│  pairwise:  compare pairs directly                             │
+│  listwise:  rank the whole candidate list at once (LLM rerank) │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Re-ranking is applied to a bi-encoder-narrowed shortlist, not the whole corpus</li>
+                    <li>N (candidates re-ranked) is tuned and measured, not guessed</li>
+                    <li>The nDCG (or MRR) gain from re-ranking is measured against the added latency cost</li>
+                    <li>Re-ranker is validated on domain-relevant labeled data before production use</li>
+                    <li>Retrieval recall@N is checked separately when debugging a wrong final answer</li>
+                    <li>Re-ranking latency is profiled and included in the overall latency budget</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Retrieval</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Hybrid Search &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

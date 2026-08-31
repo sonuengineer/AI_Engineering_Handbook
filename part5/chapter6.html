@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 6: Loss Functions - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 5: Deep Learning</h3>
                 <ul>
@@ -100,10 +103,10 @@
                 <table>
                     <thead>
                         <tr>
-                            <th>Loss</th>
-                            <th>Task</th>
-                            <th>Formula (single example)</th>
-                            <th>PyTorch class</th>
+                            <th scope="col">Loss</th>
+                            <th scope="col">Task</th>
+                            <th scope="col">Formula (single example)</th>
+                            <th scope="col">PyTorch class</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -199,8 +202,8 @@ single scalar number.
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Milestone</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -304,9 +307,9 @@ After applying pos_weight = 95/5 = 19 to the minority class:
                 <table>
                     <thead>
                         <tr>
-                            <th>Task</th>
-                            <th>Final layer</th>
-                            <th>Loss</th>
+                            <th scope="col">Task</th>
+                            <th scope="col">Final layer</th>
+                            <th scope="col">Loss</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -431,9 +434,9 @@ forming the individually unstable exp() and log() terms.
                 <div class="math">
 L_hinge(f(x), y) = max(0, 1 - y &middot; f(x))
 
-If y&middot;f(x) &ge; 1: correct AND confident -> loss = 0
-If 0 &lt; y&middot;f(x) &lt; 1: correct but inside the margin -> small positive loss
-If y&middot;f(x) &le; 0: WRONG side of the boundary -> loss &ge; 1, grows linearly
+If y&middot;f(x) &ge; 1: correct AND confident -&gt; loss = 0
+If 0 &lt; y&middot;f(x) &lt; 1: correct but inside the margin -&gt; small positive loss
+If y&middot;f(x) &le; 0: WRONG side of the boundary -&gt; loss &ge; 1, grows linearly
 
 Subgradient:
 dL/df(x) = -y   if  y&middot;f(x) &lt; 1
@@ -547,7 +550,7 @@ Cost                                Cost
         class -1              margin=1        class +1
     o    o    o    |    ·    ·    |    x    x    x
     o    o         |    ·    ·    |         x    x
-                    <--- 2 ---->
+                    &lt;--- 2 ----&gt;
                  decision boundary (f(x)=0)
 
 Points marked · are INSIDE the margin: y&middot;f(x) &lt; 1,
@@ -613,7 +616,7 @@ L = -log(0.2) = 1.609   (about 7x larger loss)
                 <h3>Example 3: Categorical Cross-Entropy, 3-Class Problem</h3>
                 <div class="math">
 Logits: z = [2.0, 1.0, 0.1]
-Softmax denominator: e&sup2;&middot;&sup0; + e&sup1;&middot;&sup0; + e&#8304;&middot;&sup1; = 7.389 + 2.718 + 1.105 = 11.212
+Softmax denominator: e&sup2;&middot;⁰ + e&sup1;&middot;⁰ + e&#8304;&middot;&sup1; = 7.389 + 2.718 + 1.105 = 11.212
 
 &#375; = [7.389/11.212, 2.718/11.212, 1.105/11.212]
   = [0.659, 0.242, 0.099]
@@ -742,7 +745,7 @@ print(f"Naive BCE: {bce_naive.item():.4f}")
 extreme_logit = torch.tensor([50.0])
 p = torch.sigmoid(extreme_logit)
 print(f"sigmoid(50) = {p.item()}")          # rounds to exactly 1.0
-# log(1 - 1.0) = log(0) = -inf -> NaN gradient risk downstream
+# log(1 - 1.0) = log(0) = -inf -&gt; NaN gradient risk downstream
 
 # STABLE: BCEWithLogitsLoss fuses sigmoid + log via log-sum-exp,
 # and never forms the problematic intermediate value
@@ -753,7 +756,7 @@ print(f"Stable BCE (from logits): {bce_stable.item():.4f}")
                 <h3>Manual Stable BCE Using the Log-Sum-Exp Identity</h3>
                 <pre><code>import torch
 
-def bce_with_logits_manual(z: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+def bce_with_logits_manual(z: torch.Tensor, y: torch.Tensor) -&gt; torch.Tensor:
     """
     Numerically stable binary cross-entropy computed directly from
     logits z, using the identity:
@@ -798,7 +801,7 @@ print("Manual and built-in cross-entropy match.")
                 <h3>Hinge Loss (Max-Margin) Implementation</h3>
                 <pre><code>import torch
 
-def hinge_loss(scores: torch.Tensor, labels_pm1: torch.Tensor) -> torch.Tensor:
+def hinge_loss(scores: torch.Tensor, labels_pm1: torch.Tensor) -&gt; torch.Tensor:
     """
     scores:     raw model outputs f(x), shape (batch,)
     labels_pm1: true labels encoded as -1 or +1, shape (batch,)
@@ -854,7 +857,7 @@ class FocalLoss(nn.Module):
         self.gamma = gamma
         self.alpha = alpha
 
-    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -&gt; torch.Tensor:
         log_probs = F.log_softmax(logits, dim=1)
         probs = log_probs.exp()
 
@@ -880,7 +883,7 @@ print(f"Cross-entropy loss: {ce(logits, targets).item():.4f}")
                 <h3>A Small Loss Dispatcher for Task-Type Selection</h3>
                 <pre><code>import torch.nn as nn
 
-def get_loss_fn(task_type: str, **kwargs) -> nn.Module:
+def get_loss_fn(task_type: str, **kwargs) -&gt; nn.Module:
     """
     Central place to pick a loss function by task type, so model
     training code never has to hardcode a loss and risk mismatching
@@ -1076,9 +1079,9 @@ loss = nn.CrossEntropyLoss()(probs, targets)   # note: probs, not logits</code><
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1160,18 +1163,18 @@ CCE:  L = -sum(y_i * log(y_hat_i)),  y_hat = softmax(z)
 
 MAX-MARGIN (SVM-style):
 Hinge: L = max(0, 1 - y*f(x)),  y in {-1, +1}
-       zero loss once correctly classified with margin >= 1
+       zero loss once correctly classified with margin &gt;= 1
 
 IMBALANCE-AWARE:
 Weighted BCE/CE: multiply minority-class loss by pos_weight/class_weight
-Focal Loss:      FL = -alpha*(1-p_t)^gamma * log(p_t)  (gamma=0 -> CE)
+Focal Loss:      FL = -alpha*(1-p_t)^gamma * log(p_t)  (gamma=0 -&gt; CE)
 
 RULE OF THUMB:
-  Continuous target        -> MSE / MAE / Huber
-  Two classes               -> BCEWithLogitsLoss (from RAW logits)
-  Many mutually exclusive   -> CrossEntropyLoss  (from RAW logits)
-  Several labels at once    -> BCEWithLogitsLoss per label
-  Severe class imbalance    -> weighted loss or Focal Loss
+  Continuous target        -&gt; MSE / MAE / Huber
+  Two classes               -&gt; BCEWithLogitsLoss (from RAW logits)
+  Many mutually exclusive   -&gt; CrossEntropyLoss  (from RAW logits)
+  Several labels at once    -&gt; BCEWithLogitsLoss per label
+  Severe class imbalance    -&gt; weighted loss or Focal Loss
                 </div>
 
                 <h3>Key Formulas and Concepts</h3>

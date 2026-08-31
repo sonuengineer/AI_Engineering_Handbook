@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 1: Attention Is All You Need - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 1: Attention Is All You Need</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html" class="active">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 1: Attention Is All You Need</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Paper</h3>
+                <p>Vaswani, Shazeer, Parmar, Uszkoreit, Jones, Gomez, Kaiser and Polosukhin, <strong>"Attention Is All You Need"</strong>, published at NeurIPS 2017 (arXiv:1706.03762), from Google Brain and Google Research. It introduced the <strong>Transformer</strong>: a sequence-to-sequence architecture built entirely out of attention and feed-forward layers, with <em>no recurrence and no convolution</em>. Every chapter in Part 7 of this handbook (Tokenizer through Softmax &amp; Logits) is an engineering elaboration of the mechanism this one paper proposed.</p>
+
+                <h3>The Problem It Attacked</h3>
+                <p>In 2017, the dominant architectures for sequence transduction (machine translation, in particular) were recurrent — LSTMs and GRUs, often wrapped in an encoder-decoder with an attention mechanism bolted on top (Bahdanau et al., 2014; Luong et al., 2015). Recurrence has an inherent problem for both speed and learning:</p>
+                <ul>
+                    <li><strong>Sequential computation.</strong> A recurrent layer computes hidden state <code>h_t</code> from <code>h_{t-1}</code>, so the tokens of a sequence must be processed one after another. This blocks parallelization within a training example — the GPU sits mostly idle waiting for step <code>t-1</code> to finish before it can start step <code>t</code>.</li>
+                    <li><strong>Long-range dependency signal decay.</strong> The path length between two tokens that are <code>k</code> positions apart in a recurrent network is <code>O(k)</code> — information from an early token has to survive <code>k</code> sequential transformations (and <code>k</code> backward gradient steps) to reach a late token. This is exactly the vanishing-gradient problem that motivated LSTM's gating in the first place, and gating only mitigates it, it does not remove it.</li>
+                </ul>
+                <p>Convolutional sequence models (ByteNet, ConvS2S) reduced the sequential-computation problem — convolutions over a sequence can run in parallel — but the path length between distant positions still grows (logarithmically for dilated convolutions, linearly for the ordinary kind), so long-range dependencies still take multiple layers to connect.</p>
+                <p>The paper's core proposal: replace recurrence entirely with <strong>self-attention</strong>, an operation where every position attends directly to every other position in a single step. The maximum path length between any two positions becomes <code>O(1)</code> — one attention layer connects any token to any other token — at the cost of <code>O(n²)</code> computation and memory in the sequence length <code>n</code>. The paper's bet was that this trade was worth it: for the sequence lengths in machine translation at the time (order of hundreds of tokens), and with the enormous parallelism gain, it was.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>The title is a thesis statement. Every other component the field had assumed necessary for sequence modeling — recurrence, convolution — is dropped. What is left is attention (to relate positions to each other), position-wise feed-forward networks (to transform each position independently), residual connections and layer normalization (to make deep stacks trainable), and a way to inject order since attention itself is permutation-invariant (positional encoding).</p>
+            </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Attention as a Differentiable Lookup</h3>
+                <p>Think of self-attention as every token asking a question ("what do I need to understand myself in context?") and every other token — including itself — offering an answer weighted by relevance. Concretely, each token produces a <strong>query</strong> vector (what it is looking for), and every token produces a <strong>key</strong> vector (what it offers) and a <strong>value</strong> vector (the information it will hand over if selected). The query is compared against every key; the resulting scores, after softmax, become a weighted average over the values. Nothing here is recurrent or sequential — the comparison for every pair of positions can happen at once, which is exactly what makes the operation parallelizable.</p>
+
+                <h3>Why This Beats a Fixed-Order Recurrence</h3>
+                <p>An RNN forces a token late in the sequence to learn about a token early in the sequence through a chain of intermediate hidden states — a game of telephone. Self-attention lets token 500 look directly at token 3 with a single dot product, no intermediary. This is the paper's central architectural bet, and it is the reason transformers scale so well: adding more data and more layers doesn't degrade the model's ability to connect distant tokens the way a deep RNN's optimization landscape does.</p>
+
+                <h3>Why "Multi-Head"</h3>
+                <p>A single attention computation forces the model to summarize "relevance" into one weighting per pair of tokens. Multi-head attention runs several independent, lower-dimensional attention computations in parallel and concatenates the results — one head might specialize in tracking syntactic agreement, another in coreference, another in adjacent-token relationships. The paper found this empirically outperforms one large single-head attention with the same total compute.</p>
+
+                <div class="ascii-diagram">
+"The cat sat because it was tired" — the pronoun "it" needs
+to resolve to "cat", not "sat" or "tired".
+
+RNN path from "cat" to "it": cat -&gt; sat -&gt; because -&gt; it
+  (3 sequential hops; gradient must survive all of them)
+
+Self-attention path from "cat" to "it": cat -&gt; it
+  (1 hop; a single query-key dot product)
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2014</td><td>Bahdanau, Cho &amp; Bengio introduce additive attention for neural machine translation — the encoder-decoder RNN now "looks back" at encoder states instead of compressing everything into one context vector</td></tr>
+                        <tr><td>2015</td><td>Luong et al. propose simpler multiplicative (dot-product) attention variants, closer in form to what Transformers would use</td></tr>
+                        <tr><td>2016</td><td>ByteNet and other convolutional sequence models attempt to parallelize sequence transduction, reducing but not eliminating the path-length problem</td></tr>
+                        <tr><td>Jun 2017</td><td>"Attention Is All You Need" posted to arXiv (1706.03762) by an eight-author team at Google Brain / Google Research, including Ashish Vaswani and Noam Shazeer</td></tr>
+                        <tr><td>Dec 2017</td><td>Paper presented at NeurIPS 2017; the base model matches or beats prior state-of-the-art on WMT 2014 English-to-German and English-to-French translation at a fraction of the training cost</td></tr>
+                        <tr><td>2018</td><td>GPT (Radford et al.) and BERT (Devlin et al.) show the Transformer generalizes far beyond translation — it becomes the standard architecture for pretraining on raw text (Chapters 2 and 3 of this part)</td></tr>
+                        <tr><td>2019 onward</td><td>The architecture is scaled by orders of magnitude (GPT-2, GPT-3, T5, and beyond) with only incremental changes to the core attention block — pre-norm placement, rotary position embeddings, grouped-query attention — none of which touch the founding idea</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The paper's title is itself a small joke on the field's habit of naming components "X is All You Need" after Ba, Kiros &amp; Hinton's "Layer Normalization" and similar minimalist claims. It stuck: the phrase "is all you need" is now a running pattern in paper titles across the field.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Original Architecture Was Encoder-Decoder</h3>
+                <p>The paper's model, as described, is a full <strong>encoder-decoder</strong> stack aimed at machine translation: 6 encoder layers process the source sentence with bidirectional self-attention (every source token can attend to every other source token); 6 decoder layers generate the target sentence with <em>masked</em> self-attention (a target token can only attend to earlier target tokens, preserving autoregressive generation) plus <strong>cross-attention</strong> into the encoder's output (queries from the decoder, keys and values from the encoder). Modern language models mostly keep only one half of this: GPT-style models use the decoder stack alone (causal self-attention, no cross-attention, no separate encoder); BERT-style models use the encoder stack alone (full bidirectional self-attention, trained with masked-language-modeling instead of translation). See Chapters 2 and 3 of this part.</p>
+
+                <h3>Base and Big Configurations</h3>
+                <p>The paper reports two configurations for English-German translation: a "base" model (<code>d_model = 512</code>, 6 layers, 8 heads, feed-forward inner dimension 2048, roughly 65M parameters) and a "big" model (<code>d_model = 1024</code>, 6 layers, 16 heads, feed-forward inner dimension 4096, roughly 213M parameters). The base model trained in about 12 hours on 8 P100 GPUs; the big model in about 3.5 days — remarkably cheap by later standards, and the paper's own headline claim: it reached translation quality competitive with or exceeding prior ensembles at a fraction of the training FLOPs.</p>
+
+                <h3>Regularization That Made It Work</h3>
+                <p>Three regularizers are load-bearing in the paper and are still standard practice: <strong>residual dropout</strong> (dropout applied to the output of each sublayer before it is added back to the residual stream, and to the sum of embeddings and positional encodings), <strong>attention dropout</strong> (dropout on the softmax attention weights themselves), and <strong>label smoothing</strong> (<code>ε_ls = 0.1</code> — the target distribution is softened away from a one-hot vector, which the paper notes hurts perplexity but improves BLEU and accuracy, an early observation that training-loss-optimal is not the same as task-optimal).</p>
+
+                <h3>The Optimizer and Its Warmup Schedule</h3>
+                <p>The paper trains with Adam (<code>β1 = 0.9</code>, <code>β2 = 0.98</code>, <code>ε = 10⁻⁹</code>) and a learning-rate schedule that increases linearly for the first <code>warmup_steps</code> (4000 in the paper) and then decays proportionally to the inverse square root of the step number. This schedule — warmup then decay — is still the default shape for transformer pretraining, even where the exact functional form has been replaced by cosine decay.</p>
+
+                <div class="math">
+lrate = d_model^(-0.5) · min(step_num^(-0.5), step_num · warmup_steps^(-1.5))
+                </div>
+
+                <h3>Where the Parameters Actually Live</h3>
+                <p>It is a common misconception that a Transformer layer's parameter budget is dominated by attention. In practice the position-wise feed-forward sublayer, not attention, holds the majority of a layer's parameters: attention's four projection matrices (<code>W^Q</code>, <code>W^K</code>, <code>W^V</code>, <code>W^O</code>) each cost <code>d_model²</code> parameters, for <code>4·d_model²</code> total, while the feed-forward sublayer's two matrices (<code>d_model → d_ff</code> and back) cost <code>2·d_model·d_ff</code>. With the paper's default <code>d_ff = 4·d_model</code>, the feed-forward sublayer alone accounts for <code>8·d_model²</code> parameters — twice attention's share. This is why, when later work scales models, the feed-forward width is often the single largest lever on total parameter count, and it is exactly the sublayer that Chapter 7 of this part (Mixture of Experts) targets for sparsification.</p>
+
+                <h3>Residual Stream and LayerNorm Placement</h3>
+                <p>Every sublayer (self-attention, then feed-forward) is wrapped identically: <code>LayerNorm(x + Sublayer(x))</code> in the original paper's ordering — a residual connection around the sublayer, followed by layer normalization on the sum. This specific ordering is now called "post-norm." A later, widely adopted variant, "pre-norm" (<code>x + Sublayer(LayerNorm(x))</code>, normalizing the sublayer's input rather than its output), was found in subsequent work to make very deep stacks noticeably easier to train, because it keeps a clean, unnormalized residual path from the input straight through to the output — gradients have an unobstructed shortcut. The original paper uses post-norm throughout; most large-scale Transformers built after roughly 2019 switched to pre-norm.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Scaled Dot-Product Attention</h3>
+                <p>The paper's single defining equation. Given a set of queries <code>Q</code>, keys <code>K</code>, and values <code>V</code> (each a matrix of row-vectors, one row per token), attention is computed as:</p>
+
+                <div class="math">
+Attention(Q, K, V) = softmax( Q Kᵀ / √d_k ) V
+
+  Q ∈ R^(n × d_k)   — n query vectors, dimension d_k
+  K ∈ R^(m × d_k)   — m key vectors, dimension d_k
+  V ∈ R^(m × d_v)   — m value vectors, dimension d_v
+  Q Kᵀ ∈ R^(n × m)  — raw compatibility scores (dot products)
+  softmax applied row-wise → each row sums to 1 (a distribution over the m keys)
+  result ∈ R^(n × d_v) — each query's weighted average of the values
+                </div>
+
+                <h3>Why the √d_k Scaling Is Necessary — the Paper's Own Derivation</h3>
+                <p>The paper explains the scaling directly: assume the components of <code>q</code> and <code>k</code> are independent random variables with mean 0 and variance 1. Their dot product <code>q · k = Σ_{i=1}^{d_k} q_i k_i</code> is then a sum of <code>d_k</code> independent products, each with mean 0 and variance 1, so:</p>
+
+                <div class="math">
+Var(q · k) = Σ_{i=1}^{d_k} Var(q_i k_i) = d_k · 1 = d_k
+
+Standard deviation of q·k grows as √d_k.
+
+Without scaling: as d_k grows, dot products land far out in the tails
+of the softmax input distribution. softmax(z) with |z| large pushes
+almost all probability mass onto the single largest entry, and the
+gradient of softmax in that saturated region is close to zero
+(∂softmax_i/∂z_j → 0 for the near-one-hot output) — training stalls.
+
+Dividing by √d_k rescales the dot product back to unit variance,
+keeping softmax in a region with usable gradients regardless of d_k.
+                </div>
+
+                <h3>Multi-Head Attention</h3>
+                <p>Instead of performing one attention with <code>d_model</code>-dimensional queries/keys/values, the paper linearly projects <code>Q</code>, <code>K</code>, <code>V</code> into <code>h</code> separate, lower-dimensional subspaces (<code>d_k = d_v = d_model / h</code>), runs scaled dot-product attention in parallel in each subspace, concatenates the <code>h</code> outputs, and applies one more linear projection:</p>
+
+                <div class="math">
+head_i = Attention(Q W_i^Q, K W_i^K, V W_i^V)          i = 1 .. h
+
+MultiHead(Q, K, V) = Concat(head_1, ..., head_h) W^O
+
+  W_i^Q, W_i^K ∈ R^(d_model × d_k)
+  W_i^V        ∈ R^(d_model × d_v)
+  W^O          ∈ R^(h·d_v × d_model)
+
+Base model: d_model = 512, h = 8  →  d_k = d_v = 64
+Total compute is comparable to one full-dimensional attention head,
+because each of the h heads works in a d_model/h-dimensional space.
+                </div>
+
+                <h3>Positional Encoding</h3>
+                <p>Self-attention has no notion of order — <code>Attention(Q,K,V)</code> is invariant to any permutation applied identically to the rows of <code>Q</code>, <code>K</code>, and <code>V</code>. The paper injects order by adding a deterministic, fixed sinusoidal signal to the input embeddings, one function per dimension of <code>d_model</code>, at a range of frequencies:</p>
+
+                <div class="math">
+PE(pos, 2i)   = sin( pos / 10000^(2i/d_model) )
+PE(pos, 2i+1) = cos( pos / 10000^(2i/d_model) )
+
+  pos = position in the sequence (0, 1, 2, ...)
+  i   = dimension index pair (0 .. d_model/2 - 1)
+
+Wavelengths form a geometric progression from 2π to 10000·2π.
+The paper's stated reason for sin/cos over a learned embedding:
+for any fixed offset k, PE(pos+k) is a LINEAR function of PE(pos)
+(a rotation), which the paper hypothesized would let the model
+learn to attend by relative position more easily. They also report
+that a learned positional embedding gave nearly identical results —
+sinusoidal was chosen mainly because it can extrapolate to sequence
+lengths longer than any seen during training.
+                </div>
+
+                <h3>Why Self-Attention Was Chosen Over Recurrence and Convolution — the Paper's Comparison Table</h3>
+                <p>Section 4 of the paper compares three layer types on three axes: total computational complexity per layer, the amount of computation that can be parallelized (measured by the minimum number of sequential operations), and the maximum path length between any two positions (the number of layers a gradient/signal must traverse to connect two arbitrary positions):</p>
+
+                <div class="math">
+Layer type          Complexity/layer     Sequential ops    Max path length
+Self-attention       O(n^2 · d)            O(1)               O(1)
+Recurrent            O(n · d^2)            O(n)               O(n)
+Convolutional        O(k · n · d^2)        O(1)               O(log_k(n))   [dilated]
+
+  n = sequence length, d = representation dimension, k = kernel width
+
+Self-attention is cheaper than recurrence per layer when n &lt; d
+(true for most sentence-level tasks at the time), and its O(1)
+sequential-ops and O(1) path length are strictly better than both
+alternatives on the parallelism and long-range-dependency axes.
+Its weakness — O(n^2) growth in sequence length — is exactly the
+term that later motivated efficient-attention research once n
+started to reach the tens of thousands of tokens.
+                </div>
+
+                <h3>Restricted Self-Attention — the Paper's Own Answer to the O(n²) Cost</h3>
+                <p>The paper does not treat the O(n²) term as an afterthought; Section 4 explicitly proposes a mitigation: restrict self-attention to a neighborhood of size <code>r</code> around each position rather than the full sequence, which lowers complexity per layer to <code>O(r · n · d)</code> at the cost of increasing the maximum path length between distant positions to <code>O(n/r)</code>. This is the earliest sketch, inside the founding paper itself, of the local/sparse attention patterns that later efficient-attention work would develop much further — the trade-off between full O(1) path length and reduced computation was already understood, and deliberately not taken, in 2017 because sequence lengths at the time did not demand it.</p>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Full Encoder-Decoder Stack</h3>
+                <div class="ascii-diagram">
+Source tokens                          Target tokens (shifted right)
+     │                                       │
+     ▼                                       ▼
+ Input Embedding + PE                Output Embedding + PE
+     │                                       │
+┌────▼─────────────┐               ┌─────────▼──────────┐
+│  ENCODER LAYER    │  x6           │   DECODER LAYER      │  x6
+│ ┌───────────────┐  │               │ ┌──────────────────┐│
+│ │ Self-Attention │  │               │ │ Masked Self-Attn ││ (causal)
+│ │ (bidirectional)│  │               │ └────────┬─────────┘│
+│ └───────┬────────┘  │               │ ┌────────▼─────────┐│
+│   Add &amp; Norm         │               │ │  Cross-Attention  ││ Q from decoder
+│ ┌───────▼────────┐  │               │ │ (Q=decoder,       ││ K,V from encoder
+│ │ Feed-Forward    │  │               │ │  K,V=encoder out) ││ output (this arrow)
+│ └───────┬────────┘  │      ┌────────►│ └────────┬─────────┘│
+│   Add &amp; Norm         │      │        │   Add &amp; Norm          │
+└────────┬─────────────┘      │        │ ┌────────▼─────────┐│
+         │  encoder output ───┘        │ │  Feed-Forward      ││
+         └─────────────────────────────►│ └────────┬─────────┘│
+                                        │   Add &amp; Norm          │
+                                        └────────┬──────────────┘
+                                                 ▼
+                                    Linear + Softmax → next-token probs
+                </div>
+
+                <h3>2. Scaled Dot-Product Attention, One Query</h3>
+                <div class="ascii-diagram">
+query "it"                keys (all tokens)           values (all tokens)
+   q                       k1(The) k2(cat) k3(sat) k4(it)   v1  v2  v3  v4
+   │                          │      │       │      │        │   │   │   │
+   └── dot ─────────────────► s1     s2      s3     s4        │   │   │   │
+                               │      │       │      │        │   │   │   │
+                          divide by sqrt(d_k), then softmax   │   │   │   │
+                               │      │       │      │        │   │   │   │
+                          w1=.05  w2=.80  w3=.05  w4=.10       │   │   │   │
+                               └──────┴───────┴──────┴─── weighted sum ──┘
+                                                 │
+                                        output ≈ 0.80 · v2("cat")
+                                        "it" mostly attends to "cat"
+                </div>
+
+                <h3>3. Multi-Head Attention as Parallel Subspaces</h3>
+                <div class="ascii-diagram">
+d_model = 512 input, h = 8 heads, d_k = d_v = 64 each
+
+           ┌── head 1 (64-d) ── Attention ──┐
+Q,K,V ──►  ├── head 2 (64-d) ── Attention ──┤
+(512-d)    ├── head 3 (64-d) ── Attention ──┤──► concat (512-d) ──► W^O ──► out (512-d)
+           ├──   ...                    ...──┤
+           └── head 8 (64-d) ── Attention ──┘
+                </div>
+
+                <h3>4. Post-Norm vs Pre-Norm Residual Stream</h3>
+                <div class="ascii-diagram">
+Post-norm (the original paper):     Pre-norm (later standard practice):
+
+x ──┬─────────────────┐             x ──┬─────────────────┐
+    │                 │                 │                 │
+    ▼                 │                 ▼                 │
+ Sublayer(x)          │            LayerNorm(x)            │
+    │                 │                 │                 │
+    ▼                 │                 ▼                 │
+   Add ◄───────────────┘            Sublayer(...)           │
+    │                                   │                 │
+    ▼                                  Add ◄────────────────┘
+ LayerNorm                              │
+    │                                   ▼
+    ▼                              output (residual path x
+  output                            never itself normalized)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Translation Quality Reported in the Paper</h3>
+                <p>On the WMT 2014 English-to-German task, the paper's big model reports a BLEU score of 28.4, described as more than 2 BLEU above the best previously reported single model or ensemble at the time. On WMT 2014 English-to-French, the big model reports 41.8 BLEU, matching or exceeding prior single-model results at roughly 1/4 the training cost (measured in floating-point operations) of the best previous single models.</p>
+
+                <h3>Example 2: A Sentence Where Long-Range Attention Matters</h3>
+                <p>"The animal didn't cross the street because it was too tired." Resolving "it" to "animal" (not "street") requires connecting two tokens separated by six intervening words. A self-attention layer can form this connection in one hop via a single query-key match; the paper's own visualizations (Section 5, attention-weight figures) show heads that do learn exactly this kind of coreference-like pattern.</p>
+
+                <h3>Example 3: Masking for Autoregressive Decoding</h3>
+                <p>In the decoder's self-attention, position <code>t</code> must not see positions <code>t+1 .. n</code> — otherwise the model could "cheat" by looking at the answer it is supposed to predict. The paper implements this by setting all illegal connections (values above the diagonal in the score matrix) to <code>-∞</code> before the softmax, so their attention weight becomes exactly 0.</p>
+
+                <div class="math">
+scores[i, j] = q_i · k_j / √d_k          for all i, j
+scores[i, j] = -∞                        if j &gt; i   (future position)
+weights = softmax(scores, axis=j)         → weights[i, j] = 0 for j &gt; i
+                </div>
+
+                <h3>Example 4: The Paper's Own Head-Count Ablation</h3>
+                <p>Table 3 of the paper varies the number of attention heads <code>h</code> while holding total computation roughly fixed (reducing <code>d_k</code> and <code>d_v</code> proportionally as <code>h</code> increases, per the multi-head equations above). The paper reports that a single head performs measurably worse than the 8-head default, and that increasing far beyond 8 heads (with correspondingly smaller <code>d_k</code> per head) also degrades quality — evidence that there is a real, non-trivial optimum in how finely to split representation capacity across heads, not simply "more heads is better."</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Search Engine Analogy</h3>
+                <p>Self-attention is a search engine run for every token, simultaneously. The query is your search terms; the keys are the indexed documents; the values are the documents' content. Instead of returning one best match, the "search engine" returns a weighted blend of all documents, weighted by how well each one matched the query. Every token runs its own search over every other token, all at once — that "all at once" is exactly what recurrence could not do.</p>
+
+                <h3>2. The Conference Round-Table Analogy</h3>
+                <p>An RNN is a game of telephone around a long line of people — a message from person 1 to person 50 must pass through everyone in between, degrading along the way. Self-attention is a round-table where every person can speak directly to every other person in one round, weighting how much they listen to each speaker by relevance. No one needs an intermediary.</p>
+
+                <h3>3. The Recipe with Adjustable Attention Analogy</h3>
+                <p>Multi-head attention is like reading a paragraph eight times with eight different "highlighters" — one pass highlighting subject-verb pairs, another highlighting pronoun references, another highlighting nearby words — then laying all eight highlighted copies on top of each other to get the full picture. No single highlighter alone captures everything worth noticing.</p>
+
+                <h3>4. The Relay Race vs Conference Call Analogy</h3>
+                <p>A recurrent network is a relay race: the baton (hidden state) must physically pass through every runner (time step) in order, and if one runner stumbles, everything downstream is affected. Self-attention is a conference call: every participant can hear every other participant directly, in the same round, with no one acting as a forced intermediary — a structurally different way of moving information that has nothing to do with any one participant being "faster."</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Scaled Dot-Product Attention From Scratch</h3>
+                <pre><code># Part 12, Chapter 1 - "Attention Is All You Need"
+# A faithful, minimal reimplementation of Section 3.2.1's equation:
+#   Attention(Q, K, V) = softmax(Q K^T / sqrt(d_k)) V
+
+import torch
+import torch.nn.functional as F
+
+def scaled_dot_product_attention(Q, K, V, mask=None):
+    """
+    Q: (..., n, d_k)   queries
+    K: (..., m, d_k)   keys
+    V: (..., m, d_v)   values
+    mask: optional (..., n, m) boolean tensor; True = keep, False = block
+    Returns: (..., n, d_v), and the attention weights (..., n, m)
+    """
+    d_k = Q.size(-1)
+    scores = Q @ K.transpose(-2, -1) / (d_k ** 0.5)   # (..., n, m)
+
+    if mask is not None:
+        scores = scores.masked_fill(~mask, float("-inf"))
+
+    weights = F.softmax(scores, dim=-1)               # rows sum to 1
+    output = weights @ V                               # (..., n, d_v)
+    return output, weights
+
+# --- demo: 4-token sequence, d_k = d_v = 8 ---
+torch.manual_seed(0)
+n, d_k, d_v = 4, 8, 8
+Q = torch.randn(n, d_k)
+K = torch.randn(n, d_k)
+V = torch.randn(n, d_v)
+
+out, w = scaled_dot_product_attention(Q, K, V)
+print("output shape:", out.shape)          # (4, 8)
+print("weights sum per row:", w.sum(dim=-1))  # all ~1.0
+
+# --- causal mask for decoder self-attention ---
+causal_mask = torch.tril(torch.ones(n, n, dtype=torch.bool))
+print(causal_mask)
+out_causal, w_causal = scaled_dot_product_attention(Q, K, V, mask=causal_mask)
+print("causal weights (upper triangle is exactly zero):")
+print(w_causal.round(decimals=3))
+</code></pre>
+
+                <h3>Multi-Head Attention and Sinusoidal Positional Encoding</h3>
+                <pre><code># Part 12, Chapter 1 - Multi-Head Attention (Section 3.2.2) and
+# sinusoidal Positional Encoding (Section 3.5), reimplemented directly
+# from the paper's equations.
+
+import torch
+import torch.nn as nn
+import math
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, d_model, num_heads):
+        super().__init__()
+        assert d_model % num_heads == 0
+        self.h = num_heads
+        self.d_k = d_model // num_heads
+
+        self.W_q = nn.Linear(d_model, d_model, bias=False)
+        self.W_k = nn.Linear(d_model, d_model, bias=False)
+        self.W_v = nn.Linear(d_model, d_model, bias=False)
+        self.W_o = nn.Linear(d_model, d_model, bias=False)
+
+    def split_heads(self, x):
+        # (B, T, d_model) -&gt; (B, h, T, d_k)
+        B, T, _ = x.shape
+        return x.view(B, T, self.h, self.d_k).transpose(1, 2)
+
+    def forward(self, x, mask=None):
+        B, T, _ = x.shape
+        Q = self.split_heads(self.W_q(x))   # (B, h, T, d_k)
+        K = self.split_heads(self.W_k(x))
+        V = self.split_heads(self.W_v(x))
+
+        scores = Q @ K.transpose(-2, -1) / math.sqrt(self.d_k)  # (B,h,T,T)
+        if mask is not None:
+            scores = scores.masked_fill(~mask, float("-inf"))
+        weights = torch.softmax(scores, dim=-1)
+        heads = weights @ V                                      # (B,h,T,d_k)
+
+        # Concatenate heads back to (B, T, d_model)
+        heads = heads.transpose(1, 2).contiguous().view(B, T, self.h * self.d_k)
+        return self.W_o(heads)
+
+
+def sinusoidal_positional_encoding(seq_len, d_model):
+    """PE(pos, 2i) = sin(pos / 10000^(2i/d_model))
+       PE(pos, 2i+1) = cos(pos / 10000^(2i/d_model))"""
+    pe = torch.zeros(seq_len, d_model)
+    position = torch.arange(seq_len).unsqueeze(1).float()          # (T, 1)
+    div_term = torch.exp(torch.arange(0, d_model, 2).float()
+                          * (-math.log(10000.0) / d_model))         # (d_model/2,)
+    pe[:, 0::2] = torch.sin(position * div_term)
+    pe[:, 1::2] = torch.cos(position * div_term)
+    return pe
+
+
+# --- demo ---
+torch.manual_seed(0)
+B, T, d_model, h = 2, 10, 512, 8
+
+x = torch.randn(B, T, d_model)
+pe = sinusoidal_positional_encoding(T, d_model)
+x = x + pe   # inject order, exactly as the paper adds PE to the embedding
+
+mha = MultiHeadAttention(d_model, h)
+causal_mask = torch.tril(torch.ones(T, T, dtype=torch.bool)).view(1, 1, T, T)
+out = mha(x, mask=causal_mask)
+print("multi-head output shape:", out.shape)          # (2, 10, 512)
+print("params:", sum(p.numel() for p in mha.parameters()))  # 4 * 512*512
+</code></pre>
+
+                <h3>A Full Pre-Norm Encoder Layer</h3>
+                <pre><code># Part 12, Chapter 1 - assembling one full Transformer encoder layer:
+# multi-head self-attention + position-wise feed-forward, each wrapped
+# in a residual connection and LayerNorm. This uses "pre-norm"
+# (normalize BEFORE the sublayer), the ordering most large-scale
+# Transformers converged on after the original paper's "post-norm".
+
+import torch
+import torch.nn as nn
+
+class PositionWiseFeedForward(nn.Module):
+    """Section 3.3: FFN(x) = max(0, x W1 + b1) W2 + b2, applied
+    identically and independently at every sequence position."""
+    def __init__(self, d_model, d_ff):
+        super().__init__()
+        self.linear1 = nn.Linear(d_model, d_ff)
+        self.linear2 = nn.Linear(d_ff, d_model)
+        self.relu = nn.ReLU()   # the paper uses ReLU; GELU is a common later swap
+
+    def forward(self, x):
+        return self.linear2(self.relu(self.linear1(x)))
+
+
+class EncoderLayer(nn.Module):
+    """One encoder layer: self-attention sublayer + FFN sublayer,
+    each wrapped as x = x + Sublayer(LayerNorm(x))  [pre-norm]."""
+    def __init__(self, d_model, num_heads, d_ff, dropout=0.1):
+        super().__init__()
+        self.self_attn = MultiHeadAttention(d_model, num_heads)
+        self.ffn = PositionWiseFeedForward(d_model, d_ff)
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.drop1 = nn.Dropout(dropout)
+        self.drop2 = nn.Dropout(dropout)
+
+    def forward(self, x, mask=None):
+        # Sublayer 1: self-attention, no causal mask (encoder sees everything)
+        x = x + self.drop1(self.self_attn(self.norm1(x), mask=mask))
+        # Sublayer 2: position-wise feed-forward
+        x = x + self.drop2(self.ffn(self.norm2(x)))
+        return x
+
+
+class Encoder(nn.Module):
+    """A stack of N identical encoder layers, matching Section 3.1's
+    N=6 default, plus embedding + positional encoding + final norm."""
+    def __init__(self, vocab_size, d_model, num_heads, d_ff, num_layers, max_len):
+        super().__init__()
+        self.embed = nn.Embedding(vocab_size, d_model)
+        self.d_model = d_model
+        self.register_buffer(
+            "pos_encoding", sinusoidal_positional_encoding(max_len, d_model))
+        self.layers = nn.ModuleList(
+            [EncoderLayer(d_model, num_heads, d_ff) for _ in range(num_layers)])
+        self.final_norm = nn.LayerNorm(d_model)
+
+    def forward(self, token_ids):
+        T = token_ids.size(1)
+        # Section 3.4: embeddings are scaled by sqrt(d_model) before
+        # adding positional encoding, so the two signals start at a
+        # comparable magnitude.
+        x = self.embed(token_ids) * (self.d_model ** 0.5)
+        x = x + self.pos_encoding[:T]
+        for layer in self.layers:
+            x = layer(x)
+        return self.final_norm(x)
+
+
+# --- demo: full encoder forward pass ---
+torch.manual_seed(0)
+VOCAB, D_MODEL, HEADS, D_FF, N_LAYERS, MAX_LEN = 1000, 512, 8, 2048, 6, 64
+encoder = Encoder(VOCAB, D_MODEL, HEADS, D_FF, N_LAYERS, MAX_LEN)
+
+token_ids = torch.randint(0, VOCAB, (2, 20))
+encoder_out = encoder(token_ids)
+print("encoder output shape:", encoder_out.shape)   # (2, 20, 512)
+total_params = sum(p.numel() for p in encoder.parameters())
+print(f"6-layer encoder parameter count: {total_params:,}")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does the paper replace recurrence and convolution with?
+                        <ol type="a">
+                            <li>Gated linear units</li>
+                            <li>Self-attention</li>
+                            <li>Graph networks</li>
+                            <li>Kernel methods</li>
+                        </ol>
+                    </li>
+                    <li>Why is the dot product Q·K^T divided by √d_k?
+                        <ol type="a">
+                            <li>To make it faster on GPUs</li>
+                            <li>To keep the softmax input at unit variance and avoid vanishing gradients</li>
+                            <li>Because d_k must be a perfect square</li>
+                            <li>To normalize the values, not the scores</li>
+                        </ol>
+                    </li>
+                    <li>What is the maximum path length between any two positions with self-attention?
+                        <ol type="a">
+                            <li>O(n)</li>
+                            <li>O(log n)</li>
+                            <li>O(1)</li>
+                            <li>O(n^2)</li>
+                        </ol>
+                    </li>
+                    <li>In the decoder's masked self-attention, illegal (future) positions are handled by:
+                        <ol type="a">
+                            <li>Deleting those tokens</li>
+                            <li>Setting their score to -infinity before softmax</li>
+                            <li>Setting their value vector to zero</li>
+                            <li>Skipping the softmax entirely</li>
+                        </ol>
+                    </li>
+                    <li>Cross-attention in the decoder takes queries from where, and keys/values from where?
+                        <ol type="a">
+                            <li>Queries and keys/values both from the decoder</li>
+                            <li>Queries from the decoder, keys/values from the encoder output</li>
+                            <li>Queries from the encoder, keys/values from the decoder</li>
+                            <li>All three from the encoder</li>
+                        </ol>
+                    </li>
+                    <li>Why does the paper use fixed sinusoidal positional encodings instead of only learned ones?
+                        <ol type="a">
+                            <li>They train faster</li>
+                            <li>They use fewer parameters and can extrapolate to longer sequences than seen in training</li>
+                            <li>They are required for multi-head attention to work</li>
+                            <li>Learned encodings are not differentiable</li>
+                        </ol>
+                    </li>
+                    <li>In the base model, d_model=512 and h=8 heads. What is d_k per head?
+                        <ol type="a">
+                            <li>512</li>
+                            <li>256</li>
+                            <li>64</li>
+                            <li>8</li>
+                        </ol>
+                    </li>
+                    <li>Self-attention is invariant to token order unless:
+                        <ol type="a">
+                            <li>You add positional encoding</li>
+                            <li>You use more heads</li>
+                            <li>You add layer normalization</li>
+                            <li>You increase d_model</li>
+                        </ol>
+                    </li>
+                    <li>The paper's learning-rate schedule does what over training?
+                        <ol type="a">
+                            <li>Constant throughout</li>
+                            <li>Linearly increases (warmup) then decays proportional to inverse square root of step</li>
+                            <li>Only decays, never warms up</li>
+                            <li>Cyclical with restarts</li>
+                        </ol>
+                    </li>
+                    <li>Per-layer computational complexity of self-attention in sequence length n and dimension d is:
+                        <ol type="a">
+                            <li>O(n · d^2)</li>
+                            <li>O(n^2 · d)</li>
+                            <li>O(n)</li>
+                            <li>O(d^2)</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(c), 4(b), 5(b), 6(b), 7(c), 8(a), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement scaled dot-product attention without the √d_k scaling and empirically compare the entropy of the resulting softmax weights for d_k=8 vs d_k=512.</li>
+                    <li>Extend the <code>MultiHeadAttention</code> class above into a full pre-norm encoder layer (self-attention + feed-forward + two residual/LayerNorm blocks).</li>
+                    <li>Plot the sinusoidal positional encoding for d_model=64 over 100 positions as a heatmap of values (print a coarse ASCII rendering if you cannot plot).</li>
+                    <li>Verify numerically that PE(pos+k) can be written as a linear function of PE(pos) for a fixed offset k, for one frequency pair.</li>
+                    <li>Implement label smoothing (ε=0.1) for a cross-entropy loss and compare gradients against the unsmoothed one-hot target.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a tiny encoder-decoder transformer (2 layers, d_model=128) and train it on a toy copy or reverse-sequence task; verify it converges faster than an LSTM baseline of similar size.</li>
+                    <li>Reproduce the paper's Table 3 ablations at toy scale: vary number of heads (holding total parameters fixed) and measure validation loss.</li>
+                    <li>Implement and visualize actual attention-weight matrices from your trained toy model to check whether any head specializes in a recognizable pattern (e.g. attending mostly to the previous token).</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Derive why scaled dot-product attention divides by √d_k, starting from the variance of a dot product of independent unit-variance components.</li>
+                    <li>What problem in recurrent networks does self-attention solve, and what does it trade for it?</li>
+                    <li>Explain the difference between the encoder's self-attention, the decoder's masked self-attention, and the decoder's cross-attention.</li>
+                    <li>Why is positional encoding necessary at all, given that attention itself has no notion of position?</li>
+                    <li>What is the per-layer complexity of self-attention versus a recurrent layer, and under what condition (on n vs d) is self-attention cheaper?</li>
+                    <li>Why does splitting attention into multiple heads not increase the total floating-point cost relative to one full-dimensional head?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You are training a transformer on 32k-token documents and hit an out-of-memory error in the attention layer specifically. Explain why, in terms of the paper's own complexity analysis, and name at least one mitigation direction.</li>
+                    <li>A colleague removes the √d_k scaling "to simplify the code" and training loss stops decreasing after a few hundred steps. Explain what is happening to the softmax and the gradient.</li>
+                    <li>You observe that one attention head's weights are nearly uniform across all positions for every input. Is this necessarily a bug? What would you check?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a training pipeline that reproduces the paper's warmup + inverse-square-root learning-rate schedule and explain what each hyperparameter (warmup_steps, d_model) controls.</li>
+                    <li>How would you decide, for a new sequence task, whether to use an encoder-only, decoder-only, or full encoder-decoder transformer, referencing the roles of self-attention vs cross-attention?</li>
+                    <li>The paper's model has O(n^2) attention cost. Sketch, at a high level, what a production system serving 100k-token contexts would need to do differently from the 2017 paper's design (without needing to name specific later papers).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Believing the paper introduced "attention" itself</td><td>Attention (Bahdanau 2014, Luong 2015) predates this paper; the contribution is removing recurrence/convolution entirely</td><td>Credit the paper for the architecture, not the attention mechanism's invention</td></tr>
+                        <tr><td>Assuming the paper's model is decoder-only like GPT</td><td>The 2017 paper is a full encoder-decoder for translation</td><td>Know that GPT and BERT each took only half of this architecture</td></tr>
+                        <tr><td>Forgetting the causal mask in decoder self-attention</td><td>Without it the model can see future tokens during training and fails at generation time</td><td>Always apply a triangular mask before the softmax in autoregressive self-attention</td></tr>
+                        <tr><td>Skipping the √d_k scaling "for simplicity"</td><td>Large d_k pushes softmax into a saturated, low-gradient regime</td><td>Always scale by 1/√d_k as derived in the paper</td></tr>
+                        <tr><td>Treating O(n^2) attention as a minor implementation detail</td><td>It is the architecture's central scaling limitation, explicitly discussed by the authors</td><td>State the complexity trade-off (parallelism and path length vs quadratic cost) explicitly</td></tr>
+                        <tr><td>Assuming sinusoidal positional encoding is strictly better than learned</td><td>The paper reports the two performed nearly identically at their scale</td><td>Cite the paper's own claim: sinusoidal was chosen for extrapolation, not for a measured accuracy gain</td></tr>
+                        <tr><td>Citing BLEU numbers from memory without the dataset</td><td>28.4 / 41.8 BLEU are specific to WMT 2014 En-De / En-Fr; they don't generalize to other benchmarks</td><td>Always name the dataset alongside any reported score</td></tr>
+                        <tr><td>Conflating multi-head attention with an ensemble of separate models</td><td>Heads share the same input and are trained jointly end-to-end, not independently</td><td>Describe heads as parallel subspace projections within one attention layer</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│         ATTENTION IS ALL YOU NEED — CHEAT SHEET               │
+├─────────────────────────────────────────────────────────────┤
+│  Vaswani et al., NeurIPS 2017, arXiv:1706.03762               │
+│  Replaces recurrence + convolution with self-attention only   │
+│  Attention(Q,K,V) = softmax(QK^T / sqrt(d_k)) V                │
+│  sqrt(d_k) scaling keeps softmax gradients from vanishing      │
+│  Multi-head: h parallel low-dim attentions, then concat + W^O │
+│  Encoder: bidirectional self-attn. Decoder: masked self-attn   │
+│    + cross-attention into encoder output                       │
+│  No recurrence -&gt; O(1) sequential ops, O(1) max path length    │
+│  Cost: O(n^2 · d) per layer — the tradeoff for that parallelism│
+│  Positional encoding (sin/cos) restores order information      │
+│  Base: d_model=512, 6 layers, 8 heads, ~65M params              │
+│  Result: SOTA WMT'14 En-De/En-Fr translation, far less compute │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can state the two problems with RNNs this paper solves (sequential computation, path length)</li>
+                    <li>Can derive the √d_k scaling from the variance argument</li>
+                    <li>Can distinguish encoder self-attention, decoder masked self-attention, and cross-attention</li>
+                    <li>Can write the multi-head attention equation and explain why it doesn't add net FLOPs</li>
+                    <li>Knows the paper's complexity table (self-attention vs recurrent vs convolutional)</li>
+                    <li>Knows this paper is the shared ancestor of both BERT (Chapter 2) and GPT (Chapter 3)</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="../part11/chapter9.html" class="prev">&laquo; Previous: Part 11 - Security</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter2.html" class="next">Next: Chapter 2 - BERT &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

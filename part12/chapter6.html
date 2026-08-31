@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 6: Chain of Thought - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Chain of Thought</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Chain of Thought</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Paper</h3>
+                <p>Wei, Wang, Schuurmans, Bosma, Ichter, Xia, Chi, Le and Zhou, <strong>"Chain-of-Thought Prompting Elicits Reasoning in Large Language Models"</strong>, Google Research, arXiv:2201.11903, 2022 (published at NeurIPS 2022). The paper's contribution is a prompting technique, not a training method or architecture change: given a few-shot prompt (in the sense of Chapter 3 of this part) whose worked examples include the intermediate reasoning steps leading to the answer — not just the final answer — a sufficiently large language model's own generated output tends to include similar intermediate reasoning steps before its final answer, and that final answer is measurably more often correct.</p>
+
+                <h3>The Problem It Attacked</h3>
+                <p>Standard few-shot prompting (as studied in the GPT-3 paper, Chapter 3) demonstrates a task with example (input, output) pairs where the output is just the final answer. This works well for tasks with a fairly direct input-to-output mapping, but the paper observes it performs poorly on tasks requiring multi-step reasoning — arithmetic word problems, multi-step symbolic manipulation, certain commonsense reasoning — where jumping straight from question to answer, without working through intermediate steps, is exactly the kind of shortcut that produces errors, in models and in humans alike.</p>
+                <p>The paper's proposal is almost provocatively simple: instead of demonstrating <em>(question → answer)</em>, demonstrate <em>(question → reasoning steps → answer)</em> in the few-shot exemplars. No weights are updated, no new architecture is introduced, no external tools are called — the entire intervention is a change to the text of the prompt. The paper's central empirical finding is that this simple change produces large accuracy gains on multi-step reasoning benchmarks, but <strong>only</strong> for sufficiently large models — the paper reports the technique providing little or no benefit, and sometimes even a slight negative effect, on smaller models, then a sharp positive effect once model scale crosses a threshold that varies by task and model family. The paper frames this scale-dependence as an <strong>emergent</strong> capability of large language models.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Chain-of-thought prompting does not teach the model anything new about reasoning — it elicits reasoning behavior the model already has latent capacity for, by making the intermediate steps part of the expected output format. The paper's own framing: for hard multi-step problems, producing the final answer directly asks the model to "compute" the whole multi-step function in a single forward pass with no working space; writing the intermediate steps first gives the model a token-by-token scratchpad, and each generated token becomes additional context available when generating the next one.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Showing Your Work Helps a Model, Not Just a Student</h3>
+                <p>A decoder-only Transformer, at each generation step, only has access to the tokens produced so far — it cannot silently reason "in its head" and only reveal the answer at the end (unlike a human, who can do internal deliberation before writing anything down). If a hard multi-step problem is going to require several sequential inferences, and the model has no other working memory, then the <em>only</em> place those intermediate inferences can live is in the generated token sequence itself. Chain-of-thought prompting works, on this account, because it converts what would otherwise be invisible, unsupported internal computation into visible tokens the model can condition on — effectively trading generation length for computation depth.</p>
+
+                <h3>Why It Is an Emergent, Not Gradual, Effect</h3>
+                <p>The paper reports that on the benchmarks studied, chain-of-thought prompting's benefit does not appear as a smooth, gradually increasing curve across model sizes — instead there is a size range below which it provides little or no benefit over standard few-shot prompting, and a size range above which it provides a substantial benefit. The paper interprets this as evidence that generating <em>coherent, useful</em> reasoning chains (as opposed to plausible-looking but logically broken ones) itself requires enough model capacity, and that capacity threshold is where the benefit emerges.</p>
+
+                <div class="ascii-diagram">
+Standard few-shot prompt:                Chain-of-thought prompt:
+
+Q: Roger has 5 balls. He buys 2          Q: Roger has 5 balls. He buys 2
+   more cans of 3 balls each.               more cans of 3 balls each.
+   How many balls does he have?             How many balls does he have?
+A: 11                                     A: Roger started with 5 balls.
+                                              2 cans of 3 balls each is
+Q: &lt;new question&gt;                            2 x 3 = 6 balls. 5 + 6 = 11.
+A: &lt;model jumps straight to an               The answer is 11.
+   answer, more likely to slip on
+   a multi-step problem&gt;                  Q: &lt;new question&gt;
+                                           A: &lt;model tends to continue the
+                                              pattern -- writes steps,
+                                              THEN an answer, more often
+                                              correct on multi-step problems&gt;
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2020</td><td>GPT-3's few-shot in-context learning (Chapter 3 of this part) establishes that a frozen large model can be steered by examples in the prompt alone, without gradient updates — the mechanism chain-of-thought prompting builds directly on</td></tr>
+                        <tr><td>2021</td><td>Prior work explores having models generate explanations or rationales alongside answers, generally via fine-tuning on rationale-annotated data rather than pure prompting</td></tr>
+                        <tr><td>Jan 2022</td><td>"Chain-of-Thought Prompting Elicits Reasoning in Large Language Models" posted to arXiv (2201.11903) by Wei, Wang, Schuurmans, Bosma, Ichter, Xia, Chi, Le, Zhou at Google Research</td></tr>
+                        <tr><td>2022</td><td>Paper published at NeurIPS 2022; reports large gains on arithmetic (e.g. GSM8K-style word problems), commonsense, and symbolic reasoning benchmarks for sufficiently large models (the paper's main experiments use PaLM and GPT-3-family models)</td></tr>
+                        <tr><td>2022</td><td>Kojima et al., "Large Language Models are Zero-Shot Reasoners," show that even a simple instruction like "Let's think step by step," with no worked examples at all, elicits much of the same benefit — a zero-shot variant of the same underlying idea</td></tr>
+                        <tr><td>2022 onward</td><td>Follow-up work explores generating and aggregating multiple reasoning chains (self-consistency), decomposing problems into explicit sub-questions, and other structured-reasoning prompting strategies built on the same core insight</td></tr>
+                        <tr><td>2022 onward</td><td>The "emergent abilities" framing used by this paper and related work (Wei et al., "Emergent Abilities of Large Language Models," 2022) becomes an actively debated topic, including critiques questioning whether some reported emergence is partly an artifact of the specific metrics used to score correctness</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The simplest known variant of this technique is Kojima et al.'s finding that appending the literal phrase "Let's think step by step" to a question — with zero worked examples, not even one — recovers much of chain-of-thought's benefit on arithmetic reasoning tasks. A five-word instruction, added to the prompt, measurably changes multi-step reasoning accuracy.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>It Is Purely a Prompting Technique</h3>
+                <p>No fine-tuning, no new parameters, no architecture change: chain-of-thought is implemented entirely by changing the text placed in the model's context window before generation. This makes it the cheapest possible intervention among all the techniques covered in this part of the handbook — no training run, no GPU cluster, just different exemplars in the prompt — which is a major reason for its rapid, broad adoption once published.</p>
+
+                <h3>The Practical Cost: Longer Generations</h3>
+                <p>Chain-of-thought responses are, by construction, longer than direct-answer responses — the model spends tokens on intermediate reasoning before emitting the final answer. Since autoregressive decoding cost scales with the number of generated tokens (Part 8's inference-pipeline chapters cover this in depth), chain-of-thought prompting trades higher inference latency and cost for higher accuracy on the tasks where it helps. This is an engineering trade-off every deployment of the technique has to make deliberately, not a free improvement.</p>
+
+                <h3>Extracting the Final Answer Reliably</h3>
+                <p>Because the model's output is now a mix of reasoning text and a final answer, a real system needs a reliable way to parse out just the answer — typically by prompting for a consistent final-answer format (e.g. "The answer is X.") and parsing that pattern, or by using a structured-output constraint. Getting this extraction step wrong (e.g. accidentally parsing a number that appears mid-reasoning rather than the true final answer) is a common source of measured-accuracy bugs that have nothing to do with the model's actual reasoning quality.</p>
+
+                <h3>Self-Consistency as a Natural Extension</h3>
+                <p>A widely used follow-on technique (Wang et al., 2022) samples <em>multiple</em> independent chain-of-thought completions for the same question (using a non-zero sampling temperature) and takes a majority vote over their final answers, rather than trusting a single greedy chain. Because different sampled reasoning chains can make different mistakes, aggregating over several tends to be more robust than any single chain — at the engineering cost of running generation multiple times per question.</p>
+
+                <div class="ascii-diagram">
+Self-consistency (Wang et al. 2022), built on chain-of-thought:
+
+  question
+     │
+     ├──► sample chain 1 ──► reasoning A ──► answer: 11
+     ├──► sample chain 2 ──► reasoning B ──► answer: 11
+     ├──► sample chain 3 ──► reasoning C ──► answer: 9   (this one erred)
+     └──► sample chain 4 ──► reasoning D ──► answer: 11
+                                                  │
+                                    majority vote: 11 (3 out of 4)
+                </div>
+
+                <h3>Zero-Shot Chain-of-Thought: Removing the Worked Examples Entirely</h3>
+                <p>Kojima et al. (2022) show that few-shot worked examples are not even required to elicit much of the benefit: appending a fixed instruction — "Let's think step by step" — directly after the question, with zero demonstrations in the prompt, causes the model to generate its own intermediate reasoning before answering. The engineering appeal is obvious: this needs no curated exemplar set at all, generalizes trivially to any question format, and costs only a few extra words of prompt text. The trade-off is that the paper reports zero-shot chain-of-thought generally underperforming carefully hand-written few-shot chain-of-thought exemplars on tasks where good demonstrations are available — the two techniques are complementary starting points, not strict substitutes.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Reframing Generation as Factoring Through a Latent Chain</h3>
+                <p>Standard few-shot prompting asks the model to directly model <code>P(answer | question, exemplars)</code>. Chain-of-thought prompting instead conditions generation so that the model produces a reasoning chain <code>z</code> before the answer <code>a</code>, factoring the joint probability by the chain rule of probability:</p>
+
+                <div class="math">
+Direct answering:        P(a | q)
+
+Chain-of-thought:        P(a, z | q) = P(z | q) · P(a | q, z)
+
+  q = question, z = generated reasoning chain (tokens),
+  a = final answer
+
+The model doesn't compute P(a|q) directly. It samples z ~ P(z|q),
+then computes a from P(a | q, z) -- crucially, z is now part of
+the CONTEXT available when producing a, giving the model
+additional conditioning that was not available under direct
+answering.
+                </div>
+
+                <p>This is not a claim that the model performs explicit hidden symbolic computation — it is a description, in the language of conditional probability, of what changes mechanically when the reasoning tokens are generated before the answer tokens: the self-attention computing the answer's logits can now attend over the reasoning tokens as additional input.</p>
+
+                <h3>Why More Generated Tokens Can Mean More Effective Computation</h3>
+                <p>Within a fixed number of Transformer layers, each generated token's forward pass performs a bounded amount of computation (a fixed number of self-attention and feed-forward operations, per Chapter 1's complexity analysis). Directly emitting the answer to a genuinely multi-step problem asks that bounded per-token computation to implicitly perform every step of the calculation. By emitting intermediate tokens first, the overall calculation is spread across more forward passes — more total compute is spent (linearly, in the number of reasoning tokens), even though each individual forward pass does the same bounded amount of work:</p>
+
+                <div class="math">
+Total inference compute ≈ (number of generated tokens) × (compute per token)
+
+Direct answer:  ~O(1) tokens generated -&gt; compute bounded by ONE
+                forward pass's per-token cost, regardless of the
+                problem's true number of reasoning steps
+
+Chain-of-thought: ~O(k) tokens generated, k proportional to the
+                problem's reasoning depth -&gt; total compute scales
+                with k, giving the model "more forward passes worth"
+                of computation to work with before committing to
+                an answer
+                </div>
+
+                <h3>Self-Consistency as Marginalizing Over Reasoning Chains</h3>
+                <p>Wang et al.'s self-consistency extension can be described as approximating the answer distribution marginalized over the latent reasoning chain, rather than committing to a single sampled chain:</p>
+
+                <div class="math">
+P(a | q) ≈ Σ_z  P(z | q) · P(a | q, z)      (true marginal, intractable)
+
+Self-consistency approximates this by Monte Carlo sampling:
+  sample z_1, z_2, ..., z_N ~ P(z | q)     (N independent chains)
+  for each, take the resulting answer a_i
+  final answer = mode( a_1, ..., a_N )      (majority vote)
+
+As N grows, this Monte Carlo estimate of the marginal's mode
+becomes more reliable than trusting any single sampled chain.
+                </div>
+
+                <h3>A Bound on When Chain-of-Thought Should Help</h3>
+                <p>The "extra forward passes worth of computation" framing from the previous subsection suggests a simple, informal condition for when chain-of-thought is likely to help: if a problem's true reasoning depth <code>k</code> exceeds roughly what one token's worth of per-layer computation can resolve for a model of a given depth, direct answering forces the model to compress <code>k</code> sequential inferences into a single forward pass, while chain-of-thought spreads them across <code>k</code> forward passes instead:</p>
+
+                <div class="math">
+Let d(model) = the number of Transformer layers (a rough proxy for
+               how much sequential composition ONE forward pass
+               can perform internally, per generated token)
+Let k(problem) = the problem's true reasoning depth (number of
+                  sequential inferences required)
+
+If k(problem) &lt;= d(model):  direct answering can, in principle,
+    resolve the problem within a single forward pass's depth budget
+    -- chain-of-thought's marginal benefit should be small.
+
+If k(problem) &gt; d(model):   a single forward pass structurally
+    cannot complete the computation -- chain-of-thought's token-by-
+    token scratchpad becomes necessary, not just helpful.
+
+This is an informal heuristic, not a claim proven in the paper --
+but it is consistent with the paper's own finding that
+chain-of-thought's benefit is concentrated on genuinely multi-step
+problems and near-absent on tasks answerable in one inferential hop.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Emergent Scaling Curve the Paper Reports</h3>
+                <div class="ascii-diagram">
+accuracy
+   ▲
+   │                                    ● ● ●  chain-of-thought
+   │                                ●            prompting
+   │                             ●
+   │                          ●
+   │  ─────────────────●──●──●──●──●──●──●──●   standard few-shot
+   │                                              prompting (flatter)
+   └───────────────────────────────────────► model scale (log)
+        small models        threshold        large models
+     (little/no CoT benefit)      (CoT benefit "emerges")
+                </div>
+
+                <h3>2. Reasoning Tokens as Extra Context for the Answer</h3>
+                <div class="ascii-diagram">
+Direct answering:                     Chain-of-thought:
+
+  q --------------► a                  q --------------► z (reasoning)
+  (a's logits attend                                       │
+   only over q's tokens)                                   ▼
+                                       q, z ------------► a
+                                       (a's logits attend over
+                                        q AND the generated
+                                        reasoning tokens z)
+                </div>
+
+                <h3>3. Where Chain-of-Thought Errors Actually Occur</h3>
+                <div class="ascii-diagram">
+Correct chain:            Wrong final step:         Wrong reasoning step:
+
+Roger has 5.               Roger has 5.               Roger has 5.
+2 cans of 3 = 6.            2 cans of 3 = 6.            2 cans of 3 = 5.  &lt;- error
+5 + 6 = 11.                 5 + 6 = 12.  &lt;- error       5 + 5 = 10.
+Answer: 11 (correct)        Answer: 12 (wrong)          Answer: 10 (wrong)
+
+Both failure modes are visible in the transcript --
+a real practical advantage for debugging over a
+model that only ever emits a bare final number.
+                </div>
+
+                <h3>4. Zero-Shot vs Few-Shot Chain-of-Thought Prompts</h3>
+                <div class="ascii-diagram">
+Zero-shot (Kojima et al.):              Few-shot (Wei et al.):
+
+Q: Roger has 5 balls. He buys           Q: [worked example 1 with steps]
+   2 cans of 3 balls each. How          A: [reasoning] The answer is 11.
+   many balls does he have now?
+A: Let's think step by step.            Q: [worked example 2 with steps]
+                                         A: [reasoning] The answer is 9.
+   &lt;- model continues generating
+      its own reasoning from here       Q: &lt;new question&gt;
+                                         A: &lt;- model continues the
+                                            demonstrated PATTERN
+
+No curated exemplars needed.            Requires hand-written, task-
+Generalizes to any question.            matched worked examples.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: The Paper's Arithmetic Reasoning Result</h3>
+                <p>On grade-school-level arithmetic word-problem benchmarks (the kind requiring 2-8 sequential reasoning steps to reach the answer), the paper reports that chain-of-thought prompting produces large accuracy gains for its largest models tested (PaLM 540B and comparably large GPT-3-family models), while providing little benefit — and in the paper's own reported numbers, occasionally a slight decrease — for smaller models in the same family.</p>
+
+                <h3>Example 2: A Case Where Chains Can Mislead</h3>
+                <p>The paper and follow-up work note that a generated reasoning chain being fluent and plausible-sounding does not guarantee it is logically valid — a model can produce a chain that looks like correct step-by-step reasoning but contains a subtle arithmetic or logical error, arriving at a wrong final answer with high apparent confidence. This is a genuine, still-relevant limitation: chain-of-thought increases the odds of correct multi-step reasoning, it does not guarantee it, and a fluent chain is not itself evidence of correctness.</p>
+
+                <h3>Example 3: Self-Consistency's Reported Improvement</h3>
+                <p>Wang et al.'s self-consistency paper reports further accuracy gains on top of standard chain-of-thought prompting by sampling multiple reasoning chains per question and majority-voting over their final answers, at the engineering cost of running generation several times per question rather than once — a direct illustration of the compute-for-accuracy trade-off this technique family introduces.</p>
+
+                <h3>Example 4: Zero-Shot Chain-of-Thought's Reported Gains</h3>
+                <p>Kojima et al. report that adding "Let's think step by step" to a zero-shot prompt substantially improves accuracy on arithmetic and symbolic reasoning benchmarks relative to a plain zero-shot prompt with no such instruction — while also reporting that the gain, on the benchmarks and models they study, generally falls short of what carefully constructed few-shot chain-of-thought exemplars achieve. The paper's contribution is showing the effect exists with essentially no engineering effort, not that it matches the ceiling of a hand-tuned few-shot prompt.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Show-Your-Work Exam Analogy</h3>
+                <p>A student asked to jump straight to a final numeric answer on a multi-step word problem is more likely to make an arithmetic slip somewhere than one required to write out each step. Writing the steps doesn't make the student smarter — it gives them, and anyone grading the work, a place to catch and correct errors along the way, and it forces working through the problem sequentially instead of guessing.</p>
+
+                <h3>2. The Scratch Paper Analogy</h3>
+                <p>Mental arithmetic without scratch paper caps how many steps you can reliably carry in your head at once. A language model generating tokens autoregressively has no "in your head" at all — its only working memory is the text it has already produced. Chain-of-thought prompting is handing the model scratch paper and telling it, by example, to use it.</p>
+
+                <h3>3. The Committee Vote Analogy (for Self-Consistency)</h3>
+                <p>Asking one expert for their answer to a hard problem risks getting their one particular mistake. Asking several independent experts and taking the majority answer is more robust, because different experts tend to make different mistakes rather than the same one — which is exactly the logic behind self-consistency's majority vote over independently sampled reasoning chains.</p>
+
+                <h3>4. The GPS Turn-by-Turn Directions Analogy</h3>
+                <p>Telling someone only the final destination address ("go to 400 Main Street") is a direct-answer prompt — correct in principle, but easy to get lost following in one leap on an unfamiliar route. Turn-by-turn directions ("turn left at the light, go two blocks, turn right") is a chain-of-thought prompt — the same destination, but broken into checkable intermediate steps that make errors easier to catch and correct along the way, at the cost of a longer set of instructions to follow.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Constructing a Chain-of-Thought Prompt</h3>
+                <pre><code># Part 12, Chapter 6 - Chain of Thought
+# Chain-of-thought is a PROMPTING technique, not a training method, so
+# the "implementation" is mainly about prompt construction and answer
+# extraction. This snippet builds a few-shot CoT prompt in the style
+# of the paper's Table 1 examples, and shows the direct-answer prompt
+# it is meant to be compared against.
+
+def build_direct_prompt(exemplars, question):
+    """Standard few-shot: (question, answer) pairs, no reasoning shown."""
+    parts = []
+    for q, _reasoning, a in exemplars:
+        parts.append(f"Q: {q}\nA: {a}\n")
+    parts.append(f"Q: {question}\nA:")
+    return "\n".join(parts)
+
+
+def build_cot_prompt(exemplars, question):
+    """Chain-of-thought: (question, reasoning, answer) triples --
+    the reasoning text is included between Q and the final answer."""
+    parts = []
+    for q, reasoning, a in exemplars:
+        parts.append(f"Q: {q}\nA: {reasoning} The answer is {a}.\n")
+    parts.append(f"Q: {question}\nA:")
+    return "\n".join(parts)
+
+
+# --- worked exemplars, matching the paper's style (Table 1) ---
+exemplars = [
+    ("Roger has 5 tennis balls. He buys 2 more cans of tennis balls. "
+     "Each can has 3 tennis balls. How many tennis balls does he have now?",
+     "Roger started with 5 balls. 2 cans of 3 tennis balls each is "
+     "2 x 3 = 6 tennis balls. 5 + 6 = 11.",
+     "11"),
+    ("The cafeteria had 23 apples. If they used 20 to make lunch and "
+     "bought 6 more, how many apples do they have?",
+     "The cafeteria had 23 apples originally. They used 20, so they had "
+     "23 - 20 = 3. They bought 6 more, so they have 3 + 6 = 9.",
+     "9"),
+]
+
+question = ("A juggler has 16 balls. Half of the balls are golf balls, "
+            "and half of the golf balls are blue. How many blue golf balls "
+            "are there?")
+
+direct_prompt = build_direct_prompt(exemplars, question)
+cot_prompt = build_cot_prompt(exemplars, question)
+
+print("=== DIRECT PROMPT ===")
+print(direct_prompt)
+print("\n=== CHAIN-OF-THOUGHT PROMPT ===")
+print(cot_prompt)
+</code></pre>
+
+                <h3>Self-Consistency: Sampling Multiple Chains and Majority-Voting</h3>
+                <pre><code># Part 12, Chapter 6 - a minimal self-consistency implementation
+# (Wang et al., 2022): sample N independent chain-of-thought
+# completions and take a majority vote over their final answers.
+# `generate_fn` stands in for an actual model call.
+
+import re
+from collections import Counter
+
+def extract_final_answer(text):
+    """Parse out the answer from a pattern like '... The answer is 11.'
+    A real system needs a robust, well-tested version of this."""
+    match = re.search(r"answer is\s+(-?\d+(?:\.\d+)?)", text, re.IGNORECASE)
+    return match.group(1) if match else None
+
+
+def self_consistency_answer(generate_fn, prompt, num_samples=5, temperature=0.7):
+    """
+    generate_fn(prompt, temperature) -&gt; str : one sampled completion
+    Returns the majority-vote final answer and the vote breakdown.
+    """
+    answers = []
+    for _ in range(num_samples):
+        completion = generate_fn(prompt, temperature=temperature)
+        answer = extract_final_answer(completion)
+        if answer is not None:
+            answers.append(answer)
+
+    if not answers:
+        return None, Counter()
+
+    vote_counts = Counter(answers)
+    majority_answer, _ = vote_counts.most_common(1)[0]
+    return majority_answer, vote_counts
+
+
+# --- demo with a stubbed generate_fn simulating chain diversity ---
+import random
+random.seed(0)
+
+def toy_generate_fn(prompt, temperature):
+    """Simulates a model that gets the right answer (11) most of the
+    time, but occasionally makes an arithmetic slip (9 or 12)."""
+    outcome = random.choices(
+        population=["The answer is 11.", "The answer is 9.", "The answer is 12."],
+        weights=[0.7, 0.15, 0.15], k=1)[0]
+    return "Roger started with 5 balls, then bought more. " + outcome
+
+majority, votes = self_consistency_answer(toy_generate_fn, cot_prompt,
+                                           num_samples=9, temperature=0.7)
+print("individual chain answers and their counts:", dict(votes))
+print("self-consistency majority answer:", majority)
+</code></pre>
+
+                <h3>Zero-Shot Chain-of-Thought (Kojima et al. Style)</h3>
+                <pre><code># Part 12, Chapter 6 - the zero-shot chain-of-thought variant: no
+# worked examples at all, just a fixed trigger instruction appended
+# to the question, in two stages (Kojima et al.'s actual recipe uses
+# two prompts: one to elicit reasoning, one to extract the answer).
+
+def build_zero_shot_cot_reasoning_prompt(question):
+    """Stage 1: elicit the reasoning chain."""
+    return f"Q: {question}\nA: Let's think step by step."
+
+
+def build_zero_shot_cot_answer_prompt(question, reasoning_completion):
+    """Stage 2: feed the generated reasoning back in and explicitly
+    ask for the final answer in a parseable format."""
+    return (f"Q: {question}\n"
+            f"A: Let's think step by step. {reasoning_completion}\n"
+            f"Therefore, the answer is")
+
+
+# --- demo (using a stubbed model call, as in the self-consistency demo) ---
+def toy_reasoning_model(prompt):
+    """Stands in for an actual model generating a reasoning chain."""
+    return ("Roger started with 5 tennis balls. He bought 2 cans of "
+            "3 tennis balls each, which is 2 * 3 = 6 tennis balls. "
+            "5 + 6 = 11 tennis balls in total.")
+
+question = "Roger has 5 tennis balls. He buys 2 more cans of 3 balls each. How many does he have now?"
+
+stage1_prompt = build_zero_shot_cot_reasoning_prompt(question)
+reasoning = toy_reasoning_model(stage1_prompt)
+print("=== STAGE 1 PROMPT ===")
+print(stage1_prompt)
+print("\n=== GENERATED REASONING ===")
+print(reasoning)
+
+stage2_prompt = build_zero_shot_cot_answer_prompt(question, reasoning)
+print("\n=== STAGE 2 PROMPT (answer extraction) ===")
+print(stage2_prompt)
+# A real system would call the model again on stage2_prompt and parse
+# a short numeric/label completion, using extract_final_answer from
+# the self-consistency example above.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Chain-of-thought prompting is implemented by:
+                        <ol type="a">
+                            <li>Fine-tuning the model on reasoning-labeled data</li>
+                            <li>Changing the few-shot exemplars in the prompt to include intermediate reasoning steps</li>
+                            <li>Adding a new attention head to the architecture</li>
+                            <li>Reinforcement learning against a reward model</li>
+                        </ol>
+                    </li>
+                    <li>According to the paper, how does chain-of-thought's benefit vary with model scale?
+                        <ol type="a">
+                            <li>It helps equally at all scales</li>
+                            <li>It helps small models more than large ones</li>
+                            <li>It provides little or no benefit below a scale threshold, then a large benefit above it</li>
+                            <li>It only works on models under 1B parameters</li>
+                        </ol>
+                    </li>
+                    <li>Why can chain-of-thought increase effective computation for a fixed-depth Transformer?
+                        <ol type="a">
+                            <li>It adds more layers to the model at inference time</li>
+                            <li>Generating more tokens means more forward passes, spreading a multi-step calculation across them</li>
+                            <li>It reduces the vocabulary size</li>
+                            <li>It changes the attention mechanism's complexity</li>
+                        </ol>
+                    </li>
+                    <li>What is self-consistency (Wang et al., 2022)?
+                        <ol type="a">
+                            <li>A method for checking a single chain's internal logical consistency</li>
+                            <li>Sampling multiple independent reasoning chains and majority-voting over their final answers</li>
+                            <li>A regularization term added to training loss</li>
+                            <li>A way to fine-tune the reward model</li>
+                        </ol>
+                    </li>
+                    <li>What is a known limitation of chain-of-thought prompting, per the paper and follow-up work?
+                        <ol type="a">
+                            <li>It never improves accuracy on any task</li>
+                            <li>A fluent, plausible-looking reasoning chain does not guarantee logical correctness</li>
+                            <li>It only works with encoder-only models</li>
+                            <li>It requires labeled training data</li>
+                        </ol>
+                    </li>
+                    <li>What is the practical inference-cost trade-off of chain-of-thought prompting?
+                        <ol type="a">
+                            <li>It reduces the number of generated tokens</li>
+                            <li>It increases generated tokens (and thus latency/cost) in exchange for higher accuracy on suitable tasks</li>
+                            <li>It has no effect on inference cost</li>
+                            <li>It requires a larger vocabulary</li>
+                        </ol>
+                    </li>
+                    <li>What does Kojima et al.'s "zero-shot" chain-of-thought variant show?
+                        <ol type="a">
+                            <li>Chain-of-thought requires fine-tuning to work at all</li>
+                            <li>Appending a simple instruction like "Let's think step by step," with no worked examples, recovers much of the benefit</li>
+                            <li>Zero-shot prompting cannot benefit from reasoning steps</li>
+                            <li>The technique requires at least 10 exemplars</li>
+                        </ol>
+                    </li>
+                    <li>Chain-of-thought prompting changes which of the following?
+                        <ol type="a">
+                            <li>The model's weights</li>
+                            <li>The model's architecture</li>
+                            <li>The text of the prompt only</li>
+                            <li>The tokenizer's vocabulary</li>
+                        </ol>
+                    </li>
+                    <li>In the probabilistic reframing P(a,z|q) = P(z|q)·P(a|q,z), what does z represent?
+                        <ol type="a">
+                            <li>The model's weights</li>
+                            <li>The generated reasoning chain (tokens produced before the final answer)</li>
+                            <li>A hidden reward score</li>
+                            <li>The question itself</li>
+                        </ol>
+                    </li>
+                    <li>What debate has followed the paper's "emergent ability" framing?
+                        <ol type="a">
+                            <li>Whether Transformers can be trained at all</li>
+                            <li>Whether some reported emergent jumps are partly an artifact of the evaluation metric used, rather than a sharp true capability jump</li>
+                            <li>Whether attention mechanisms exist</li>
+                            <li>Whether GPT-3 was ever released</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(b), 4(b), 5(b), 6(b), 7(b), 8(c), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>extract_final_answer</code> to handle multiple answer formats (e.g. "= 11", "Final answer: 11") and test it against a handful of synthetic completions.</li>
+                    <li>Implement a version of <code>self_consistency_answer</code> that also reports the confidence (fraction of votes for the winning answer) and flags low-confidence cases for human review.</li>
+                    <li>Write a function that constructs a zero-shot chain-of-thought prompt (Kojima et al.'s "Let's think step by step" style) and compare its structure to the few-shot version in the code section.</li>
+                    <li>Simulate the paper's reported scale threshold: build a toy "model" whose chain-of-thought accuracy is a step function of a size parameter, and plot (or tabulate) accuracy vs. size for both direct and chain-of-thought prompting.</li>
+                    <li>Modify the self-consistency demo to use weighted voting (e.g. weight each chain's vote by an estimated per-chain confidence) instead of a plain majority vote, and discuss when this might help or hurt.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Using a real pretrained model (via a library or API), compare direct-answer vs. chain-of-thought prompting accuracy on a set of 20 multi-step arithmetic word problems you write, and report the difference.</li>
+                    <li>Implement full self-consistency against a real model on the same problem set and measure the additional accuracy gain over single-chain chain-of-thought, along with the added latency/cost.</li>
+                    <li>Design and run a small experiment testing whether chain-of-thought helps or hurts on a task that does NOT require multi-step reasoning (e.g. simple sentiment classification), and discuss what this implies about when to use the technique.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain chain-of-thought prompting and why it requires no changes to model weights or architecture.</li>
+                    <li>Why does the paper report that chain-of-thought's benefit is scale-dependent rather than uniform across model sizes?</li>
+                    <li>Explain, in terms of a Transformer's fixed per-token computation, why generating intermediate reasoning tokens can increase the effective computation available for a hard problem.</li>
+                    <li>What is self-consistency, and what problem with single-chain chain-of-thought does it address?</li>
+                    <li>What is a documented limitation of chain-of-thought prompting regarding the reliability of the reasoning it produces?</li>
+                    <li>How does chain-of-thought prompting relate to the few-shot in-context learning studied in the GPT-3 paper (Chapter 3)?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You apply chain-of-thought prompting to a small, low-capacity model and see no accuracy improvement, or even a regression. Is this surprising given the paper's findings? What would you try next?</li>
+                    <li>Your production system's chain-of-thought answer-extraction logic occasionally grabs the wrong number from the reasoning text. Diagnose the likely cause and propose a fix.</li>
+                    <li>A stakeholder wants to reduce latency by removing chain-of-thought prompting from a reasoning-heavy task. What trade-off would you explain to them, and what alternative (e.g. reduced self-consistency sample count) might you propose?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a production pipeline for a math-tutoring feature that uses chain-of-thought prompting, including how you would extract, validate, and display the final answer versus the reasoning trace.</li>
+                    <li>How would you decide, for a given task in production, whether to pay the extra latency cost of self-consistency (multiple sampled chains) versus a single chain-of-thought completion?</li>
+                    <li>Design an evaluation harness to detect whether a model's chain-of-thought reasoning is logically valid, not just whether its final answer happens to be correct.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Believing chain-of-thought requires fine-tuning</td><td>It is a pure prompting technique applied at inference time to a frozen model</td><td>Describe it as a prompt-construction method, not a training method</td></tr>
+                        <tr><td>Applying chain-of-thought to small models and expecting the paper's reported large-model gains</td><td>The paper explicitly reports the benefit is scale-dependent and can be negligible or negative on small models</td><td>Check whether your model is in the size range where the paper (or your own evaluation) shows the technique helps</td></tr>
+                        <tr><td>Trusting a fluent reasoning chain as proof the final answer is correct</td><td>The paper and follow-up work note plausible-looking chains can still contain logical or arithmetic errors</td><td>Validate final answers independently (e.g. via self-consistency or external verification) rather than trusting chain fluency</td></tr>
+                        <tr><td>Ignoring the added latency/cost of longer generations</td><td>Chain-of-thought responses are longer by construction, and self-consistency multiplies that cost by the sample count</td><td>Explicitly budget for the accuracy/cost trade-off when deploying the technique</td></tr>
+                        <tr><td>Treating "emergent ability" claims as settled fact</td><td>Later work has questioned whether some reported emergent jumps are partly a metric artifact</td><td>Present emergence claims as the original paper's finding, and note the subsequent methodological debate</td></tr>
+                        <tr><td>Using a fragile answer-extraction regex and blaming the model for wrong scores</td><td>Many measured "chain-of-thought failures" are actually parsing bugs, not reasoning failures</td><td>Test the answer-extraction logic independently of the model's reasoning quality</td></tr>
+                        <tr><td>Assuming self-consistency's majority vote is free</td><td>It requires running generation N times per question, multiplying inference cost by N</td><td>Choose N deliberately based on the accuracy/cost trade-off for your use case</td></tr>
+                        <tr><td>Confusing chain-of-thought (a prompting technique) with RLHF or fine-tuning-based reasoning improvements</td><td>These are different, complementary approaches — chain-of-thought needs no training, RLHF (Chapter 5) explicitly updates weights</td><td>Keep "prompting-time technique" and "training-time technique" as separate categories when discussing reasoning improvements</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                CHAIN OF THOUGHT — CHEAT SHEET                  │
+├─────────────────────────────────────────────────────────────┤
+│  Wei et al., Google Research, NeurIPS 2022, arXiv:2201.11903   │
+│  Pure PROMPTING technique -- no weight updates, no new arch    │
+│  Few-shot exemplars show (question -&gt; reasoning -&gt; answer),    │
+│    not just (question -&gt; answer)                                │
+│  P(a,z|q) = P(z|q) * P(a|q,z) -- reasoning z becomes context   │
+│    the model can condition on when producing answer a           │
+│  Benefit is scale-dependent / "emergent": little/no gain on    │
+│    small models, large gain above a size threshold (paper's    │
+│    own reported finding)                                        │
+│  Zero-shot variant (Kojima et al.): "Let's think step by       │
+│    step," no exemplars needed, still helps                     │
+│  Self-consistency (Wang et al.): sample N chains, majority     │
+│    vote the final answers -- more robust, costs N x compute    │
+│  Known limitation: fluent chains are not guaranteed correct    │
+│  Cost: longer generations -&gt; higher latency/inference cost      │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can explain chain-of-thought as a prompt-construction technique with zero weight changes</li>
+                    <li>Can state the paper's scale-dependence finding and describe the "emergent" framing</li>
+                    <li>Can explain, in terms of per-token computation, why generating reasoning tokens can help</li>
+                    <li>Can describe self-consistency and its cost/accuracy trade-off</li>
+                    <li>Knows the documented limitation: chain fluency does not guarantee logical correctness</li>
+                    <li>Can name the zero-shot variant and its one-line trigger phrase</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - RLHF</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Mixture of Experts &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

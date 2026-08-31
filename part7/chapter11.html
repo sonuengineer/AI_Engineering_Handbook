@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 11: Softmax &amp; Logits - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 11: Softmax &amp; Logits</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html" class="active">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 11: Softmax &amp; Logits</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>From Vectors Back to Words</h3>
+                <p>Chapter 10 finished with a completely assembled Transformer, ending at <code>x_L &isin; R^(T &times; d)</code> — one final <code>d</code>-dimensional vector per position, after a final LayerNorm. This chapter closes the loop that Chapter 3 opened: turning that continuous vector back into a decision about which token comes next. Two steps do this. First, the <strong>unembedding</strong> (or output/language-modeling head) linearly projects the final hidden state onto a score for every entry in the vocabulary, producing the <strong>logits</strong>. Second, <strong>softmax</strong> converts those raw, unbounded scores into a genuine probability distribution.</p>
+
+                <div class="math">
+Final hidden state for one position: h &isin; R^d
+
+Unembedding:
+    z = h &middot; W_U^T + b        (or, without bias: z = h W_U^T)
+
+    W_U &isin; R^(|V| &times; d)      the unembedding matrix
+    z   &isin; R^|V|                the LOGITS -- one raw score per
+                                    vocabulary entry (Chapter 2)
+
+Softmax:
+    p_i = softmax(z)_i = exp(z_i) / &sum;_{k=1}^{|V|} exp(z_k)
+
+    p &isin; R^|V|,  p_i &gt; 0 for all i,  &sum;_i p_i = 1
+
+p is now a genuine PROBABILITY DISTRIBUTION over the next token,
+ready to be sampled from (generation) or compared against a
+target token via cross-entropy loss (training).
+</div>
+
+                <p><strong>Logits are not probabilities.</strong> They are unbounded real numbers — a logit of <code>8.2</code> for one token and <code>-3.1</code> for another carries only <em>relative</em> meaning (higher means more likely) until softmax normalizes the whole vector into something that sums to one and is nonnegative everywhere. Chapter 2 introduced <code>W_U</code> conceptually and noted it is frequently the <em>same</em> matrix as the input embedding table from Chapter 3 (weight tying); this chapter is about what happens to the vector <code>z</code> that comes out of it.</p>
+
+                <h3>Why Softmax, Specifically — Not Some Other Normalization</h3>
+                <p>Any function that maps a vector of reals to a nonnegative vector summing to one is technically "a normalization." Softmax is not an arbitrary member of that family — Mathematics below derives it from first principles as the <em>unique</em> function satisfying a small set of natural requirements, and separately shows it is also the maximum-entropy distribution consistent with the given logits.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Softmax is the mathematically forced way to turn arbitrary real-valued scores into a genuine probability distribution while preserving relative comparisons between scores and respecting that only score <em>differences</em>, not absolute values, should matter. It is not a heuristic; it falls out uniquely from a short list of reasonable requirements, proven in Mathematics.</p>
+            </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>From Scoreboard to Betting Odds</h3>
+                <p>Think of logits as a scoreboard: raw point totals for every possible next token, with no inherent upper or lower bound and no requirement that they sum to anything in particular. Softmax converts that scoreboard into betting odds — every entry becomes a genuine probability, all probabilities sum to exactly 100%, and a token with a much higher score gets disproportionately more of that probability mass, exactly the way a strong favorite in betting odds gets a much larger implied win probability than a token with a merely slightly higher score.</p>
+
+                <div class="ascii-diagram">
+Logits (raw scores, unbounded):        Softmax output (probabilities):
+
+  "the"      8.2                          "the"      0.61
+  "a"        6.9                          "a"        0.17
+  "an"       4.1                          "an"       0.011
+  "cat"     -3.5                          "cat"      0.0000004
+  "purple"  -8.0  &lt;- most negative          "purple"  0.0000000003
+
+  (unbounded range,                        (all &gt;= 0, sum to 1.0,
+   no fixed sum)                            exponential emphasis on
+                                             the LARGEST logits)
+</div>
+
+                <h3>Why Exponentiate at All? The "Winner Take Disproportionately More" Property</h3>
+                <p>A simpler idea — just normalize the raw scores by dividing by their sum — fails immediately if any score is negative (you'd get negative "probabilities") and fails to capture an important intuition: a token that scores meaningfully higher than its rivals should get a <em>disproportionately</em> larger share of probability, not just a proportionally larger one. Exponentiation achieves both: it guarantees positivity (<code>e^x &gt; 0</code> for any real <code>x</code>) and it amplifies differences — a logit just 3 points higher than another becomes <code>e^3 &asymp; 20&times;</code> more probable, not merely 3 units "better."</p>
+
+                <h3>Temperature as a Confidence Dial</h3>
+                <p>Dividing every logit by a temperature <code>T</code> before applying softmax is a simple, powerful control knob: <code>T &lt; 1</code> sharpens the distribution (more confident, more deterministic, closer to always picking the top logit), <code>T &gt; 1</code> flattens it (more random, more diverse, closer to uniform over the vocabulary), and <code>T = 1</code> recovers ordinary softmax exactly. This single scalar is the mechanism behind the "temperature" setting exposed by essentially every LLM API.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>1868</td><td>Ludwig Boltzmann's statistical mechanics introduces the exponential (Boltzmann) distribution relating a system's energy states to their probabilities — the physical origin of the same functional form softmax later reuses</td></tr>
+                        <tr><td>1902</td><td>J. Willard Gibbs formalizes the Gibbs/Boltzmann distribution <code>p(x) &prop; exp(-E(x)/kT)</code>, the direct mathematical ancestor of the "temperature" parameter used in modern LLM sampling</td></tr>
+                        <tr><td>1959</td><td>R. Duncan Luce's "Individual Choice Behavior" formalizes the <strong>Luce choice axiom</strong> — a set of rational-choice requirements from which a softmax-shaped choice probability can be derived, an early non-physics justification for the functional form</td></tr>
+                        <tr><td>1989</td><td>John Bridle explicitly names and popularizes "softmax" as the output layer for multi-class neural network classification, connecting it formally to maximum-likelihood training via cross-entropy</td></tr>
+                        <tr><td>2003</td><td>Bengio et al.'s neural probabilistic language model uses a full softmax over the vocabulary as the output layer, making the (at the time crippling) <code>O(|V|)</code> softmax cost the central computational bottleneck of neural language modeling for the next decade</td></tr>
+                        <tr><td>2005&ndash;2017</td><td>Hierarchical softmax, noise-contrastive estimation, and sampled softmax are developed specifically to avoid computing the full softmax over huge vocabularies during training — largely abandoned once GPU throughput made exact softmax tractable</td></tr>
+                        <tr><td>2016&ndash;2017</td><td>Inan et al. and Press &amp; Wolf demonstrate <strong>weight tying</strong> between the input embedding (Chapter 3) and the output unembedding matrix, improving perplexity while roughly halving the vocabulary's parameter footprint</td></tr>
+                        <tr><td>2019</td><td>Holtzman et al., "The Curious Case of Neural Text Degeneration" — shows that always picking the highest-probability token (greedy decoding) or sampling from the full softmax distribution both produce degenerate text, motivating <strong>top-k</strong> and <strong>nucleus (top-p)</strong> sampling</td></tr>
+                        <tr><td>2020&ndash;present</td><td>Temperature, top-k, top-p, and later more elaborate samplers (e.g. min-p, typical sampling) become standard, exposed parameters on essentially every production LLM API, all operating on the same softmax output this chapter derives</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Softmax's exponential form is not a coincidence shared with statistical physics — it is the same mathematical structure, discovered a century apart, for related reasons: both the Boltzmann distribution and softmax are the maximum-entropy distribution subject to a constraint on expected "energy" (physics) or expected "score" (machine learning). The "temperature" terminology in LLM sampling is a direct, intentional borrowing from thermodynamics.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Numerical Stability: The Max-Subtraction Trick</h3>
+                <p>Computing <code>exp(z_i)</code> directly overflows for even moderately large logits (<code>exp(100)</code> already exceeds fp32 range). Every production implementation instead subtracts the maximum logit before exponentiating — mathematically identical (proven in Mathematics), but numerically safe because the largest term becomes <code>exp(0) = 1</code> and every other term is a fraction less than one.</p>
+
+                <div class="math">
+NAIVE (numerically fragile):    p_i = exp(z_i) / sum_k exp(z_k)
+
+STABLE (used everywhere in
+production):                     m = max_k z_k
+                                 p_i = exp(z_i - m) / sum_k exp(z_k - m)
+</div>
+
+                <h3>Weight Tying, Revisited</h3>
+                <p>As noted in Chapters 2 and 3, most modern LLMs set <code>W_U = W_E^T</code> — the unembedding matrix is the transpose of the input embedding table, not a separately learned matrix. This halves the vocabulary's parameter footprint and, per the gradient derivation in Chapter 2, gives every token's embedding row a meaningful gradient on every training step (via its role as an output direction) even if that token rarely appears as an <em>input</em>.</p>
+
+                <h3>Decoding Strategies: What You Do With p</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Strategy</th><th scope="col">Rule</th><th scope="col">Trade-off</th></tr></thead>
+                    <tbody>
+                        <tr><td>Greedy</td><td>Always pick <code>argmax(p)</code></td><td>Deterministic, but prone to repetitive, degenerate text</td></tr>
+                        <tr><td>Temperature sampling</td><td>Sample from <code>softmax(z/T)</code></td><td><code>T</code> trades determinism for diversity</td></tr>
+                        <tr><td>Top-k</td><td>Zero out all but the <code>k</code> highest-probability tokens, renormalize, then sample</td><td>Prevents sampling absurd low-probability tokens; fixed <code>k</code> is a blunt cutoff</td></tr>
+                        <tr><td>Top-p (nucleus)</td><td>Keep the smallest set of tokens whose cumulative probability &ge; <code>p</code>, renormalize, then sample</td><td>Adapts the candidate set size to how "peaked" or "flat" the distribution is</td></tr>
+                        <tr><td>Beam search</td><td>Track the <code>B</code> highest-probability sequences jointly, expanding each at every step</td><td>Higher-quality single best sequence, but expensive and prone to blandness for open-ended generation</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>The Logits Tensor Is a Serious Memory Cost</h3>
+                <p>As Chapter 1's Mathematics section computed, a <code>(B, T, |V|)</code> logits tensor at production scale (large batch, long sequence, 100k+ vocabulary) can occupy tens of gigabytes — frequently the single largest activation tensor in the entire model. Fused/chunked cross-entropy kernels compute the loss without ever materializing the full logits tensor in memory, processing the vocabulary dimension in tiles.</p>
+
+                <div class="info-box warning">
+                    <h4>Warning: Never Compute Softmax and Cross-Entropy as Two Separate Steps in Production</h4>
+                    <p>Computing <code>softmax(z)</code> and then <code>-log(p_target)</code> as two distinct operations is both numerically wasteful and less stable than computing cross-entropy directly from logits using the log-sum-exp identity (Mathematics). Every serious deep learning framework provides a fused, numerically-stable <code>cross_entropy(logits, target)</code> function for exactly this reason — using it instead of a manual two-step softmax-then-log is not a micro-optimization, it materially affects numerical stability at low precision.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Softmax, Derived Uniquely From First Principles</h3>
+                <p>This is the derivation earlier chapters (1, 2, 5) referred forward to. Start from four natural requirements for a function <code>&phi;: R^n &rarr; simplex</code> converting scores to probabilities.</p>
+
+                <div class="math">
+Let z &isin; R^n be logits. We want p = &phi;(z) satisfying:
+
+  (R1) p_i &gt; 0 for all i                      (every option gets some
+                                                probability)
+  (R2) &sum;_i p_i = 1                              (it is a valid
+                                                distribution)
+  (R3) &phi;(z + c&middot;1) = &phi;(z)  for any scalar c    (only score
+                                                DIFFERENCES matter --
+                                                an absolute score has
+                                                no intrinsic meaning)
+  (R4) &phi; is monotone increasing in each z_i     (a higher score
+                                                never yields a lower
+                                                probability)
+
+Posit the normalized form forced by (R1)+(R2):
+    p_i = g(z_i) / &sum;_k g(z_k),   g &gt; 0
+
+Impose (R3): shifting every logit by c must leave every ratio fixed:
+    g(z_i + c)/g(z_k + c) = g(z_i)/g(z_k)     for all i, k, c
+
+Fix k and define &lambda;(c) = g(z_k + c)/g(z_k). Then:
+    g(z + c) = &lambda;(c) &middot; g(z)          for all z, c
+
+This is CAUCHY'S EXPONENTIAL FUNCTIONAL EQUATION. Its only
+positive, monotone (measurable) solution is:
+    g(z) = A &middot; e^(&beta;z),   A &gt; 0, &beta; &gt; 0 (for (R4))
+
+A cancels in the ratio; absorbing &beta; into a rescaling of z
+(this rescaling IS the temperature parameter, see #4) and setting
+&beta;=1 for the canonical form:
+
+    p_i = exp(z_i) / &sum;_k exp(z_k)      &lt;-- SOFTMAX, uniquely
+                                               determined by (R1)-(R4)
+</div>
+
+                <h3>2. The Maximum-Entropy Characterization</h3>
+                <p>A second, independent derivation reaches the same formula from an entirely different starting point: softmax is the <em>least assumption-laden</em> distribution consistent with the logits, in a precise information-theoretic sense.</p>
+
+                <div class="math">
+CLAIM: among all probability distributions p over n outcomes with
+a FIXED expected score &sum;_i p_i z_i = &mu; (for some constant &mu;),
+the one that MAXIMIZES entropy H(p) = -&sum;_i p_i log p_i is exactly
+softmax (with an appropriate implicit temperature).
+
+Set up the constrained optimization with Lagrange multipliers
+&lambda; (for &sum;p_i=1) and &beta; (for the expected-score constraint):
+
+    Maximize   -&sum;_i p_i log p_i
+    subject to &sum;_i p_i = 1     and     &sum;_i p_i z_i = &mu;
+
+Lagrangian:
+    L = -&sum;_i p_i log p_i - &lambda;(&sum;_i p_i - 1) - &beta;(&sum;_i p_i z_i - &mu;)
+
+Take &part;L/&part;p_i = 0:
+    -log p_i - 1 - &lambda; - &beta; z_i = 0
+    log p_i = -1 - &lambda; - &beta; z_i
+    p_i = exp(-1-&lambda;) &middot; exp(-&beta; z_i)     (a scaled exponential in z_i)
+
+Normalizing so &sum;_i p_i = 1 recovers exactly:
+
+    p_i = exp(-&beta; z_i) / &sum;_k exp(-&beta; z_k)
+
+which is softmax (with sign convention matching "higher score,
+lower energy, higher probability" from statistical mechanics --
+flip the sign of z to match the ML convention "higher logit,
+higher probability"). Softmax is thus the UNIQUE distribution
+that (a) matches a given expected score exactly, and (b) makes
+NO additional, unwarranted assumptions beyond that -- the
+formal meaning of "maximum entropy."
+</div>
+
+                <h3>3. Numerically Stable Softmax, Proven Identical</h3>
+                <div class="math">
+CLAIM: for any constant m, softmax(z)_i = softmax(z - m&middot;1)_i
+
+PROOF:
+    softmax(z - m)_i = exp(z_i - m) / &sum;_k exp(z_k - m)
+                     = [exp(z_i) exp(-m)] / &sum;_k [exp(z_k) exp(-m)]
+                     = exp(-m) exp(z_i) / ( exp(-m) &sum;_k exp(z_k) )
+                     = exp(z_i) / &sum;_k exp(z_k)
+                     = softmax(z)_i                                QED
+
+This is exactly requirement (R3) from derivation #1, applied
+practically: choosing m = max_k(z_k) makes every exponent
+(z_i - m) &lt;= 0, so every exp(.) term is in (0, 1] -- no overflow
+is possible, and the result is EXACTLY equal to naive softmax,
+not an approximation.
+</div>
+
+                <h3>4. Temperature, Derived</h3>
+                <div class="math">
+Temperature-scaled softmax:   p_i(T) = exp(z_i / T) / &sum;_k exp(z_k / T)
+
+LIMITING BEHAVIOR:
+
+  T -&gt; 1:        recovers ordinary softmax exactly
+
+  T -&gt; 0+:       z_i / T -&gt; +-infinity, magnifying the GAP between
+                 the largest logit and the rest without bound.
+                 The largest z_i dominates completely:
+                     p -&gt; one-hot on argmax(z)      (= greedy decoding)
+
+  T -&gt; infinity: z_i / T -&gt; 0 for every i, so every exp(z_i/T) -&gt; 1:
+                     p -&gt; uniform distribution (1/n, 1/n, ..., 1/n)
+
+So temperature INTERPOLATES continuously between fully greedy
+(T-&gt;0) and fully random/uniform (T-&gt;infinity) sampling, with T=1
+as the network's own, untouched calibration.
+</div>
+
+                <h3>5. Cross-Entropy Loss: The Log-Sum-Exp Identity</h3>
+                <div class="math">
+Training target: a single true next-token id, y (one-hot over |V|).
+Cross-entropy loss:
+
+    L = -log p_y = -log( exp(z_y) / &sum;_k exp(z_k) )
+      = -z_y + log &sum;_k exp(z_k)                    ...(*)
+
+(*) is the LOG-SUM-EXP form every production framework computes
+DIRECTLY from logits z -- never by first materializing p and then
+taking -log(p_y) separately, both for numerical stability
+(subtracting max(z) inside the log-sum-exp, per #3) and for
+avoiding an unnecessary full softmax computation when only ONE
+coordinate of p is actually needed for the loss.
+
+GRADIENT (derived fully in Chapter 2's Mathematics section, restated
+here as the natural closing identity of Part 7's math thread):
+
+    &part;L/&part;z_j = p_j - 1[j = y]              i.e.  &nabla;_z L = p - y
+
+The single most useful sanity check in LLM training again:
+at initialization (small random logits, p roughly uniform):
+
+    L &asymp; -log(1/|V|) = log|V|
+
+  |V| = 50,257   -&gt; ln|V| = 10.825       (GPT-2 vocabulary)
+  |V| = 128,256  -&gt; ln|V| = 11.762       (Llama 3 vocabulary)
+
+If step-0 training loss does not land near ln|V|, the unembedding
+initialization, weight tying, or loss computation itself is
+almost certainly broken.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. From Hidden State to Probability Distribution</h3>
+                <div class="ascii-diagram">
+h (d,)  final hidden state, ONE position         [Ch 3-10]
+   |
+   v  z = h @ W_U^T          (W_U often TIED to the input embedding)
+z (|V|,)  LOGITS -- unbounded reals, one per vocabulary entry
+   |
+   v  softmax(z)  =  exp(z - max(z)) / sum(exp(z - max(z)))
+p (|V|,)  PROBABILITIES -- all &gt;= 0, sum to exactly 1
+   |
+   +--&gt; greedy: argmax(p)
+   +--&gt; sample: draw a token according to p (optionally with
+   |            temperature / top-k / top-p filtering first)
+   +--&gt; cross-entropy training: L = -log(p_true_token)
+</div>
+
+                <h3>2. Temperature's Effect on the Distribution Shape</h3>
+                <div class="ascii-diagram">
+Logits for 5 candidate tokens: [4.0, 3.0, 1.0, 0.5, 0.0]
+
+T -&gt; 0 (greedy):        T = 1 (as-is):          T -&gt; large (uniform):
+  A ################       A ##########            A ##
+  B .                      B #######               B ##
+  C .                      C ##                     C ##
+  D .                      D #                       D ##
+  E .                      E #                        E ##
+
+  (all mass on A)          (peaked on A, some         (nearly equal
+                            spread to others)           probability
+                                                         everywhere)
+</div>
+
+                <h3>3. Top-k and Top-p Filtering, Side by Side</h3>
+                <div class="ascii-diagram">
+Sorted probabilities (descending): 0.40 0.25 0.15 0.10 0.06 0.04
+
+TOP-K (k=3): keep exactly the top 3, zero the rest, renormalize
+   KEEP: 0.40 0.25 0.15  |  DROP: 0.10 0.06 0.04
+   renormalized: 0.50  0.3125  0.1875
+
+TOP-P (p=0.8): keep tokens until cumulative probability &gt;= 0.8
+   0.40 (cum 0.40) -&gt; 0.65 (cum 0.65) -&gt; 0.80 (cum 0.80) STOP
+   KEEP: 0.40 0.25 0.15  |  DROP: 0.10 0.06 0.04     (same set here,
+                                                       but top-p's
+                                                       cutoff SIZE
+                                                       adapts to how
+                                                       peaked p is --
+                                                       a flatter
+                                                       distribution
+                                                       keeps MORE
+                                                       tokens automatically)
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Concrete Logit-to-Probability Pass</h3>
+                <p>Logits <code>[2.0, 1.0, 0.1]</code> for three candidate tokens: <code>exp</code> gives <code>[7.39, 2.72, 1.11]</code>, summing to <code>11.22</code>, so softmax probabilities are <code>[0.659, 0.242, 0.099]</code> — the top logit, only 1.0 higher than the second, already claims roughly two-thirds of the total probability mass, illustrating the "disproportionate" amplification from the Intuition section.</p>
+
+                <h3>Example 2: Greedy Decoding Repetition Loops</h3>
+                <p>A model prompted to continue a sentence under pure greedy decoding (<code>T &rarr; 0</code>) can enter a repetition loop — once "the the the" becomes the highest-probability continuation at some step (a known failure mode of purely likelihood-maximizing decoding, documented by Holtzman et al.), greedy decoding has no mechanism to escape it, since it always re-selects the same argmax token given the same recent context.</p>
+
+                <h3>Example 3: Step-0 Loss as a Debugging Signal</h3>
+                <p>A newly initialized GPT-2-vocabulary model (<code>|V| = 50,257</code>) that reports a step-0 training loss of <code>4.2</code> instead of the expected <code>&asymp; 10.825</code> (<code>ln 50257</code>) is very likely leaking label information into the input, or has a broken loss computation — this single number, derivable in one line from Mathematics #5, is one of the fastest sanity checks available before investing in a full training run.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Election Vote-Share Analogy</h3>
+                <p>Logits are like raw campaign donation totals — unbounded, comparable only in relative terms, with no inherent ceiling. Softmax is the process of converting those totals into projected vote-share percentages that necessarily sum to 100%, where a candidate with substantially more funding gets a disproportionately larger share of projected support, not merely a proportionally larger one.</p>
+
+                <h3>2. The Thermostat Analogy for Temperature</h3>
+                <p>Just as a physical thermostat's temperature setting controls how much random thermal motion (entropy) a system exhibits — cold systems settle into their lowest-energy state, hot systems explore states more uniformly — softmax's temperature parameter controls how much "randomness" a language model's next-token choice exhibits, borrowing the exact same mathematical form and even the same name from statistical thermodynamics.</p>
+
+                <h3>3. Nucleus Sampling as "Read Until You've Covered Most of the Story"</h3>
+                <p>Top-p (nucleus) sampling is like reading reviews of a restaurant only until you've covered 80% of the total review volume, rather than reading a fixed number of reviews — if opinion is highly concentrated (a few dominant reviews), you stop quickly; if opinion is scattered across many similar-length reviews, you keep reading longer. The "how many to consider" adapts automatically to how spread out the underlying distribution is, exactly as top-p's candidate set size adapts to how peaked or flat the model's probability distribution is at each step.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Softmax, Cross-Entropy, and the Unembedding From Scratch</h3>
+                <pre><code># Part 7, Chapter 11 - Softmax &amp; Logits
+# Closes the loop opened in Chapter 3: hidden state -&gt; logits -&gt;
+# probabilities -&gt; loss (training) or sampled token (generation).
+
+import torch
+import torch.nn.functional as F
+import math
+
+def stable_softmax(z: torch.Tensor, dim: int = -1) -&gt; torch.Tensor:
+    """Numerically stable softmax, per Mathematics #3."""
+    m = z.max(dim=dim, keepdim=True).values
+    exp_z = torch.exp(z - m)                 # every term now in (0, 1]
+    return exp_z / exp_z.sum(dim=dim, keepdim=True)
+
+def cross_entropy_from_logits(z: torch.Tensor, target: torch.Tensor) -&gt; torch.Tensor:
+    """Log-sum-exp form, per Mathematics #5. Never materializes p."""
+    m = z.max(dim=-1, keepdim=True).values
+    log_sum_exp = m.squeeze(-1) + torch.log(torch.exp(z - m).sum(dim=-1))
+    z_true = z.gather(-1, target.unsqueeze(-1)).squeeze(-1)
+    return (log_sum_exp - z_true).mean()
+
+
+torch.manual_seed(0)
+vocab_size, d_model, B, T = 1000, 64, 2, 5
+
+# Unembedding step: hidden states -&gt; logits
+h = torch.randn(B, T, d_model)                    # from Ch 10's final block
+W_U = torch.randn(vocab_size, d_model) * d_model ** -0.5
+
+logits = h @ W_U.T                                 # (B, T, vocab_size)
+print("logits shape:", logits.shape)
+
+probs = stable_softmax(logits)
+print("probs sum to 1:", torch.allclose(probs.sum(-1), torch.ones(B, T)))
+print("matches F.softmax:", torch.allclose(probs, F.softmax(logits, dim=-1), atol=1e-6))
+
+targets = torch.randint(0, vocab_size, (B, T))
+my_loss = cross_entropy_from_logits(logits, targets)
+ref_loss = F.cross_entropy(logits.view(-1, vocab_size), targets.view(-1))
+print(f"my cross-entropy: {my_loss.item():.4f}, "
+      f"F.cross_entropy: {ref_loss.item():.4f}")
+
+# The step-0 sanity check from Mathematics #5:
+print(f"expected step-0 loss ~ ln(V) = {math.log(vocab_size):.4f}  "
+      f"(random logits should land near here)")
+</code></pre>
+
+                <h3>PyTorch: Temperature, Top-k, and Top-p Sampling</h3>
+                <pre><code># Demonstrates the decoding strategies compared in Engineering,
+# all operating on the SAME underlying logit vector.
+
+import torch
+import torch.nn.functional as F
+
+def sample_next_token(logits: torch.Tensor, temperature: float = 1.0,
+                       top_k: int = None, top_p: float = None) -&gt; int:
+    """
+    logits: (vocab_size,) for ONE position (batch size 1, for clarity)
+    """
+    logits = logits / max(temperature, 1e-8)     # Mathematics #4
+
+    if top_k is not None:
+        top_vals, top_idx = torch.topk(logits, top_k)
+        filtered = torch.full_like(logits, float("-inf"))
+        filtered.scatter_(0, top_idx, top_vals)
+        logits = filtered
+
+    if top_p is not None:
+        sorted_logits, sorted_idx = torch.sort(logits, descending=True)
+        sorted_probs = F.softmax(sorted_logits, dim=-1)
+        cumulative = torch.cumsum(sorted_probs, dim=-1)
+        # Keep the smallest prefix whose cumulative prob &gt;= top_p
+        cutoff = (cumulative &gt;= top_p).nonzero()[0].item()
+        keep_idx = sorted_idx[: cutoff + 1]
+        filtered = torch.full_like(logits, float("-inf"))
+        filtered[keep_idx] = logits[keep_idx]
+        logits = filtered
+
+    probs = F.softmax(logits, dim=-1)
+    return torch.multinomial(probs, num_samples=1).item()
+
+
+torch.manual_seed(0)
+logits = torch.tensor([4.0, 3.0, 1.0, 0.5, 0.0, -1.0, -3.0])
+
+print("Greedy (argmax):", logits.argmax().item())
+
+counts_low_T = torch.zeros(len(logits))
+counts_high_T = torch.zeros(len(logits))
+for _ in range(2000):
+    counts_low_T[sample_next_token(logits, temperature=0.3)] += 1
+    counts_high_T[sample_next_token(logits, temperature=2.0)] += 1
+
+print("T=0.3 sample distribution (more peaked):", (counts_low_T / 2000).round(decimals=3))
+print("T=2.0 sample distribution (more uniform):", (counts_high_T / 2000).round(decimals=3))
+
+print("top-k=3 sample:", sample_next_token(logits, top_k=3))
+print("top-p=0.8 sample:", sample_next_token(logits, top_p=0.8))
+</code></pre>
+
+                <h3>PyTorch: Weight Tying, Verified Once More</h3>
+                <pre><code># Confirms the full loop: the SAME matrix serves as both the
+# Chapter 3 input embedding and this chapter's output unembedding.
+
+import torch
+import torch.nn as nn
+
+class TiedLanguageModelHead(nn.Module):
+    def __init__(self, vocab_size, d_model):
+        super().__init__()
+        self.token_emb = nn.Embedding(vocab_size, d_model)   # Chapter 3
+        # NO separate unembedding matrix is created --
+        self.token_emb.weight  # this SAME tensor plays both roles
+
+    def embed(self, ids):
+        return self.token_emb(ids)                            # (B,T,d)
+
+    def unembed(self, h):
+        return h @ self.token_emb.weight.T                     # (B,T,V)
+                                                                   # THIS chapter
+
+
+torch.manual_seed(0)
+vocab_size, d_model = 500, 32
+model = TiedLanguageModelHead(vocab_size, d_model)
+
+ids = torch.randint(0, vocab_size, (1, 6))
+h = model.embed(ids)                    # Chapter 3's operation
+logits = model.unembed(h)               # this chapter's operation
+
+print("embedding output shape:", h.shape)      # (1, 6, 32)
+print("logits output shape:", logits.shape)    # (1, 6, 500)
+
+total_params = sum(p.numel() for p in model.parameters())
+print(f"total params (tied): {total_params}  "
+      f"(expected exactly {vocab_size * d_model}, no separate output matrix)")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What are logits?
+                        <ol type="a">
+                            <li>Probabilities that sum to 1</li>
+                            <li>Raw, unbounded scores produced before softmax normalization</li>
+                            <li>The token embeddings themselves</li>
+                            <li>The attention weights</li>
+                        </ol>
+                    </li>
+                    <li>Which functional equation uniquely determines softmax's exponential form, given the stated requirements?
+                        <ol type="a">
+                            <li>The heat equation</li>
+                            <li>Cauchy's exponential functional equation</li>
+                            <li>The wave equation</li>
+                            <li>Newton's second law</li>
+                        </ol>
+                    </li>
+                    <li>What does subtracting the max logit before exponentiating (the stability trick) do to the result?
+                        <ol type="a">
+                            <li>Changes the result approximately</li>
+                            <li>Leaves the mathematical result exactly unchanged, only improving numerical stability</li>
+                            <li>Makes probabilities sum to more than 1</li>
+                            <li>Removes the need for normalization</li>
+                        </ol>
+                    </li>
+                    <li>As temperature T approaches 0, softmax approaches:
+                        <ol type="a">
+                            <li>A uniform distribution</li>
+                            <li>A one-hot distribution on the argmax logit (greedy decoding)</li>
+                            <li>An undefined result</li>
+                            <li>The original logits unchanged</li>
+                        </ol>
+                    </li>
+                    <li>As temperature T approaches infinity, softmax approaches:
+                        <ol type="a">
+                            <li>A one-hot distribution</li>
+                            <li>A uniform distribution over the vocabulary</li>
+                            <li>Zero everywhere</li>
+                            <li>The original logits unchanged</li>
+                        </ol>
+                    </li>
+                    <li>What is softmax's maximum-entropy characterization?
+                        <ol type="a">
+                            <li>It is the distribution with the LOWEST entropy given the constraints</li>
+                            <li>It is the distribution that maximizes entropy subject to a fixed expected score</li>
+                            <li>It has no relationship to entropy</li>
+                            <li>It only applies to binary classification</li>
+                        </ol>
+                    </li>
+                    <li>What is weight tying?
+                        <ol type="a">
+                            <li>Using the same matrix for the input embedding and output unembedding</li>
+                            <li>Freezing all weights during training</li>
+                            <li>Connecting two separate models together</li>
+                            <li>A regularization penalty on attention weights</li>
+                        </ol>
+                    </li>
+                    <li>Why do production frameworks compute cross-entropy directly from logits rather than via a separate softmax-then-log step?
+                        <ol type="a">
+                            <li>It is not actually different mathematically or numerically</li>
+                            <li>The log-sum-exp form is more numerically stable and avoids computing the full softmax unnecessarily</li>
+                            <li>PyTorch does not support the two-step approach</li>
+                            <li>It changes the loss value</li>
+                        </ol>
+                    </li>
+                    <li>What does top-p (nucleus) sampling do differently from top-k?
+                        <ol type="a">
+                            <li>It keeps a fixed number of tokens regardless of distribution shape</li>
+                            <li>It keeps the smallest set of tokens whose cumulative probability reaches a threshold, adapting to distribution shape</li>
+                            <li>It always samples the single most likely token</li>
+                            <li>It ignores probability entirely</li>
+                        </ol>
+                    </li>
+                    <li>What should step-0 training loss approximately equal for a freshly initialized language model?
+                        <ol type="a">
+                            <li>Zero</li>
+                            <li>ln(vocabulary size)</li>
+                            <li>The vocabulary size itself</li>
+                            <li>Negative infinity</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(a), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement softmax using the naive (non-max-subtracted) formula and demonstrate it overflows on a logit vector containing a value above 100, while the stable version does not.</li>
+                    <li>Implement beam search (track the top-B highest cumulative log-probability sequences) for a toy vocabulary and compare its output to greedy decoding on the same logits sequence.</li>
+                    <li>Verify empirically that cross-entropy computed via the log-sum-exp identity matches a naive "compute softmax, then -log(p_target)" implementation, but is more numerically stable at extreme logit magnitudes.</li>
+                    <li>Implement combined top-k AND top-p filtering (apply top-k first, then top-p on the remaining candidates) and compare the resulting candidate sets across several example distributions.</li>
+                    <li>Write a function that computes the entropy of a softmax output and empirically confirm it decreases as temperature decreases toward 0.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train the full <code>MiniGPT</code> model from Chapter 10 on a toy character-level corpus, verify step-0 loss matches <code>ln(vocab_size)</code>, and track how loss and generated-text quality evolve during training.</li>
+                    <li>Implement and compare greedy, temperature sampling, top-k, and top-p decoding on the same trained toy model, qualitatively evaluating output diversity and coherence.</li>
+                    <li>Reproduce a simplified version of Holtzman et al.'s repetition-loop demonstration: show a small trained model entering a repetitive loop under greedy decoding, and show top-p sampling avoiding it.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Define logits precisely and explain why they are not probabilities.</li>
+                    <li>Derive softmax from the four stated requirements (positivity, normalization, shift-invariance, monotonicity).</li>
+                    <li>Explain the maximum-entropy characterization of softmax and why it matters conceptually.</li>
+                    <li>Prove that the max-subtraction numerical stability trick leaves the softmax result mathematically unchanged.</li>
+                    <li>Derive the limiting behavior of temperature-scaled softmax as T approaches 0 and infinity.</li>
+                    <li>Explain the log-sum-exp form of cross-entropy and why it is preferred over a naive two-step softmax-then-log computation.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A freshly initialized model reports a step-0 loss far from ln(vocab_size). Walk through your debugging process.</li>
+                    <li>A production chatbot exhibits repetitive looping behavior. Which decoding parameters would you investigate first, and why?</li>
+                    <li>You need deterministic, reproducible model outputs for a compliance use case, but greedy decoding produces poor-quality text. What decoding strategy trade-offs would you explore?</li>
+                    <li>Your training loop occasionally produces NaN losses at high learning rates. How might the softmax/cross-entropy computation be implicated, and how would you fix it?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a serving system's decoding configuration (temperature, top-k, top-p defaults) for a customer-facing assistant versus a code-completion tool, justifying the differences.</li>
+                    <li>How would you implement memory-efficient cross-entropy loss computation for a model with a 256k vocabulary and 32k context length, avoiding materializing the full logits tensor?</li>
+                    <li>Design an evaluation methodology to compare decoding strategies (greedy, top-k, top-p, beam search) on both quality and computational cost for a production LLM.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Treating logits as probabilities directly</td><td>Logits are unbounded and don't sum to 1</td><td>Always apply softmax before interpreting scores as probabilities</td></tr>
+                        <tr><td>Computing softmax without the max-subtraction stability trick</td><td>Risks overflow for even moderately large logits</td><td>Always subtract the row max before exponentiating</td></tr>
+                        <tr><td>Computing softmax then taking -log(p) as two separate steps in production</td><td>Less numerically stable and wastes computation versus the fused log-sum-exp form</td><td>Use framework-provided cross_entropy(logits, target) directly</td></tr>
+                        <tr><td>Using temperature=0 literally (division by zero)</td><td>Causes numerical errors</td><td>Implement T->0 as explicit argmax (greedy), not literal division</td></tr>
+                        <tr><td>Confusing top-k and top-p as interchangeable</td><td>Top-k uses a fixed count; top-p adapts to distribution shape</td><td>Choose based on whether a fixed or adaptive candidate set is desired</td></tr>
+                        <tr><td>Assuming weight tying is always beneficial regardless of model scale</td><td>Untied heads can outperform at very large scale where parameter cost matters less</td><td>Evaluate empirically; tie for small/medium models, consider untying for very large ones</td></tr>
+                        <tr><td>Ignoring step-0 loss as a sanity check</td><td>Misses an easy, fast signal of broken initialization or label leakage</td><td>Always verify step-0 loss lands near ln(vocab_size)</td></tr>
+                        <tr><td>Materializing the full (B,T,V) logits tensor unnecessarily during training</td><td>Can dominate activation memory at large vocabulary/context sizes</td><td>Use chunked or fused cross-entropy kernels for large-vocabulary models</td></tr>
+                        <tr><td>Relying purely on greedy decoding for open-ended generation</td><td>Prone to repetitive, degenerate text</td><td>Use temperature/top-k/top-p sampling for open-ended generation tasks</td></tr>
+                        <tr><td>Applying top-p before renormalizing probabilities within the kept set</td><td>Leaves residual probability mass outside the kept set, skewing sampling</td><td>Always renormalize the filtered distribution before sampling</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│               SOFTMAX &amp; LOGITS CHEAT SHEET                 │
+├─────────────────────────────────────────────────────────┤
+│  z = h @ W_U^T        logits (unbounded, one per vocab id)  │
+│  p_i = exp(z_i) / sum_k exp(z_k)     softmax -&gt; probabilities│
+│  Uniquely derived from: positivity, sum-to-1, shift-invariance,│
+│    monotonicity  (Cauchy's functional equation)                 │
+│  Also = maximum-entropy distribution given expected score        │
+│  Stable softmax: subtract max(z) first -- result UNCHANGED          │
+│  Temperature: p_i(T) = softmax(z/T); T-&gt;0 greedy, T-&gt;inf uniform      │
+│  Cross-entropy: L = -z_y + log-sum-exp(z);  grad = p - y                │
+│  Step-0 loss check: L ~ ln(|V|)                                          │
+│  Weight tying: W_U = W_E^T  (Ch 3 &lt;-&gt; Ch 11, same matrix)                  │
+│  Decoding: greedy | temperature | top-k | top-p | beam search               │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Softmax &amp; Logits Checklist</h3>
+                <ol>
+                    <li>Logits computed via the unembedding matrix (tied or untied, deliberately chosen)</li>
+                    <li>Softmax implemented with max-subtraction for numerical stability</li>
+                    <li>Cross-entropy computed directly from logits via a fused, stable implementation</li>
+                    <li>Step-0 loss verified against ln(vocab_size)</li>
+                    <li>Decoding strategy (greedy/temperature/top-k/top-p/beam) matched to the use case</li>
+                    <li>Logits tensor memory budgeted for the target batch size, context length, and vocabulary size</li>
+                    <li>Top-p/top-k filtering renormalizes probabilities before sampling</li>
+                </ol>
+
+                <div class="info-box tip">
+                    <h4>End of Part 7</h4>
+                    <p>Chapters 1&ndash;11 have now traced the complete path of a Transformer: raw text becomes token ids (Chapter 1), those ids index a fixed vocabulary (Chapter 2), the vocabulary indexes into learned embeddings (Chapter 3), positional information is injected (Chapter 4), attention lets tokens exchange information (Chapters 5&ndash;7), feed-forward layers transform each token's representation (Chapter 8), normalization and residual connections keep the whole stack trainable at depth (Chapters 9&ndash;10), and softmax converts the final hidden state back into a probability distribution over the next token (this chapter) — closing the loop back to Chapter 1's tokenizer, ready to decode the model's choice back into text.</p>
+                </div>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter10.html" class="prev">&laquo; Previous: Chapter 10 - Residual Connections</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part8/chapter1.html" class="next">Next: Part 8 - GPT-1 &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

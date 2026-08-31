@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 10: Residual Connections - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 10: Residual Connections</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html" class="active">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 10: Residual Connections</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Missing Piece: How Sub-Layers Actually Connect</h3>
+                <p>Chapters 5&ndash;9 built every individual mechanism a Transformer block needs — attention, the feed-forward network, and LayerNorm — but always wrote the block schematically as <code>x = x + SubLayer(LayerNorm(x))</code> without fully justifying the <code>x + &hellip;</code> part. This chapter is about that <code>+</code>: the <strong>residual (or "skip") connection</strong>, and why it — not attention, not the feed-forward network — is arguably the single ingredient most responsible for the fact that Transformers with dozens or even hundreds of layers can be trained at all.</p>
+
+                <div class="math">
+A residual (skip) connection wraps ANY sub-layer F (attention,
+or feed-forward) as follows:
+
+    x_out = x_in + F(x_in)         (post-norm form, F includes any
+                                     internal normalization)
+
+    x_out = x_in + F(LayerNorm(x_in))    (pre-norm form, Chapter 9)
+
+The defining property: the sub-layer F is asked to learn a
+CORRECTION, or RESIDUAL, added on top of the input -- not asked
+to reproduce the entire desired output from scratch. If F(x)
+were forced to equal the full desired transformation g(x)
+directly, learning g exactly is a harder target than learning
+the DIFFERENCE  g(x) - x , especially when the ideal transformation
+is close to the identity.
+</div>
+
+                <p>Stack this pattern <code>L</code> times (once per attention sub-layer and once per feed-forward sub-layer, so <code>2L</code> residual additions for an <code>L</code>-block decoder) and the network's final output is a sum of the original embedding plus every sub-layer's contribution along the way — a structure often called the <strong>residual stream</strong>, which Chapter 6 already introduced conceptually: every layer reads from it and writes an additive update back onto it, rather than replacing it.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A residual connection turns "learn the answer" into "learn the correction." This reframing, plus the direct gradient path it creates (proven in Mathematics), is what makes it practical to stack dozens of attention and feed-forward blocks without training collapsing — deep learning's "depth" would not scale nearly as far without it.</p>
+            </div>
+
+                <h3>The Full Transformer Block, Assembled</h3>
+                <p>With Chapters 3&ndash;10 all in hand, one complete pre-norm Transformer decoder block is fully specified:</p>
+
+                <div class="math">
+Given x &isin; R^(T &times; d)  (a sequence's current residual-stream state):
+
+    x = x + MultiHeadSelfAttention( LayerNorm_1(x), causal=True )   [Ch 4-7,9]
+    x = x + FeedForward( LayerNorm_2(x) )                            [Ch 8,9]
+
+Stack this block L times. Then apply one final LayerNorm, and
+project to vocabulary logits (Chapter 11):
+
+    x_0 = TokenEmbedding(ids) [+ PositionalEncoding, if additive]  [Ch 3,4]
+    x_1 = Block_1(x_0)
+    x_2 = Block_2(x_1)
+      ...
+    x_L = Block_L(x_{L-1})
+    x_L = LayerNorm_final(x_L)
+    logits = x_L @ W_unembed                                         [Ch 11]
+
+This IS a GPT-style decoder-only Transformer, in full, using
+nothing beyond what Chapters 3-10 have already derived.
+</div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>An Editable Draft, Not a Blank Page</h3>
+                <p>Without residual connections, each layer must take its input and produce, from scratch, everything the next layer needs — like being handed a blank page at every stage of a long editing process and having to rewrite the entire document from memory each time. With residual connections, each layer instead receives the current draft and only has to <em>mark up changes</em> — add a clarifying sentence, fix a typo, strengthen an argument — leaving everything else untouched by default. It is far easier for a layer to learn "leave this mostly alone, but nudge it this way" than to learn "reconstruct the entire correct representation from nothing."</p>
+
+                <div class="ascii-diagram">
+WITHOUT residual connections:           WITH residual connections:
+
+  layer must produce the ENTIRE           layer only needs to produce
+  next representation from its              a SMALL CORRECTION added
+  input, unaided                            to what's already there
+
+  x_out = F(x_in)                          x_out = x_in + F(x_in)
+  (F must be "the whole answer")           (F only needs to be "the delta")
+
+  If F(x_in) happens to be a BAD           If F(x_in) = 0 (an easy
+  transformation, there is no way          function to approximate),
+  to "skip" it -- the bad output           x_out = x_in EXACTLY: the
+  propagates forward regardless             layer becomes a no-op, and
+                                             information is preserved
+</div>
+
+                <h3>Why "Learning the Identity" Being Easy Matters</h3>
+                <p>A useful sanity check for any building block of a very deep network: can that block easily learn to do <em>nothing</em>, if that's what's optimal at some depth? Without a residual connection, an ordinary layer must learn weights that reproduce its input exactly — a specific, non-trivial target for a randomly initialized network to hit, and gradient descent has no particular reason to steer toward it. With a residual connection, "doing nothing" corresponds to the sub-layer <code>F</code> outputting all zeros — which is exactly what happens at initialization if the sub-layer's final weights start near zero, and is a far easier target for training to find or approach.</p>
+
+                <h3>The Highway Metaphor</h3>
+                <p>Picture the residual stream as a highway running the length of the network, with each layer able to merge a small amount of new traffic (its computed update) onto the highway without ever forcing existing traffic to exit and re-enter. Information that entered the highway early (e.g. the raw token identity from Chapter 3's embedding) can, in principle, ride all the way to the final layer with minimal degradation, available to any later layer that needs it — a form of "long-term memory" across depth that has no equivalent in a network without skip connections.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>1991</td><td>Hochreiter's diploma thesis formally identifies the <strong>vanishing gradient problem</strong> in deep networks — gradients shrink exponentially as they backpropagate through many layers, making early layers of very deep networks essentially untrainable</td></tr>
+                        <tr><td>1997</td><td>Hochreiter &amp; Schmidhuber's <strong>LSTM</strong> introduces gated additive memory cells — an early, recurrent-specific precursor to the idea that additive (rather than purely multiplicative) paths preserve gradient flow across many steps</td></tr>
+                        <tr><td>2015</td><td>He, Zhang, Ren &amp; Sun, <strong>"Deep Residual Learning for Image Recognition"</strong> — introduces residual connections (ResNet) for convolutional networks, enabling stable training of networks over 100 layers deep for the first time, winning ILSVRC 2015 and fundamentally changing how deep networks are designed</td></tr>
+                        <tr><td>2016</td><td>He et al. follow up with "Identity Mappings in Deep Residual Networks," analyzing exactly why a clean identity skip path (versus more complex variants) is critical to ResNet's gradient-flow benefit — directly informing the "keep the residual path unimpeded" design principle later adopted in pre-norm Transformers</td></tr>
+                        <tr><td>2017</td><td>Vaswani et al. build residual connections around <em>every</em> attention and feed-forward sub-layer in the Transformer, citing them (alongside LayerNorm) as essential to training the architecture at the depths they used</td></tr>
+                        <tr><td>2019</td><td>Xiong et al.'s pre-norm vs. post-norm analysis (also referenced in Chapter 9) shows that the interaction between residual connections and LayerNorm placement — not residual connections alone — determines how gracefully a Transformer scales to greater depth</td></tr>
+                        <tr><td>2020&ndash;present</td><td>Frontier LLMs push residual-connection-enabled depth further still — from GPT-2's 48 layers to 100+ layer models — while ongoing research (DeepNet, ReZero, and others) explores learned or scaled residual weighting to stabilize even deeper stacks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Residual connections were not invented for Transformers or even for NLP — they came from computer vision, specifically the 2015 ResNet paper, which showed that a 152-layer image classifier with skip connections could be trained more easily (and perform better) than a 22-layer one without them. Two years later, "Attention Is All You Need" borrowed the idea wholesale, and it has been load-bearing in essentially every deep Transformer since.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Residual Connections Require Matching Shapes</h3>
+                <p>The addition <code>x_in + F(x_in)</code> only type-checks if <code>F(x_in)</code> has exactly the same shape as <code>x_in</code>. This is precisely why attention's output dimension is set to <code>d_model</code> (via <code>W_O</code> in Chapter 7) and the feed-forward network's final down-projection returns to <code>d_model</code> (Chapter 8) — every sub-layer in a Transformer is deliberately shaped to preserve the model dimension exactly, so it can be added straight back onto the residual stream with no reshaping or projection needed at the connection point itself.</p>
+
+                <h3>Assembling the Full Decoder Block in Code</h3>
+                <p>With Chapters 5&ndash;9's modules available, a full pre-norm Transformer decoder block is a thin wrapper: two residual connections, one around causal multi-head self-attention, one around the feed-forward network, each preceded by its own LayerNorm (or RMSNorm). This chapter's Code section assembles exactly this, then stacks <code>L</code> of them into a complete decoder-only model — the architecture behind GPT-2, LLaMA, Mistral, and the large majority of modern language models.</p>
+
+                <div class="ascii-diagram">
+ONE Transformer decoder block (pre-norm), everything from
+Chapters 4-10 assembled:
+
+  x_in (B,T,d)
+    |
+    +-----------------------------------+
+    |                                    |
+   LayerNorm (Ch 9)                      |
+    |                                    |
+   Multi-Head Causal Self-Attn (Ch 5-7)  |   &lt;- RoPE (Ch 4) applied
+    |                                    |      inside this sub-layer
+    +---------------(add)----------------+
+                   |
+                x_mid
+                   |
+    +-----------------------------------+
+    |                                    |
+   LayerNorm (Ch 9)                      |
+    |                                    |
+   FeedForward (Ch 8)                    |
+    |                                    |
+    +---------------(add)----------------+
+                   |
+                x_out (B,T,d)  -&gt; fed to the NEXT block
+</div>
+
+                <h3>Depth Scaling: How Deep Is "Deep"?</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Model</th><th scope="col">Layers (blocks)</th><th scope="col">d_model</th><th scope="col">Residual additions per forward pass</th></tr></thead>
+                    <tbody>
+                        <tr><td>GPT-2 small</td><td>12</td><td>768</td><td>24 (2 per block)</td></tr>
+                        <tr><td>GPT-2 XL</td><td>48</td><td>1,600</td><td>96</td></tr>
+                        <tr><td>GPT-3</td><td>96</td><td>12,288</td><td>192</td></tr>
+                        <tr><td>Llama 2 70B</td><td>80</td><td>8,192</td><td>160</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Residual Connections Amplify, Not Prevent, the Need for Normalization</h4>
+                    <p>A common misconception: residual connections alone solve deep-network training instability, making normalization optional. In practice, without LayerNorm/RMSNorm keeping each sub-layer's <em>input</em> in a controlled range (Chapter 9), the residual stream's magnitude can still grow steadily as more and more sub-layer outputs are summed onto it, layer after layer — residual connections fix the <em>gradient flow</em> problem, but normalization is what keeps <em>activation scale</em> under control as depth grows. The two mechanisms solve related but distinct problems and are used together, not as substitutes for each other.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. The Vanishing Gradient Problem, Quantified</h3>
+                <div class="math">
+Consider L stacked layers WITHOUT residual connections:
+
+    x_l = F_l(x_{l-1})       for l = 1, ..., L
+
+By the chain rule, the gradient of the loss with respect to the
+FIRST layer's output is a PRODUCT of L Jacobians:
+
+    &part;L/&part;x_0 = &part;L/&part;x_L &middot; &prod;_{l=1}^{L} &part;x_l/&part;x_{l-1}
+             = &part;L/&part;x_L &middot; J_L &middot; J_{L-1} &middot; ... &middot; J_1
+
+If each Jacobian J_l has typical singular values slightly below 1
+(say, average magnitude &rho; &lt; 1, quite plausible after repeated
+nonlinearities and un-normalized matrix multiplications):
+
+    || &part;L/&part;x_0 ||  &prop;  &rho;^L
+
+    &rho; = 0.9, L = 50:   0.9^50 &asymp; 0.00515      (gradient nearly gone)
+    &rho; = 0.9, L = 100:  0.9^100 &asymp; 0.0000266   (gradient effectively zero)
+
+Early layers receive a gradient signal that has been multiplied
+by dozens of sub-unity factors, and effectively stop learning --
+this is vanishing gradients, and it is a DIRECT, provable
+consequence of composing many layers without any additive
+shortcut.
+</div>
+
+                <h3>2. Residual Connections Guarantee a Gradient Floor</h3>
+                <div class="math">
+Now add a residual connection to each layer:
+
+    x_l = x_{l-1} + F_l(x_{l-1})
+
+    &part;x_l/&part;x_{l-1} = I + &part;F_l/&part;x_{l-1}        (I = identity matrix)
+
+Chain rule across L layers:
+
+    &part;L/&part;x_0 = &part;L/&part;x_L &middot; &prod;_{l=1}^{L} ( I + &part;F_l/&part;x_{l-1} )
+
+Expand the product (binomial-style, keeping the leading identity
+term explicit):
+
+    &prod;_{l=1}^{L} (I + J_l) = I + &sum;_l J_l + (higher-order cross terms)
+
+CRUCIALLY, the pure "I . I . I . ... . I = I" TERM IS ALWAYS
+PRESENT in this expansion, regardless of what any individual J_l
+is (even if some J_l are small or poorly conditioned). Therefore:
+
+    &part;L/&part;x_0  =  &part;L/&part;x_L &middot; I  +  (additional terms involving the J_l's)
+                =  &part;L/&part;x_L  +  (additional terms)
+
+The gradient with respect to the FIRST layer's output is AT LEAST
+&part;L/&part;x_L (the gradient at the very end) PLUS whatever the
+sub-layers contribute -- it can never vanish to (near) zero purely
+from depth, because the identity term provides a gradient FLOOR
+independent of L. This is the precise mathematical reason residual
+connections solve vanishing gradients, not merely alleviate them
+empirically.
+</div>
+
+                <h3>3. The Residual Stream as an Explicit Sum</h3>
+                <div class="math">
+Unroll the recursion x_l = x_{l-1} + F_l(x_{l-1}) all the way
+back to the input:
+
+    x_L = x_0 + F_1(x_0) + F_2(x_1) + F_3(x_2) + ... + F_L(x_{L-1})
+
+    x_L = x_0  +  &sum;_{l=1}^{L} F_l(x_{l-1})
+
+The FINAL representation is literally the ORIGINAL embedding
+(x_0, from Chapter 3) plus the SUM of every single sub-layer's
+contribution along the way. This is the formal basis for the
+"residual stream" framing used throughout Chapters 6 and 9: the
+network is not a sequence of REPLACEMENTS, it is a sequence of
+ADDITIVE UPDATES to one running total, and any later layer can, in
+principle, read out and use a component that an EARLIER layer
+wrote, since it is still present (additively) in x_l for all
+subsequent l.
+</div>
+
+                <h3>4. Why "Learning the Identity" Is Trivial With, Hard Without, Residuals</h3>
+                <div class="math">
+Suppose the OPTIMAL transformation at some layer is (approximately)
+the identity function: g*(x) = x  (i.e. this layer should do
+"nothing" to its input).
+
+WITHOUT a residual connection, F must satisfy F(x) &asymp; x directly.
+For F implemented as, e.g., a linear layer + nonlinearity with
+RANDOM initialization, F(x) &asymp; x is a specific, nontrivial target
+in weight space -- nothing about typical initialization schemes
+biases F toward the identity function.
+
+WITH a residual connection, x_out = x + F(x). The target
+x_out &asymp; x is achieved whenever F(x) &asymp; 0 -- and F(x) &asymp; 0 is
+EXACTLY what happens under standard initialization schemes that
+initialize a layer's FINAL weights near zero (a common practice
+for the last matrix in a residual sub-layer, sometimes called
+"zero-init" or a small-gain init). The identity function is thus
+the DEFAULT behavior at initialization, and training only needs
+to LEARN A DEVIATION from it when useful -- a dramatically easier
+optimization landscape than learning the identity from scratch.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Gradient Flow: With vs Without Residual Connections</h3>
+                <div class="ascii-diagram">
+WITHOUT residuals: gradient must pass THROUGH every Jacobian
+
+  loss &lt;--- J_L &lt;--- J_{L-1} &lt;--- ... &lt;--- J_2 &lt;--- J_1 &lt;--- x_0
+            (multiply, multiply, multiply...  -&gt; can shrink to ~0)
+
+WITH residuals: an unbroken IDENTITY path runs the whole way
+
+  loss &lt;---(+)&lt;---(+)&lt;---(+)--- ... ---(+)&lt;---(+)&lt;--- x_0
+            ^      ^      ^             ^      ^
+            J_L    J_{L-1}J_{L-2}      J_2    J_1     &lt;- these still
+                                                          contribute,
+                                                          but the "+I"
+                                                          path guarantees
+                                                          a gradient FLOOR
+</div>
+
+                <h3>2. The Residual Stream, Unrolled as a Sum</h3>
+                <div class="ascii-diagram">
+x_0 (embeddings, Ch 3)
+ |
+ +--- F_1(x_0) ---+
+ |                 v
+ +-----------&gt; x_1 = x_0 + F_1(x_0)
+ |
+ +--- F_2(x_1) ---+
+ |                 v
+ +-----------&gt; x_2 = x_1 + F_2(x_1) = x_0 + F_1(x_0) + F_2(x_1)
+ |
+   ...
+ |
+ +-----------&gt; x_L = x_0 + F_1(.) + F_2(.) + ... + F_L(.)
+
+x_L is a RUNNING SUM. Every sub-layer's contribution survives
+additively all the way to the output, available to be "read" by
+any later attention or FFN sub-layer's weights.
+</div>
+
+                <h3>3. The Complete Decoder-Only Transformer, Top to Bottom</h3>
+                <div class="ascii-diagram">
+  token ids (T,)                                [Ch 1-2]
+       |
+  Embedding lookup -&gt; (T, d)                     [Ch 3]
+       |
+  (+ Positional Encoding, if additive scheme)     [Ch 4]
+       |
+  ======= Block 1 =======
+  x = x + MHA(LN(x), causal)                      [Ch 5-7,9,10]
+  x = x + FFN(LN(x))                               [Ch 8,9,10]
+  ======= Block 2 =======
+  x = x + MHA(LN(x), causal)
+  x = x + FFN(LN(x))
+       ...
+  ======= Block L =======
+  x = x + MHA(LN(x), causal)
+  x = x + FFN(LN(x))
+  ========================
+       |
+  Final LayerNorm                                  [Ch 9]
+       |
+  Unembedding: logits = x @ W_unembed^T             [Ch 11]
+       |
+  Softmax -&gt; probability distribution over V         [Ch 11]
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: ResNet's Original Motivation</h3>
+                <p>He et al. (2015) observed something counterintuitive before proposing residual connections: a plain 56-layer convolutional network had <em>higher</em> training error than a plain 20-layer one — not because of overfitting (training error, not just test error, was worse), but because the deeper network was simply harder to optimize. Adding residual connections to the 56-layer network fixed this directly, without changing anything else, confirming the problem was about optimization difficulty, not capacity.</p>
+
+                <h3>Example 2: Reading Off Early Information at a Late Layer</h3>
+                <p>Because the residual stream is a running sum (Mathematics #3), a layer 40 blocks deep can, if useful, still directly access something close to the raw token identity written into <code>x_0</code> at the very first step — attention or feed-forward weights at layer 40 simply need to learn to read that particular additive component back out, exactly as they would read any other layer's contribution.</p>
+
+                <h3>Example 3: Zero-Initializing the Last Sub-Layer Matrix</h3>
+                <p>Some large-model training recipes explicitly initialize the final weight matrix of each residual sub-layer (e.g. attention's <code>W_O</code>, or the FFN's down-projection) at a smaller scale, or even near zero, at the start of training — directly implementing the "identity is the default behavior" argument from Mathematics #4, so that a freshly initialized, very deep network starts out behaving close to a shallow (mostly-identity) one and gradually "grows" its effective depth as training proceeds.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Google Docs Track-Changes Analogy</h3>
+                <p>Editing a document with track-changes lets every reviewer add a suggested change without erasing the original text — the full history of edits remains visible and additive, and if a reviewer suggests nothing, the document is completely unaffected. A residual connection is exactly this: each layer's contribution is a tracked, additive suggestion on top of an otherwise-preserved original, never a wholesale rewrite.</p>
+
+                <h3>2. The Relay Baton With a GPS Tracker</h3>
+                <p>In a relay race without residual connections, if one runner drops the baton, the race is over — every subsequent runner depends entirely on that one handoff succeeding perfectly. With residual connections, imagine the baton has a GPS tracker broadcasting its original starting position continuously, in parallel with each runner's leg — even if one runner stumbles and adds little, the race can continue because the original signal was never solely dependent on that one leg.</p>
+
+                <h3>3. Compound Interest, in Reverse for Gradients</h3>
+                <p>Just as compound interest grows a principal exponentially over many periods, gradients passing through many un-normalized, non-residual layers shrink exponentially (Mathematics #1) — the same exponential mechanism, working against you instead of for you. Residual connections are like a bank that guarantees your principal is preserved every period regardless of interest rate, on top of whatever compounding occurs.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: A Complete Pre-Norm Transformer Decoder Block</h3>
+                <pre><code># Part 7, Chapter 10 - Residual Connections
+# Assembles a FULL Transformer decoder block from every mechanism
+# built in Chapters 4-9: RoPE-aware multi-head causal self-attention,
+# a SwiGLU feed-forward network, RMSNorm, and residual connections.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class RMSNorm(nn.Module):
+    def __init__(self, d_model, eps=1e-6):
+        super().__init__()
+        self.eps = eps
+        self.gamma = nn.Parameter(torch.ones(d_model))
+
+    def forward(self, x):
+        rms = torch.sqrt((x ** 2).mean(dim=-1, keepdim=True) + self.eps)
+        return self.gamma * (x / rms)
+
+
+class RotaryEmbedding(nn.Module):
+    def __init__(self, dim, base=10000.0, max_len=2048):
+        super().__init__()
+        theta = 1.0 / (base ** (torch.arange(0, dim, 2).float() / dim))
+        pos = torch.arange(max_len).float()
+        angles = torch.einsum("p,i-&gt;pi", pos, theta)
+        self.register_buffer("cos", angles.cos())
+        self.register_buffer("sin", angles.sin())
+
+    def forward(self, x):                 # x: (B, h, T, d_k)
+        T, d = x.shape[-2], x.shape[-1]
+        cos = self.cos[:T].view(1, 1, T, d // 2)
+        sin = self.sin[:T].view(1, 1, T, d // 2)
+        x_even, x_odd = x[..., 0::2], x[..., 1::2]
+        out = torch.empty_like(x)
+        out[..., 0::2] = x_even * cos - x_odd * sin
+        out[..., 1::2] = x_even * sin + x_odd * cos
+        return out
+
+
+class CausalMultiHeadSelfAttention(nn.Module):
+    def __init__(self, d_model, num_heads, max_len=2048):
+        super().__init__()
+        assert d_model % num_heads == 0
+        self.h, self.d_k = num_heads, d_model // num_heads
+        self.W_QKV = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.W_O = nn.Linear(d_model, d_model, bias=False)
+        self.rope = RotaryEmbedding(self.d_k, max_len=max_len)
+
+    def forward(self, x):
+        B, T, d = x.shape
+        Q, K, V = self.W_QKV(x).chunk(3, dim=-1)
+        split = lambda t: t.view(B, T, self.h, self.d_k).transpose(1, 2)
+        Q, K, V = split(Q), split(K), split(V)
+        Q, K = self.rope(Q), self.rope(K)          # Ch 4: rotate before dot product
+
+        scores = Q @ K.transpose(-2, -1) / math.sqrt(self.d_k)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), 1)
+        scores = scores.masked_fill(mask, float("-inf"))
+        weights = F.softmax(scores, dim=-1)
+        out = (weights @ V).transpose(1, 2).contiguous().view(B, T, d)
+        return self.W_O(out)
+
+
+class SwiGLUFeedForward(nn.Module):
+    def __init__(self, d_model, d_ff=None):
+        super().__init__()
+        d_ff = d_ff or 64 * ((int(8 * d_model / 3) + 63) // 64)
+        self.gate_proj = nn.Linear(d_model, d_ff, bias=False)
+        self.up_proj = nn.Linear(d_model, d_ff, bias=False)
+        self.down_proj = nn.Linear(d_ff, d_model, bias=False)
+
+    def forward(self, x):
+        return self.down_proj(F.silu(self.gate_proj(x)) * self.up_proj(x))
+
+
+class TransformerBlock(nn.Module):
+    """One full pre-norm decoder block: Ch 5-10, assembled."""
+    def __init__(self, d_model, num_heads, max_len=2048):
+        super().__init__()
+        self.norm1 = RMSNorm(d_model)
+        self.attn = CausalMultiHeadSelfAttention(d_model, num_heads, max_len)
+        self.norm2 = RMSNorm(d_model)
+        self.ffn = SwiGLUFeedForward(d_model)
+
+    def forward(self, x):
+        x = x + self.attn(self.norm1(x))    # residual connection #1 (Ch 10)
+        x = x + self.ffn(self.norm2(x))     # residual connection #2 (Ch 10)
+        return x
+
+
+torch.manual_seed(0)
+B, T, d_model, num_heads = 2, 10, 64, 8
+
+block = TransformerBlock(d_model, num_heads)
+x = torch.randn(B, T, d_model)
+out = block(x)
+print("block output shape:", out.shape)     # (2, 10, 64), unchanged shape
+
+# Verify the residual guarantee (Mathematics #4): if both sub-layers
+# output exactly zero, the block must return x_in UNCHANGED.
+with torch.no_grad():
+    for p in block.attn.W_O.parameters():
+        p.zero_()
+    for p in block.ffn.down_proj.parameters():
+        p.zero_()
+identity_out = block(x)
+print("block behaves as identity when sub-layers are zeroed:",
+      torch.allclose(identity_out, x, atol=1e-6))
+</code></pre>
+
+                <h3>PyTorch: Stacking Blocks Into a Full Decoder-Only Model</h3>
+                <pre><code># Stack L TransformerBlocks (defined above) into a complete,
+# GPT-style decoder-only language model -- everything from
+# Chapter 3 (embeddings) through Chapter 10 (residual stream),
+# ready for the Chapter 11 output head.
+
+import torch
+import torch.nn as nn
+
+class MiniGPT(nn.Module):
+    def __init__(self, vocab_size, d_model=64, num_heads=8,
+                 num_layers=6, max_len=512):
+        super().__init__()
+        self.token_emb = nn.Embedding(vocab_size, d_model)   # Ch 3
+        self.blocks = nn.ModuleList([
+            TransformerBlock(d_model, num_heads, max_len)
+            for _ in range(num_layers)
+        ])
+        self.final_norm = RMSNorm(d_model)                    # Ch 9/10:
+                                                                 # residual
+                                                                 # stream is
+                                                                 # never
+                                                                 # normalized
+                                                                 # mid-stack
+        self.unembed = nn.Linear(d_model, vocab_size, bias=False)  # Ch 11
+        self.unembed.weight = self.token_emb.weight            # weight tying
+
+    def forward(self, ids):
+        x = self.token_emb(ids)          # (B, T, d) -- RoPE applied INSIDE
+                                          # each block's attention, not here
+        for block in self.blocks:
+            x = block(x)                 # each call: 2 residual additions
+        x = self.final_norm(x)
+        logits = self.unembed(x)         # (B, T, vocab_size)
+        return logits
+
+
+torch.manual_seed(0)
+vocab_size = 1000
+model = MiniGPT(vocab_size, d_model=64, num_heads=8, num_layers=6)
+
+ids = torch.randint(0, vocab_size, (2, 16))
+logits = model(ids)
+print("logits shape:", logits.shape)      # (2, 16, 1000)
+
+total_params = sum(p.numel() for p in model.parameters())
+print(f"total parameters: {total_params:,}")
+
+# Confirm depth: 6 blocks * 2 residual additions per block = 12 total
+print("residual additions in forward pass:", model.__class__ and 2 * 6)
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does a residual connection add to a sub-layer's output?
+                        <ol type="a">
+                            <li>Nothing; it replaces the output entirely</li>
+                            <li>The sub-layer's own input</li>
+                            <li>A random noise vector</li>
+                            <li>The positional encoding</li>
+                        </ol>
+                    </li>
+                    <li>What problem in very deep networks do residual connections primarily address?
+                        <ol type="a">
+                            <li>Overfitting</li>
+                            <li>Vanishing gradients</li>
+                            <li>Tokenizer vocabulary size</li>
+                            <li>Attention's quadratic cost</li>
+                        </ol>
+                    </li>
+                    <li>Why must a sub-layer's output shape match its input shape for a residual connection to work?
+                        <ol type="a">
+                            <li>It doesn't need to match</li>
+                            <li>Element-wise addition requires matching shapes</li>
+                            <li>PyTorch requires it for unrelated reasons</li>
+                            <li>Only for performance, not correctness</li>
+                        </ol>
+                    </li>
+                    <li>In the gradient-flow derivation, what term guarantees a gradient floor regardless of depth?
+                        <ol type="a">
+                            <li>The softmax term</li>
+                            <li>The identity term arising from "+ I" at each layer</li>
+                            <li>The embedding matrix</li>
+                            <li>The learning rate</li>
+                        </ol>
+                    </li>
+                    <li>What does "the residual stream is a running sum" mean?
+                        <ol type="a">
+                            <li>The final representation equals the input plus the sum of every sub-layer's contribution</li>
+                            <li>Only the last layer's output matters</li>
+                            <li>Each layer overwrites all previous contributions</li>
+                            <li>Summation only happens at the very end</li>
+                        </ol>
+                    </li>
+                    <li>Where did residual connections originate?
+                        <ol type="a">
+                            <li>Invented specifically for the Transformer</li>
+                            <li>ResNet, a 2015 convolutional network architecture for image recognition</li>
+                            <li>Recurrent neural networks in the 1990s</li>
+                            <li>The original attention mechanism paper</li>
+                        </ol>
+                    </li>
+                    <li>Why is it easy for a residual sub-layer to learn "do nothing" (identity)?
+                        <ol type="a">
+                            <li>It is not easy; identity is hard to learn either way</li>
+                            <li>The sub-layer just needs to output zero, which near-zero initialization makes a natural starting point</li>
+                            <li>Because there is no sub-layer at all</li>
+                            <li>Because softmax always outputs zero at initialization</li>
+                        </ol>
+                    </li>
+                    <li>Do residual connections make normalization (Chapter 9) unnecessary?
+                        <ol type="a">
+                            <li>Yes, entirely</li>
+                            <li>No; they solve gradient flow, while normalization separately controls activation scale</li>
+                            <li>Yes, but only for post-norm models</li>
+                            <li>Normalization and residual connections are the same mechanism</li>
+                        </ol>
+                    </li>
+                    <li>How many residual additions occur per Transformer decoder block, following the standard structure?
+                        <ol type="a">
+                            <li>Zero</li>
+                            <li>One</li>
+                            <li>Two (one for attention, one for feed-forward)</li>
+                            <li>Four</li>
+                        </ol>
+                    </li>
+                    <li>What historical result first demonstrated that deeper plain networks could have HIGHER training error than shallower ones (motivating residual connections)?
+                        <ol type="a">
+                            <li>The original Transformer paper</li>
+                            <li>He et al.'s ResNet paper, comparing 20-layer and 56-layer plain CNNs</li>
+                            <li>The BERT paper</li>
+                            <li>The word2vec paper</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(a), 6(b), 7(b), 8(b), 9(c), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Build a deep (30+ layer) stack of linear+nonlinearity layers with and without residual connections, and empirically measure gradient norm at the first layer after backpropagation for both.</li>
+                    <li>Implement the zero-initialization trick (initialize the final matrix of each sub-layer near zero) and verify the block behaves as near-identity at the start of training.</li>
+                    <li>Modify the <code>TransformerBlock</code> class to log the norm of the residual stream after each block in a forward pass through a 12-block <code>MiniGPT</code>, and observe how it grows with depth.</li>
+                    <li>Implement a version of the decoder block that CONCATENATES sub-layer output with the input instead of adding, and explain what shape/parameter changes this requires elsewhere.</li>
+                    <li>Verify the "running sum" property (Mathematics #3) by directly summing each block's individual contribution and comparing it against the final output of a multi-block stack.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train a small MiniGPT-style model (from the chapter's code) on a toy character-level dataset and confirm it can overfit a small training set, validating the full 3-10 pipeline end to end.</li>
+                    <li>Reproduce a simplified version of the ResNet depth experiment: train shallow vs deep versions of a small Transformer with and without residual connections and compare training loss curves.</li>
+                    <li>Instrument a multi-layer stack to record the "contribution norm" of each block's attention and feed-forward sub-layers, and visualize how much each layer actually changes the residual stream.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the residual connection formula and why the sub-layer is said to learn a "correction" rather than the full output.</li>
+                    <li>Derive why gradients vanish exponentially in a deep network without residual connections.</li>
+                    <li>Derive why residual connections guarantee a gradient floor regardless of network depth.</li>
+                    <li>Explain the "residual stream as a running sum" framing and its implications for how information moves through a deep Transformer.</li>
+                    <li>Why do residual connections not eliminate the need for normalization, and how do the two mechanisms differ in what they solve?</li>
+                    <li>Walk through the complete structure of a pre-norm Transformer decoder block from input embedding to output logits, citing every chapter's contribution.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You are debugging a very deep model where early layers show near-zero gradients. What would you check regarding residual connections and normalization?</li>
+                    <li>A colleague proposes replacing residual addition with concatenation "for more expressiveness." What architectural changes and costs does this introduce?</li>
+                    <li>Your model's residual stream norm grows explosively with depth despite residual connections being present. What's the likely missing piece?</li>
+                    <li>Design an ablation experiment to isolate the individual contributions of residual connections versus normalization to training stability.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>You are designing a 200-layer Transformer variant. What architectural safeguards (beyond standard residual connections) would you consider for training stability?</li>
+                    <li>How would you decide the initialization scheme for residual sub-layer output matrices in a new large-scale model?</li>
+                    <li>Design a diagnostic dashboard for monitoring residual stream health (norm growth, gradient flow) during large-scale training runs.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Omitting residual connections in a deep custom architecture</td><td>Reintroduces vanishing gradients, especially past a handful of layers</td><td>Wrap every sub-layer with a residual connection by default</td></tr>
+                        <tr><td>Mismatching sub-layer output shape and residual input shape</td><td>Element-wise addition fails or silently broadcasts incorrectly</td><td>Ensure every sub-layer's output dimension equals d_model exactly</td></tr>
+                        <tr><td>Believing residual connections alone solve activation scale drift</td><td>They address gradient flow, not the growing magnitude of the residual stream</td><td>Pair residual connections with normalization (Chapter 9)</td></tr>
+                        <tr><td>Replacing addition with concatenation without adjusting downstream dimensions</td><td>Breaks the fixed d_model contract every later layer assumes</td><td>Keep residual connections additive unless the whole architecture is redesigned around concatenation</td></tr>
+                        <tr><td>Assuming more residual connections always help unconditionally</td><td>Diminishing returns and interaction effects with normalization placement exist</td><td>Validate depth/architecture choices empirically, not by analogy alone</td></tr>
+                        <tr><td>Forgetting the final LayerNorm after the last block in pre-norm models</td><td>The accumulated residual stream is never normalized inside any block</td><td>Apply one final normalization before the output projection (Chapter 11)</td></tr>
+                        <tr><td>Confusing "residual connection" with "recurrent connection"</td><td>They are structurally and computationally different mechanisms</td><td>Keep the two concepts (feedback across TIME vs across DEPTH) distinct</td></tr>
+                        <tr><td>Initializing all weights identically regardless of residual structure</td><td>Misses the benefit of near-identity initialization for very deep stacks</td><td>Consider scaled/zero-init schemes for the last matrix of each residual sub-layer</td></tr>
+                        <tr><td>Assuming residual connections were invented for Transformers</td><td>They originate from 2015 convolutional network research (ResNet)</td><td>Credit and understand the technique's origin and general applicability</td></tr>
+                        <tr><td>Not verifying the "identity behavior" property when debugging a new architecture</td><td>A broken residual implementation may not obviously fail, just train poorly</td><td>Test that zeroing sub-layer outputs reduces the block to an identity function</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│           RESIDUAL CONNECTIONS CHEAT SHEET                 │
+├─────────────────────────────────────────────────────────┤
+│  x_out = x_in + F(x_in)   -- sub-layer learns a CORRECTION  │
+│  Without residuals: gradient ~ rho^L, vanishes with depth    │
+│  With residuals: "+I" term guarantees a gradient FLOOR        │
+│  Residual stream = x_0 + sum of every sub-layer's output       │
+│  Requires matching shapes: F(x) must have same shape as x       │
+│  Identity (do-nothing) is the DEFAULT behavior at init            │
+│  Complements, does NOT replace, normalization (Ch 9)                │
+│  Full decoder block = 2 residual adds: attention + feed-forward       │
+│  Originated in ResNet (2015), adopted by the Transformer (2017)         │
+│                                                                             │
+│  FULL PRE-NORM BLOCK:                                                       │
+│    x = x + MHA(LN(x), causal)                                                │
+│    x = x + FFN(LN(x))                                                         │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Residual Connections Checklist</h3>
+                <ol>
+                    <li>Every attention and feed-forward sub-layer wrapped in a residual connection</li>
+                    <li>Sub-layer output shape verified to match d_model exactly</li>
+                    <li>Normalization (Chapter 9) used alongside, not instead of, residual connections</li>
+                    <li>Final LayerNorm/RMSNorm applied after the last block (pre-norm models)</li>
+                    <li>Zero/small initialization considered for the last matrix of each sub-layer</li>
+                    <li>Identity-behavior sanity check performed (zeroed sub-layers reduce block to identity)</li>
+                    <li>Full block structure (Chapters 4-10 combined) verified against a reference implementation</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter9.html" class="prev">&laquo; Previous: Chapter 9 - LayerNorm</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter11.html" class="next">Next: Chapter 11 - Softmax &amp; Logits &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

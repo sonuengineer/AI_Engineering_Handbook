@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 10: LSTM - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 5: Deep Learning</h3>
                 <ul>
@@ -106,7 +109,7 @@ C&#8348; = f&#8348; &#8857; C&#8348;&#8331;&#8321;  +  i&#8348; &#8857; C&#771;&
                 <div class="table-scroll">
                 <table>
                     <thead>
-                        <tr><th>Component</th><th>Activation</th><th>Role</th><th>Output Range</th></tr>
+                        <tr><th scope="col">Component</th><th scope="col">Activation</th><th scope="col">Role</th><th scope="col">Output Range</th></tr>
                     </thead>
                     <tbody>
                         <tr><td>Forget gate f&#8348;</td><td>sigmoid</td><td>How much of C&#8348;&#8331;&#8321; to retain</td><td>[0, 1]</td></tr>
@@ -130,7 +133,7 @@ C&#8348; = f&#8348; &#8857; C&#8348;&#8331;&#8321;  +  i&#8348; &#8857; C&#771;&
                 <div class="ascii-diagram">
                      forget gate       input gate
                           |                 |
-  C(t-1) ----------x-----+---------(+)-----+----------> C(t)
+  C(t-1) ----------x-----+---------(+)-----+----------&gt; C(t)
    (old memory)     \    ^          ^      /
                       \  |          |     /
                        (keep some) (add candidate * i(t))
@@ -160,7 +163,7 @@ C&#8348; = f&#8348; &#8857; C&#8348;&#8331;&#8321;  +  i&#8348; &#8857; C&#771;&
                 <div class="table-scroll">
                 <table>
                     <thead>
-                        <tr><th>Year</th><th>Milestone</th></tr>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
                     </thead>
                     <tbody>
                         <tr><td>1991</td><td>Sepp Hochreiter's diploma thesis analyzes the vanishing/exploding gradient problem in deep and recurrent networks, laying the theoretical groundwork</td></tr>
@@ -221,7 +224,7 @@ C&#8348; = f&#8348; &#8857; C&#8348;&#8331;&#8321;  +  i&#8348; &#8857; C&#771;&
                 <div class="table-scroll">
                 <table>
                     <thead>
-                        <tr><th>Design choice</th><th>When to use it</th><th>Cost</th></tr>
+                        <tr><th scope="col">Design choice</th><th scope="col">When to use it</th><th scope="col">Cost</th></tr>
                     </thead>
                     <tbody>
                         <tr><td>Unidirectional, single layer</td><td>Streaming/online inference, simple tagging tasks</td><td>Lowest latency and parameter count</td></tr>
@@ -359,7 +362,7 @@ if ||g|| &gt; &#952;:
 
                 <h3>Full LSTM Cell, Single Timestep</h3>
                 <div class="ascii-diagram">
-                              C(t-1) ------------------------------(x)---(+)------------> C(t)
+                              C(t-1) ------------------------------(x)---(+)------------&gt; C(t)
                                                                      ^     ^
                                                                      |     |
                                                                    f(t)  i(t)*Ctilde(t)
@@ -376,7 +379,7 @@ if ||g|| &gt; &#952;:
              |     |         |        |          |                 |     |
             f(t)  i(t)    Ctilde(t) o(t)          |                 |     |
              |     +----------+--------|----------+-----------------+     |
-             +--------------------------------------------------------->--+
+             +---------------------------------------------------------&gt;--+
                                                     |
                                                     v
                                               C(t) computed above
@@ -386,20 +389,20 @@ if ||g|| &gt; &#952;:
                                                     x  o(t)
                                                     |
                                                     v
-                                                  h(t)  --------> output at time t
+                                                  h(t)  --------&gt; output at time t
                 </div>
 
                 <h3>Simplified Gate Flow (Read Top to Bottom)</h3>
                 <div class="ascii-diagram">
 Inputs at time t:  x(t)  and  h(t-1)
    |
-   +--> forget gate f(t) = sigmoid(...)  ---> "how much old memory to keep"
+   +--&gt; forget gate f(t) = sigmoid(...)  ---&gt; "how much old memory to keep"
    |
-   +--> input gate  i(t) = sigmoid(...)  ---> "how much new info to add"
+   +--&gt; input gate  i(t) = sigmoid(...)  ---&gt; "how much new info to add"
    |
-   +--> candidate  Ctilde(t) = tanh(...) ---> "what the new info actually is"
+   +--&gt; candidate  Ctilde(t) = tanh(...) ---&gt; "what the new info actually is"
    |
-   +--> output gate o(t) = sigmoid(...)  ---> "how much memory to reveal"
+   +--&gt; output gate o(t) = sigmoid(...)  ---&gt; "how much memory to reveal"
    |
    v
 C(t) = f(t)*C(t-1) + i(t)*Ctilde(t)        [the memory update]
@@ -408,7 +411,7 @@ h(t) = o(t) * tanh(C(t))                    [the exposed output]
 
                 <h3>Unrolled Through Time</h3>
                 <div class="ascii-diagram">
- C(0) --> [LSTM] --> C(1) --> [LSTM] --> C(2) --> [LSTM] --> C(3) --> ...
+ C(0) --&gt; [LSTM] --&gt; C(1) --&gt; [LSTM] --&gt; C(2) --&gt; [LSTM] --&gt; C(3) --&gt; ...
             ^                   ^                   ^
             |                   |                   |
  h(0) ------+        h(1) ------+        h(2) ------+
@@ -434,18 +437,18 @@ gradient magnitude                    gradient magnitude
    |      *                             |    close to 1 for "remember")
    |        *                           |
    |          *  *  *  *  *  *  *       |
-0.0+------------------------------->t   0.0+------------------------------->t
-   repeated x W and tanh' < 1              additive path, per-step
-   -> geometric decay                      multiplier is a LEARNED gate
+0.0+-------------------------------&gt;t   0.0+-------------------------------&gt;t
+   repeated x W and tanh' &lt; 1              additive path, per-step
+   -&gt; geometric decay                      multiplier is a LEARNED gate
                 </div>
 
                 <h3>Bidirectional LSTM</h3>
                 <div class="ascii-diagram">
-Forward LSTM:   h_fwd(1) -> h_fwd(2) -> h_fwd(3) -> h_fwd(4)
+Forward LSTM:   h_fwd(1) -&gt; h_fwd(2) -&gt; h_fwd(3) -&gt; h_fwd(4)
                    ^            ^            ^            ^
                   x(1)         x(2)         x(3)         x(4)
                    v            v            v            v
-Backward LSTM:  h_bwd(1) <- h_bwd(2) <- h_bwd(3) <- h_bwd(4)
+Backward LSTM:  h_bwd(1) &lt;- h_bwd(2) &lt;- h_bwd(3) &lt;- h_bwd(4)
 
 Output at t:  h(t) = concat(h_fwd(t), h_bwd(t))
               each position sees BOTH past and future context
@@ -453,9 +456,9 @@ Output at t:  h(t) = concat(h_fwd(t), h_bwd(t))
 
                 <h3>Stacked LSTM Layers</h3>
                 <div class="ascii-diagram">
-Layer 2 (top):    h2(1) -> h2(2) -> h2(3) -> h2(4)   --> task output
+Layer 2 (top):    h2(1) -&gt; h2(2) -&gt; h2(3) -&gt; h2(4)   --&gt; task output
                      ^        ^        ^        ^
-Layer 1 (bottom): h1(1) -> h1(2) -> h1(3) -> h1(4)
+Layer 1 (bottom): h1(1) -&gt; h1(2) -&gt; h1(3) -&gt; h1(4)
                      ^        ^        ^        ^
 Input:             x(1)     x(2)     x(3)     x(4)
 
@@ -592,9 +595,9 @@ x = torch.randn(4, 10, 8)   # (batch, seq_len, input_size)
 # h0, c0 default to zeros if omitted
 output, (h_n, c_n) = lstm(x)
 
-print(output.shape)   # (batch, seq_len, hidden_size)       -> all timesteps
-print(h_n.shape)      # (num_layers, batch, hidden_size)    -> final hidden per layer
-print(c_n.shape)      # (num_layers, batch, hidden_size)    -> final cell per layer
+print(output.shape)   # (batch, seq_len, hidden_size)       -&gt; all timesteps
+print(h_n.shape)      # (num_layers, batch, hidden_size)    -&gt; final hidden per layer
+print(c_n.shape)      # (num_layers, batch, hidden_size)    -&gt; final cell per layer
 </code></pre>
 
                 <h3>Sentiment Classifier with an LSTM Head</h3>
@@ -610,7 +613,7 @@ class LSTMClassifier(nn.Module):
             embed_dim, hidden_size, num_layers=num_layers,
             batch_first=True, bidirectional=True, dropout=0.3,
         )
-        # bidirectional -> concatenated forward+backward final hidden state
+        # bidirectional -&gt; concatenated forward+backward final hidden state
         self.classifier = nn.Linear(hidden_size * 2, num_classes)
         self.dropout = nn.Dropout(0.3)
 
@@ -753,8 +756,8 @@ def get_gate_activations(model_cell, x_seq, hidden_size):
 
     return forget_trace, input_trace, output_trace
 
-# forget_trace close to 1.0 at a timestep => the cell is preserving memory
-# input_trace spiking at a timestep => the cell is writing new information
+# forget_trace close to 1.0 at a timestep =&gt; the cell is preserving memory
+# input_trace spiking at a timestep =&gt; the cell is writing new information
 </code></pre>
             </section>
 
@@ -925,7 +928,7 @@ def get_gate_activations(model_cell, x_seq, hidden_size):
 
                 <table class="mistakes-table">
                     <thead>
-                        <tr><th>Mistake</th><th>Explanation</th><th>Correct Approach</th></tr>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
                     </thead>
                     <tbody>
                         <tr>
@@ -1005,8 +1008,8 @@ PARAMETER COUNT (single layer, one direction):
 4 * hidden_size * (input_size + hidden_size + 1)
 
 WHY IT WORKS:
-dC_t/dC_(t-1) = f_t  -> product of learned gates across time,
-                         not a repeated fixed weight matrix ->
+dC_t/dC_(t-1) = f_t  -&gt; product of learned gates across time,
+                         not a repeated fixed weight matrix -&gt;
                          gradients survive far longer than vanilla RNN
 
 KEY DEFAULTS:
@@ -1066,4 +1069,3 @@ KEY DEFAULTS:
     </div>
 </body>
 </html>
-</content>

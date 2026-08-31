@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 5: RLHF - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: RLHF</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: RLHF</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Papers</h3>
+                <p>Reinforcement Learning from Human Feedback (RLHF), as applied to language models, is best traced through two connected papers, both from OpenAI: Christiano, Leike, Brown, Martic, Legg and Amodei, <strong>"Deep Reinforcement Learning from Human Preferences"</strong>, NeurIPS 2017 (arXiv:1706.03741), which established the core method — training a reward model from pairwise human preference comparisons, then optimizing a policy against that learned reward with reinforcement learning — on control and Atari tasks, not language; and Ouyang, Wu, Jiang, Almeida, Wainwright, Mishkin, Zhang, Agarwal, Slama, Ray, et al., <strong>"Training Language Models to Follow Instructions with Human Feedback"</strong> (the InstructGPT paper), OpenAI, arXiv:2203.02155, 2022, which applies the same core method to fine-tune a GPT-3-class language model and is the direct ancestor of the RLHF pipeline used to train ChatGPT.</p>
+
+                <h3>The Problem It Attacked</h3>
+                <p>A base language model pretrained with the next-token objective (Chapter 3 of this part) is trained to model the distribution of internet text — it is good at producing <em>plausible continuations</em>, but "plausible continuation of internet text" is not the same objective as "helpful, honest, and harmless response to a user's instruction." The InstructGPT paper names this the <strong>alignment problem</strong> in its narrow, practical sense: the model's training objective (predict the next token) is misaligned with what users actually want (follow instructions well). A base GPT-3 model, prompted with an instruction, frequently ignores it, hallucinates, produces unsafe content, or simply continues the text in an unhelpful direction rather than answering — because nothing in pretraining ever explicitly rewarded "answer the instruction helpfully."</p>
+                <p>The obstacle to fixing this directly with supervised learning is that "helpfulness" and "harmlessness" are hard to write down as a differentiable loss function, and even hard to fully specify with a labeled dataset of correct answers — there are many valid ways to helpfully answer most prompts, and what counts as the <em>best</em> answer is a comparative, subjective judgment, not a single correct label. RLHF's proposal: don't write down the reward function by hand. Instead, <strong>learn</strong> a reward function from human comparisons (humans are much better at judging "which of these two responses is better" than at writing down a formula for quality), and then use that learned reward function to optimize the language model with reinforcement learning.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>RLHF is a three-stage pipeline: (1) collect demonstrations of desired behavior and supervised-fine-tune a base model on them; (2) collect human <em>comparisons</em> between multiple model outputs for the same prompt, and train a separate reward model to predict which output humans prefer; (3) use that reward model as the reward signal to further optimize the language model with reinforcement learning (the InstructGPT paper uses Proximal Policy Optimization, PPO). The reward model is the mechanism that turns "hard to specify by hand" human judgment into a differentiable-enough training signal that RL can optimize against.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Comparisons Instead of Ratings</h3>
+                <p>Asking a human to give an absolute numerical quality score to a single model output (e.g. "rate this response 1-10") is noisy — different labelers use the scale differently, and the same labeler is inconsistent across sessions. Asking "which of these two responses is better?" is a much easier and more reliable judgment for a human to make. RLHF's reward-modeling stage is built entirely around this insight: collect pairwise (or ranked, k-wise) preference judgments, and train a model to produce scalar scores whose <em>relative order</em> matches those judgments, rather than trying to match absolute scores directly.</p>
+
+                <h3>Why You Need Reinforcement Learning at All</h3>
+                <p>Once you have a reward model, why not just directly search for the token sequence that maximizes its score? Because the language model's output space is exponentially large and discrete — you cannot backpropagate through the act of sampling a token and picking the single best continuation the way you can backpropagate through ordinary supervised losses. Reinforcement learning (specifically, policy-gradient methods like PPO) provides a principled way to adjust the language model's token-generation probabilities to increase expected reward, using the score from the reward model as the training signal, via sampling and gradient estimation rather than exact search.</p>
+
+                <h3>The KL Penalty as a Leash</h3>
+                <p>A reward model is an imperfect proxy for what humans actually want — it is trained on a limited set of comparisons and can be exploited. If the policy is optimized against the reward model with no constraint, it will tend to find inputs the reward model over-scores that are not actually good outputs — a failure mode called <strong>reward hacking</strong>. The InstructGPT paper's PPO objective includes a penalty term that keeps the policy's output distribution close (in KL divergence) to the original supervised-fine-tuned model — a leash that prevents the policy from wandering too far from a known-reasonable starting point while it optimizes for reward.</p>
+
+                <div class="ascii-diagram">
+Stage 1: SFT               Stage 2: Reward Model         Stage 3: RL (PPO)
+  base model                  same prompt, 2+ outputs      policy = SFT model,
+  + human demos                humans rank them              further optimized
+  --&gt; supervised              --&gt; train RM to score          against RM's score,
+      fine-tune                   "better" higher              with a KL penalty
+                                                                 pulling it back
+                                                                 toward the SFT model
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>Christiano, Leike et al. (OpenAI/DeepMind collaboration), "Deep Reinforcement Learning from Human Preferences" (arXiv:1706.03741) — establishes learning a reward model from pairwise human preferences and optimizing a policy against it, demonstrated on simulated robotics and Atari, not language</td></tr>
+                        <tr><td>2019-2020</td><td>OpenAI applies the same preference-learning approach to language tasks such as summarization ("Learning to Summarize from Human Feedback", Stiennon et al., 2020), showing reward-model-guided RL fine-tuning improves human-judged summary quality over supervised fine-tuning alone</td></tr>
+                        <tr><td>Mar 2022</td><td>"Training Language Models to Follow Instructions with Human Feedback" (Ouyang et al., OpenAI, arXiv:2203.02155) — the InstructGPT paper — applies the full three-stage RLHF pipeline to a GPT-3-class model</td></tr>
+                        <tr><td>2022</td><td>ChatGPT is released, built on the InstructGPT-style pipeline (with further refinements not detailed in a single research paper) — RLHF becomes broadly known outside the research community</td></tr>
+                        <tr><td>2023</td><td>Alternatives to the RL-based approach emerge, most notably Direct Preference Optimization (DPO, Rafailov et al.), which reformulates the same preference data into a supervised-style loss that avoids training a separate reward model and running online RL — a direct response to RLHF's engineering complexity</td></tr>
+                        <tr><td>2023 onward</td><td>RLHF and its simplified successors (DPO and other "RL-free" preference-optimization methods) become a standard final stage in training instruction-following and chat-oriented language models across the industry</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The InstructGPT paper reports that its 1.3B-parameter InstructGPT model was preferred by human labelers over the 175B-parameter base GPT-3 model, despite having roughly 100x fewer parameters — the paper's own headline illustration that better alignment to what users want can matter more than raw scale for perceived output quality.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Stage 1: Supervised Fine-Tuning (SFT)</h3>
+                <p>Human labelers write high-quality demonstration responses to a distribution of prompts (collected from real API usage and labeler-written examples in the InstructGPT paper). The base pretrained model is fine-tuned on these (prompt, demonstration) pairs with ordinary supervised next-token prediction loss — this stage alone already substantially improves instruction-following relative to the raw base model, and produces the initialization for stages 2 and 3.</p>
+
+                <h3>Stage 2: Reward Model Training</h3>
+                <p>For a set of prompts, the SFT model (or several model variants) generates multiple candidate responses; human labelers rank these responses from best to worst (the InstructGPT paper collects a ranking over typically 4-9 responses per prompt, converting the ranking into pairwise comparisons for training). A separate model — initialized from a pretrained/fine-tuned checkpoint with its final layer replaced by a scalar output head — is trained to assign higher scores to preferred responses. Notably, the reward model in the InstructGPT paper is deliberately smaller than the largest policy models used, chosen for training stability and to keep reward-model inference cheap enough to run repeatedly during the RL stage.</p>
+
+                <h3>Stage 3: Reinforcement Learning with PPO</h3>
+                <p>The SFT model is used to initialize a policy, which is then optimized with Proximal Policy Optimization (PPO, Schulman et al., 2017) to maximize the reward model's score on newly sampled responses, subject to a per-token KL-divergence penalty against the original SFT model's output distribution. The InstructGPT paper additionally reports mixing in gradient updates on the original pretraining data distribution during this stage (a term the paper calls "PPO-ptx") to reduce the measured regression in performance on standard NLP benchmarks that pure RL fine-tuning otherwise causes — an explicit engineering fix for a real observed side effect, not a hypothetical one.</p>
+
+                <div class="ascii-diagram">
+Prompt distribution
+       │
+       ▼
+┌─────────────┐   demonstrations    ┌──────────────┐
+│  base model  │ ───────────────►   │   SFT model    │  (stage 1 output;
+└─────────────┘   (human-written)   └──────┬───────┘   used to init RM &amp; policy)
+                                            │
+                        generate k responses per prompt
+                                            │
+                                            ▼
+                                  human ranks the responses
+                                            │
+                                            ▼
+                                  ┌──────────────────┐
+                                  │  reward model (RM) │  (stage 2 output;
+                                  └─────────┬──────────┘   scalar reward head)
+                                            │
+                       policy = SFT model, optimized via PPO
+                       to maximize RM score, minus KL penalty
+                       against the SFT model's distribution
+                                            │
+                                            ▼
+                                  ┌──────────────────┐
+                                  │   RLHF policy       │  (stage 3 output;
+                                  └──────────────────┘   e.g. InstructGPT)
+                </div>
+
+                <h3>The Alignment Tax</h3>
+                <p>The InstructGPT paper reports that pure RLHF fine-tuning, without the PPO-ptx mixing term, measurably regresses performance on some standard academic NLP benchmarks relative to the base GPT-3 model — a phenomenon the paper and subsequent literature call the <strong>alignment tax</strong>. This is an important, explicitly reported limitation: optimizing hard for human preference on instruction-following can trade off against performance on other, unrelated evaluation distributions.</p>
+
+                <h3>Four Models Resident at Once During PPO</h3>
+                <p>Stage 3 is the most infrastructure-heavy stage of the pipeline: a single PPO training step needs the policy (being updated), a frozen copy of the SFT model (for the KL penalty), the reward model (to score generated responses), and — in most practical implementations — a value function/critic network (to estimate advantages for the PPO objective) all loaded and running inference or forward passes simultaneously. This is a meaningfully larger memory and orchestration footprint than either stage 1 or stage 2 alone, and it is one of the concrete engineering reasons later work sought to simplify or replace the online-RL stage specifically.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Reward Model Loss (Bradley-Terry Preference Model)</h3>
+                <p>Given a prompt <code>x</code> and a pair of responses <code>(y_w, y_l)</code> where a human labeler preferred <code>y_w</code> ("winner") over <code>y_l</code> ("loser"), the reward model <code>r_θ</code> is trained so that its scalar score for the preferred response is higher, using a loss derived from the Bradley-Terry pairwise comparison model:</p>
+
+                <div class="math">
+P(y_w ≻ y_l | x) = σ( r_θ(x, y_w) - r_θ(x, y_l) )
+
+  σ = the logistic sigmoid function
+  r_θ(x, y) = the reward model's scalar score for response y to prompt x
+
+Loss over the dataset D of human comparisons:
+
+L_RM(θ) = - E_{(x, y_w, y_l) ~ D} [ log σ( r_θ(x, y_w) - r_θ(x, y_l) ) ]
+
+Minimizing this loss increases r_θ(x, y_w) relative to r_θ(x, y_l)
+whenever a human preferred y_w -- the model learns to rank, not
+to reproduce an absolute score.
+                </div>
+
+                <h3>The RL (PPO) Objective</h3>
+                <p>The policy <code>π_φ</code> (initialized from the SFT model) is optimized to maximize expected reward from the reward model, minus a penalty for straying too far (in KL divergence) from the original SFT policy <code>π_SFT</code>:</p>
+
+                <div class="math">
+objective(φ) = E_{(x,y) ~ π_φ} [ r_θ(x, y) - β · log( π_φ(y|x) / π_SFT(y|x) ) ]
+
+  β = a coefficient controlling the strength of the KL penalty
+  log(π_φ(y|x) / π_SFT(y|x)) = the per-response KL divergence term,
+    large when the policy's output distribution has drifted far
+    from the SFT model's distribution for this input
+
+Without the beta term: the policy would be free to exploit any
+weakness in r_theta as long as the RM score keeps going up (reward
+hacking) — the KL penalty is the guardrail against this.
+
+InstructGPT's PPO-ptx variant adds a further term:
+
+objective_ptx(φ) = objective(φ) + γ · E_{x ~ D_pretrain} [ log π_φ(x) ]
+
+  D_pretrain = the original pretraining data distribution
+  γ = a coefficient controlling how much pretraining-loss signal
+      is mixed back in, to offset the "alignment tax" regression
+</div>
+
+                <h3>Why PPO Specifically (Not Vanilla Policy Gradient)</h3>
+                <p>A plain policy-gradient update can take steps large enough to catastrophically change the policy's behavior in a single update, especially when using a learned, imperfect reward signal. PPO (Schulman et al., 2017) clips the policy update so that the ratio of new to old action probabilities for any given response stays within a bounded range, preventing any single update from moving the policy too far in one step:</p>
+
+                <div class="math">
+r_t(φ) = π_φ(a_t|s_t) / π_φ_old(a_t|s_t)     (probability ratio)
+
+L_CLIP(φ) = E_t[ min( r_t(φ) · A_t,
+                       clip(r_t(φ), 1-ε, 1+ε) · A_t ) ]
+
+  A_t = the advantage estimate at step t (roughly: how much better
+        this action was than the policy's average)
+  ε   = a small clipping hyperparameter (e.g. 0.2)
+
+Clipping removes the incentive to push r_t(phi) far outside
+[1-eps, 1+eps] once the advantage is already being captured,
+which is what keeps individual PPO updates conservative and stable.
+                </div>
+
+                <h3>Direct Preference Optimization — Removing the RL Step Entirely</h3>
+                <p>Direct Preference Optimization (DPO, Rafailov et al., 2023) makes an important later observation: for the specific reward parameterization implied by the KL-constrained PPO objective above, the optimal policy has a closed form in terms of the reward function. Substituting that closed form back into the Bradley-Terry preference loss produces a loss expressed <strong>directly in terms of the policy's own log-probabilities</strong> — no separate reward model, no online sampling, no PPO clipping required:</p>
+
+                <div class="math">
+L_DPO(φ) = -E_{(x,y_w,y_l)~D} [ log σ( β · log(π_φ(y_w|x)/π_ref(y_w|x))
+                                       - β · log(π_φ(y_l|x)/π_ref(y_l|x)) ) ]
+
+  π_ref = the frozen reference policy (playing the SFT model's role)
+  β     = a temperature-like coefficient, analogous to PPO's KL coefficient
+
+This is a SUPERVISED loss -- ordinary gradient descent on a fixed
+preference dataset, with no reward model and no environment
+interaction. It is mathematically derived from the same underlying
+RLHF objective, not an unrelated heuristic, which is why it is best
+understood as a reformulation of RLHF rather than a different idea.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Full Three-Stage Pipeline</h3>
+                <div class="ascii-diagram">
+┌──────────────┐   human writes    ┌───────────────┐
+│  base LM      │ ──demonstrations──►│  SFT model     │
+│ (pretrained)  │                   └───────┬────────┘
+└──────────────┘                            │
+                                    STAGE 1 complete
+                                             │
+                    generate multiple responses per prompt
+                                             │
+                                             ▼
+                                  human RANKS the responses
+                                             │
+                                             ▼
+                                   ┌──────────────────┐
+                                   │  reward model (RM) │
+                                   └─────────┬──────────┘
+                                    STAGE 2 complete
+                                             │
+              policy initialized from SFT model, optimized with PPO
+              to maximize RM(x,y) - beta * KL(policy || SFT model)
+                                             │
+                                             ▼
+                                   ┌──────────────────┐
+                                   │  RLHF policy         │
+                                   │  (e.g. InstructGPT)   │
+                                   └──────────────────┘
+                                    STAGE 3 complete
+                </div>
+
+                <h3>2. Reward Hacking Without a KL Penalty</h3>
+                <div class="ascii-diagram">
+Reward model score (learned, imperfect proxy for "human approval")
+
+        ▲
+ score  │                              ● unconstrained policy drifts
+        │                         ●         here: high RM score,
+        │                    ●              but NOT actually a good
+        │               ●                   response (RM was fooled)
+        │          ●
+        │  ●  &lt;- KL penalty keeps policy anchored near here
+        │  (the SFT model's region of plausible, human-like output)
+        └───────────────────────────────────────► distance from SFT model
+                </div>
+
+                <h3>3. Pairwise Comparison to Scalar Reward</h3>
+                <div class="ascii-diagram">
+Prompt: "Explain photosynthesis to a 5-year-old"
+
+Response A: [detailed, technical, jargon-heavy explanation]
+Response B: [simple, friendly, age-appropriate explanation]
+
+Human labeler: "B is better than A"
+                    │
+                    ▼
+Reward model training target:  r(prompt, B) &gt; r(prompt, A)
+Loss = -log sigma( r(prompt,B) - r(prompt,A) )
+    -&gt; pushes r(prompt,B) up and/or r(prompt,A) down
+                </div>
+
+                <h3>4. RLHF (PPO) vs DPO: Two Routes to the Same Objective</h3>
+                <div class="ascii-diagram">
+Preference data (x, y_w, y_l)
+        │
+        ├── RLHF route (Ouyang et al.):
+        │     1. train reward model r_theta on comparisons
+        │     2. run online RL (PPO): sample responses from the
+        │        CURRENT policy, score with r_theta, update policy
+        │     -- requires: reward model + sampling loop + PPO
+        │
+        └── DPO route (Rafailov et al.):
+              1. plug the comparisons directly into L_DPO
+              2. ordinary supervised gradient descent, no sampling
+              -- requires: only the policy + a frozen reference copy
+
+Both are derived from minimizing distance to the same
+KL-constrained optimal policy -- DPO is a reformulation,
+not an unrelated shortcut.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: The InstructGPT Paper's Headline Preference Result</h3>
+                <p>The paper reports that, in blind human evaluation, outputs from its 1.3B-parameter InstructGPT model were preferred over outputs from the 175B-parameter base GPT-3 model, despite the InstructGPT model being roughly two orders of magnitude smaller — the paper's central piece of evidence that RLHF fine-tuning changes what users experience as quality far more than raw parameter count does, for the specific dimension of "following instructions the way users want."</p>
+
+                <h3>Example 2: Truthfulness and Toxicity Improvements</h3>
+                <p>The paper reports improvements on truthfulness-related evaluations (fewer fabricated or misleading answers relative to the base model on the specific evaluation sets used) and on toxicity when explicitly prompted to be respectful, relative to the base GPT-3 model. The paper is careful to note these are measured improvements on specific evaluation setups, not a claim that the resulting model is generally truthful or harmless in every context.</p>
+
+                <h3>Example 3: The Alignment Tax, Measured</h3>
+                <p>The paper explicitly reports a performance regression on some public NLP benchmarks (the paper names a few specific ones) when using RLHF fine-tuning without the PPO-ptx pretraining-data mixing term, and shows this regression is substantially reduced (though the paper does not claim entirely eliminated) once PPO-ptx is used. This is one of the clearer examples in the RLHF literature of a paper directly reporting a cost of its own method rather than only reporting gains.</p>
+
+                <h3>Example 4: Labeler Preferences Generalize, With Caveats</h3>
+                <p>The InstructGPT paper reports that held-out labelers (who did not produce any of the training comparisons) show similar preference patterns to the labelers who did — evidence the learned reward model captures something more general than one specific group's idiosyncratic taste. The paper is candid, however, that its labeler pool is a specific, relatively small group, and explicitly flags that whose preferences get encoded is a real, unresolved methodological question for the field, not a solved one.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Restaurant Critic Analogy</h3>
+                <p>Stage 1 (SFT) is like training a new chef by having them copy master recipes exactly. Stage 2 (reward modeling) is like hiring a food critic who has tasted many dishes and learned to reliably say which of two dishes is better, even without a formula for "goodness." Stage 3 (RL/PPO) is like letting the chef experiment with new dishes, guided by the critic's scores, but with a rule that they can't drift too far from the style they were originally trained on (the KL penalty) — otherwise they might start cooking things the critic happens to over-rate but that no one actually wants to eat (reward hacking).</p>
+
+                <h3>2. The Talent Show Judge Analogy</h3>
+                <p>It is much easier for a judge to say "contestant A was better than contestant B" than to assign a precise absolute numerical score to each. The reward model is trained exactly like that judge — on relative comparisons — and then used as a stand-in judge that can score new, unseen performances at scale, far faster than a human panel could.</p>
+
+                <h3>3. The Leash on a Hike Analogy</h3>
+                <p>The KL penalty is a leash that keeps an eager dog (the policy, chasing reward) from wandering off into terrain the owner (the original SFT model's sense of what a good response looks like) never explored — letting the dog explore and improve within a bounded distance, but pulling it back if it strays too far in chase of a scent (a reward-model quirk) that doesn't actually lead anywhere good.</p>
+
+                <h3>4. The Focus Group vs Test Screening Analogy</h3>
+                <p>Full online RLHF is like running a live test screening for every cut of a film — expensive, slow, and logistically heavy, but it reacts to the film exactly as it exists right now. DPO is closer to a studio that has learned, from years of past focus-group data, a reliable formula for what audiences prefer, and can apply that formula directly to edit the film without convening a new live screening for every change — cheaper and faster, built on the same underlying audience-preference data, just used differently.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Reward Model: Bradley-Terry Pairwise Loss From Scratch</h3>
+                <pre><code># Part 12, Chapter 5 - RLHF
+# A minimal, faithful reimplementation of the reward-model training
+# objective: L_RM = -E[log sigma(r(x,y_w) - r(x,y_l))]
+
+import torch
+import torch.nn as nn
+
+class RewardModel(nn.Module):
+    """A scalar-output model: encoder + linear head producing one score
+    per (prompt, response) pair. In practice this is initialized from
+    a pretrained/fine-tuned LM with the LM head replaced."""
+    def __init__(self, d_model, encoder):
+        super().__init__()
+        self.encoder = encoder          # any sequence encoder, e.g. a
+                                         # Transformer producing (B, T, d_model)
+        self.reward_head = nn.Linear(d_model, 1)
+
+    def forward(self, input_ids):
+        hidden = self.encoder(input_ids)         # (B, T, d_model)
+        last_hidden = hidden[:, -1, :]            # representation of full sequence
+        return self.reward_head(last_hidden).squeeze(-1)   # (B,) scalar reward
+
+
+def reward_model_loss(reward_model, chosen_ids, rejected_ids):
+    """
+    chosen_ids, rejected_ids: (B, T) token ids for the preferred and
+    dispreferred response, for the SAME batch of prompts.
+    Implements: L = -E[log sigma(r(x,y_w) - r(x,y_l))]
+    """
+    r_chosen = reward_model(chosen_ids)      # (B,)
+    r_rejected = reward_model(rejected_ids)  # (B,)
+    # -log sigmoid(r_w - r_l) == softplus(-(r_w - r_l)), numerically stable
+    loss = -torch.nn.functional.logsigmoid(r_chosen - r_rejected).mean()
+    return loss, r_chosen, r_rejected
+
+
+# --- demo with a toy encoder ---
+torch.manual_seed(0)
+
+class ToyEncoder(nn.Module):
+    def __init__(self, vocab_size, d_model):
+        super().__init__()
+        self.embed = nn.Embedding(vocab_size, d_model)
+        self.proj = nn.Linear(d_model, d_model)
+    def forward(self, ids):
+        return torch.relu(self.proj(self.embed(ids)))
+
+V, D, T, B = 200, 64, 12, 8
+encoder = ToyEncoder(V, D)
+rm = RewardModel(D, encoder)
+opt = torch.optim.Adam(rm.parameters(), lr=1e-3)
+
+chosen = torch.randint(0, V, (B, T))
+rejected = torch.randint(0, V, (B, T))
+
+for step in range(5):
+    opt.zero_grad()
+    loss, r_w, r_l = reward_model_loss(rm, chosen, rejected)
+    loss.backward()
+    opt.step()
+    pref_accuracy = (r_w &gt; r_l).float().mean().item()
+    print(f"step {step}: loss={loss.item():.4f}  "
+          f"fraction chosen&gt;rejected={pref_accuracy:.2f}")
+</code></pre>
+
+                <h3>PPO Objective With a KL Penalty Against the SFT Policy</h3>
+                <pre><code># Part 12, Chapter 5 - a compact sketch of the PPO objective used in
+# stage 3 (Section 3.4 / Figure 2 of the InstructGPT paper), including
+# the KL penalty that anchors the policy near the SFT model. This is a
+# SKETCH for teaching the objective's shape, not a production RL trainer
+# (a real implementation needs a value function, GAE advantage
+# estimation, multiple PPO epochs per batch, etc.)
+
+import torch
+import torch.nn.functional as F
+
+def sequence_logprob(logits, ids):
+    """Sum of log P(token_t | tokens_&lt;t)) over a generated sequence,
+    under teacher forcing on the already-sampled ids."""
+    log_probs = F.log_softmax(logits, dim=-1)              # (B, T, V)
+    token_logp = log_probs.gather(-1, ids.unsqueeze(-1)).squeeze(-1)  # (B, T)
+    return token_logp.sum(dim=-1)                            # (B,)
+
+def ppo_clip_objective(policy_logits, sft_logits, old_policy_logits,
+                        sampled_ids, reward, beta=0.02, clip_eps=0.2):
+    """
+    policy_logits:     current policy's logits over the sampled sequence
+    sft_logits:        frozen SFT model's logits (for the KL penalty)
+    old_policy_logits:  policy's logits BEFORE this PPO update (for the
+                        clipped probability ratio)
+    sampled_ids:        the tokens actually generated (B, T)
+    reward:             scalar reward model score per sequence (B,)
+    """
+    logp_new = sequence_logprob(policy_logits, sampled_ids)
+    logp_old = sequence_logprob(old_policy_logits, sampled_ids).detach()
+    logp_sft = sequence_logprob(sft_logits, sampled_ids).detach()
+
+    # KL penalty: how far has the policy drifted from the SFT model
+    kl_penalty = logp_new - logp_sft                        # (B,)
+
+    # Reward shaped by the KL penalty, as in objective(phi) above
+    shaped_reward = reward - beta * kl_penalty               # (B,)
+
+    # Advantage: simplified here as the shaped reward minus its batch
+    # mean (a real implementation uses a learned value function + GAE)
+    advantage = (shaped_reward - shaped_reward.mean()).detach()
+
+    ratio = torch.exp(logp_new - logp_old)                   # (B,)
+    unclipped = ratio * advantage
+    clipped = torch.clamp(ratio, 1 - clip_eps, 1 + clip_eps) * advantage
+    ppo_loss = -torch.min(unclipped, clipped).mean()
+    return ppo_loss, shaped_reward.mean().item(), kl_penalty.mean().item()
+
+
+# --- demo ---
+torch.manual_seed(0)
+B, T, V = 4, 10, 200
+policy_logits = torch.randn(B, T, V, requires_grad=True)
+sft_logits = torch.randn(B, T, V)              # frozen reference model
+old_policy_logits = policy_logits.detach().clone()
+sampled_ids = torch.randint(0, V, (B, T))
+reward = torch.randn(B) * 2.0                   # from the trained reward model
+
+loss, mean_shaped_reward, mean_kl = ppo_clip_objective(
+    policy_logits, sft_logits, old_policy_logits, sampled_ids, reward)
+
+loss.backward()
+print("PPO clipped loss:", loss.item())
+print("mean shaped reward (reward - beta*KL):", mean_shaped_reward)
+print("mean KL vs SFT model:", mean_kl)
+print("policy_logits.grad is populated:", policy_logits.grad is not None)
+</code></pre>
+
+                <h3>Direct Preference Optimization From Scratch</h3>
+                <pre><code># Part 12, Chapter 5 - a minimal, faithful reimplementation of the
+# DPO loss derived in the Mathematics section:
+#   L_DPO = -E[log sigma(beta*(logp_w - logp_w_ref) - beta*(logp_l - logp_l_ref))]
+# Notice: no reward model, no sampling loop, no PPO clipping --
+# just log-probabilities from the policy and a frozen reference model.
+
+import torch
+import torch.nn.functional as F
+
+def sequence_logprob(logits, ids):
+    log_probs = F.log_softmax(logits, dim=-1)
+    token_logp = log_probs.gather(-1, ids.unsqueeze(-1)).squeeze(-1)
+    return token_logp.sum(dim=-1)   # (B,) sum of per-token log-probs
+
+def dpo_loss(policy_logits_w, policy_logits_l,
+             ref_logits_w, ref_logits_l,
+             ids_w, ids_l, beta=0.1):
+    """
+    _w = the CHOSEN (preferred) response, _l = the REJECTED response,
+    each scored under both the trainable policy and the frozen
+    reference model (the SFT model, in InstructGPT's terms).
+    """
+    logp_w = sequence_logprob(policy_logits_w, ids_w)
+    logp_l = sequence_logprob(policy_logits_l, ids_l)
+    ref_logp_w = sequence_logprob(ref_logits_w, ids_w).detach()
+    ref_logp_l = sequence_logprob(ref_logits_l, ids_l).detach()
+
+    policy_margin = beta * (logp_w - ref_logp_w) - beta * (logp_l - ref_logp_l)
+    loss = -F.logsigmoid(policy_margin).mean()
+    return loss, policy_margin.mean().item()
+
+
+# --- demo ---
+torch.manual_seed(0)
+B, T, V = 4, 8, 100
+
+# Trainable policy's logits over the chosen/rejected sequences
+policy_logits_w = torch.randn(B, T, V, requires_grad=True)
+policy_logits_l = torch.randn(B, T, V, requires_grad=True)
+# Frozen reference model's logits over the SAME sequences
+ref_logits_w = torch.randn(B, T, V)
+ref_logits_l = torch.randn(B, T, V)
+
+ids_w = torch.randint(0, V, (B, T))   # the preferred response's tokens
+ids_l = torch.randint(0, V, (B, T))   # the rejected response's tokens
+
+loss, margin = dpo_loss(policy_logits_w, policy_logits_l,
+                         ref_logits_w, ref_logits_l, ids_w, ids_l)
+loss.backward()
+print("DPO loss:", loss.item())
+print("mean policy margin (higher = more preference for chosen):", margin)
+print("policy_logits_w.grad populated:", policy_logits_w.grad is not None)
+print("NOTE: no reward model object exists anywhere in this file.")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What problem does RLHF's alignment framing describe?
+                        <ol type="a">
+                            <li>The model is too slow at inference</li>
+                            <li>The pretraining objective (predict next token) is misaligned with what users actually want</li>
+                            <li>The model has too many parameters</li>
+                            <li>The tokenizer is inefficient</li>
+                        </ol>
+                    </li>
+                    <li>Why does RLHF collect pairwise/ranked comparisons rather than absolute quality scores?
+                        <ol type="a">
+                            <li>Comparisons are cheaper to compute automatically</li>
+                            <li>Humans are more reliable at relative judgments than absolute numerical ratings</li>
+                            <li>Absolute scores are mathematically impossible to use</li>
+                            <li>The reward model architecture requires pairs</li>
+                        </ol>
+                    </li>
+                    <li>What loss function trains the reward model?
+                        <ol type="a">
+                            <li>Mean squared error against a fixed score</li>
+                            <li>A Bradley-Terry-derived pairwise loss: -log sigmoid(r(chosen) - r(rejected))</li>
+                            <li>Cross-entropy over the vocabulary</li>
+                            <li>KL divergence against the base model</li>
+                        </ol>
+                    </li>
+                    <li>What is the purpose of the KL penalty term in the PPO objective?
+                        <ol type="a">
+                            <li>To increase the reward score directly</li>
+                            <li>To prevent the policy from drifting too far from the SFT model and exploiting reward model weaknesses</li>
+                            <li>To speed up training</li>
+                            <li>To replace the reward model entirely</li>
+                        </ol>
+                    </li>
+                    <li>What does "reward hacking" refer to?
+                        <ol type="a">
+                            <li>A security vulnerability in the training server</li>
+                            <li>The policy finding outputs that score highly on the (imperfect) reward model without actually being good responses</li>
+                            <li>Humans cheating during labeling</li>
+                            <li>The reward model overfitting to the training set loss curve</li>
+                        </ol>
+                    </li>
+                    <li>What does PPO-ptx add to the standard PPO objective in the InstructGPT paper?
+                        <ol type="a">
+                            <li>An additional reward model</li>
+                            <li>A term mixing in gradient updates on the original pretraining data, to reduce the alignment tax</li>
+                            <li>A second KL penalty</li>
+                            <li>Human demonstrations replacing the reward model</li>
+                        </ol>
+                    </li>
+                    <li>What is the "alignment tax" observed in the InstructGPT paper?
+                        <ol type="a">
+                            <li>The monetary cost of hiring human labelers</li>
+                            <li>A measured regression on some standard NLP benchmarks after RLHF fine-tuning</li>
+                            <li>A tax on API usage for aligned models</li>
+                            <li>The extra GPU cost of running PPO</li>
+                        </ol>
+                    </li>
+                    <li>What does PPO's clipping mechanism do?
+                        <ol type="a">
+                            <li>Bounds the probability ratio between new and old policy to keep updates conservative</li>
+                            <li>Removes low-reward samples from the batch</li>
+                            <li>Clips the reward model's output range</li>
+                            <li>Truncates long sequences during generation</li>
+                        </ol>
+                    </li>
+                    <li>In the InstructGPT paper's headline human-preference result, how did a much smaller RLHF-tuned model compare to the much larger base model?
+                        <ol type="a">
+                            <li>It was rated worse across the board</li>
+                            <li>It was preferred by human labelers despite being roughly 100x smaller</li>
+                            <li>They performed identically</li>
+                            <li>The comparison was not made in the paper</li>
+                        </ol>
+                    </li>
+                    <li>What method has emerged as a widely adopted alternative to online RL-based RLHF, avoiding a separate reward model and online sampling?
+                        <ol type="a">
+                            <li>Prefix-tuning</li>
+                            <li>Direct Preference Optimization (DPO)</li>
+                            <li>Adapter layers</li>
+                            <li>Weight tying</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(a), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the reward model demo to compute preference accuracy on a held-out set of comparisons and track it across training steps.</li>
+                    <li>Implement k-wise ranking loss (for k &gt; 2 ranked responses per prompt) as a generalization of the pairwise Bradley-Terry loss used in the code section.</li>
+                    <li>Modify the PPO sketch to sweep beta (the KL penalty coefficient) across a few values and observe its effect on mean KL and mean shaped reward on random toy data.</li>
+                    <li>Implement a simple reward-hacking demonstration: construct a toy reward model with a known blind spot (e.g. it over-scores repeated tokens) and show an unconstrained policy exploiting it, then show the KL penalty limiting the exploit.</li>
+                    <li>Write a function that converts a full ranking of k responses into all pairwise (chosen, rejected) comparisons for reward-model training.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Using a small pretrained model, build all three RLHF stages end-to-end at toy scale (SFT on a handful of demonstrations, a reward model from synthetic preference data, and a PPO loop), and report how the policy's average reward changes over training.</li>
+                    <li>Compare RLHF-style optimization against Direct Preference Optimization on the same toy preference dataset, and report differences in implementation complexity and final preference accuracy.</li>
+                    <li>Design and run a small experiment measuring the "alignment tax": fine-tune with and without a pretraining-data mixing term, and measure regression on a held-out language modeling loss.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Describe the three stages of the RLHF pipeline used in the InstructGPT paper and what each stage's training data looks like.</li>
+                    <li>Derive the reward model's pairwise loss from the Bradley-Terry preference model and explain what it optimizes.</li>
+                    <li>Why is a KL penalty against the SFT model included in the PPO objective, and what would likely happen without it?</li>
+                    <li>Explain PPO's clipped objective and why it produces more stable updates than a plain policy gradient.</li>
+                    <li>What is the "alignment tax," and what mechanism does the InstructGPT paper use to reduce it?</li>
+                    <li>Why is reinforcement learning necessary here rather than directly optimizing the language model with gradient descent on the reward model's score?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>During RLHF training you observe the reward model's score climbing steadily while human spot-checks show output quality is actually getting worse. Diagnose this and propose a fix.</li>
+                    <li>Your reward model achieves 95% pairwise accuracy on held-out human comparisons, but the RL-trained policy still produces some clearly bad outputs. What are possible explanations?</li>
+                    <li>A team wants RLHF benefits without running an unstable RL training loop. What would you suggest they investigate, and what trade-offs would you flag?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a human-labeling pipeline for collecting response rankings at scale, including how you would monitor labeler agreement and data quality.</li>
+                    <li>How would you architect the training infrastructure for stage 3 (PPO), given that it requires the policy, a frozen SFT reference model, and the reward model all resident and running inference simultaneously?</li>
+                    <li>Design a monitoring system to detect reward hacking during RLHF training before it degrades the deployed model.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Treating "alignment" as a solved, general property after RLHF</td><td>The InstructGPT paper reports measured improvements on specific evaluations, not a general guarantee of honesty or safety</td><td>Describe RLHF's gains as measured on specific evaluation setups, with explicit limitations noted by the authors</td></tr>
+                        <tr><td>Removing the KL penalty to speed up PPO training</td><td>Without it, the policy can reward-hack the imperfect reward model</td><td>Keep the KL penalty; tune beta rather than removing it</td></tr>
+                        <tr><td>Training the reward model with a regression loss on absolute scores</td><td>The paper's approach uses pairwise comparisons because they're more reliable to collect from humans</td><td>Use the Bradley-Terry pairwise loss on preference comparisons</td></tr>
+                        <tr><td>Believing InstructGPT and ChatGPT are described by the same single paper</td><td>InstructGPT (2022) is the published research paper; ChatGPT's exact training recipe was not published as a single research paper with the same level of detail</td><td>Cite InstructGPT's paper for the documented methodology; be explicit when speaking about ChatGPT specifically that some details are not public</td></tr>
+                        <tr><td>Assuming a bigger base model always makes RLHF fine-tuning unnecessary</td><td>The paper's own result shows a much smaller RLHF-tuned model preferred over a much larger untuned base model</td><td>Treat scale and alignment fine-tuning as separate levers, both affecting perceived quality</td></tr>
+                        <tr><td>Ignoring the alignment tax when reporting RLHF results</td><td>The paper explicitly measures a benchmark regression without the PPO-ptx mixing term</td><td>Report both the preference gains and any measured regressions on other evaluations</td></tr>
+                        <tr><td>Assuming RLHF requires PPO specifically, as if it were definitional</td><td>PPO is the RL algorithm the InstructGPT paper uses; the general RLHF idea (learn a reward model from preferences, then optimize against it) is broader, and simplified alternatives like DPO later replace the RL step</td><td>Distinguish "RLHF as a concept" from "PPO as one implementation choice"</td></tr>
+                        <tr><td>Conflating the reward model's score with a ground-truth measure of quality</td><td>It is a learned, imperfect proxy trained on a limited comparison dataset</td><td>Treat reward model score as a proxy signal, and validate final outputs against held-out human judgment</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                      RLHF — CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────────┤
+│  Christiano et al. 2017 (method); Ouyang et al. (InstructGPT),│
+│    OpenAI, arXiv:2203.02155, 2022 (applied to language models)│
+│  Stage 1 - SFT: fine-tune base model on human demonstrations   │
+│  Stage 2 - Reward Model: train on human PAIRWISE comparisons,  │
+│    loss = -log sigmoid(r(chosen) - r(rejected))  [Bradley-Terry]│
+│  Stage 3 - RL (PPO): optimize policy to maximize RM score      │
+│    minus beta * KL(policy || SFT model)                        │
+│  KL penalty prevents reward hacking / policy drift              │
+│  PPO-ptx mixes in pretraining loss to reduce "alignment tax"   │
+│  Headline result: 1.3B InstructGPT preferred over 175B GPT-3   │
+│  Known cost: benchmark regression (alignment tax) without ptx  │
+│  Later simplification: DPO removes the separate RM + online RL│
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can name and order the three RLHF stages and their training data</li>
+                    <li>Can write the Bradley-Terry reward model loss from memory</li>
+                    <li>Can explain the KL penalty's role and what reward hacking looks like without it</li>
+                    <li>Knows the InstructGPT paper's headline small-model-preferred-over-large-model result</li>
+                    <li>Can define the alignment tax and how PPO-ptx addresses it</li>
+                    <li>Knows RLHF's core idea (learn reward from preferences, optimize against it) is broader than any one RL algorithm, and that DPO is a later alternative to the RL step specifically</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - LoRA</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Chain of Thought &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

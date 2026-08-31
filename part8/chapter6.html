@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 6: Training Pipeline - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: Training Pipeline</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: Training Pipeline</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>Chapters 1-5 traced how the GPT architecture and its scale evolved. This chapter and the next three step back from any specific GPT generation and describe the <strong>engineering pipeline</strong> that turns a randomly initialized Transformer (Part 7) into a deployed, instruction-following assistant. Every modern GPT-class model, regardless of size or vendor, is produced by some version of the same three-stage pipeline:</p>
+
+                <ul>
+                    <li><strong>Pretraining:</strong> unsupervised next-token prediction over a huge, broad text (and increasingly multimodal) corpus. This is the stage GPT-1 through GPT-3 (Chapters 1-3) are almost entirely about — it produces a <strong>base model</strong> that is fluent and knowledgeable but not yet a well-behaved assistant.</li>
+                    <li><strong>Supervised fine-tuning (SFT):</strong> continued training on a smaller, curated dataset of high-quality instruction/response pairs, teaching the base model the <em>format</em> of being a helpful assistant (following instructions, answering in an appropriate style, refusing unsafe requests).</li>
+                    <li><strong>Reinforcement learning from human feedback (RLHF) or a related preference-optimization step:</strong> further adjusts the SFT model using a signal derived from human (or human-validated) judgments about which of two responses is better, pushing the model's behavior toward what people actually prefer rather than merely what the SFT dataset happened to contain.</li>
+                </ul>
+
+                <p>This pipeline is what actually connects Chapter 1's GPT-1 fine-tuning story to Chapter 5's modern assistant models: GPT-1's fine-tuning stage (Chapter 1) is the direct conceptual ancestor of SFT, but modern SFT trains the whole model on natural-language instruction/response text rather than adding a bespoke classification head per task. RLHF is what Chapter 3's history table flagged as the mechanism behind InstructGPT and, from it, ChatGPT.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Pretraining teaches the model <strong>what language and knowledge look like</strong>. SFT teaches it <strong>what form a good response takes</strong>. RLHF (or a preference-optimization alternative like DPO) teaches it <strong>which of several plausible responses people actually prefer</strong>. Each stage narrows the model's behavior further, starting from a very general base and ending at a specific, aligned assistant.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Not Just Pretrain Harder?</h3>
+                <p>A base model trained purely on next-token prediction over raw internet-scale text has learned to <em>continue text plausibly</em>, not to <em>follow instructions helpfully</em>. Ask a raw base model a question, and a very plausible continuation might be a list of similar questions (because that pattern is common in scraped web text: FAQ pages, forum question lists), rather than an answer. Nothing about next-token prediction alone rewards "be a helpful assistant" specifically — that is a narrower behavior that must be taught explicitly, which is exactly SFT and RLHF's job.</p>
+
+                <h3>Why Not Just Use SFT and Skip RLHF?</h3>
+                <p>SFT teaches the model to imitate the specific responses in its training set. But "the response a human labeler happened to write" is not the same as "the response most people would prefer among several plausible options," and collecting enough SFT data to cover every nuance of quality is expensive and incomplete. RLHF instead asks humans to <em>compare</em> pairs of model outputs (much easier and cheaper than writing a perfect response from scratch), trains a reward model to predict those comparisons, and then optimizes the policy (the language model) to produce outputs the reward model scores highly — letting the model generalize a notion of "better" beyond the literal examples it was shown.</p>
+
+                <div class="ascii-diagram">
+Pretraining:        raw text  →  "what language/knowledge look like"
+                        │
+                        ▼
+SFT:                (prompt, ideal response) pairs
+                     →  "what a helpful response's FORM looks like"
+                        │
+                        ▼
+RLHF / DPO:         (prompt, response A, response B, human preference)
+                     →  "which response people actually PREFER"
+                        │
+                        ▼
+              deployed instruction-following assistant
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Date</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>"Deep Reinforcement Learning from Human Preferences" (Christiano et al.) establishes the core RLHF recipe (reward model from pairwise comparisons + RL policy optimization) in a non-language-model setting</td></tr>
+                        <tr><td>2019-2020</td><td>OpenAI applies RLHF to text summarization ("Learning to summarize from human feedback"), demonstrating the recipe works for language generation</td></tr>
+                        <tr><td>January 2022</td><td>InstructGPT paper: applies SFT then RLHF (via PPO) on top of a GPT-3-class base model, showing large gains in human-judged helpfulness and a reduction in harmful/untruthful outputs versus the base model, even though InstructGPT is far smaller than GPT-3 175B in some comparisons</td></tr>
+                        <tr><td>November 2022</td><td>ChatGPT launches, applying this SFT + RLHF recipe (with dialogue-specific data) to a GPT-3.5-class model, becoming the most widely used demonstration of the pipeline</td></tr>
+                        <tr><td>2023</td><td>Direct Preference Optimization (DPO) is published, reformulating the RLHF preference objective as a single supervised loss, avoiding an explicit reinforcement-learning loop while optimizing a closely related objective</td></tr>
+                        <tr><td>2024+</td><td>Preference-optimization research diversifies (DPO variants, RLHF with AI-generated feedback in addition to human feedback) as part of training the reasoning and modern GPT models described in Chapter 5</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The InstructGPT paper reports that human labelers preferred outputs from a 1.3-billion-parameter RLHF-tuned model over outputs from the 175-billion-parameter GPT-3 base model, on their held-out prompt distribution — a concrete demonstration that alignment training can matter more than raw scale for the specific goal of producing outputs people actually want.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Stage 1 Engineering: Pretraining Data Pipeline</h3>
+                <p>Before any model code runs, raw text must become fixed-length integer sequences the model can consume in batches:</p>
+                <ol>
+                    <li><strong>Collect and filter</strong> raw text (web crawls, books, code, etc.), removing duplicates and low-quality content.</li>
+                    <li><strong>Tokenize</strong> the entire corpus once with the byte-level BPE tokenizer (Part 7, Chapter 1-2; Chapter 2 of this part) into one enormous stream of token IDs.</li>
+                    <li><strong>Pack</strong> that stream into fixed-length chunks of <code>ctx_len</code> tokens each, usually concatenating documents end-to-end with an end-of-document separator token, rather than padding each document individually — this maximizes the useful tokens per batch and avoids wasting compute on padding.</li>
+                    <li><strong>Shuffle</strong> chunk order (not token order within a chunk) so each epoch sees data in a different sequence.</li>
+                </ol>
+
+                <h3>Stage 1 Engineering: The Training Loop</h3>
+                <p>A pretraining step reads a batch of packed token sequences, computes next-token cross-entropy loss (Part 3), backpropagates, and applies an optimizer update. At the scale of Chapters 3-5, this loop runs across many GPUs simultaneously, with gradients synchronized (data parallelism) and, for the largest models, individual layers split across devices (model/tensor parallelism, briefly introduced in Chapter 3). Practical stability techniques layered on top of the raw loop:</p>
+                <ul>
+                    <li><strong>Learning-rate warmup + cosine decay:</strong> ramp the learning rate up linearly for the first few hundred/thousand steps, then decay it smoothly (following a cosine curve) toward a small final value — used since GPT-1 (Chapter 1) and unchanged in spirit since.</li>
+                    <li><strong>Gradient clipping:</strong> rescale the gradient if its norm exceeds a threshold (commonly 1.0), preventing rare large-loss batches from causing a destabilizing update.</li>
+                    <li><strong>Mixed precision:</strong> compute in fp16/bf16 for speed and memory, while keeping a master copy of weights (and often the optimizer state) in fp32 for numerical stability.</li>
+                    <li><strong>Gradient accumulation:</strong> when the desired effective batch size does not fit in memory, accumulate gradients over several forward/backward passes before applying one optimizer step.</li>
+                </ul>
+
+                <h3>Stage 2 Engineering: Supervised Fine-Tuning (SFT)</h3>
+                <p>SFT reuses the exact same next-token cross-entropy objective as pretraining, applied to a much smaller, curated dataset of <code>(prompt, response)</code> pairs formatted with a consistent <strong>chat template</strong> (special tokens marking where the user's turn ends and the assistant's turn begins). The crucial engineering detail: the loss is typically <strong>masked</strong> so it is only computed on the response (assistant) tokens, not on the prompt tokens — the model is not rewarded or penalized for "predicting" the user's own input, only for generating a good response given that input.</p>
+
+                <h3>Stage 3 Engineering: Reward Modeling and RLHF</h3>
+                <p>RLHF itself has two engineering sub-stages:</p>
+                <ol>
+                    <li><strong>Reward model (RM) training:</strong> collect many prompts, generate multiple candidate responses per prompt from the SFT model, have human labelers rank or pairwise-compare them, and train a separate model (often initialized from the SFT model, with its language-modeling head replaced by a scalar output) to predict which of two responses a human would prefer.</li>
+                    <li><strong>Policy optimization:</strong> use the reward model as a reward signal to further train the SFT model (now called the "policy") with reinforcement learning — historically Proximal Policy Optimization (PPO) — while penalizing the policy for straying too far (measured by KL divergence) from the original SFT model, to avoid the policy "gaming" the reward model into nonsensical or repetitive high-reward outputs (a failure mode called reward hacking).</li>
+                </ol>
+
+                <h3>DPO as a Simpler Alternative</h3>
+                <p>Direct Preference Optimization reformulates the same underlying goal — increase the probability of preferred responses relative to dispreferred ones, without drifting too far from the SFT model — as a single, closed-form supervised loss computed directly on preference pairs, with no separate reward model and no reinforcement-learning loop. It is simpler to implement and tune than PPO-based RLHF while optimizing a mathematically related objective (Mathematics section below), which is why it has become a common choice in practice since its publication.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Pretraining and SFT: Next-Token Cross-Entropy</h3>
+                <p>Both stages minimize the same loss, over different data distributions and (for SFT) a masked subset of positions:</p>
+                <div class="math">
+L(θ) = - (1/|M|) · Σ_{t ∈ M} log P(x_t | x_&lt;t; θ)
+
+  M = the set of positions included in the loss
+      pretraining: M = all positions
+      SFT:         M = only assistant-response positions
+                       (prompt/user positions are masked out)
+                </div>
+
+                <h3>Reward Model: The Bradley-Terry Preference Loss</h3>
+                <p>Given a prompt <code>x</code> and two responses <code>y_w</code> (preferred, "winner") and <code>y_l</code> (dispreferred, "loser") as judged by a human labeler, the reward model <code>r_φ</code> is trained so that its scalar score for the winner exceeds its score for the loser, using the Bradley-Terry model of pairwise comparison:</p>
+                <div class="math">
+P(y_w ≻ y_l | x) = σ(r_φ(x, y_w) - r_φ(x, y_l))
+
+  σ = the logistic sigmoid
+
+Loss (negative log-likelihood over a dataset of comparisons D):
+
+L_RM(φ) = - E_{(x,y_w,y_l)~D} [ log σ(r_φ(x, y_w) - r_φ(x, y_l)) ]
+
+This is exactly the same sigmoid-of-a-difference structure used
+in any pairwise ranking loss: only the SCORE DIFFERENCE matters,
+so the reward model's absolute scale is not directly meaningful,
+only relative comparisons are.
+                </div>
+
+                <h3>Policy Optimization: PPO With a KL Penalty</h3>
+                <p>The RL stage optimizes the policy <code>π_θ</code> (initialized from the SFT model) to maximize expected reward, while a KL-divergence penalty against the frozen reference policy <code>π_ref</code> (the SFT model, kept fixed) discourages the policy from drifting into reward-hacking territory:</p>
+                <div class="math">
+objective(θ) = E_{x~D, y~π_θ(·|x)} [
+                   r_φ(x, y) - β · KL(π_θ(·|x) || π_ref(·|x))
+               ]
+
+  β = KL penalty coefficient (hyperparameter)
+
+  KL(π_θ || π_ref) at a sampled response y ≈
+      log π_θ(y|x) - log π_ref(y|x)   (per-token, summed over y)
+
+Larger β keeps the policy closer to the SFT model (safer, less
+reward-hacking risk, but less improvement); smaller β allows more
+optimization pressure toward the reward model's preferences (more
+improvement, more risk of exploiting reward-model blind spots).
+
+PPO additionally CLIPS the policy update per step so that the
+probability ratio π_θ_new / π_θ_old for any sampled action does
+not move too far in a single update, improving training stability:
+
+  L_PPO_clip = E[ min( ratio · A, clip(ratio, 1-ε, 1+ε) · A ) ]
+
+  ratio = π_θ_new(y|x) / π_θ_old(y|x)
+  A     = advantage estimate (how much better than average this
+          response's reward was)
+  ε     = clip range (commonly 0.1-0.2)
+                </div>
+
+                <h3>DPO: The Same Preference Signal, One Supervised Loss</h3>
+                <p>DPO shows that, for the KL-regularized reward-maximization objective above, the optimal policy has a closed-form relationship to the reward function. Substituting that relationship back into the Bradley-Terry preference loss removes the reward model entirely, yielding a loss computed directly on preference pairs using only the policy and the frozen reference model:</p>
+                <div class="math">
+L_DPO(θ) = - E_{(x,y_w,y_l)~D} [
+    log σ( β · [ log(π_θ(y_w|x)/π_ref(y_w|x))
+               - log(π_θ(y_l|x)/π_ref(y_l|x)) ] )
+]
+
+  No separate reward model. No RL rollout loop.
+  Just a supervised loss over (prompt, chosen, rejected) triples,
+  computed with two forward passes (policy and frozen reference)
+  per pair -- dramatically simpler to implement than PPO-based RLHF.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The Full Three-Stage Pipeline</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│ STAGE 1: PRETRAINING                                         │
+│   huge broad corpus → next-token prediction → BASE MODEL      │
+└───────────────────────────────┬───────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────┐
+│ STAGE 2: SUPERVISED FINE-TUNING (SFT)                          │
+│   (prompt, ideal response) pairs, masked loss → SFT MODEL       │
+└───────────────────────────────┬───────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────┐
+│ STAGE 3a: REWARD MODEL TRAINING                                  │
+│   (prompt, response A, response B, human preference)              │
+│   → REWARD MODEL (scores any response)                             │
+└───────────────────────────────┬───────────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────┐
+│ STAGE 3b: POLICY OPTIMIZATION (PPO) or DIRECT (DPO)               │
+│   maximize reward, stay close to SFT model (KL penalty)            │
+│   → ALIGNED / INSTRUCTION-TUNED MODEL  (deployed)                    │
+└───────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>2. Loss Masking in SFT</h3>
+                <div class="ascii-diagram">
+Tokens:   [User: What is 2+2?] [Assistant: 2+2 equals 4.]
+Mask:      0   0   0   0   0     1    1     1    1   1
+
+Loss is computed ONLY where mask=1 (assistant/response tokens).
+The model still SEES the prompt tokens as context (causal
+self-attention, Part 7) -- it just is not penalized for
+"predicting" tokens the user already supplied.
+                </div>
+
+                <h3>3. PPO's KL Leash</h3>
+                <div class="ascii-diagram">
+                     reward model's preferred
+                     direction (unconstrained)
+                              │
+                              ▼
+        π_ref (SFT model)  ●───────────────●  optimum without KL
+              │              \\             (may exploit reward
+              │  KL penalty   \\ leash        model weaknesses)
+              │  pulls back    \\
+              ▼                 ▼
+        π_θ (policy) settles at a point that improves reward
+        while staying within a "leash" of the reference policy
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Why a Base Model Answers Oddly</h3>
+                <p>Prompt a raw pretrained base model with "How do I boil an egg?" and it might continue with a plausible-looking list of MORE questions ("How do I fry an egg? How do I poach an egg?") rather than an answer, because that continuation pattern (a list of similar questions) is statistically common in its training data (FAQ pages, forum indexes). SFT directly corrects this by training on many examples where a question is followed by a genuine, helpful answer.</p>
+
+                <h3>Example 2: A Reward Model Comparison</h3>
+                <p>Given the prompt "Explain photosynthesis to a 10-year-old," response A (simple, accurate, age-appropriate) and response B (technically correct but full of jargon), human labelers prefer A. The reward model, trained on many such comparisons, learns to assign a higher scalar score to A-style responses for similarly-phrased prompts, generalizing beyond the exact training examples.</p>
+
+                <h3>Example 3: Reward Hacking Without a KL Penalty</h3>
+                <p>If policy optimization is run with <code>β = 0</code> (no KL penalty), the policy can learn to exploit quirks of the reward model — for example, always appending an enthusiastic-sounding phrase the reward model happens to score highly, regardless of whether it improves the actual response — producing outputs a human would rate as worse despite a higher reward-model score. The KL penalty is what keeps this in check.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Education, Then a Job, Then Performance Reviews</h3>
+                <p>Pretraining is like a broad general education — years of reading and study that build knowledge and language ability, without any specific job in mind. SFT is like on-the-job training for a specific role — a new employee shadows examples of "how we do things here." RLHF is like ongoing performance feedback — the employee's work is not just checked against a fixed rulebook but is continually shaped by feedback about which of their approaches people actually prefer.</p>
+
+                <h3>2. A Leash, Not a Cage</h3>
+                <p>The KL penalty in PPO is like a leash rather than a cage: the policy is free to move and improve, but a taut leash pulls it back if it wanders too far from where the (trusted) SFT model would go, preventing it from wandering into a region that scores well on the reward model but is actually a bad, exploitative response.</p>
+
+                <h3>3. DPO as Skipping the Middleman</h3>
+                <p>RLHF is like hiring a judge (the reward model) to score contestants, then separately coaching a contestant (the policy) to improve based on the judge's scores. DPO is like directly comparing two contestants' performances and adjusting the coaching based on the comparison itself, without ever building a separate scoring judge — fewer moving parts, same underlying goal.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Pretraining Loop With Warmup, Cosine Decay, and Gradient Clipping</h3>
+                <pre><code># Part 8, Chapter 6 - Training Pipeline
+# STAGE 1: pretraining loop for a small GPT-2-style model (Chapter 2),
+# including LR warmup + cosine decay and gradient clipping -- the
+# stability techniques used since GPT-1 and standard ever since.
+
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+# Assume GPT2 is defined as in Chapter 2 (pre-norm decoder-only model).
+# from gpt2 import GPT2
+
+def make_lr_schedule(warmup_steps: int, total_steps: int, max_lr: float, min_lr_ratio: float = 0.1):
+    """Linear warmup, then cosine decay to `min_lr_ratio * max_lr`."""
+    def lr_at(step: int) -&gt; float:
+        if step &lt; warmup_steps:
+            return max_lr * (step + 1) / warmup_steps
+        progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+        progress = min(progress, 1.0)
+        cosine = 0.5 * (1 + math.cos(math.pi * progress))
+        return min_lr_ratio * max_lr + (1 - min_lr_ratio) * max_lr * cosine
+    return lr_at
+
+
+def pack_sequences(token_stream: torch.Tensor, ctx_len: int) -&gt; torch.Tensor:
+    """Pack a long 1-D token stream into (n_chunks, ctx_len) blocks,
+    dropping any remainder that does not fill a full chunk."""
+    n_chunks = token_stream.numel() // ctx_len
+    return token_stream[: n_chunks * ctx_len].view(n_chunks, ctx_len)
+
+
+def pretrain(model, token_stream, ctx_len=128, batch_size=8,
+             total_steps=200, warmup_steps=20, max_lr=3e-4,
+             grad_clip=1.0, device="cpu"):
+    model.to(device).train()
+    chunks = pack_sequences(token_stream, ctx_len).to(device)
+    n_chunks = chunks.size(0)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=max_lr, betas=(0.9, 0.95), weight_decay=0.1)
+    lr_at = make_lr_schedule(warmup_steps, total_steps, max_lr)
+
+    for step in range(total_steps):
+        idx = torch.randint(0, n_chunks, (batch_size,))
+        batch = chunks[idx]                              # (B, ctx_len)
+
+        logits = model(batch)                              # (B, T, V)
+        loss = F.cross_entropy(
+            logits[:, :-1, :].reshape(-1, logits.size(-1)),
+            batch[:, 1:].reshape(-1),
+        )
+
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+
+        lr = lr_at(step)
+        for g in opt.param_groups:
+            g["lr"] = lr
+        opt.step()
+
+        if step % 20 == 0 or step == total_steps - 1:
+            print(f"step {step:4d}  lr {lr:.2e}  loss {loss.item():.4f}")
+
+    return model
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    VOCAB = 1000
+    # Fake corpus: a long stream of random token ids standing in for
+    # a real tokenized dataset (Part 7's tokenizer would produce this
+    # from raw text in practice).
+    fake_corpus = torch.randint(0, VOCAB, (50_000,))
+
+    class TinyGPT2(nn.Module):
+        """Minimal stand-in using the pre-norm block from Chapter 2."""
+        def __init__(self):
+            super().__init__()
+            from math import sqrt
+            d, layers, heads, ctx = 64, 2, 4, 128
+            self.tok_emb = nn.Embedding(VOCAB, d)
+            self.pos_emb = nn.Embedding(ctx, d)
+            self.blocks = nn.ModuleList([
+                nn.ModuleDict(dict(
+                    ln1=nn.LayerNorm(d),
+                    attn=nn.MultiheadAttention(d, heads, batch_first=True),
+                    ln2=nn.LayerNorm(d),
+                    ff=nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d)),
+                )) for _ in range(layers)
+            ])
+            self.ln_f = nn.LayerNorm(d)
+            self.head = nn.Linear(d, VOCAB, bias=False)
+
+        def forward(self, ids):
+            B, T = ids.shape
+            pos = torch.arange(T, device=ids.device).unsqueeze(0)
+            x = self.tok_emb(ids) + self.pos_emb(pos)
+            causal = torch.triu(torch.ones(T, T, dtype=torch.bool), diagonal=1)
+            for blk in self.blocks:
+                h = blk["ln1"](x)
+                attn_out, _ = blk["attn"](h, h, h, attn_mask=causal, need_weights=False)
+                x = x + attn_out
+                x = x + blk["ff"](blk["ln2"](x))
+            return self.head(self.ln_f(x))
+
+    model = TinyGPT2()
+    pretrain(model, fake_corpus, ctx_len=64, batch_size=16, total_steps=100, warmup_steps=10)
+</code></pre>
+
+                <h3>PyTorch: SFT With Masked Loss on Response Tokens</h3>
+                <pre><code># STAGE 2: supervised fine-tuning. Only the response (assistant)
+# tokens contribute to the loss -- the prompt tokens are context,
+# not a prediction target.
+
+import torch
+import torch.nn.functional as F
+
+def build_sft_example(prompt_ids, response_ids, pad_id=0):
+    """Concatenate prompt + response and build a loss mask that is
+    1 on response positions and 0 on prompt positions."""
+    input_ids = prompt_ids + response_ids
+    mask = [0] * len(prompt_ids) + [1] * len(response_ids)
+    return torch.tensor(input_ids), torch.tensor(mask)
+
+
+def sft_loss(model, input_ids: torch.Tensor, loss_mask: torch.Tensor) -&gt; torch.Tensor:
+    """input_ids, loss_mask: (B, T). Shifts by one for next-token
+    prediction, and applies the mask to the SHIFTED target positions."""
+    logits = model(input_ids)                          # (B, T, V)
+    shift_logits = logits[:, :-1, :]                    # predict position t+1
+    shift_targets = input_ids[:, 1:]
+    shift_mask = loss_mask[:, 1:].float()                # mask aligned with targets
+
+    per_token_loss = F.cross_entropy(
+        shift_logits.reshape(-1, shift_logits.size(-1)),
+        shift_targets.reshape(-1),
+        reduction="none",
+    ).view_as(shift_targets)
+
+    masked_loss = (per_token_loss * shift_mask).sum() / shift_mask.sum().clamp(min=1)
+    return masked_loss
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    # Toy example: prompt = "User: 2+2? Assistant:", response = " 4"
+    # In practice these come from a real tokenizer (Part 7).
+    prompt_ids = [10, 22, 5, 91, 4]      # 5 prompt tokens
+    response_ids = [77, 3]                # 2 response tokens
+
+    input_ids, mask = build_sft_example(prompt_ids, response_ids)
+    print("input_ids:", input_ids.tolist())
+    print("loss_mask:", mask.tolist())
+
+    VOCAB = 100
+    model = torch.nn.Sequential()  # placeholder; use TinyGPT2 from above in practice
+    # loss = sft_loss(model, input_ids.unsqueeze(0), mask.unsqueeze(0))
+    # loss.backward()
+</code></pre>
+
+                <h3>PyTorch: Reward Model Training (Bradley-Terry Pairwise Loss)</h3>
+                <pre><code># STAGE 3a: train a reward model on (prompt, chosen, rejected) triples.
+# The reward model reuses the SFT model's body with a new scalar head.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class RewardModel(nn.Module):
+    def __init__(self, base_model, d_model):
+        super().__init__()
+        self.base = base_model                     # SFT model body (frozen or fine-tuned)
+        self.reward_head = nn.Linear(d_model, 1)     # scalar reward, not a vocab distribution
+
+    def forward(self, ids):
+        # Run the base model up to its final hidden states (not its LM head).
+        # Here we assume `self.base.hidden_states(ids)` returns (B, T, d_model);
+        # in the GPT2 class from Chapter 2 this is everything before `self.head`.
+        hidden = self.base.hidden_states(ids)          # (B, T, d)
+        last_hidden = hidden[:, -1, :]                  # reward from the FINAL token
+        return self.reward_head(last_hidden).squeeze(-1)  # (B,)
+
+
+def reward_model_loss(reward_model, chosen_ids, rejected_ids) -&gt; torch.Tensor:
+    """Bradley-Terry pairwise preference loss:
+    L = -log( sigmoid( r(chosen) - r(rejected) ) )"""
+    r_chosen = reward_model(chosen_ids)      # (B,)
+    r_rejected = reward_model(rejected_ids)   # (B,)
+    return -F.logsigmoid(r_chosen - r_rejected).mean()
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    B, T, D, VOCAB = 4, 16, 32, 200
+
+    class DummyBase(nn.Module):
+        """Stand-in for an SFT model exposing hidden_states()."""
+        def __init__(self):
+            super().__init__()
+            self.emb = nn.Embedding(VOCAB, D)
+            self.proj = nn.Linear(D, D)
+        def hidden_states(self, ids):
+            return torch.tanh(self.proj(self.emb(ids)))
+
+    rm = RewardModel(DummyBase(), D)
+    opt = torch.optim.Adam(rm.parameters(), lr=1e-3)
+
+    for step in range(50):
+        chosen = torch.randint(0, VOCAB, (B, T))
+        rejected = torch.randint(0, VOCAB, (B, T))
+        loss = reward_model_loss(rm, chosen, rejected)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+    print("final reward-model training loss:", round(loss.item(), 4))
+</code></pre>
+
+                <h3>PyTorch: DPO Loss (Preference Optimization Without a Reward Model or RL Loop)</h3>
+                <pre><code># STAGE 3b (alternative to PPO): Direct Preference Optimization.
+# Requires only the POLICY model (being trained) and a FROZEN
+# reference model (a copy of the SFT model) -- no reward model,
+# no RL rollout/advantage estimation.
+
+import torch
+import torch.nn.functional as F
+
+def sequence_logprob(model, ids: torch.Tensor) -&gt; torch.Tensor:
+    """Sum of log P(token_t | token_&lt;t]) over the sequence -- the
+    log-probability the model assigns to the WHOLE response."""
+    logits = model(ids)                                  # (B, T, V)
+    log_probs = F.log_softmax(logits[:, :-1, :], dim=-1)   # predict t+1 from &lt;=t
+    targets = ids[:, 1:]
+    token_logp = log_probs.gather(-1, targets.unsqueeze(-1)).squeeze(-1)  # (B, T-1)
+    return token_logp.sum(dim=1)                            # (B,)
+
+
+def dpo_loss(policy, ref_model, chosen_ids, rejected_ids, beta=0.1) -&gt; torch.Tensor:
+    with torch.no_grad():
+        ref_chosen_logp = sequence_logprob(ref_model, chosen_ids)
+        ref_rejected_logp = sequence_logprob(ref_model, rejected_ids)
+
+    policy_chosen_logp = sequence_logprob(policy, chosen_ids)
+    policy_rejected_logp = sequence_logprob(policy, rejected_ids)
+
+    chosen_reward = beta * (policy_chosen_logp - ref_chosen_logp)
+    rejected_reward = beta * (policy_rejected_logp - ref_rejected_logp)
+
+    # Same Bradley-Terry sigmoid structure as the reward-model loss,
+    # but applied directly to POLICY log-probabilities.
+    loss = -F.logsigmoid(chosen_reward - rejected_reward).mean()
+    return loss
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    import copy
+    import torch.nn as nn
+
+    VOCAB, D, T, B = 200, 32, 12, 4
+
+    class TinyLM(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.emb = nn.Embedding(VOCAB, D)
+            self.proj = nn.Linear(D, D)
+            self.head = nn.Linear(D, VOCAB)
+        def forward(self, ids):
+            x = torch.tanh(self.proj(self.emb(ids)))
+            return self.head(x)
+
+    policy = TinyLM()
+    ref_model = copy.deepcopy(policy)          # reference = frozen copy of SFT model
+    for p in ref_model.parameters():
+        p.requires_grad_(False)
+
+    opt = torch.optim.Adam(policy.parameters(), lr=1e-3)
+
+    for step in range(50):
+        chosen = torch.randint(0, VOCAB, (B, T))
+        rejected = torch.randint(0, VOCAB, (B, T))
+        loss = dpo_loss(policy, ref_model, chosen, rejected, beta=0.1)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+    print("final DPO training loss:", round(loss.item(), 4))
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What are the three main stages of the modern GPT training pipeline, in order?
+                        <ol type="a">
+                            <li>SFT, pretraining, RLHF</li>
+                            <li>Pretraining, SFT, RLHF (or DPO)</li>
+                            <li>RLHF, SFT, pretraining</li>
+                            <li>Tokenization, pretraining, deployment</li>
+                        </ol>
+                    </li>
+                    <li>Why is the SFT loss masked to only response tokens?
+                        <ol type="a">
+                            <li>To save memory only</li>
+                            <li>So the model is not penalized for "predicting" the user's own prompt</li>
+                            <li>Because prompt tokens have no embeddings</li>
+                            <li>Masking is not actually used in SFT</li>
+                        </ol>
+                    </li>
+                    <li>What does a reward model predict?
+                        <ol type="a">
+                            <li>The next token directly</li>
+                            <li>A scalar score reflecting how much a human would prefer a given response</li>
+                            <li>The exact human label text</li>
+                            <li>The tokenizer's vocabulary size</li>
+                        </ol>
+                    </li>
+                    <li>What loss function is used to train a reward model from pairwise comparisons?
+                        <ol type="a">
+                            <li>Mean squared error</li>
+                            <li>The Bradley-Terry (sigmoid-of-difference) pairwise loss</li>
+                            <li>Cosine similarity loss</li>
+                            <li>Hinge loss on token IDs</li>
+                        </ol>
+                    </li>
+                    <li>What does the KL penalty in PPO-based RLHF prevent?
+                        <ol type="a">
+                            <li>Overfitting to the pretraining data</li>
+                            <li>The policy straying too far from the reference (SFT) model and exploiting reward-model weaknesses</li>
+                            <li>Tokenizer mismatches</li>
+                            <li>Gradient explosion during pretraining</li>
+                        </ol>
+                    </li>
+                    <li>What is "reward hacking"?
+                        <ol type="a">
+                            <li>Stealing another team's reward model</li>
+                            <li>The policy exploiting quirks of the reward model to score highly without actually producing better responses</li>
+                            <li>A data augmentation technique</li>
+                            <li>A bug in the tokenizer</li>
+                        </ol>
+                    </li>
+                    <li>How does DPO differ from PPO-based RLHF?
+                        <ol type="a">
+                            <li>DPO uses a much larger reward model</li>
+                            <li>DPO optimizes a single supervised loss on preference pairs, with no separate reward model or RL rollout loop</li>
+                            <li>DPO does not use human preference data at all</li>
+                            <li>DPO only works on pretraining data</li>
+                        </ol>
+                    </li>
+                    <li>What is the effective batch size technique used when a desired batch does not fit in memory?
+                        <ol type="a">
+                            <li>Gradient accumulation</li>
+                            <li>Weight tying</li>
+                            <li>Beam search</li>
+                            <li>Nucleus sampling</li>
+                        </ol>
+                    </li>
+                    <li>Why are documents typically packed end-to-end into fixed-length chunks during pretraining, rather than padded individually?
+                        <ol type="a">
+                            <li>To simplify the tokenizer</li>
+                            <li>To maximize useful tokens per batch and avoid wasting compute on padding</li>
+                            <li>Padding is not supported by GPUs</li>
+                            <li>It has no effect on training efficiency</li>
+                        </ol>
+                    </li>
+                    <li>What did the InstructGPT paper find about a small RLHF-tuned model versus the much larger GPT-3 base model?
+                        <ol type="a">
+                            <li>The base model was always preferred</li>
+                            <li>Human labelers preferred the smaller RLHF-tuned model's outputs on their prompt distribution</li>
+                            <li>There was no measurable difference</li>
+                            <li>RLHF made the model strictly worse</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(a), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the pretraining loop with gradient accumulation over 4 micro-batches per optimizer step, and verify the effective batch size matches a single larger batch's gradient (approximately).</li>
+                    <li>Modify <code>build_sft_example</code> to support multi-turn conversations (several alternating user/assistant turns) with the mask correctly set only on assistant turns.</li>
+                    <li>Implement a simple accuracy metric for the reward model: what fraction of held-out (chosen, rejected) pairs does it correctly rank?</li>
+                    <li>Add the KL penalty term explicitly to a simplified policy-gradient loop (not full PPO) and observe how increasing <code>β</code> changes how far the policy's output distribution drifts from the reference model over training.</li>
+                    <li>Compare DPO loss curves for <code>β = 0.01</code>, <code>β = 0.1</code>, and <code>β = 1.0</code> on the toy DPO example, and describe the qualitative effect of <code>β</code>.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a tiny end-to-end pipeline (pretrain -&gt; SFT -&gt; DPO) on a small synthetic dataset (e.g. simple arithmetic Q&amp;A) and measure how each stage changes model behavior.</li>
+                    <li>Write a short report comparing the engineering complexity of PPO-based RLHF versus DPO for a small team without dedicated RL infrastructure.</li>
+                    <li>Design a data collection process for gathering human preference pairs for a specific application (e.g. customer support replies), including labeler instructions and quality control.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Describe the three-stage training pipeline and what each stage is responsible for teaching the model.</li>
+                    <li>Why does SFT mask the loss on prompt tokens, and what would go wrong if it did not?</li>
+                    <li>Derive or explain the Bradley-Terry loss used to train a reward model from pairwise human comparisons.</li>
+                    <li>What role does the KL penalty play in PPO-based RLHF, and what happens if <code>β</code> is set to zero?</li>
+                    <li>Explain how DPO avoids training a separate reward model while still optimizing a preference-based objective.</li>
+                    <li>What is reward hacking, and what are two engineering mitigations against it?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your SFT model produces fluent but generic responses that ignore specific user instructions. What stage of the pipeline, and what data, would you focus on to fix this?</li>
+                    <li>Your RLHF-tuned model has started producing unusually long, repetitive responses that score well on the reward model but are clearly worse to a human reader. What is likely happening, and how would you address it?</li>
+                    <li>You have limited engineering resources and cannot maintain a stable PPO training loop. What alternative would you consider, and what do you give up by choosing it?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design the data pipeline for collecting, storing, and versioning human preference comparisons at scale for reward-model training.</li>
+                    <li>How would you design an evaluation process to catch regressions introduced by an RLHF or DPO training run before deploying the updated model?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Computing SFT loss over the entire sequence including the prompt</td><td>Trains the model to also "predict" the user's own input, wasting capacity and distorting the objective</td><td>Mask the loss to response/assistant tokens only</td></tr>
+                        <tr><td>Setting the RLHF KL penalty too low or to zero</td><td>Invites reward hacking and degenerate outputs</td><td>Tune β carefully and monitor for repetitive or off-distribution outputs</td></tr>
+                        <tr><td>Treating DPO and RLHF as producing identical models</td><td>They optimize closely related but not identical objectives, and empirical behavior can differ</td><td>Evaluate both empirically on your own task rather than assuming equivalence</td></tr>
+                        <tr><td>Using too little or too homogeneous SFT data</td><td>The model imitates a narrow style and may fail to generalize to varied real user requests</td><td>Curate a diverse, high-quality SFT dataset covering many instruction types</td></tr>
+                        <tr><td>Ignoring gradient clipping at scale</td><td>Rare large-loss batches can destabilize or diverge training</td><td>Always clip gradient norm (commonly to 1.0) during pretraining and fine-tuning</td></tr>
+                        <tr><td>Padding every document individually during pretraining data packing</td><td>Wastes significant compute on padding tokens contributing nothing to learning</td><td>Concatenate documents end-to-end with separators and pack into fixed-length chunks</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                TRAINING PIPELINE CHEAT SHEET                │
+├─────────────────────────────────────────────────────────┤
+│  1. PRETRAINING: next-token CE loss, huge broad corpus        │
+│     → warmup+cosine LR, grad clipping, mixed precision          │
+│  2. SFT: same CE loss, masked to RESPONSE tokens only             │
+│     → teaches the FORM of a helpful answer                         │
+│  3a. REWARD MODEL: Bradley-Terry loss on (chosen, rejected)          │
+│      pairs -- L = -log sigmoid(r(chosen) - r(rejected))                │
+│  3b. PPO: maximize reward - β·KL(policy || ref), clipped update         │
+│      DPO: single supervised loss, no reward model or RL loop,            │
+│      L = -log sigmoid(β·[Δlogp(chosen) - Δlogp(rejected)])                 │
+│  Watch for: reward hacking, KL drift, prompt-token loss leakage             │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can describe all three pipeline stages and what each teaches the model</li>
+                    <li>Can explain and implement SFT loss masking</li>
+                    <li>Can derive the Bradley-Terry reward-model loss</li>
+                    <li>Can explain the PPO objective, including the KL penalty and clipped update</li>
+                    <li>Can derive/explain the DPO loss and how it avoids a separate reward model</li>
+                    <li>Can name at least two reward-hacking mitigations</li>
+                    <li>Can explain LR warmup, cosine decay, gradient clipping, and gradient accumulation</li>
+                    <li>Ready to move from training to serving: Chapter 7 covers the inference pipeline</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - Modern GPT</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Inference Pipeline &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: Memory - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Memory</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Memory</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Model Has No Memory</h3>
+                <p>A language model call is stateless: every request must include everything the model needs to know, because nothing persists inside the model between calls. What we call an agent's "memory" is entirely external bookkeeping performed by your code — a message list, a database, a vector index — that gets re-injected into the prompt on every turn. Memory in agent systems is therefore not a model capability; it is an <strong>engineering discipline for deciding what to put back into context, and what to leave out</strong>, on every single call.</p>
+
+                <h3>Two Axes of Agent Memory</h3>
+                <p>It helps to separate memory along two independent axes rather than treat "memory" as one thing:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Axis</th><th scope="col">Distinction</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Lifetime</td><td><strong>Short-term</strong> (this conversation's context window, gone when the session ends) vs. <strong>long-term</strong> (persisted across sessions, retrieved on demand)</td></tr>
+                        <tr><td>Content type</td><td><strong>Episodic</strong> (what happened — specific events, conversations, actions taken) vs. <strong>semantic</strong> (general facts and preferences distilled from those events, independent of when they occurred)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>These axes are independent. A conversation transcript is short-term and episodic. A summary of "the user prefers concise answers, and has asked about Python three times this month" derived from many past sessions is long-term and semantic. A vector store of raw past support tickets is long-term but episodic — you retrieve specific past events, not a distilled rule. Every memory design decision in this chapter is a choice about where a piece of information sits on this 2x2 grid.</p>
+
+                <h3>The Context Window Is a Finite Resource</h3>
+                <p>Every model has a maximum context length — the total number of tokens it can attend to in one call, spanning the system prompt, conversation history, tool schemas, and tool results. An agent that runs many steps (Chapter 1) accumulates tool results at a rate that outpaces most context windows within tens of steps if nothing is ever removed. Managing the context window is not optional bookkeeping — it is the mechanism that keeps a long-running agent functional at all, and it directly determines cost, since most providers bill per input token on every single call, including the entire re-sent history.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Every "memory" technique in this chapter — truncation, summarization, vector retrieval — is really an answer to one question asked on every single LLM call: <strong>of everything the agent has ever seen, what is the smallest, most relevant subset that belongs in this prompt right now?</strong></p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Working Memory vs. a Filing Cabinet</h3>
+                <p>Human short-term (working) memory holds a handful of items and clears out quickly; long-term memory holds a vast amount but requires deliberate recall, not automatic access. An agent's context window is its working memory — small, fast, everything in it is "active." A vector store or database is its filing cabinet — effectively unlimited, but nothing in it affects the model's next token unless your code deliberately retrieves it and inserts it back into the working set.</p>
+
+                <h3>Why You Cannot Just "Keep Everything"</h3>
+                <p>It is tempting to think a bigger context window solves memory. It does not, for three independent reasons: cost (you pay for every token on every call, so re-sending a 200-page history every turn is expensive even when it fits), latency (more input tokens means slower time-to-first-token), and — the one people underestimate — <strong>attention dilution</strong>: models empirically perform worse at using specific facts buried in the middle of a very long context than the same fact placed prominently in a short one ("lost in the middle"). A bigger window raises the ceiling; it does not remove the need to curate what goes in.</p>
+
+                <div class="ascii-diagram">
+Short-term (context window)          Long-term (external store)
+──────────────────────────           ──────────────────────────
+Fast, automatic, limited size        Effectively unlimited size
+Everything here affects the          Nothing here affects the next
+  very next generation                 token until retrieved back in
+Cleared when the session ends        Persists across sessions
+Expensive per token, every call      Cheap to store; retrieval has
+                                        its own cost/latency
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2019</td><td>GPT-2's 1,024-token context makes "memory" trivially the whole prompt — no management needed</td></tr>
+                        <tr><td>2020&ndash;2022</td><td>Context windows grow to 2K-8K tokens; chat products start silently truncating old turns, the first crude short-term memory management</td></tr>
+                        <tr><td>2022</td><td>Retrieval-Augmented Generation (Part 9) establishes vector similarity search as the standard mechanism for long-term, semantic-ish recall of documents</td></tr>
+                        <tr><td>2023</td><td>Agent frameworks introduce "conversation buffer with summarization" memory classes — the summarization/compaction pattern covered in this chapter becomes a named, reusable component</td></tr>
+                        <tr><td>2023</td><td>Generative Agents (Park et al., Stanford) formalizes an explicit episodic memory stream with importance scoring and periodic "reflection" summaries for simulated agents — an early clean statement of episodic vs. semantic memory for LLM agents</td></tr>
+                        <tr><td>2024</td><td>Context windows expand to 128K-1M+ tokens (Gemini 1.5, Claude, GPT-4-class models); "lost in the middle" research shows bigger windows do not remove the need for curation</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>Product-level persistent memory features ship (ChatGPT Memory, Claude project memory) — long-term semantic memory becomes a first-class, user-visible feature rather than a developer-only pattern</td></tr>
+                        <tr><td>2025</td><td>Agent SDKs formalize "sessions" as a persistence primitive distinct from the raw message list, making short-term/long-term separation an explicit API concept (Chapter 9)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The "lost in the middle" effect — models recalling facts at the start or end of a long context far more reliably than facts buried in the center — was first documented empirically in 2023 and remains measurable even in models with million-token windows. Bigger windows changed the size of the middle; they did not eliminate it.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Short-Term Strategy 1: Sliding Window Truncation</h3>
+                <p>The simplest policy: keep the system prompt plus the most recent <code>N</code> messages, drop everything older. Cheap and predictable, but it discards information indiscriminately — an important fact from ten turns ago is gone exactly as thoroughly as an irrelevant aside from two turns ago.</p>
+
+                <h3>Short-Term Strategy 2: Summarization / Compaction</h3>
+                <p>Instead of dropping old messages outright, periodically replace a block of old messages with an LLM-generated summary of them, and keep the summary plus recent raw messages going forward. This trades a small amount of extra LLM cost (the summarization call itself) for retaining the gist of everything, not just the tail. Production agents typically trigger compaction on a threshold — e.g. "when history exceeds 70% of the context budget, summarize everything except the last 10 messages" — rather than on a fixed turn count, since token count, not turn count, is what actually threatens the window.</p>
+
+                <h3>Short-Term Strategy 3: Selective / Structured Retention</h3>
+                <p>Not all history is equal. A refinement on both strategies above is to tag messages by type — user goal, tool result, model reasoning, final answers — and apply different retention rules per type: always keep the original goal verbatim; always keep the most recent tool result of each tool; aggressively summarize or drop intermediate reasoning that led nowhere. This is more code than a flat sliding window, but it loses far less useful information per token spent.</p>
+
+                <h3>Long-Term Memory: Vector Stores</h3>
+                <p>For information that must survive across sessions and be searchable by meaning rather than recency — past conversations, a knowledge base, prior user preferences — the standard mechanism is the same one used for RAG in Part 9: embed each memory item into a vector, store it in a vector index, and at query time embed the current context and retrieve the top-<code>k</code> most similar stored items to inject back into the prompt. The difference from RAG over documents is only what gets embedded: here it is the agent's own past episodes and derived facts, not an external corpus.</p>
+
+                <h3>Episodic vs. Semantic Memory in Practice</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col"></th><th scope="col">Episodic</th><th scope="col">Semantic</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Stores</td><td>Specific events: "On March 3, the user asked to cancel order #4471"</td><td>Distilled facts: "This user cancels orders frequently; check for that pattern before upselling"</td></tr>
+                        <tr><td>Written</td><td>Continuously, one entry per event/session</td><td>Periodically, by summarizing/aggregating episodic entries</td></tr>
+                        <tr><td>Retrieved by</td><td>Similarity to the current situation ("has this exact thing happened before?")</td><td>Directly loaded as durable context/preferences, often without a retrieval step at all</td></tr>
+                        <tr><td>Failure mode if missing</td><td>Agent repeats questions it already asked; no continuity between sessions</td><td>Agent never "learns" stable facts about the user; every session starts from zero</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Most production memory systems run both simultaneously: an episodic store (often a vector database) for "what happened," and a periodic consolidation job — itself an LLM call — that reads recent episodes and updates a compact semantic profile, similar to how sleep is theorized to consolidate episodic memories into general knowledge in humans (a useful mnemonic, not a literal mechanism claim).</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Token Budget Accounting</h3>
+                <p>Given a context limit <code>L</code>, a reserved output budget <code>O</code>, and a fixed system-prompt-plus-tool-schema cost <code>F</code>, the usable budget for conversation history is:</p>
+                <div class="math">
+history_budget = L - F - O
+
+Example: L = 128,000, F = 1,500 (system prompt + tool schemas),
+         O = 4,000 (reserved for the model's response)
+
+history_budget = 128,000 - 1,500 - 4,000 = 122,500 tokens
+
+Once cumulative message tokens approach history_budget, a
+truncation or compaction pass MUST run before the next call,
+or the call will be rejected or silently truncated by the API.
+                </div>
+
+                <h3>When Summarization Pays for Itself</h3>
+                <p>Let <code>h</code> be the token size of history without compaction, growing roughly linearly with turn count, and <code>s ≪ h</code> the size of a periodic summary. Without compaction, cumulative cost across <code>T</code> turns (since the full history is re-sent every turn) grows quadratically; with compaction every <code>k</code> turns, growth is closer to linear:</p>
+                <div class="math">
+Without compaction, turn t re-sends ~t*m tokens (m = avg tokens/turn)
+Total over T turns  ≈  m * T(T+1)/2        -&gt; O(T^2)
+
+With compaction every k turns (summary replaces the block):
+Total over T turns  ≈  m*k*(T/k) + s*(T/k) = m*T + s*T/k   -&gt; O(T)
+
+For T = 100 turns, m = 300 tokens/turn, k = 10, s = 400:
+  Without compaction: ~300 * 100*101/2 ≈ 1,515,000 tokens total
+  With compaction:     300*100 + 400*10 = 34,000 tokens total
+  ~97.8% fewer tokens sent across the whole conversation.
+                </div>
+                <p>This is the real reason compaction matters at scale: it is not just about fitting inside <code>L</code>, it converts a quadratic-cost conversation into a linear-cost one.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The Memory Hierarchy</h3>
+                <div class="ascii-diagram">
+┌───────────────────────────────────────────────────────────┐
+│                    CONTEXT WINDOW (per call)                 │
+│  system prompt | tool schemas | RECENT raw messages          │
+│  | injected long-term memories | reserved output space       │
+└───────────────────────────────────────────────────────────┘
+        ▲                                   ▲
+        │ compaction writes                 │ retrieval reads
+        │ summaries down                    │ relevant items up
+┌───────┴───────────────┐         ┌─────────┴─────────────────┐
+│   SHORT-TERM STORE      │         │      LONG-TERM STORE        │
+│  full raw message log   │         │  vector index of episodes / │
+│  (this session only)    │         │  semantic facts (persists   │
+│                          │         │  across sessions)           │
+└──────────────────────────┘         └──────────────────────────────┘
+                </div>
+
+                <h3>2. Compaction Cycle</h3>
+                <div class="ascii-diagram">
+Turn 1..9:   [msg1][msg2][msg3]...[msg9]              (all kept raw)
+Turn 10:     history_tokens &gt; threshold -&gt; COMPACT
+             [msg1..msg9] --LLM summarize--&gt; [SUMMARY_1]
+             new history = [SUMMARY_1]
+Turn 11..19: [SUMMARY_1][msg10][msg11]...[msg19]       (grows again)
+Turn 20:     threshold hit again -&gt; COMPACT
+             [SUMMARY_1][msg10..msg19] --&gt; [SUMMARY_2]
+             new history = [SUMMARY_2]
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Coding Agent Running Out of Room</h3>
+                <p>An agent reads five large files (episodic, short-term) while fixing a bug. By file five, cumulative tool-result tokens approach the context budget. A compaction pass replaces the full text of the first three files with a two-sentence summary of what each contained and why it was relevant, freeing enough room to read the remaining files and still fit the model's final response.</p>
+
+                <h3>Example 2: Semantic Memory Across Sessions</h3>
+                <p>A user tells a support agent, in session one, "I'm always on a spotty connection, keep replies short." That sentence is episodic in session one. A nightly consolidation job reads the day's transcripts and updates a semantic profile: <code>{"user_id": 4471, "preference": "prefers short replies"}</code>. In session two, next week, that semantic fact — not the original sentence — is loaded directly into the system prompt, without needing a similarity search to rediscover it.</p>
+
+                <h3>Example 3: Episodic Retrieval Finding a Precedent</h3>
+                <p>A user asks, "Can you do the same thing you did for my December order?" The agent has no idea what "the same thing" means from the current conversation alone. It queries the episodic vector store with the current message as the search key, retrieves the closest-matching past episode (a December support ticket with a specific resolution recorded), and uses its content to answer precisely — this is retrieval doing the job memory is for: recalling a specific past event, not a general fact.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Desk vs. Archive</h3>
+                <p>Short-term memory is the papers on your desk — immediately visible, but the desk is small and clutters fast. Long-term memory is the archive room down the hall — everything is there, but you have to walk over and search for the specific folder you need. Compaction is tidying your desk into a single labeled folder before it overflows; retrieval is the trip to the archive.</p>
+
+                <h3>2. A Diary vs. a Personality Profile</h3>
+                <p>A diary entry ("March 3rd: argued about the budget") is episodic — one specific event, timestamped. A friend's mental model of you ("they get stressed about money in Q1") is semantic — distilled from many diary-like entries, no longer tied to any single date. Good agent memory systems maintain both, the same way a good friend remembers both specific arguments and the general pattern behind them.</p>
+
+                <h3>3. A Court Reporter vs. a Case Summary</h3>
+                <p>A court reporter's verbatim transcript is exhaustive and expensive to re-read in full — that is the raw short-term log. A judge's written case summary distills the transcript into what matters for the ruling — that is compaction. Neither replaces the other: you keep the transcript archived (long-term episodic store) in case the summary ever needs to be checked against the original.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Short-Term Memory: Token-Budgeted Sliding Window With Compaction</h3>
+                <pre><code># Part 10, Chapter 3 - short-term context management.
+# Two strategies shown: (1) plain sliding-window truncation, and
+# (2) threshold-triggered summarization/compaction, which keeps
+# the gist of dropped messages instead of discarding them outright.
+
+from dataclasses import dataclass, field
+
+
+def count_tokens(text: str) -&gt; int:
+    """Toy approximation: ~4 characters per token. Swap for a real
+    tokenizer (e.g. tiktoken) in production."""
+    return max(1, len(text) // 4)
+
+
+@dataclass
+class Message:
+    role: str
+    content: str
+
+    @property
+    def tokens(self) -&gt; int:
+        return count_tokens(self.content)
+
+
+@dataclass
+class ConversationMemory:
+    system_prompt: str
+    messages: list = field(default_factory=list)
+    max_history_tokens: int = 2_000     # small for a runnable demo
+
+    def add(self, role: str, content: str) -&gt; None:
+        self.messages.append(Message(role, content))
+
+    def total_tokens(self) -&gt; int:
+        return sum(m.tokens for m in self.messages)
+
+    # ---- Strategy 1: sliding window (simple, lossy) ----
+    def truncate_to_fit(self) -&gt; None:
+        while self.total_tokens() &gt; self.max_history_tokens and len(self.messages) &gt; 1:
+            self.messages.pop(0)   # drop oldest first
+
+    # ---- Strategy 2: compaction (keeps the gist) ----
+    def compact_if_needed(self, summarize_fn, keep_recent: int = 4) -&gt; None:
+        """
+        summarize_fn(list[Message]) -&gt; str is a stand-in for an LLM
+        call that condenses a block of messages into one summary.
+        """
+        if self.total_tokens() &lt;= self.max_history_tokens:
+            return
+        if len(self.messages) &lt;= keep_recent:
+            return   # nothing old enough to compact
+
+        old, recent = self.messages[:-keep_recent], self.messages[-keep_recent:]
+        summary_text = summarize_fn(old)
+        self.messages = [Message("system", f"[Earlier conversation summary]: {summary_text}")] + recent
+
+    def render_prompt(self) -&gt; list[dict]:
+        return [{"role": "system", "content": self.system_prompt}] + [
+            {"role": m.role, "content": m.content} for m in self.messages
+        ]
+
+
+def fake_summarize(messages: list[Message]) -&gt; str:
+    """Stand-in for an LLM summarization call - a real implementation
+    would send `messages` to the model with a 'summarize this' prompt."""
+    topics = {m.content.split()[0] for m in messages if m.content}
+    return f"Discussed {len(messages)} earlier turns covering: {', '.join(sorted(topics))}."
+
+
+if __name__ == "__main__":
+    mem = ConversationMemory(system_prompt="You are a helpful assistant.", max_history_tokens=200)
+
+    for i in range(20):
+        mem.add("user", f"Question{i} about topic {i % 3}: please explain in detail.")
+        mem.add("assistant", f"Answer{i}: here is a fairly detailed explanation of topic {i % 3}.")
+
+    print("Before compaction, total tokens:", mem.total_tokens())
+    mem.compact_if_needed(fake_summarize, keep_recent=4)
+    print("After compaction, total tokens:", mem.total_tokens())
+    print("After compaction, message count:", len(mem.messages))
+    for m in mem.messages:
+        print(f"  [{m.role}] {m.content[:70]}")
+</code></pre>
+
+                <h3>Long-Term Memory: Episodic Store With Vector Retrieval, and Semantic Consolidation</h3>
+                <pre><code># A minimal long-term memory: episodic entries stored with a fake
+# embedding (real code would call an embedding API - see Part 7,
+# Chapter 3 for how embeddings work), retrieved by cosine similarity,
+# plus a periodic consolidation step that produces semantic facts.
+
+import math
+from dataclasses import dataclass, field
+from datetime import datetime
+
+
+def fake_embed(text: str, dim: int = 16) -&gt; list[float]:
+    """Deterministic toy embedding: hashes words into a fixed-size
+    vector. Replace with a real embedding model in production."""
+    vec = [0.0] * dim
+    for word in text.lower().split():
+        vec[hash(word) % dim] += 1.0
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+
+def cosine_similarity(a: list[float], b: list[float]) -&gt; float:
+    return sum(x * y for x, y in zip(a, b))
+
+
+@dataclass
+class EpisodicEntry:
+    text: str
+    timestamp: str
+    embedding: list = field(default_factory=list)
+
+
+class EpisodicMemory:
+    """Long-term, event-based memory: 'what happened'."""
+    def __init__(self):
+        self.entries: list[EpisodicEntry] = []
+
+    def record(self, text: str) -&gt; None:
+        entry = EpisodicEntry(text=text, timestamp=datetime.utcnow().isoformat(),
+                               embedding=fake_embed(text))
+        self.entries.append(entry)
+
+    def retrieve(self, query: str, top_k: int = 2) -&gt; list[EpisodicEntry]:
+        q_vec = fake_embed(query)
+        scored = [(cosine_similarity(q_vec, e.embedding), e) for e in self.entries]
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [e for _, e in scored[:top_k]]
+
+
+class SemanticMemory:
+    """Long-term, distilled memory: durable facts/preferences."""
+    def __init__(self):
+        self.facts: dict[str, str] = {}
+
+    def upsert(self, key: str, value: str) -&gt; None:
+        self.facts[key] = value
+
+    def as_context(self) -&gt; str:
+        if not self.facts:
+            return "No known long-term facts about this user yet."
+        return "Known facts: " + "; ".join(f"{k}: {v}" for k, v in self.facts.items())
+
+
+def consolidate(episodic: EpisodicMemory, semantic: SemanticMemory) -&gt; None:
+    """Stand-in for a periodic (e.g. nightly) job: an LLM call would
+    read recent episodic entries and propose semantic facts. Here we
+    fake it with a keyword rule to keep the example runnable."""
+    for entry in episodic.entries:
+        if "short replies" in entry.text.lower():
+            semantic.upsert("reply_style", "prefers short replies")
+        if "spotty connection" in entry.text.lower():
+            semantic.upsert("connectivity", "often on unreliable connections")
+
+
+if __name__ == "__main__":
+    episodic = EpisodicMemory()
+    episodic.record("User said: I'm always on a spotty connection, keep replies short.")
+    episodic.record("User asked to cancel order #4471 due to late delivery.")
+    episodic.record("User asked about refund policy for electronics.")
+
+    # Episodic retrieval: find the closest precedent to a new question
+    hits = episodic.retrieve("What did we do about the late order last time?", top_k=1)
+    print("Most relevant past episode:", hits[0].text)
+
+    # Semantic consolidation: distill durable facts from episodes
+    semantic = SemanticMemory()
+    consolidate(episodic, semantic)
+    print(semantic.as_context())
+</code></pre>
+
+                <h3>Putting It Together: One Memory Manager for a Request</h3>
+                <pre><code># Shows the piece that actually matters in production: a single
+# function that assembles ONE prompt from all four memory sources
+# (system prompt, short-term history, retrieved episodic memories,
+# and semantic facts) within a token budget, every time the agent
+# needs to call the model.
+
+def build_prompt(
+    conversation: ConversationMemory,
+    episodic: EpisodicMemory,
+    semantic: SemanticMemory,
+    current_user_message: str,
+    max_episodic_items: int = 2,
+) -&gt; list[dict]:
+    messages = [{"role": "system", "content": conversation.system_prompt}]
+
+    # Long-term semantic facts: cheap, always included, no retrieval needed
+    messages.append({"role": "system", "content": semantic.as_context()})
+
+    # Long-term episodic recall: retrieved only if relevant to THIS message
+    relevant_episodes = episodic.retrieve(current_user_message, top_k=max_episodic_items)
+    if relevant_episodes:
+        recalled = "\n".join(f"- {e.text}" for e in relevant_episodes)
+        messages.append({"role": "system", "content": f"Relevant past events:\n{recalled}"})
+
+    # Short-term: the live conversation, already compacted if it grew too large
+    conversation.compact_if_needed(fake_summarize)
+    messages.extend(
+        {"role": m.role, "content": m.content} for m in conversation.messages
+    )
+
+    messages.append({"role": "user", "content": current_user_message})
+    return messages
+
+
+if __name__ == "__main__":
+    conv = ConversationMemory(system_prompt="You are a support assistant.", max_history_tokens=500)
+    prompt = build_prompt(conv, episodic, semantic, "Can you handle my new order the same way?")
+    for m in prompt:
+        print(f"[{m['role']}] {m['content'][:80]}")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why is "the model has memory" a misleading statement?
+                        <ol type="a">
+                            <li>Models never see any conversation history</li>
+                            <li>Each call is stateless; anything that persists is external bookkeeping re-injected into the prompt</li>
+                            <li>Models delete their own weights after each call</li>
+                            <li>Memory only applies to fine-tuned models</li>
+                        </ol>
+                    </li>
+                    <li>Episodic memory stores:
+                        <ol type="a">
+                            <li>Distilled, timeless facts about the user</li>
+                            <li>Specific past events, tied to a time or session</li>
+                            <li>Only the system prompt</li>
+                            <li>Nothing - it is a theoretical concept only</li>
+                        </ol>
+                    </li>
+                    <li>What is the main advantage of compaction over plain sliding-window truncation?
+                        <ol type="a">
+                            <li>Compaction is always cheaper in every case</li>
+                            <li>Compaction retains the gist of dropped content instead of discarding it outright</li>
+                            <li>Compaction removes the need for a context window entirely</li>
+                            <li>Compaction increases the model's maximum context length</li>
+                        </ol>
+                    </li>
+                    <li>The "lost in the middle" effect refers to:
+                        <ol type="a">
+                            <li>Models forgetting the system prompt entirely</li>
+                            <li>Facts placed in the middle of a long context being recalled less reliably than facts at the start or end</li>
+                            <li>A bug specific to one vendor's API</li>
+                            <li>Vector databases losing entries during indexing</li>
+                        </ol>
+                    </li>
+                    <li>Without compaction, cumulative token cost across T turns of re-sent history grows approximately:
+                        <ol type="a">
+                            <li>O(1)</li>
+                            <li>O(log T)</li>
+                            <li>O(T^2)</li>
+                            <li>It never grows</li>
+                        </ol>
+                    </li>
+                    <li>Semantic memory is typically written:
+                        <ol type="a">
+                            <li>Continuously, once per user message</li>
+                            <li>Periodically, by consolidating/summarizing episodic entries</li>
+                            <li>Only at model training time</li>
+                            <li>Never - it is read-only</li>
+                        </ol>
+                    </li>
+                    <li>A vector store used for long-term agent memory retrieves items by:
+                        <ol type="a">
+                            <li>Exact string match only</li>
+                            <li>Similarity between an embedded query and embedded stored items</li>
+                            <li>Alphabetical order</li>
+                            <li>Random sampling</li>
+                        </ol>
+                    </li>
+                    <li>Which is the best reason NOT to rely solely on a very large context window instead of memory management?
+                        <ol type="a">
+                            <li>Large context windows are illegal to use</li>
+                            <li>Cost, latency, and attention dilution all still apply even when everything technically fits</li>
+                            <li>Large context windows cannot hold tool schemas</li>
+                            <li>Context windows shrink over time automatically</li>
+                        </ol>
+                    </li>
+                    <li>In the token budget formula history_budget = L - F - O, what does O represent?
+                        <ol type="a">
+                            <li>The output tokens reserved for the model's response</li>
+                            <li>The number of tool calls made</li>
+                            <li>The number of old messages</li>
+                            <li>The overflow buffer for errors</li>
+                        </ol>
+                    </li>
+                    <li>Structured/selective retention differs from a flat sliding window because it:
+                        <ol type="a">
+                            <li>Drops everything unconditionally</li>
+                            <li>Applies different retention rules per message type (goal, tool result, reasoning) instead of one uniform rule</li>
+                            <li>Only works with vector databases</li>
+                            <li>Requires no LLM calls ever</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(c), 6(b), 7(b), 8(b), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Replace <code>count_tokens</code> with a real tokenizer call and re-measure the compaction threshold behavior on a real conversation.</li>
+                    <li>Extend <code>ConversationMemory.compact_if_needed</code> to always keep the very first message (the original user goal) uncompacted, regardless of age.</li>
+                    <li>Replace <code>fake_embed</code> with a call to a real embedding API and verify <code>EpisodicMemory.retrieve</code> still returns sensible results on your own test sentences.</li>
+                    <li>Add a decay factor to <code>EpisodicMemory.retrieve</code> so older entries are down-weighted even if they are semantically similar.</li>
+                    <li>Write a test that constructs 100 synthetic turns and asserts total re-sent tokens with compaction every 10 turns is at least 5x lower than without compaction.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a small CLI chat agent that uses <code>ConversationMemory</code> for short-term state and <code>EpisodicMemory</code>/<code>SemanticMemory</code> for persistence to a local JSON file between runs.</li>
+                    <li>Implement a real <code>consolidate()</code> using an LLM call that reads the day's episodic entries and proposes 3-5 semantic facts as JSON, then upserts them.</li>
+                    <li>Instrument the compaction path to log token counts before/after each compaction event and produce a chart of context size over a long synthetic conversation.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain why "the model remembers our last conversation" is, mechanically, always a statement about your application code, never about the model itself.</li>
+                    <li>Distinguish episodic from semantic memory with an original example for each.</li>
+                    <li>Compare sliding-window truncation and summarization-based compaction: what does each preserve, and what does each cost?</li>
+                    <li>What is the "lost in the middle" phenomenon and how does it change where you place critical information in a long prompt?</li>
+                    <li>Walk through the token-budget accounting for a single agent call: what consumes the budget, and what happens if you exceed it?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A long-running agent's responses get noticeably worse after turn 30, despite still fitting inside the context window. What would you investigate first?</li>
+                    <li>Users report the agent "forgets" preferences they stated last week. Diagnose whether this is a short-term or long-term memory gap, and propose a fix.</li>
+                    <li>Your compaction summaries are occasionally dropping a critical fact the user stated early in a long conversation. How would you change the compaction strategy to reduce this risk?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a memory architecture for a personal assistant agent used daily over months: what is short-term, what is long-term, and how do they interact on a typical request?</li>
+                    <li>How would you scale an episodic vector memory to millions of entries per user across millions of users, keeping retrieval latency low?</li>
+                    <li>Design a policy for when semantic-memory consolidation runs (real-time vs. batch) and how you would handle conflicting facts learned at different times (e.g. a changed preference).</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Assuming a bigger context window removes the need for memory management</td><td>Cost, latency, and attention dilution persist regardless of window size</td><td>Curate context deliberately even when everything technically fits</td></tr>
+                        <tr><td>Truncating without ever summarizing</td><td>Old but important facts vanish with no trace</td><td>Use threshold-triggered compaction to retain the gist</td></tr>
+                        <tr><td>Conflating episodic and semantic memory</td><td>Storing raw events where a durable fact belongs (or vice versa) makes both harder to use</td><td>Keep episodic entries as events, run periodic consolidation to produce semantic facts</td></tr>
+                        <tr><td>Re-sending the entire raw history every single turn with no cap</td><td>Cost grows roughly quadratically with conversation length</td><td>Budget tokens explicitly and compact before the threshold is hit</td></tr>
+                        <tr><td>Retrieving long-term memories without a relevance threshold</td><td>Low-similarity, irrelevant memories get injected and confuse the model</td><td>Set a minimum similarity score, not just a fixed top-k</td></tr>
+                        <tr><td>Storing PII in long-term memory with no retention policy</td><td>Violates data-handling requirements and grows storage unboundedly</td><td>Define TTLs and deletion/consent policies for stored memories up front</td></tr>
+                        <tr><td>Letting compaction summaries drop the original user goal</td><td>The agent loses track of what it was originally asked to do</td><td>Always retain the original goal verbatim, summarize everything else</td></tr>
+                        <tr><td>No tokenizer-accurate budget accounting</td><td>Character-count heuristics can under- or over-estimate token usage significantly</td><td>Use the real tokenizer for the target model when budgeting</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                     MEMORY CHEAT SHEET                         │
+├─────────────────────────────────────────────────────────────┤
+│  The model is stateless - "memory" = your code re-injecting    │
+│  the right subset of past info into every prompt               │
+│                                                                 │
+│  Axis 1: short-term (this session) vs long-term (persists)     │
+│  Axis 2: episodic (events) vs semantic (distilled facts)       │
+│                                                                 │
+│  Short-term: sliding window (cheap, lossy) or compaction        │
+│  (LLM summary of old turns, keeps the gist, ~linear cost)       │
+│                                                                 │
+│  Long-term: vector store for episodic recall + periodic         │
+│  consolidation job that writes semantic facts                   │
+│                                                                 │
+│  Bigger context window != memory management solved              │
+│  (cost, latency, "lost in the middle" all still apply)          │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Token budget accounted for: system + tools + history + reserved output ≤ L</li>
+                    <li>Compaction triggers on a token threshold, not a fixed turn count</li>
+                    <li>Original user goal always retained verbatim through compaction</li>
+                    <li>Episodic store used for "what happened," semantic store for durable facts</li>
+                    <li>Retrieval applies a relevance threshold, not just a fixed top-k</li>
+                    <li>Retention/TTL policy defined for any stored PII</li>
+                    <li>Token counts measured with the real tokenizer, not a character heuristic</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Tool Calling</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - Planning &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: System Design - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part14">Part 14 &middot; Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: System Design</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 14: Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Interview Question Bank</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Answers</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Coding Questions</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: System Design</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: System Design</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <p>The final round in most senior AI engineering loops is system design: given a product ("design ChatGPT"), a subsystem ("design a vector search service"), or a platform ("design a multi-tenant agent platform"), produce an architecture that survives real scale, real failure modes, and real cost constraints. This chapter walks <strong>twelve full designs</strong> end to end, each following the same six-part structure &mdash; requirements, estimation, architecture, deep dives, bottlenecks, trade-offs &mdash; with ASCII architecture diagrams and worked capacity math throughout.</p>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Six-Part Structure</h3>
+                <p>Every design in this chapter follows the same sequence, which is also the sequence to narrate out loud in a live interview: <strong>Requirements</strong> (functional and non-functional &mdash; what must it do, and under what scale/latency/availability constraints); <strong>Estimation</strong> (back-of-envelope math converting requirements into concrete numbers &mdash; QPS, storage, bandwidth); <strong>Architecture</strong> (the component diagram that satisfies those numbers); <strong>Deep Dives</strong> (the two or three genuinely hard sub-problems, explored in detail); <strong>Bottlenecks</strong> (where the design breaks first as load grows, and why); <strong>Trade-offs</strong> (the decisions that had a real alternative, and why this one was chosen).</p>
+
+                <h3>Why Estimation Comes Before Architecture</h3>
+                <p>A design for "10 requests per second" and a design for "100,000 requests per second" are different systems, not the same system running on bigger boxes &mdash; the second one needs sharding, caching layers, and asynchronous processing that the first doesn't. Estimation exists to force the actual scale onto the table before a single component is drawn, so the architecture that follows is sized to the real problem rather than a generic template.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>An interviewer is not grading whether you reproduce a specific company's actual architecture. They are grading whether your numbers are internally consistent (does your estimated storage match your estimated ingestion rate over your assumed retention period?), whether your architecture is a direct response to your own numbers, and whether you can identify where <em>your own design</em> will break first.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>LLM Systems Have a Different Bottleneck Shape</h3>
+                <p>Classic web-system design (Chapter 1-3's non-LLM patterns) is usually bottlenecked by database I/O and network bandwidth, with compute being comparatively cheap and elastic. LLM-system design inverts this: GPU compute and GPU memory (specifically KV cache memory, from Chapter 2's Q260-261) are the scarce, expensive resource, while the "database" layer (vector stores, feature stores) is often the easier part to scale horizontally. Every design in this chapter that touches an LLM keeps this inversion front and center &mdash; the deep dives are disproportionately about GPU capacity, not database sharding.</p>
+
+                <h3>Start From the Number That Hurts Most</h3>
+                <p>In every design below, one estimated number ends up dominating the whole architecture &mdash; the "hurts most" number. For an LLM serving platform, it's usually KV cache memory per concurrent user. For a RAG system over 10M documents, it's usually re-embedding cost when the corpus changes. For a recommendation system, it's usually feature-lookup latency at the P99 tail. Identifying that number early, in the Estimation step, is what makes the rest of the design fall into place logically rather than arbitrarily.</p>
+
+                <div class="ascii-diagram">
+Requirements -&gt; Estimation -&gt; Architecture -&gt; Deep Dives -&gt; Bottlenecks -&gt; Trade-offs
+     │              │              │               │              │            │
+     ▼              ▼              ▼               ▼              ▼            ▼
+ what must    convert to      draw only what   go deep on      state where   name the
+ it do, at    real numbers    the numbers      the 2-3 hard    it breaks     alternative
+ what scale   (QPS, GB, ms)   actually need    sub-problems    first         you rejected
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Era</th><th scope="col">What "System Design Interview" Meant</th></tr></thead>
+                    <tbody>
+                        <tr><td>2000s&ndash;2010s</td><td>Classic web-scale systems: design a URL shortener, a news feed, a chat app &mdash; database sharding, caching, and load balancing were the core skills tested.</td></tr>
+                        <tr><td>2012&ndash;2017</td><td>ML-flavored additions: design a recommendation system, a search ranking pipeline &mdash; introducing offline/online split, feature pipelines, and A/B testing infrastructure.</td></tr>
+                        <tr><td>2017&ndash;2022</td><td>ML infrastructure matures: feature stores, model registries, and training/serving skew become explicit interview topics as companies operationalize ML at scale.</td></tr>
+                        <tr><td>2023&ndash;present</td><td>LLM-era designs dominate: "design ChatGPT," "design a RAG system," "design an LLM serving platform" &mdash; GPU capacity planning, KV cache memory, and agent orchestration become core system design vocabulary, the ground this chapter covers.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Many "design ChatGPT" interview answers fail not on the LLM-specific parts but on the boring parts &mdash; conversation history storage, rate limiting, auth &mdash; because candidates over-invest in the exciting new territory (KV caches, sampling) and forget the unglamorous plumbing that any consumer product needs.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How This Chapter Is Organized</h3>
+                <p>Twelve designs, in the Examples section below, roughly ordered from consumer-product-shaped to infrastructure-shaped:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">#</th><th scope="col">Design</th><th scope="col">Primary Hard Problem</th></tr></thead>
+                    <tbody>
+                        <tr><td>1</td><td>ChatGPT (consumer conversational AI)</td><td>Streaming inference at consumer scale with conversation memory</td></tr>
+                        <tr><td>2</td><td>RAG system over 10M documents</td><td>Ingestion, indexing, and retrieval quality at corpus scale</td></tr>
+                        <tr><td>3</td><td>LLM serving platform</td><td>GPU capacity planning and KV cache memory management</td></tr>
+                        <tr><td>4</td><td>Real-time recommendation system</td><td>Sub-100ms feature lookup and ranking at high QPS</td></tr>
+                        <tr><td>5</td><td>Multi-tenant agent platform</td><td>Isolation, cost attribution, and runaway-loop containment</td></tr>
+                        <tr><td>6</td><td>LLM evaluation pipeline</td><td>Scoring non-deterministic, open-ended outputs reliably</td></tr>
+                        <tr><td>7</td><td>Feature store</td><td>Training/serving consistency (point-in-time correctness)</td></tr>
+                        <tr><td>8</td><td>Vector search service (billion-scale)</td><td>Index structure, sharding, and recall/latency trade-offs</td></tr>
+                        <tr><td>9</td><td>Content moderation / safety filter</td><td>Low-latency multi-stage filtering with human escalation</td></tr>
+                        <tr><td>10</td><td>Fine-tuning platform (LoRA-as-a-service)</td><td>Multi-tenant training job scheduling and adapter serving</td></tr>
+                        <tr><td>11</td><td>Prompt/experiment management platform</td><td>Versioning, A/B testing, and rollback for non-deterministic systems</td></tr>
+                        <tr><td>12</td><td>LLM-powered customer support agent</td><td>Tool integration, escalation, and grounding in company data</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Shared Estimation Assumptions</h3>
+                <p>To keep numbers comparable across designs, this chapter uses consistent baseline assumptions unless a design states otherwise: an average chat request/response pair is <strong>~750 tokens total</strong> (roughly 500 words); a mid-size open LLM in this chapter's examples is a <strong>7B-parameter model, ~14 GB in fp16</strong>; a single modern data-center GPU offers <strong>~80 GB of VRAM</strong>; and read-heavy key-value lookups (caches, feature stores) target <strong>p99 latency under 10ms</strong>.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Core Estimation Toolkit</h3>
+                <p>Every design's Estimation step draws from the same small set of formulas:</p>
+                <div class="math">
+QPS (queries per second) = daily_active_users × requests_per_user_per_day / 86,400
+
+Peak QPS ≈ average QPS × peak_factor   (peak_factor commonly 2-5x for consumer apps)
+
+Storage = records_per_day × bytes_per_record × retention_days
+
+Bandwidth = QPS × average_payload_size_bytes
+
+GPU count (serving) = peak_QPS × avg_tokens_per_request / tokens_per_second_per_GPU
+                </div>
+
+                <h3>Latency Numbers Every AI Engineer Should Know</h3>
+                <p>An updated, LLM-era version of the classic "latency numbers every programmer should know" table, used throughout this chapter's Bottlenecks sections:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Operation</th><th scope="col">Typical Latency</th></tr></thead>
+                    <tbody>
+                        <tr><td>In-memory cache read (Redis)</td><td>~0.5&ndash;1 ms</td></tr>
+                        <tr><td>Same-region network round trip</td><td>~1&ndash;5 ms</td></tr>
+                        <tr><td>SSD random read</td><td>~0.1&ndash;1 ms</td></tr>
+                        <tr><td>Vector search, ANN index, 10M-100M vectors</td><td>~5&ndash;20 ms</td></tr>
+                        <tr><td>Cross-region network round trip</td><td>~50&ndash;150 ms</td></tr>
+                        <tr><td>LLM prefill (compute-bound), 1K-token prompt, 7B model</td><td>~50&ndash;200 ms</td></tr>
+                        <tr><td>LLM decode, per token (memory-bandwidth-bound)</td><td>~10&ndash;50 ms per token</td></tr>
+                        <tr><td>Full chat response, ~300 output tokens</td><td>~3&ndash;15 seconds end to end</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Worked Example: GPU Count for an LLM Chat Product</h3>
+                <div class="math">
+Assume: 2,000,000 daily active users, 5 messages/user/day
+  daily_requests = 2,000,000 × 5 = 10,000,000
+  avg_QPS = 10,000,000 / 86,400 ≈ 116 QPS
+  peak_QPS ≈ 116 × 4 (peak factor) ≈ 464 QPS
+
+Assume: 750 tokens/request, one GPU serves ~3,000 tokens/sec (7B model, batched)
+  tokens_per_second_needed = 464 × 750 ≈ 348,000 tokens/sec
+  GPU_count = 348,000 / 3,000 ≈ 116 GPUs (peak), before headroom/failover margin
+                </div>
+                <p>This exact calculation reappears, adapted, in Design 3 (LLM Serving Platform) below.</p>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Generic AI Product Architecture Template</h3>
+                <div class="ascii-diagram">
+┌────────┐   ┌────────────┐   ┌──────────────┐   ┌─────────────────┐
+│ Client │──►│ API Gateway │──►│ App Service   │──►│ LLM Serving Layer│
+└────────┘   │ (auth, rate │   │ (orchestration,│   │ (GPU inference,  │
+              │  limiting)  │   │  business logic)│   │  KV cache)       │
+              └────────────┘   └───────┬─────────┘   └─────────────────┘
+                                        │
+                    ┌───────────────────┼───────────────────┐
+                    ▼                   ▼                   ▼
+             ┌─────────────┐   ┌─────────────────┐   ┌──────────────┐
+             │ Vector Store │   │ Conversation/    │   │ Feature Store│
+             │ (RAG)        │   │ Session Store     │   │ (personalize)│
+             └─────────────┘   └─────────────────┘   └──────────────┘
+                </div>
+
+                <h3>2. Compute-Bound vs. Memory-Bound Phases (Recap From Chapter 2, Q262)</h3>
+                <div class="ascii-diagram">
+Prefill (compute-bound):              Decode (memory-bandwidth-bound):
+  process whole prompt at once           process 1 new token per step
+  GPU compute-utilization: HIGH          GPU compute-utilization: LOW
+  bottleneck: FLOPs                      bottleneck: reading KV cache from memory
+  -&gt; batches well across requests        -&gt; throughput gained by batching MANY
+                                             requests' decode steps together
+                </div>
+
+                <h3>3. Where Each Design's "Hurts Most" Number Lives</h3>
+                <div class="ascii-diagram">
+ChatGPT:            GPU count + KV cache memory per concurrent user
+RAG @ 10M docs:      re-embedding cost + index build/update time
+LLM serving:         GPU memory (weights + KV cache) vs. concurrent request count
+Recommendation:      feature lookup p99 latency under high QPS
+Multi-tenant agent:  per-tenant cost attribution + runaway-loop cost cap
+Eval pipeline:       judge-model cost/latency at CI scale (per PR, per day)
+Feature store:       point-in-time join correctness at training time
+Vector search:       recall vs. latency vs. index memory, at 1B+ vectors
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples &mdash; Twelve Full System Designs</h2>
+
+                <h3>Design 1: ChatGPT (Consumer Conversational AI)</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> a user sends a message and receives a streamed, generated response; conversations persist across sessions; users can start new conversations and revisit old ones. <strong>Non-functional:</strong> support tens of millions of daily active users; time-to-first-token under ~1 second at p95; high availability (multi-region); cost per conversation must stay low enough for a consumer subscription/freemium model to be viable.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume 20,000,000 daily active users, 8 messages/user/day
+  daily_requests = 20,000,000 × 8 = 160,000,000
+  avg_QPS = 160,000,000 / 86,400 ≈ 1,850 QPS
+  peak_QPS ≈ 1,850 × 4 ≈ 7,400 QPS
+
+Assume 750 tokens/request (prompt+response), 3,000 tokens/sec per GPU (batched, 7B-class model)
+  tokens/sec needed at peak = 7,400 × 750 ≈ 5,550,000 tokens/sec
+  GPU_count ≈ 5,550,000 / 3,000 ≈ 1,850 GPUs at peak (before redundancy margin)
+
+Conversation storage: 160M requests/day × ~3 KB avg (prompt+response text) × 365 days retention
+  ≈ 160,000,000 × 3,000 bytes × 365 ≈ 175 PB/year if kept forever, uncompressed
+  -&gt; strongly motivates compression, tiering, and a retention policy
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐  ┌──────────────┐  ┌────────────────┐  ┌────────────────────┐
+│ Client │─►│ API Gateway  │─►│ Chat Orchestr.  │─►│ LLM Serving Cluster │
+│(stream │  │ (auth, rate  │  │ Service         │  │ (vLLM/TensorRT-LLM, │
+│ via SSE)│  │  limit)      │  │ (assembles      │  │  KV cache, batching)│
+└────────┘  └──────────────┘  │  context window)│  └────────────────────┘
+                                └───────┬─────────┘
+                    ┌───────────────────┼──────────────────┐
+                    ▼                   ▼                  ▼
+           ┌─────────────────┐  ┌──────────────┐  ┌──────────────────┐
+           │ Conversation     │  │ Safety/Content│  │ Usage/Billing     │
+           │ History Store    │  │ Filter (in +  │  │ Metering Service  │
+           │ (sharded by user)│  │  out of model)│  │                    │
+           └─────────────────┘  └──────────────┘  └──────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Streaming response delivery:</strong> the client opens a persistent connection (Server-Sent Events, or a WebSocket) to the Chat Orchestration Service, which forwards tokens from the LLM Serving Cluster as they're generated (Chapter 2, Q262's decode phase) rather than waiting for the full response &mdash; this is what makes time-to-first-token, not total generation time, the primary latency metric users actually feel.</p>
+                <p><strong>Conversation context assembly:</strong> each new message requires re-sending the relevant conversation history as context; for long conversations, the orchestration service must decide what to include when the history exceeds the context window &mdash; typically a sliding window of the most recent turns, sometimes combined with a running summary of older turns (a lightweight version of Chapter 2, Q330's agent-memory pattern).</p>
+                <p><strong>Multi-region failover:</strong> conversation history is sharded by user ID and replicated across regions so a regional outage doesn't lose data, but the GPU serving fleet is the expensive resource to replicate fully &mdash; most designs accept degraded (higher-latency, cross-region) inference during a regional GPU outage rather than fully duplicating GPU capacity in every region.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>GPU capacity at peak hours</td><td>Demand is diurnal (peak_factor ~4x average), but GPUs are expensive to keep idle off-peak</td><td>Autoscale GPU pools; use smaller/distilled models for less demanding requests</td></tr>
+                        <tr><td>KV cache memory per concurrent user</td><td>Long conversations grow the per-user KV cache linearly (Chapter 2, Q261)</td><td>PagedAttention (Chapter 2, Q279); cap max context length; summarize old turns</td></tr>
+                        <tr><td>Conversation history storage growth</td><td>~175 PB/year uncompressed at this scale, per the Estimation step</td><td>Compress text; tier old conversations to cold storage; enforce retention limits</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Streaming vs. batch response:</strong> streaming improves perceived latency but complicates safety filtering (Design 9), since output must be checked incrementally rather than all at once.</li>
+                    <li><strong>Full cross-region GPU replication vs. degraded regional failover:</strong> chosen degraded failover to avoid doubling the single largest cost line item (GPU fleet).</li>
+                    <li><strong>Sliding-window context vs. full-history summarization:</strong> chosen sliding-window-plus-summary as a balance between cost (summarization requires extra LLM calls) and conversation continuity.</li>
+                </ul>
+
+                <h3>Design 2: RAG System Over 10M Documents</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> ingest and index up to 10 million documents (average ~2,000 words each); answer user queries by retrieving relevant chunks and generating a grounded, cited response; support incremental document updates without a full reindex. <strong>Non-functional:</strong> retrieval latency under 200ms at p95; end-to-end answer latency under 5 seconds; retrieval recall high enough that the generator rarely lacks the needed source material.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Corpus: 10,000,000 documents × ~2,000 words × ~1.3 tokens/word ≈ 2,600 tokens/doc
+
+Chunking at 500 tokens/chunk with 50-token overlap (Chapter 2, Q295/320):
+  chunks/doc ≈ 2,600 / (500 - 50) ≈ 5.8 -&gt; ~6 chunks/doc
+  total_chunks = 10,000,000 × 6 = 60,000,000 chunks
+
+Embedding storage: 60,000,000 chunks × 768 dims × 4 bytes (fp32) ≈ 184 GB (raw vectors)
+  + HNSW graph overhead (~1.5-2x raw vector size) ≈ 280-370 GB total index size
+
+Initial embedding cost: 60,000,000 chunks, ~1,000 embeddings/sec on a batch pipeline
+  ≈ 60,000,000 / 1,000 / 3,600 ≈ 16.7 GPU-hours for a full corpus embed
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+Ingestion path:
+┌───────────┐  ┌──────────┐  ┌────────────┐  ┌─────────────┐  ┌──────────────┐
+│ Document   │─►│ Chunking │─►│ Embedding   │─►│ Vector Index │  │ Metadata DB  │
+│ Source(s)  │  │ Service  │  │ Service     │─►│ (HNSW/IVF)   │  │ (doc/chunk   │
+└───────────┘  └──────────┘  └────────────┘  └─────────────┘  │  provenance) │
+                                                                  └──────────────┘
+Query path:
+┌────────┐  ┌───────────┐  ┌────────────────┐  ┌──────────┐  ┌─────────────┐
+│ User    │─►│ Query      │─►│ Hybrid Retrieve │─►│ Reranker │─►│ LLM Generator│
+│ Query   │  │ Embedding  │  │ (BM25 + dense)  │  │ (cross-  │  │ (grounded,   │
+└────────┘  └───────────┘  └────────────────┘  │  encoder)│  │  cited answer)│
+                                                    └──────────┘  └─────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Incremental indexing:</strong> a full reindex of 60M chunks is far too slow to run on every document update, so new/changed documents are chunked and embedded individually and inserted into the existing HNSW graph (most vector databases support online insertion); a periodic full rebuild (e.g., weekly) is still scheduled to keep the graph well-balanced, since purely incremental insertion can degrade graph quality over a very long time.</p>
+                <p><strong>Retrieval quality via hybrid search:</strong> pure dense retrieval misses exact keyword/identifier matches (Chapter 2, Q299), so this design runs BM25 and dense retrieval in parallel and fuses results with reciprocal rank fusion (Chapter 3, Problem 32), then reranks the fused top-50 with a cross-encoder (Chapter 2, Q298/309) down to the top-5&ndash;10 chunks actually sent to the generator.</p>
+                <p><strong>Handling corpus updates and deletions:</strong> deleted documents must be removed from both the vector index and any cached results; most ANN indexes handle deletion poorly (a "tombstone" marker plus periodic compaction is the common pattern), so the design tracks deletions in the metadata DB and filters them out at query time until the next full rebuild physically removes them.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Re-embedding cost on embedding-model upgrades</td><td>Switching embedding models requires re-embedding all 60M chunks (Chapter 2, Q310)</td><td>Version embeddings; migrate incrementally; run old/new indexes in parallel during cutover</td></tr>
+                        <tr><td>Reranker latency at high query volume</td><td>Cross-encoders are far slower per-item than the first-stage retriever (Chapter 2, Q298)</td><td>Rerank only the top-k candidates (e.g., 50), not all matches; batch reranker calls</td></tr>
+                        <tr><td>Index memory footprint (280-370 GB)</td><td>HNSW graphs must largely stay in memory for low-latency search</td><td>Product quantization (Chapter 1, Q312) to compress vectors; shard the index across nodes</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Larger chunks (context) vs. smaller chunks (precision):</strong> chosen 500 tokens with overlap as a middle ground, per Chapter 2, Q295.</li>
+                    <li><strong>Always full-rebuild vs. incremental-plus-periodic-rebuild indexing:</strong> chosen the hybrid to balance update latency against long-term index quality.</li>
+                    <li><strong>Hybrid search complexity vs. dense-only simplicity:</strong> chosen hybrid despite the added system complexity, since Chapter 2, Q299's complementary-failure-modes argument makes the recall improvement worth it at this scale.</li>
+                </ul>
+
+                <h3>Design 3: LLM Serving Platform (Multi-Model, Multi-Tenant Inference)</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> serve multiple LLMs (different sizes/checkpoints) behind a single API; support both streaming and non-streaming responses; support per-tenant rate limits and priority tiers. <strong>Non-functional:</strong> maximize GPU utilization (the dominant cost); p99 time-to-first-token under 500ms for interactive traffic; graceful degradation (queueing, not failure) under overload.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Model: 7B params, fp16 -&gt; ~14 GB weights. GPU: 80 GB VRAM.
+Available for KV cache after weights: 80 - 14 = 66 GB (minus framework overhead, ~60 GB usable)
+
+Per-token KV cache (from Chapter 3, Example 2): ~1 MB/token for this model class
+
+Max tokens of KV cache per GPU: 60,000 MB / 1 MB per token ≈ 60,000 tokens of context
+  (shared across all concurrent requests on that GPU)
+
+If average concurrent request uses 1,000 tokens of context:
+  max_concurrent_requests_per_GPU ≈ 60,000 / 1,000 = 60 requests
+
+At 464 peak QPS (from this chapter's Mathematics section worked example) and
+~5 sec average time-in-system per request:
+  concurrent_requests_needed ≈ 464 × 5 = 2,320
+  GPUs_needed ≈ 2,320 / 60 ≈ 39 GPUs (KV-cache-memory-bound estimate)
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐  ┌─────────────┐  ┌──────────────────┐  ┌─────────────────────┐
+│ Client │─►│ API Gateway  │─►│ Request Router /   │─►│ Model-Specific Pools │
+└────────┘  │ (auth, rate  │  │ Scheduler          │  │ ┌─────┐ ┌─────┐    │
+             │  limit,      │  │ (priority queue,   │  │ │ 7B  │ │ 70B │... │
+             │  tenant ID)  │  │  continuous batching│  │ │ pool│ │ pool│    │
+             └─────────────┘  │  per Chapter 2 Q278) │  │ └─────┘ └─────┘    │
+                                └──────────────────┘  └─────────────────────┘
+                                          │
+                                          ▼
+                                 ┌──────────────────┐
+                                 │ vLLM / TensorRT-LLM │
+                                 │ (PagedAttention KV   │
+                                 │  cache management)   │
+                                 └──────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Continuous batching and request scheduling:</strong> rather than waiting to fill a fixed batch before starting generation (static batching), the scheduler adds new requests into an in-flight batch as soon as GPU memory allows and removes completed requests immediately (Chapter 2, Q278) &mdash; this keeps GPU utilization high despite requests having wildly different output lengths, at the cost of a more complex scheduler that must track per-request state continuously.</p>
+                <p><strong>KV cache memory as the primary capacity constraint:</strong> as the Estimation step shows, GPU count here is driven by KV cache memory, not raw FLOPs &mdash; PagedAttention (Chapter 2, Q279) reduces wasted memory from fragmentation, and grouped-query attention (Chapter 2, Q234) in the underlying model architecture directly shrinks the per-token KV cache size, both compounding to raise the effective concurrent-request ceiling per GPU.</p>
+                <p><strong>Multi-tenant priority and fairness:</strong> a priority-queue scheduler assigns tenants to tiers (e.g., interactive vs. batch/background), and within a tier uses a fairness policy (e.g., weighted round-robin by tenant) so one high-volume tenant cannot starve others &mdash; batch/background-tier requests are opportunistically scheduled into GPU capacity left idle by bursty interactive traffic.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>KV cache memory ceiling per GPU</td><td>Long-context requests consume disproportionate cache memory (Chapter 2, Q261)</td><td>Cap max context length per tier; use GQA/MQA models; evict/swap cold KV cache to CPU memory</td></tr>
+                        <tr><td>Cold model loading latency</td><td>Loading a 14+ GB model onto a GPU takes real time, hurting autoscaling responsiveness</td><td>Keep warm pools per model; pre-load popular models; avoid scale-to-zero for high-traffic models</td></tr>
+                        <tr><td>Head-of-line blocking from long requests</td><td>A very long generation can hog scheduler capacity other requests need</td><td>Continuous batching (already mitigates this significantly); per-request max token caps</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Model-specific GPU pools vs. one shared pool serving all models:</strong> chosen dedicated pools per model to avoid the cold-load latency of swapping models on demand, at the cost of lower utilization on less-popular models.</li>
+                    <li><strong>Continuous batching complexity vs. static batching simplicity:</strong> chosen continuous batching, since the utilization gain (Chapter 2, Q278) outweighs the added scheduler complexity at this scale.</li>
+                    <li><strong>Strict per-tenant isolation vs. shared capacity with fairness policies:</strong> chosen shared capacity with fairness, since strict isolation (dedicated GPUs per tenant) would waste capacity for low-traffic tenants.</li>
+                </ul>
+
+                <h3>Design 4: Real-Time Recommendation System</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> given a user and context (e.g., viewing a product page), return a ranked list of recommended items; incorporate recent user behavior (last few minutes) into ranking, not just historical batch-computed preferences. <strong>Non-functional:</strong> p99 latency under 100ms for the full recommend call; support 50,000+ QPS at peak; freshness &mdash; a user's action 30 seconds ago should influence the next recommendation.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume 50,000 peak QPS, each request needs:
+  - user features (from feature store, Design 7): ~1 lookup, ~5ms
+  - candidate generation (retrieve ~500 candidates): ~10ms
+  - ranking model scoring 500 candidates: ~20ms
+  - total budget: must stay under 100ms p99, including network overhead
+
+Candidate pool: assume 10,000,000 items total
+  -&gt; cannot score all 10M items per request (10M × 50,000 QPS is infeasible)
+  -&gt; two-stage funnel: cheap candidate generation (10M -&gt; ~500),
+     then expensive ranking model (500 -&gt; top 20)
+
+Feature store QPS: 50,000 recommend requests × ~1 lookup ≈ 50,000 QPS
+  on the feature store's online (real-time) serving path
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐  ┌─────────────┐  ┌───────────────────┐  ┌──────────────────┐
+│ Client │─►│ Recommend    │─►│ Candidate           │─►│ Ranking Model      │
+└────────┘  │ Service      │  │ Generation          │  │ Service            │
+             │ (orchestrate)│  │ (ANN retrieval +    │  │ (scores ~500       │
+             └──────┬───────┘  │  popularity/rules)  │  │  candidates)       │
+                     │          └───────────────────┘  └──────────────────┘
+                     ▼
+             ┌──────────────────┐         ┌────────────────────┐
+             │ Online Feature     │◄───────│ Real-Time Event      │
+             │ Store (low-latency)│         │ Stream (Kafka-style) │
+             └──────────────────┘         └────────────────────┘
+                                                     ▲
+                                            ┌────────────────┐
+                                            │ User Actions     │
+                                            │ (clicks, views)  │
+                                            └────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Two-stage candidate generation and ranking:</strong> scoring all 10M items with a heavy ranking model per request is computationally infeasible at 50,000 QPS, so a cheap candidate generator (an ANN lookup over item embeddings, similar to Chapter 3, Problem 27/33, plus rule-based boosts) narrows 10M items to ~500 in a few milliseconds, and only that much smaller set is scored by the expensive ranking model &mdash; the same coarse-then-precise pattern as RAG's retrieve-then-rerank (Design 2).</p>
+                <p><strong>Real-time feature freshness:</strong> a user's click 30 seconds ago must influence the next recommendation, which rules out purely batch-computed features (refreshed hourly/daily); a streaming pipeline (Kafka-style event stream) updates a subset of "recent behavior" features in the online feature store within seconds of the triggering event, while slower-changing features (long-term preferences) remain batch-computed and refreshed less frequently.</p>
+                <p><strong>Cold-start items and users:</strong> new items with no interaction history and new users with no behavioral data can't be ranked by collaborative-filtering-style signals; the candidate generator falls back to content-based similarity (item metadata embeddings) for new items and popularity/demographic priors for new users until enough interaction data accumulates.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Online feature store p99 latency</td><td>50,000 QPS of real-time lookups is a heavy, latency-sensitive load</td><td>In-memory key-value store (Redis-class); precompute and cache stable features</td></tr>
+                        <tr><td>Ranking model scoring latency</td><td>Scoring 500 candidates per request at 50,000 QPS is substantial aggregate compute</td><td>Model distillation to a smaller, faster ranker; batch scoring across candidates on GPU</td></tr>
+                        <tr><td>Streaming pipeline lag under load spikes</td><td>Event stream processing can fall behind during traffic spikes, staling "real-time" features</td><td>Autoscale stream consumers; degrade gracefully to slightly staler features rather than failing</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Full real-time features everywhere vs. a mixed batch/streaming feature set:</strong> chosen mixed, since most features don't need second-level freshness and full real-time infrastructure for all of them would be wasteful.</li>
+                    <li><strong>Two-stage funnel vs. a single powerful ranking pass:</strong> chosen two-stage for latency feasibility at this QPS, accepting some recall loss at the candidate-generation stage.</li>
+                    <li><strong>Personalized ranking for cold-start users vs. popularity fallback:</strong> chosen popularity fallback, trading personalization for reliability until sufficient user data exists.</li>
+                </ul>
+
+                <h3>Design 5: Multi-Tenant Agent Platform</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> multiple customer organizations (tenants) each configure and run their own LLM agents (Chapter 2, Q326-334) with custom tools, prompts, and data access; agents can run autonomously across multiple tool calls per task. <strong>Non-functional:</strong> strict per-tenant data isolation; per-tenant cost visibility and budget caps; runaway-agent-loop protection (Chapter 2, Q334) that cannot be bypassed by a misconfigured tenant.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume 5,000 tenants, average 200 agent tasks/tenant/day
+  daily_tasks = 5,000 × 200 = 1,000,000 tasks/day
+  avg_QPS ≈ 1,000,000 / 86,400 ≈ 11.6 tasks/sec
+
+Assume average 6 LLM calls per agent task (reasoning + tool-call round trips)
+  total_LLM_calls/day = 1,000,000 × 6 = 6,000,000 calls/day
+  ≈ 69 LLM calls/sec sustained (before peak factor)
+
+Cost containment: if a runaway loop cap is set at 20 tool calls/task max,
+  worst-case cost per task ≈ 20 × (LLM call cost + tool call cost)
+  -&gt; this cap, not the average, is what a budget alert should be sized against
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐  ┌─────────────┐  ┌────────────────────┐  ┌─────────────────────┐
+│ Tenant  │─►│ API Gateway  │─►│ Agent Orchestrator  │─►│ LLM Serving Layer     │
+│ Request │  │ (tenant auth,│  │ (per-tenant sandbox,│  │ (shared, multi-tenant,│
+└────────┘  │  rate limit) │  │  loop-guard, budget) │  │  Design 3)            │
+             └─────────────┘  └──────────┬─────────┘  └─────────────────────┘
+                                          │
+                    ┌─────────────────────┼─────────────────────┐
+                    ▼                     ▼                     ▼
+           ┌─────────────────┐  ┌──────────────────┐  ┌──────────────────┐
+           │ Tenant-Scoped     │  │ Tool Execution     │  │ Cost/Usage         │
+           │ Data Access       │  │ Sandbox (isolated   │  │ Attribution Ledger │
+           │ (row-level auth)  │  │  per tenant)         │  │                    │
+           └─────────────────┘  └──────────────────┘  └──────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Tenant data isolation:</strong> every data access (RAG retrieval, tool call results, conversation history) must be scoped so one tenant's agent can never see another tenant's data, even under a prompt-injection attempt (Chapter 2, Q346); this design enforces isolation at the data layer (row-level security keyed by tenant ID, separate vector index namespaces per tenant) rather than relying on the LLM's prompt instructions alone, since prompt-level isolation is not a security boundary.</p>
+                <p><strong>Runaway loop and cost containment:</strong> each agent task runs under a hard cap (Chapter 2, Q334) on tool calls, wall-clock time, and dollar cost, enforced by the orchestrator independently of the agent's own reasoning &mdash; the agent cannot reason its way past this cap because the cap is checked externally after every step, not delegated to the LLM's judgment.</p>
+                <p><strong>Per-tenant cost attribution:</strong> every LLM call and tool invocation is tagged with tenant ID and logged to a usage ledger in real time, enabling per-tenant billing, budget alerts, and the ability to throttle or suspend a single misbehaving tenant without affecting others &mdash; a shared-infrastructure design (Design 3's LLM serving layer) makes this metering layer essential, since the underlying GPU capacity itself has no native concept of "tenant."</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>One tenant's agent loop starving shared LLM capacity</td><td>A misbehaving or high-volume tenant can consume disproportionate serving capacity</td><td>Per-tenant rate limits and priority tiers (Design 3's fairness policy), enforced at the gateway</td></tr>
+                        <tr><td>Tool execution sandbox overhead</td><td>Isolating tool execution per tenant (e.g., separate containers) adds latency and resource cost</td><td>Pool warm sandboxes; use lightweight isolation (gVisor-style) rather than full VMs where safe</td></tr>
+                        <tr><td>Cost ledger write latency under high task volume</td><td>Real-time per-call attribution logging at 69+ calls/sec can become a write bottleneck</td><td>Asynchronous, buffered writes to the ledger; reconcile exact costs slightly after the fact</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Shared LLM serving capacity vs. dedicated capacity per tenant:</strong> chosen shared, for cost efficiency, accepting the added complexity of fairness and rate-limiting logic.</li>
+                    <li><strong>Hard external loop caps vs. trusting the agent's own reflection (Chapter 2, Q332) to self-terminate:</strong> chosen hard external caps as the non-negotiable safety boundary, with self-reflection as an additional but not sole safeguard.</li>
+                    <li><strong>Real-time cost ledger writes vs. slightly-delayed batched reconciliation:</strong> chosen buffered async writes, trading a small reconciliation delay for write-path scalability.</li>
+                </ul>
+
+                <h3>Design 6: LLM Evaluation Pipeline</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> automatically score LLM outputs (from a prompt change, a fine-tune, or a new model version) against a curated test set, on multiple axes (correctness, groundedness, safety, style); integrate into CI so a regression blocks a deploy. <strong>Non-functional:</strong> run a full evaluation suite in under 30 minutes for a CI gate; keep per-run cost bounded even as the test set and model count grow; results must be reproducible enough to trust a pass/fail gate.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume a CI-gate test set of 2,000 prompts, run against 1 candidate model per PR
+  LLM calls for generation: 2,000
+  LLM-as-judge calls for scoring (Chapter 2, Q304-style groundedness/relevance): 2,000 × 3 axes = 6,000
+  total_calls_per_run = 2,000 + 6,000 = 8,000
+
+At ~2 sec/call average (generation + judge, some parallelism), with 50-way parallelism:
+  wall_clock_time ≈ 8,000 × 2 sec / 50 ≈ 320 sec ≈ 5.3 minutes (comfortably under the 30-min budget)
+
+Cost: assume $0.01/call average (mix of generation and judge calls)
+  cost_per_CI_run ≈ 8,000 × $0.01 = $80/run
+  at 50 PRs/day -&gt; $4,000/day -&gt; real budget-review territory, motivating a smaller "fast gate" subset
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────────┐  ┌──────────────┐  ┌────────────────┐  ┌───────────────────┐
+│ CI Trigger  │─►│ Eval Runner   │─►│ Candidate Model  │─►│ Output Collector    │
+│ (PR, deploy)│  │ (orchestrates │  │ (generates       │  │                     │
+└────────────┘  │  parallel     │  │  responses for    │  └────────┬──────────┘
+                  │  test cases)  │  │  each test prompt)│           │
+                  └──────────────┘  └────────────────┘           ▼
+                                                          ┌───────────────────┐
+                                                          │ Scoring Layer       │
+                                                          │ (LLM-as-judge +     │
+                                                          │  rule-based checks) │
+                                                          └────────┬──────────┘
+                                                                    ▼
+                                                          ┌───────────────────┐
+                                                          │ Results DB + Gate   │
+                                                          │ (pass/fail, trends) │
+                                                          └───────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Scoring non-deterministic outputs reliably:</strong> unlike classic unit tests, an LLM's output for the same prompt can vary run to run, and "correctness" is often not a simple string match; this design combines rule-based checks (format validation, forbidden-content regex, latency thresholds) for anything mechanically checkable with LLM-as-judge scoring (a separate, typically stronger model scoring the candidate's output against a rubric) for open-ended quality axes, and tracks score distributions/trends over time rather than treating any single run as ground truth.</p>
+                <p><strong>Judge model reliability:</strong> the judge model itself can be inconsistent or biased (e.g., favoring longer answers), so the design calibrates it against a small human-labeled gold set periodically, uses a fixed low temperature for judge calls to reduce run-to-run judge variance, and where possible uses pairwise comparison (candidate vs. a known-good baseline) rather than absolute scoring, since pairwise judgments are empirically more reliable than absolute 1-10 scores.</p>
+                <p><strong>Fast CI gate vs. full nightly suite:</strong> the full 2,000-prompt suite runs nightly and on release candidates, but a smaller, curated "fast gate" subset (a few hundred prompts covering known failure modes and regression-prone areas) runs on every PR to keep CI cost and latency bounded, deferring comprehensive coverage to the lower-frequency nightly run.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Judge-call cost scaling with test-set size and axes scored</td><td>Every additional scoring axis multiplies judge calls linearly</td><td>Curated fast-gate subset for CI; full suite only nightly/pre-release</td></tr>
+                        <tr><td>Judge model inconsistency across runs</td><td>LLM-as-judge introduces its own sampling variance into the "ground truth" signal</td><td>Low/zero judge temperature; pairwise comparison; periodic human-gold calibration</td></tr>
+                        <tr><td>Flaky pass/fail gates from noisy scores</td><td>A single borderline run can block a deploy unnecessarily</td><td>Require a score-delta threshold vs. baseline, not an absolute pass bar; use score trend windows</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>LLM-as-judge vs. purely human evaluation:</strong> chosen LLM-as-judge for CI-speed feedback, with periodic human calibration rather than human evaluation on every run.</li>
+                    <li><strong>Absolute scoring vs. pairwise comparison:</strong> chosen pairwise-against-baseline where feasible, since it's a more reliable signal despite being harder to interpret as a single number.</li>
+                    <li><strong>Comprehensive per-PR testing vs. a fast subset with nightly full coverage:</strong> chosen the fast-subset approach to keep CI cost and latency within budget, accepting slightly delayed detection of rarer regressions.</li>
+                </ul>
+
+                <h3>Design 7: Feature Store</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> a single system of record for ML features, usable both for offline training (large batch reads over historical data) and online serving (single-key, low-latency lookups, as used by Design 4); features must be point-in-time correct, meaning a training example only sees feature values as they existed at that historical moment, not future/leaked values. <strong>Non-functional:</strong> online lookup p99 under 10ms; offline batch reads scale to billions of rows; training/serving skew (the same feature computed differently in each path) must be structurally prevented, not just tested for.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume 10,000,000 entities (e.g., users), 200 features/entity, refreshed daily for most,
+some features updated in real time (Design 4's streaming features)
+
+Online store size: 10,000,000 × 200 features × ~8 bytes avg ≈ 16 GB
+  (small enough to fit in a distributed in-memory store, e.g., Redis cluster)
+
+Offline store size (historical, for training): assume 2 years of daily snapshots
+  10,000,000 × 200 × 8 bytes × 730 days ≈ 11.7 TB
+  -&gt; requires a columnar, compressed offline store (e.g., Parquet on object storage), not raw snapshots
+
+Online QPS: matches Design 4's 50,000 QPS of feature lookups
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌──────────────┐     ┌────────────────────┐
+│ Batch Feature │────►│ Offline Store        │──┐
+│ Pipelines     │     │ (Parquet/columnar,   │  │
+│ (daily/hourly)│     │  point-in-time keyed)│  │   ┌─────────────────┐
+└──────────────┘     └────────────────────┘  ├──►│ Training Job      │
+                                                  │   │ (point-in-time    │
+┌──────────────┐     ┌────────────────────┐  │   │  correct joins)   │
+│ Streaming      │────►│ Online Store         │──┘   └─────────────────┘
+│ Feature Pipeline│     │ (Redis-class,        │
+│ (real-time)    │     │  low-latency)         │──────► Design 4's
+└──────────────┘     └────────────────────┘         Recommend Service
+        Both pipelines share ONE feature definition/transformation layer
+</div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Point-in-time correctness:</strong> when constructing a training example for "did the user click, given the features at time T," the offline store must return feature values as they existed AT time T, not the latest values (which would leak future information the model wouldn't have had in production) &mdash; this requires the offline store to keep versioned/timestamped feature history and perform an "as-of join" during training data construction, not a simple latest-value join.</p>
+                <p><strong>Preventing training/serving skew:</strong> the single most common feature-store failure mode is the online and offline paths computing the "same" feature with subtly different code (e.g., a different rolling-window definition), producing a model that performs well offline but poorly online; this design enforces a single shared feature transformation definition (declarative, not two independently-maintained code paths) that both the batch and streaming pipelines execute, so there is structurally only one definition of each feature to drift.</p>
+                <p><strong>Backfilling new features:</strong> adding a new feature to an already-running model requires computing its historical values for past training data, not just going-forward values; the batch pipeline supports a backfill mode that recomputes the new feature's point-in-time-correct history across the offline store's retention window, which can be a significant one-time compute cost for a large historical window.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Online store p99 latency under load</td><td>50,000 QPS of single-key lookups stresses even fast in-memory stores at the tail</td><td>Shard by entity ID; co-locate hot features; monitor and alert on p99 specifically, not just average</td></tr>
+                        <tr><td>Backfill compute cost for new features</td><td>Recomputing 2 years of history for a new feature over 10M entities is a large batch job</td><td>Backfill incrementally/prioritized (most recent history first); cap backfill window if older history has low training value</td></tr>
+                        <tr><td>Offline/online definition drift despite shared code</td><td>Subtle differences can still creep in (e.g., timezone handling, null defaults) even with shared logic</td><td>Automated skew-detection job comparing online vs. offline values for the same entity/time on a sample</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Single shared feature definition vs. independently optimized online/offline implementations:</strong> chosen shared definition, prioritizing correctness (avoiding skew) over the small performance gains a specialized implementation might offer.</li>
+                    <li><strong>Full point-in-time versioned history vs. latest-value-only storage:</strong> chosen full versioned history, since point-in-time correctness is non-negotiable for valid offline training data, despite the much larger storage footprint.</li>
+                    <li><strong>Real-time streaming features everywhere vs. batch-only:</strong> chosen a mixed approach (Design 4), reserving streaming infrastructure for the subset of features that actually need second-level freshness.</li>
+                </ul>
+
+                <h3>Design 8: Vector Search Service (Billion-Scale)</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> a standalone service accepting a query vector and returning the top-k nearest neighbors, usable by both Design 2 (RAG) and Design 4 (recommendations); supports metadata filtering (e.g., "only documents from tenant X") combined with similarity search. <strong>Non-functional:</strong> 1 billion+ vectors indexed; p99 query latency under 50ms; recall (fraction of true nearest neighbors actually returned) above 95% at that latency budget.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+1,000,000,000 vectors × 768 dims × 4 bytes (fp32) = 3,072,000,000,000 bytes ≈ 2.86 TB raw
+
+With product quantization (Chapter 1, Q312) compressing to ~1/8 the size:
+  ≈ 2.86 TB / 8 ≈ 358 GB (still large, but far more tractable to keep largely in memory)
+
+HNSW graph overhead (~1.5-2x compressed vector size): ≈ 540-720 GB total index size
+
+Sharding: if a single node holds ~100 GB of index comfortably in memory,
+  shard_count ≈ 700 GB / 100 GB ≈ 7 shards minimum (before replication for availability)
+  with 2x replication for HA: ≈ 14 nodes minimum
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐  ┌──────────────┐  ┌────────────────────┐
+│ Client │─►│ Query Router  │─►│ Shard 1 (HNSW, PQ)  │─┐
+└────────┘  │ (fan-out to   │  ├────────────────────┤ │
+             │  all shards,  │  │ Shard 2 (HNSW, PQ)  │─┤   ┌─────────────────┐
+             │  merge top-k) │  ├────────────────────┤ ├──►│ Result Merger     │
+             └──────────────┘  │ ...                  │ │   │ (top-k across all │
+                                 ├────────────────────┤ │   │  shard results)   │
+                                 │ Shard N (HNSW, PQ)  │─┘   └─────────────────┘
+                                 └────────────────────┘
+             Each shard also stores metadata for filtered search
+                (e.g., tenant_id, document_type) alongside vectors
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Sharding strategy:</strong> vectors are sharded (typically by hashing an ID, or by tenant for natural multi-tenant isolation as in Design 5) rather than kept in one giant index, since no single machine can hold a billion-vector HNSW graph with acceptable query latency; a query fans out to all shards in parallel, each returns its local top-k, and a merger combines them into a global top-k &mdash; this scatter-gather pattern means overall latency is bounded by the slowest shard, making per-shard tail latency the metric to optimize.</p>
+                <p><strong>Recall/latency/memory trade-off via index parameters:</strong> HNSW's <code>ef_search</code> parameter (Chapter 2, Q311) directly trades query latency for recall &mdash; a higher <code>ef_search</code> explores more of the graph per query, improving recall but increasing latency; product quantization trades a small recall loss for a large memory reduction (compressing 2.86 TB to ~358 GB), which is often the difference between fitting in memory and not.</p>
+                <p><strong>Metadata filtering combined with similarity search:</strong> a naive approach (retrieve top-k by similarity, then filter by metadata) can return too few results if most top-k candidates get filtered out; this design instead pushes metadata filters into the graph traversal itself where the index supports it (filtered HNSW variants), or over-retrieves (e.g., top-500 by similarity before filtering to the true top-k) when the index doesn't support native filtering, accepting the extra compute cost.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Tail latency from the slowest shard in scatter-gather</td><td>Overall query latency is bounded by whichever shard responds last</td><td>Over-provision shard capacity; set a timeout and return partial results if one shard lags</td></tr>
+                        <tr><td>Index memory footprint at 1B+ scale</td><td>Even compressed, hundreds of GB must largely stay in memory for low latency</td><td>Product quantization; tiered storage for cold/rarely-queried shards</td></tr>
+                        <tr><td>Metadata-filtered queries with low match rates</td><td>Over-retrieving before filtering wastes compute when filters are highly selective</td><td>Native filtered-index support where available; adjust over-retrieval factor based on filter selectivity</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Higher recall (larger ef_search) vs. lower latency:</strong> tuned per use case &mdash; Design 2's RAG retrieval can tolerate slightly higher latency for better recall than Design 4's recommendation candidate generation, which is on a tighter latency budget.</li>
+                    <li><strong>Product quantization's memory savings vs. its recall cost:</strong> chosen PQ at this scale since the alternative (uncompressed, 2.86 TB) is impractical to keep in memory across a reasonably sized cluster.</li>
+                    <li><strong>Native filtered search complexity vs. over-retrieval simplicity:</strong> chosen a hybrid &mdash; native filtering where the index supports it, over-retrieval as a fallback &mdash; rather than committing fully to one approach.</li>
+                </ul>
+
+                <h3>Design 9: Content Moderation / Safety Filter for LLM I/O</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> screen both user input (prompt injection, abuse attempts) and model output (harmful content, PII leakage) before a response reaches the user; support configurable policy tiers per product surface (a children's product vs. a developer API have different bars). <strong>Non-functional:</strong> minimal added latency to the critical path (target under 50ms added, ideally overlapped with generation, not purely sequential); must work on streamed output, not just complete responses (Design 1); low false-positive rate to avoid blocking benign content.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume Design 1's scale: 464 peak QPS of chat requests, ~750 tokens avg per request
+
+Input filtering: 464 QPS × 1 check/request (fast classifier) ≈ 464 checks/sec
+Output filtering: must check streamed output incrementally, e.g., every ~20 tokens
+  chunks/request ≈ 750 / 20 ≈ 37.5 -&gt; ~38 checks/request for output
+  total_output_checks/sec ≈ 464 × 38 ≈ 17,600 checks/sec
+  -&gt; the output-side filter must be CHEAP per check to sustain this rate
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐   ┌───────────────┐   ┌─────────────────┐   ┌──────────────────┐
+│ User    │──►│ Input Filter   │──►│ LLM Generation    │──►│ Streaming Output   │
+│ Prompt  │   │ (fast classi-  │   │ (Design 1/3)       │   │ Filter (per-chunk, │
+└────────┘   │  fier + regex) │   └─────────────────┘   │  cheap classifier) │
+              └───────┬───────┘                            └────────┬─────────┘
+                        │ flagged                                     │ flagged
+                        ▼                                            ▼
+              ┌───────────────────────────────────────────────────────┐
+              │ Escalation Queue -&gt; Human Review (for ambiguous/high-risk) │
+              └───────────────────────────────────────────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Multi-stage filtering for latency:</strong> a single heavyweight safety classifier on every chunk of streamed output would blow the latency budget at 17,600 checks/sec, so this design layers a cheap, fast filter (keyword/regex plus a small, low-latency classifier) on every chunk, escalating only ambiguous or high-risk-scoring chunks to a slower, more accurate model &mdash; the same coarse-then-precise funnel pattern as Design 2's retrieve-then-rerank and Design 4's candidate-then-rank.</p>
+                <p><strong>Streaming-safe output filtering:</strong> because output streams token by token (Design 1), the filter cannot wait for the complete response before flagging harmful content &mdash; it must operate on partial, possibly-incomplete text, which is inherently harder than classifying a complete document; this design buffers a small trailing window of recent tokens (rather than filtering strictly token-by-token) to give the classifier enough context to make a reasonable call, accepting a few hundred milliseconds of detection lag as the cost of streaming.</p>
+                <p><strong>Human escalation for ambiguous cases:</strong> automated filters cannot resolve every edge case reliably, so borderline-scored content is queued for human review rather than being either auto-blocked (risking false-positive user friction) or auto-allowed (risking real harm); the response itself proceeds (or is held, depending on policy tier and confidence) while the escalation happens asynchronously, and review outcomes feed back into retraining the automated classifiers.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Per-chunk filter latency accumulating across a long stream</td><td>17,600 checks/sec at scale requires each check to be very cheap</td><td>Lightweight classifier for the common case; escalate rarely, not by default</td></tr>
+                        <tr><td>Human review queue backlog during a spike in flagged content</td><td>Review capacity is human-limited and doesn't autoscale like compute</td><td>Tiered auto-decisions by confidence score; only the lowest-confidence band needs a human</td></tr>
+                        <tr><td>False positives blocking benign content</td><td>Aggressive filtering thresholds trade safety recall for precision, frustrating users</td><td>Tune thresholds per product surface; track false-positive rate as a first-class metric, not just catch-rate</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Strict pre-send blocking vs. streaming-with-async-review:</strong> chosen streaming-with-async-review for most content, since holding every response for review would make the product unusable, reserving strict pre-send blocking for the highest-risk policy tier only.</li>
+                    <li><strong>Aggressive filtering (higher recall, more false positives) vs. permissive filtering (higher precision, more risk):</strong> tuned per product surface rather than globally, since the right point on this curve is a product/policy decision, not a purely technical one.</li>
+                    <li><strong>Token-by-token filtering vs. small-window buffering:</strong> chosen small-window buffering to give the classifier usable context, accepting a small detection-lag cost.</li>
+                </ul>
+
+                <h3>Design 10: Fine-Tuning Platform (LoRA-as-a-Service)</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> customers upload a training dataset and receive a fine-tuned model adapter (LoRA, Chapter 2, Q281) they can then use for inference; support many concurrent, isolated fine-tuning jobs. <strong>Non-functional:</strong> fine-tuning jobs must not interfere with each other (isolation); serving many customers' fine-tuned adapters must not require one dedicated GPU deployment per adapter (that would be prohibitively expensive); training job queueing and fair scheduling across customers.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Base model: 7B params, fp16 (~14 GB). LoRA adapter (rank 16, applied to attention projections):
+  adapter_params ≈ a few million (typically &lt;1% of base model params)
+  adapter_size_on_disk ≈ 10-50 MB per adapter (vs. 14 GB for a full fine-tune copy)
+
+If 10,000 customers each have their own LoRA adapter:
+  storage: 10,000 × 30 MB avg ≈ 300 GB total (vs. 140 TB if each required a full model copy)
+
+Serving: many adapters can share ONE base model in GPU memory, swapping only the small
+LoRA weights per request -&gt; a single GPU can serve requests for many different customers'
+adapters without reloading the 14 GB base model each time
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+Training path:
+┌──────────┐  ┌───────────────┐  ┌────────────────────┐  ┌─────────────────┐
+│ Customer  │─►│ Job Scheduler  │─►│ Training Worker Pool │─►│ Adapter Registry  │
+│ Dataset   │  │ (priority queue,│  │ (isolated per-job    │  │ (versioned LoRA   │
+└──────────┘  │  fair share)   │  │  containers)         │  │  weight storage)  │
+               └───────────────┘  └────────────────────┘  └─────────────────┘
+
+Serving path:
+┌────────┐  ┌─────────────┐  ┌──────────────────────────────┐
+│ Client │─►│ API Gateway  │─►│ Multi-Adapter Serving Layer     │
+└────────┘  │ (adapter ID) │  │ (shared base model + dynamic     │
+             └─────────────┘  │  LoRA weight swapping per request)│
+                                └──────────────────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Why LoRA instead of full fine-tuning:</strong> full fine-tuning would produce a complete 14 GB model copy per customer, making both storage (140 TB at 10,000 customers) and serving (needing a way to route each customer to their own full model deployment) impractical at this scale; LoRA (Chapter 2, Q281) freezes the base model and trains only small low-rank adapter matrices, cutting both storage and the marginal cost of adding a new customer by roughly two orders of magnitude.</p>
+                <p><strong>Serving many adapters efficiently:</strong> the multi-adapter serving layer keeps one copy of the base model resident in GPU memory and dynamically loads/applies the requested customer's small LoRA weights per request (a technique sometimes called multi-LoRA serving); because adapter weights are tiny relative to the base model, many customers can be served from a shared GPU pool without each needing dedicated capacity, directly analogous to Design 3's shared serving pools but at finer granularity.</p>
+                <p><strong>Training job isolation and fair scheduling:</strong> each fine-tuning job runs in an isolated container/process with its own resource limits, so one customer's misconfigured job (e.g., a runaway data loader) cannot degrade another's training run; a priority queue with fair-share scheduling (similar to Design 5's agent-platform fairness policy) ensures no single high-volume customer monopolizes the training worker pool.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Adapter-swapping latency in the multi-adapter serving layer</td><td>Loading a new customer's LoRA weights per request adds overhead vs. a static single-model deployment</td><td>Cache recently-used adapters in GPU memory; batch requests for the same adapter together when possible</td></tr>
+                        <tr><td>Training worker pool contention during demand spikes</td><td>Fine-tuning jobs are long-running (minutes to hours), unlike quick inference requests</td><td>Autoscale training workers; queue with visible position/ETA rather than silent delay</td></tr>
+                        <tr><td>Quality variance across customer datasets</td><td>A small or noisy customer dataset can produce a poor-quality adapter, reflecting badly on the platform</td><td>Automated data-quality checks pre-training; minimum dataset size/quality guidance</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>LoRA (parameter-efficient) vs. full fine-tuning:</strong> chosen LoRA for the storage and serving-cost benefits, accepting that LoRA slightly underperforms full fine-tuning on some tasks requiring larger representational changes.</li>
+                    <li><strong>Shared multi-adapter serving vs. dedicated deployment per customer:</strong> chosen shared serving for cost efficiency, at the cost of adapter-swap latency and the engineering complexity of the multi-adapter serving layer.</li>
+                    <li><strong>Strict per-job resource isolation vs. looser shared training infrastructure:</strong> chosen strict isolation, since training-job interference would be a severe and hard-to-debug reliability problem.</li>
+                </ul>
+
+                <h3>Design 11: Prompt / Experiment Management Platform</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> version-control prompts and model configurations like code; run A/B tests comparing prompt/model variants against real traffic; support instant rollback to a previous prompt version if a regression is detected. <strong>Non-functional:</strong> prompt changes must be deployable without a full application redeploy (decoupled from application code release cycles); A/B test results must reach statistical significance in a reasonable time given real traffic volume; every production LLM call must be traceable back to the exact prompt version that produced it.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume Design 1's ~1,850 avg QPS chat traffic, running an A/B test on 10% of traffic
+  experiment_QPS ≈ 1,850 × 0.10 ≈ 185 QPS
+  daily_experiment_samples ≈ 185 × 86,400 ≈ 16,000,000/day
+
+For detecting a 2% absolute change in a binary outcome (e.g., thumbs-up rate) at
+95% confidence, 80% power, roughly (using a standard two-proportion sample-size formula):
+  n_per_arm ≈ 16 × p(1-p) / (effect_size)²  (rule-of-thumb approximation)
+  with p ≈ 0.5, effect_size = 0.02: n_per_arm ≈ 16 × 0.25 / 0.0004 ≈ 10,000 samples/arm
+  -&gt; at 16M samples/day split across arms, statistical significance reachable within minutes,
+     NOT the bottleneck; the real bottleneck is usually the review/rollout process, not data volume
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌──────────────┐  ┌────────────────────┐  ┌─────────────────────┐
+│ Prompt/Config │─►│ Version Control &amp;    │─►│ Experiment Assignment │
+│ Repository     │  │ Approval Workflow     │  │ Service (traffic split │
+│ (versioned,    │  │ (review before        │  │  by user hash bucket) │
+│  diffable)     │  │  production traffic)  │  └──────────┬───────────┘
+└──────────────┘  └────────────────────┘                 │
+                                                             ▼
+                                                  ┌─────────────────────┐
+                                                  │ LLM Serving Layer     │──► logs prompt_version_id
+                                                  │ (Design 1/3, resolves │      with every response
+                                                  │  version -&gt; actual    │
+                                                  │  prompt at request    │
+                                                  │  time)                │
+                                                  └──────────┬───────────┘
+                                                             ▼
+                                                  ┌─────────────────────┐
+                                                  │ Metrics/Results Store │─► Dashboard + auto-rollback
+                                                  └─────────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Decoupling prompt changes from application deploys:</strong> if prompts are hardcoded in application code, changing one requires a full build-test-deploy cycle, far too slow for rapid iteration; this design stores prompts and model configs as versioned, independently deployable artifacts, resolved at request time by the LLM Serving Layer &mdash; a prompt change becomes a configuration update, not a code deploy, cutting iteration time from hours/days to minutes while still going through a review workflow before hitting production traffic.</p>
+                <p><strong>Traffic splitting and consistent assignment:</strong> a user should see a consistent variant across their session (not a different prompt version on every message, which would confound both the user experience and the experiment's results), so the Experiment Assignment Service deterministically buckets users by a hash of their user ID, ensuring the same user always lands in the same arm for the duration of an experiment.</p>
+                <p><strong>Full traceability and instant rollback:</strong> every LLM response is logged with the exact prompt_version_id that produced it (not just "prompt v3" as a loose label, but an immutable content hash), so a regression discovered hours or days later can be traced to the exact prompt text responsible; rollback is simply reassigning traffic away from the bad version in the Experiment Assignment Service, taking effect within seconds, without any application redeploy.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Review/approval workflow latency, not data volume</td><td>As the Estimation step shows, statistical power is reached quickly at this traffic; human review is the actual bottleneck</td><td>Tiered approval (low-risk prompt tweaks need less review than major changes); staged rollout (1% &rarr; 10% &rarr; 100%)</td></tr>
+                        <tr><td>Metrics store write volume at 16M+ samples/day</td><td>Every experiment-tagged request generates a metrics event</td><td>Asynchronous, buffered metric ingestion; pre-aggregate common views rather than querying raw events live</td></tr>
+                        <tr><td>Confounded results from overlapping experiments</td><td>Running multiple simultaneous A/B tests on overlapping user segments can interact</td><td>Experiment isolation/orthogonality checks; layered experimentation frameworks that manage overlap deliberately</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Fast, low-friction prompt deploys vs. mandatory review gates:</strong> chosen a tiered approach &mdash; low-risk changes deploy fast, higher-risk changes require review &mdash; rather than uniformly fast or uniformly gated.</li>
+                    <li><strong>Real-time metrics dashboards vs. pre-aggregated, slightly-delayed views:</strong> chosen pre-aggregation for the common case, since true real-time aggregation over 16M+ daily events at query time is unnecessarily expensive for a dashboard that's checked periodically, not continuously.</li>
+                    <li><strong>Immutable content-hash versioning vs. simple incrementing version numbers:</strong> chosen content-hash versioning for unambiguous traceability, even though version numbers are more human-readable.</li>
+                </ul>
+
+                <h3>Design 12: LLM-Powered Customer Support Agent</h3>
+
+                <h4>Requirements</h4>
+                <p><strong>Functional:</strong> answer customer questions grounded in company documentation and account data (RAG, Design 2); take real actions via tools (check order status, issue a refund within policy limits, Chapter 2, Q328); escalate to a human agent when confidence is low or the customer requests one. <strong>Non-functional:</strong> answers must be grounded and citable (no fabricated policy claims); actions with financial impact (refunds) need guardrails preventing abuse; p95 response latency under 5 seconds; seamless handoff to a human agent with full context, not a cold restart.</p>
+
+                <h4>Estimation</h4>
+                <div class="math">
+Assume 500,000 support conversations/day, average 4 agent turns/conversation
+  daily_LLM_calls (reasoning + generation) ≈ 500,000 × 4 × 1.5 (tool-call overhead) ≈ 3,000,000/day
+  avg_QPS ≈ 3,000,000 / 86,400 ≈ 35 QPS (modest compared to Design 1's consumer chat scale)
+
+Escalation rate: assume 15% of conversations escalate to a human
+  daily_escalations ≈ 500,000 × 0.15 = 75,000/day
+  -&gt; human agent capacity must be planned around this number, not total conversation volume
+
+Refund tool guardrail: cap autonomous refunds at, e.g., $50 and 1 per customer per 30 days
+  -&gt; bounds worst-case abuse exposure independent of how well the LLM "understands" policy
+                </div>
+
+                <h4>Architecture</h4>
+                <div class="ascii-diagram">
+┌────────┐  ┌──────────────┐  ┌────────────────────┐  ┌─────────────────────┐
+│ Customer│─►│ Support Chat  │─►│ Support Agent        │─►│ RAG over Docs         │
+│ Message │  │ Interface     │  │ Orchestrator          │  │ (Design 2, company    │
+└────────┘  └──────────────┘  │ (ReAct loop, Ch.2      │  │  policy/KB grounding) │
+                                │  Q327)                 │  └─────────────────────┘
+                                └──────────┬─────────────┘
+                     ┌────────────────────┼────────────────────┐
+                     ▼                     ▼                    ▼
+            ┌─────────────────┐  ┌──────────────────┐  ┌──────────────────┐
+            │ Account/Order     │  │ Bounded Action      │  │ Escalation &amp;       │
+            │ Data Tools        │  │ Tools (refund cap,  │  │ Human Handoff       │
+            │ (read-only lookup)│  │  human-approval gate)│  │ (full context xfer) │
+            └─────────────────┘  └──────────────────┘  └──────────────────┘
+                </div>
+
+                <h4>Deep Dives</h4>
+                <p><strong>Grounding answers to prevent policy hallucination:</strong> a support agent inventing a return-policy detail is a direct business and trust liability, so every policy claim in a response must be traceable to a retrieved document chunk (Design 2's RAG pipeline, with citation as in Chapter 2, Q318) rather than generated from the model's parametric knowledge alone &mdash; the orchestrator's system prompt explicitly instructs the model to answer only from retrieved context for policy questions, and a groundedness check (similar to Design 6's evaluation axis) can flag ungrounded claims for review.</p>
+                <p><strong>Bounded, auditable action tools:</strong> a refund tool is not simply exposed to the model to call freely; it enforces hard limits (Chapter 2, Q334's runaway-guard pattern, applied to financial risk specifically) &mdash; a maximum dollar amount, a frequency cap per customer, and for anything above the autonomous threshold, a mandatory human-approval gate before the action executes, regardless of how confident the model's reasoning appears.</p>
+                <p><strong>Context-preserving human handoff:</strong> when a conversation escalates, the human agent must receive the full conversation history, the customer's account context, and a summary of what the AI agent already attempted and why it escalated &mdash; not a cold transfer that forces the customer to repeat themselves; this requires the orchestrator to generate a structured handoff summary (itself an LLM call) as part of the escalation flow, logged alongside the raw transcript for the human agent's tooling to display.</p>
+
+                <h4>Bottlenecks</h4>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Bottleneck</th><th scope="col">Why It Happens</th><th scope="col">Mitigation</th></tr></thead>
+                    <tbody>
+                        <tr><td>Human agent capacity during escalation spikes</td><td>75,000 daily escalations is a hard floor on required human staffing, independent of LLM improvements</td><td>Route escalations by priority/complexity; improve grounding/tool coverage to reduce escalation rate over time</td></tr>
+                        <tr><td>RAG retrieval quality on ambiguous or multi-part questions</td><td>Support questions often combine several sub-questions the retriever must handle jointly (Chapter 2, Q317)</td><td>Query decomposition into sub-questions before retrieval; multi-hop retrieval where needed</td></tr>
+                        <tr><td>Action-tool guardrail rigidity causing legitimate-case friction</td><td>Hard caps that prevent abuse also block some genuinely valid edge-case requests</td><td>Human-approval fast path for above-cap requests, rather than a hard block with no recourse</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h4>Trade-offs</h4>
+                <ul>
+                    <li><strong>Autonomous action-taking vs. human-approval-gated actions:</strong> chosen a hybrid &mdash; bounded autonomy below a risk threshold, mandatory human gate above it &mdash; rather than fully autonomous or fully human-gated.</li>
+                    <li><strong>Strict RAG-only grounding vs. allowing the model's general knowledge for non-policy questions:</strong> chosen strict grounding specifically for policy/account claims, while allowing general conversational latitude elsewhere, since the liability profile differs sharply between those two categories.</li>
+                    <li><strong>Investing in escalation-rate reduction vs. simply scaling human support capacity:</strong> chosen to invest in both, since human capacity has a floor (Bottlenecks) that pure AI improvement cannot fully eliminate, at least not without an unacceptable trust/risk trade-off.</li>
+                </ul>
+
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The City Planner Analogy</h3>
+                <p>A system designer is like a city planner, not an architect of a single building: the planner doesn't design every building's interior, but decides where roads (data flow) go, how utilities (shared infrastructure like Design 3's serving layer) are provisioned to serve every district, and where the city will hit capacity limits first as population (load) grows. The Estimation step is the census data a real planner would insist on before drawing anything.</p>
+
+                <h3>2. The Funnel Analogy</h3>
+                <p>Nearly every design in this chapter contains the same funnel shape: a cheap, broad first pass over a huge candidate set, narrowing to a small set an expensive, precise second pass can afford to examine closely. RAG's retrieve-then-rerank (Design 2), recommendation's candidate-then-rank (Design 4), and moderation's fast-filter-then-escalate (Design 9) are the same funnel wearing different clothes &mdash; recognizing it is a shortcut to designing the next one.</p>
+
+                <div class="ascii-diagram">
+City planning:                        The recurring funnel:
+┌─────────────────┐                   10,000,000 candidates
+│ roads = data flow │                        │
+│ utilities = shared │                       ▼ cheap, broad pass
+│  infra (Design 3)  │                   ~500 candidates
+│ capacity limits =  │                        │
+│  Bottlenecks section│                       ▼ expensive, precise pass
+└─────────────────┘                       ~10-20 final results
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Reusable Capacity Estimator</h3>
+                <p>A small tool implementing this chapter's Mathematics section formulas, so the same estimation logic used across all twelve designs can be reused and adjusted for a new design in an interview.</p>
+                <pre><code># Part 14, Chapter 4 - Capacity Estimator
+# Implements the QPS/storage/GPU-count formulas used throughout this
+# chapter's Estimation sections, as a reusable calculator.
+
+from dataclasses import dataclass
+
+@dataclass
+class TrafficEstimate:
+    daily_active_users: int
+    requests_per_user_per_day: float
+    peak_factor: float = 4.0   # typical consumer-app peak-to-average ratio
+
+    @property
+    def daily_requests(self) -&gt; float:
+        return self.daily_active_users * self.requests_per_user_per_day
+
+    @property
+    def avg_qps(self) -&gt; float:
+        return self.daily_requests / 86_400
+
+    @property
+    def peak_qps(self) -&gt; float:
+        return self.avg_qps * self.peak_factor
+
+
+def estimate_gpu_count(peak_qps: float, avg_tokens_per_request: int, tokens_per_sec_per_gpu: int) -&gt; float:
+    """Chapter 4's core GPU-sizing formula, from the Mathematics section."""
+    tokens_per_sec_needed = peak_qps * avg_tokens_per_request
+    return tokens_per_sec_needed / tokens_per_sec_per_gpu
+
+
+def estimate_storage_bytes(records_per_day: float, bytes_per_record: int, retention_days: int) -&gt; float:
+    return records_per_day * bytes_per_record * retention_days
+
+
+def estimate_kv_cache_bytes_per_token(num_layers: int, num_heads: int, head_dim: int, bytes_per_value: int = 2) -&gt; int:
+    """2x for storing both K and V, per Chapter 2, Q261 / Chapter 3, Example 2."""
+    return 2 * num_layers * num_heads * head_dim * bytes_per_value
+
+
+if __name__ == "__main__":
+    # Reproduces this chapter's Mathematics section worked example.
+    traffic = TrafficEstimate(daily_active_users=2_000_000, requests_per_user_per_day=5)
+    print(f"avg QPS: {traffic.avg_qps:.1f}")
+    print(f"peak QPS: {traffic.peak_qps:.1f}")
+
+    gpus = estimate_gpu_count(traffic.peak_qps, avg_tokens_per_request=750, tokens_per_sec_per_gpu=3000)
+    print(f"estimated GPUs needed at peak: {gpus:.0f}")
+
+    # Reproduces Chapter 3, Example 2's KV cache calculation.
+    kv_bytes_per_token = estimate_kv_cache_bytes_per_token(num_layers=32, num_heads=32, head_dim=128)
+    print(f"KV cache bytes/token: {kv_bytes_per_token:,} (~{kv_bytes_per_token / 1_000_000:.2f} MB/token)")
+
+    storage = estimate_storage_bytes(records_per_day=160_000_000, bytes_per_record=3_000, retention_days=365)
+    print(f"annual conversation storage: {storage / 1e15:.1f} PB")
+</code></pre>
+
+                <h3>A Scatter-Gather Latency Simulator</h3>
+                <p>Simulates Design 8's sharded query fan-out, illustrating why tail latency in a scatter-gather system is bounded by the slowest shard, not the average shard.</p>
+                <pre><code># Part 14, Chapter 4 - Scatter-Gather Latency Simulator
+# Demonstrates why a sharded query's overall latency is governed by the
+# SLOWEST shard's response time, not the average - the core reasoning
+# behind Design 8's tail-latency bottleneck.
+
+import random
+
+def simulate_shard_latencies(num_shards: int, mean_ms: float, std_ms: float, seed: int = 0) -&gt; list:
+    rng = random.Random(seed)
+    return [max(0.1, rng.gauss(mean_ms, std_ms)) for _ in range(num_shards)]
+
+def scatter_gather_latency(shard_latencies: list) -&gt; float:
+    """The query only completes once EVERY shard has responded."""
+    return max(shard_latencies)
+
+def simulate_many_queries(num_queries: int, num_shards: int, mean_ms: float, std_ms: float) -&gt; list:
+    overall_latencies = []
+    for q in range(num_queries):
+        latencies = simulate_shard_latencies(num_shards, mean_ms, std_ms, seed=q)
+        overall_latencies.append(scatter_gather_latency(latencies))
+    return overall_latencies
+
+if __name__ == "__main__":
+    per_shard_mean, per_shard_std = 10.0, 3.0   # each shard: ~10ms average, some variance
+    for num_shards in [1, 7, 14, 50]:
+        overall = simulate_many_queries(num_queries=500, num_shards=num_shards,
+                                          mean_ms=per_shard_mean, std_ms=per_shard_std)
+        overall.sort()
+        p50 = overall[len(overall) // 2]
+        p99 = overall[int(len(overall) * 0.99)]
+        print(f"{num_shards:&gt;3} shards: p50={p50:.1f}ms  p99={p99:.1f}ms "
+              f"(per-shard mean was {per_shard_mean}ms)")
+    # More shards -&gt; higher chance ONE of them is slow -&gt; p99 grows with shard count,
+    # even though each individual shard's latency distribution never changed.
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>How many full system designs does this chapter walk through?
+                        <ol type="a"><li>8</li><li>10</li><li>12</li><li>15</li></ol>
+                    </li>
+                    <li>In this chapter's six-part structure, which step should come immediately before Architecture?
+                        <ol type="a"><li>Bottlenecks</li><li>Trade-offs</li><li>Estimation</li><li>Deep Dives</li></ol>
+                    </li>
+                    <li>For an LLM serving platform (Design 3), what is typically the dominant capacity constraint?
+                        <ol type="a"><li>Network bandwidth</li><li>Database storage</li><li>KV cache memory</li><li>DNS lookup latency</li></ol>
+                    </li>
+                    <li>In Design 8's scatter-gather vector search, overall query latency is bounded by:
+                        <ol type="a"><li>The average shard latency</li><li>The fastest shard's latency</li><li>The slowest shard's latency</li><li>The number of shards only</li></ol>
+                    </li>
+                    <li>What problem does a feature store's "point-in-time correctness" (Design 7) specifically prevent?
+                        <ol type="a"><li>Slow queries</li><li>Data leakage from future values into training data</li><li>Running out of disk space</li><li>Network partitions</li></ol>
+                    </li>
+                    <li>Why does Design 10 use LoRA instead of full fine-tuning per customer?
+                        <ol type="a"><li>LoRA is always more accurate</li><li>It dramatically reduces storage and serving cost per customer</li><li>Full fine-tuning is not technically possible</li><li>LoRA requires no training data</li></ol>
+                    </li>
+                    <li>In Design 9's content moderation system, why is a multi-stage (cheap-then-expensive) filter used?
+                        <ol type="a"><li>To reduce code complexity</li><li>A single heavyweight classifier can't sustain the required per-chunk throughput</li><li>Because regex alone is sufficient</li><li>To avoid needing a human review queue</li></ol>
+                    </li>
+                    <li>What is the recurring "funnel" pattern identified in this chapter's Analogies section?
+                        <ol type="a"><li>Always using more GPUs</li><li>A cheap broad pass narrowing candidates for an expensive precise pass</li><li>Sorting all data before every query</li><li>Storing everything in a single database</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(c), 2(c), 3(c), 4(c), 5(b), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend this chapter's <code>TrafficEstimate</code> class with a method that also estimates conversation-history storage growth per year, matching Design 1's Estimation math.</li>
+                    <li>Modify the scatter-gather simulator to model a timeout: if a shard exceeds a threshold, exclude it and mark the result as "partial" rather than waiting indefinitely.</li>
+                    <li>Write a small script that, given Design 3's assumptions (weights size, VRAM, tokens/GPU), computes the maximum concurrent requests per GPU for a range of average context lengths.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Pick one design from this chapter and rewrite its Estimation section with your own assumed scale (e.g., 100x smaller or larger), and work out how the Architecture would change as a result.</li>
+                    <li>Design a thirteenth system not covered here (e.g., "design a code-generation copilot" or "design an LLM-based fraud detection pipeline") using this chapter's exact six-part template.</li>
+                    <li>For any two designs in this chapter that share a component (e.g., Design 2's RAG pipeline and Design 12's support agent both use retrieval), diagram how you would actually share that component as one internal service rather than building it twice.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Walk through how you would estimate GPU count for a new LLM product, from daily active users down to a final number.</li>
+                    <li>Why does KV cache memory, rather than raw model FLOPs, dominate capacity planning for LLM serving at scale?</li>
+                    <li>Explain the recall/latency/memory trade-off in a large-scale vector search index, and how you'd tune it for two different use cases with different latency budgets.</li>
+                    <li>What is training/serving skew in a feature store, and what specific design choice prevents it structurally rather than just catching it in testing?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your LLM serving platform's p99 latency has degraded over the past month even though average latency looks stable. What would you investigate first, and why?</li>
+                    <li>A RAG system's retrieval quality has degraded after a corpus update. Walk through how you'd isolate whether the problem is in chunking, embedding, indexing, or reranking.</li>
+                    <li>A multi-tenant agent platform customer reports an unexpectedly high bill. How would you design the system to make that investigation fast, and how would you prevent recurrence?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a system that combines Design 2 (RAG) and Design 5 (multi-tenant agents) into a single platform where each tenant's agent can only retrieve from that tenant's own document corpus.</li>
+                    <li>How would you redesign Design 4 (recommendation system) if the latency budget dropped from 100ms to 20ms &mdash; what would you have to cut or restructure?</li>
+                    <li>Design the on-call/incident-response process for Design 3's LLM serving platform: what dashboards, alerts, and runbooks would you need for the bottlenecks identified in that design?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Jumping straight to architecture without estimation</td><td>Produces a design sized to nothing in particular, unable to justify any specific component choice</td><td>Always convert requirements into concrete numbers first (QPS, storage, GPU count)</td></tr>
+                        <tr><td>Treating all designs as if compute is the only scarce resource</td><td>Ignores that human review capacity, data quality, and cost attribution are real constraints too (Designs 6, 9, 10)</td><td>Identify each design's actual "hurts most" number, which isn't always GPUs</td></tr>
+                        <tr><td>Ignoring the unglamorous plumbing (auth, storage, rate limiting)</td><td>Over-focusing on the exciting LLM-specific parts while the interviewer also expects the basics</td><td>Budget time for both; a design missing auth/rate-limiting reads as incomplete</td></tr>
+                        <tr><td>Presenting one architecture with no trade-offs discussed</td><td>Signals the candidate doesn't know what alternative was rejected or why</td><td>Always name at least one real alternative you considered and rejected, and why</td></tr>
+                        <tr><td>Confusing average latency with tail (p99) latency</td><td>A system can look healthy on average while failing a meaningful fraction of users</td><td>Reason about p99, especially in scatter-gather or multi-stage systems (Design 8)</td></tr>
+                        <tr><td>Assuming more replicas/shards always improves latency</td><td>More shards in scatter-gather can worsen tail latency (this chapter's Code section simulator)</td><td>Model the actual effect of scaling out on tail latency, not just throughput</td></tr>
+                        <tr><td>Designing LLM-specific components identically to classic web systems</td><td>Misses that GPU memory (not just compute or storage) is often the true bottleneck</td><td>Explicitly reason about KV cache memory, model loading time, and batching for any LLM-serving component</td></tr>
+                        <tr><td>Skipping numbers in the Trade-offs discussion</td><td>Vague trade-off language ("it depends") without grounding in the estimated scale is unconvincing</td><td>Tie every trade-off back to a number from the Estimation step where possible</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│              SYSTEM DESIGN CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────┤
+│  12 designs: ChatGPT, RAG@10M, LLM serving, recommend,     │
+│  multi-tenant agents, eval pipeline, feature store,        │
+│  vector search, moderation, fine-tuning, prompt mgmt,      │
+│  support agent                                              │
+│  Structure: Requirements -&gt; Estimation -&gt; Architecture -&gt;   │
+│             Deep Dives -&gt; Bottlenecks -&gt; Trade-offs          │
+│  LLM systems: GPU/KV-cache memory usually beats DB I/O      │
+│               as the primary bottleneck                     │
+│  Recurring pattern: cheap-broad-pass -&gt; expensive-narrow-pass│
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Capacity Numbers to Remember</h3>
+                <div class="ascii-diagram">
+QPS = DAU * requests/user/day / 86,400          peak_QPS ≈ avg_QPS * 2-5x
+KV cache: ~1 MB/token for a 7B-class model (32 layers, 32 heads, 128 head_dim, fp16)
+7B model weights: ~14 GB fp16                    80 GB GPU: ~60 GB usable for KV cache
+Vector search @ 1B vectors: ~500GB-1TB index (with product quantization)
+                </div>
+
+                <h3>Interview-Day Checklist</h3>
+                <ol>
+                    <li>Clarify functional AND non-functional requirements before writing anything</li>
+                    <li>Do back-of-envelope estimation before drawing the architecture</li>
+                    <li>Identify the one number that will dominate the design ("hurts most")</li>
+                    <li>Draw only the components your numbers actually justify</li>
+                    <li>Go deep on 2-3 hard sub-problems rather than shallow on everything</li>
+                    <li>State where the design breaks first as load grows, with a number</li>
+                    <li>Name at least one real alternative you rejected, and why</li>
+                    <li>Don't forget the unglamorous plumbing: auth, rate limiting, monitoring</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Coding Questions</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part15/chapter1.html" class="next">Next: Part 15 - 12 Month Learning Plan &raquo;</a>
+            </div>
+
+        </main>
+    </div>
+</body>
+</html>

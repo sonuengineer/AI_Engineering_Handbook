@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 9: Security &amp; Compliance - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 16: Forward Deploy Engineer</h3>
                 <ul>
@@ -401,7 +404,7 @@ PATTERNS = {
 }
 
 
-def detect_pii(text: str) -> dict:
+def detect_pii(text: str) -&gt; dict:
     """Return detected PII per category."""
     found = {}
     for name, pattern in PATTERNS.items():
@@ -411,7 +414,7 @@ def detect_pii(text: str) -> dict:
     return found
 
 
-def redact(text: str, placeholder="[REDACTED]") -> str:
+def redact(text: str, placeholder="[REDACTED]") -&gt; str:
     """Replace all PII with placeholder."""
     result = text
     for pattern in PATTERNS.values():
@@ -464,7 +467,7 @@ class Guardrails:
             re.compile(p, re.IGNORECASE) for p in SUSPICIOUS_PATTERNS
         ]
 
-    def check_input(self, text: str) -> tuple:
+    def check_input(self, text: str) -&gt; tuple:
         """Return (safe: bool, reason: str)."""
         for pat in self.patterns:
             if pat.search(text):
@@ -472,12 +475,12 @@ class Guardrails:
         return True, "ok"
 
     def validate_tool_call(self, tool_name: str,
-                           args: dict) -> tuple:
+                           args: dict) -&gt; tuple:
         """Validate tool calls against safety policy."""
         # Example policy: email tool restricted
         if tool_name == "send_email":
             recipients = args.get("to", "")
-            if "," in recipients and len(recipients) > 100:
+            if "," in recipients and len(recipients) &gt; 100:
                 return False, "too many recipients"
             if not args.get("approved", False):
                 return False, "human approval required"
@@ -518,7 +521,7 @@ ALLOWED_ACCESS = {
 
 
 def access_filter(user_role: str,
-                  allowed_tags: list = None) -> dict:
+                  allowed_tags: list = None) -&gt; dict:
     """Return metadata filter for retrieval."""
     if allowed_tags is None:
         allowed_tags = ALLOWED_ACCESS.get(user_role, ["public"])

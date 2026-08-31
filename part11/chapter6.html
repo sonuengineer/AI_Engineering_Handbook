@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 6: TensorRT-LLM - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 6: TensorRT-LLM</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html" class="active">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 6: TensorRT-LLM</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>vLLM (Chapter 5) runs a PyTorch model with custom CUDA kernels bolted on for the operations that matter most (attention). <strong>TensorRT-LLM</strong> takes a different, more aggressive approach: it <strong>compiles</strong> the entire model graph, ahead of time, into a specialized binary artifact called an <strong>engine</strong>, tuned for one exact combination of model, GPU architecture, precision, and shape configuration. Where vLLM interprets a general PyTorch model at runtime with some hand-optimized kernels swapped in, TensorRT-LLM performs whole-graph optimization once, offline, and then executes a fixed, pre-optimized plan at inference time.</p>
+
+                <p>This is the general distinction between <strong>eager execution</strong> (PyTorch's default: each operation runs as soon as it's called, interpreted, flexible, easy to debug) and <strong>graph compilation</strong> (the entire sequence of operations is captured as a graph first, then a compiler analyzes and transforms that whole graph before any of it runs). Compilation unlocks optimizations that are invisible at the level of any single operation but become possible when the compiler can see the entire computation at once — chiefly <strong>kernel fusion</strong> (combining multiple small GPU operations into one larger kernel launch, eliminating the overhead of launching each separately and avoiding writing intermediate results to memory only to immediately read them back) and precision- and shape-specific kernel selection (choosing, for each operation, the single fastest known GPU kernel implementation for that exact tensor shape, precision, and GPU architecture, rather than a generic implementation that works acceptably across many cases).</p>
+
+                <p>The cost of this approach is the "ahead-of-time" part: an <strong>engine build step</strong> must run before serving can begin, it is specific to one GPU architecture (an engine built for an A100 will not run on an H100 without rebuilding) and one configuration (changing the maximum batch size or maximum sequence length the engine supports can require a rebuild), and it can take anywhere from minutes to well over an hour for large models. TensorRT-LLM trades operational flexibility for peak raw throughput and lowest possible latency — and Engineering below is largely about when that trade is, and is not, worth making.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>vLLM optimizes <em>how requests are scheduled and how memory is managed</em> around a standard model execution. TensorRT-LLM optimizes <em>the model execution itself</em>, by compiling it into the fastest possible fixed binary plan for one exact hardware and configuration target. The two are not mutually exclusive — vLLM has since gained an experimental TensorRT-LLM backend, and production systems increasingly combine PagedAttention-style memory management with compiled execution.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Eager execution is like following a recipe one instruction at a time, re-reading each step fresh, deciding on the spot how to execute it, and putting down and picking up utensils between every single step even when the same utensil is needed three steps in a row. It is flexible — you can change the recipe mid-cooking, substitute ingredients, skip a step — but it pays a small overhead cost at every single step, and it never optimizes across steps because it never looks ahead.</p>
+
+                <p>Graph compilation is like a professional kitchen's <em>mise en place</em> and pre-planned execution: before service starts, a head chef studies the entire night's recipe, notices that three separate steps all use the same knife on the same cutting board back-to-back, and rewrites the plan to do them as one continuous motion instead of three separate pickups — that's kernel fusion. The chef also knows, from experience, exactly which pan size and heat setting is fastest for this exact dish on this exact stove — that's shape- and hardware-specific kernel selection. The cost: this planning happens once, before dinner service, takes real time, and the resulting plan only works for that exact menu, that exact stove, and that exact number of expected diners — change any of those and the chef has to re-plan.</p>
+
+                <div class="ascii-diagram">
+Eager execution (vLLM/PyTorch style):
+
+  op1 -&gt; [launch kernel, write result to memory]
+  op2 -&gt; [read from memory, launch kernel, write result]
+  op3 -&gt; [read from memory, launch kernel, write result]
+    3 kernel launches, 2 unnecessary memory round-trips
+
+Compiled/fused execution (TensorRT-LLM style):
+
+  [op1 + op2 + op3 FUSED] -&gt; [launch ONE kernel, write final result]
+    1 kernel launch, 0 unnecessary memory round-trips
+    (compiler saw all three ops together ahead of time and
+     rewrote them into a single optimized kernel)
+                </div>
+
+                <p>The intuition to carry into Engineering: compilation buys real speed precisely because it commits to a fixed plan ahead of time. Every axis of flexibility you give up (a new model architecture, a new GPU, a new max batch size, a new precision) is an axis the compiler needed fixed in order to produce that optimized plan — and giving any of it up later means paying the build cost again.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2016</td><td>NVIDIA releases <strong>TensorRT</strong>, a general deep learning inference optimizer and runtime for compiling and accelerating neural network graphs on NVIDIA GPUs</td></tr>
+                        <tr><td>2017&ndash;2020</td><td>TensorRT becomes standard for latency-critical CNN inference (vision, recommendation systems) in production, well before the LLM era</td></tr>
+                        <tr><td>2022</td><td>NVIDIA's FasterTransformer provides early, hand-optimized transformer inference kernels, a direct technical predecessor to TensorRT-LLM</td></tr>
+                        <tr><td>2023 (Sept)</td><td>NVIDIA releases <strong>TensorRT-LLM</strong>, unifying FasterTransformer's transformer-specific kernels with TensorRT's graph compilation and adding in-flight (continuous) batching support of its own</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>TensorRT-LLM becomes the backend of choice inside NVIDIA's Triton Inference Server for maximum-throughput LLM deployments on NVIDIA hardware</td></tr>
+                        <tr><td>2024</td><td>FP8 support matures on Hopper-generation GPUs, and TensorRT-LLM becomes one of the primary ways to realize FP8's throughput benefits in production</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>TensorRT-LLM adds broader model architecture coverage and simplified build tooling, narrowing (but not eliminating) the operational-complexity gap with vLLM</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>TensorRT's graph-compilation approach predates the transformer architecture itself by roughly a year — it was originally built to accelerate convolutional networks for computer vision. TensorRT-LLM is, in a real sense, that decade-old compiler technology retargeted at a completely different neural network shape once transformers became dominant.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The build pipeline</h3>
+                <p>Serving a model with TensorRT-LLM is a two-phase process, unlike vLLM's single "point it at a checkpoint and go" workflow:</p>
+                <ul>
+                    <li><strong>Phase 1: Engine build (offline, once per configuration).</strong> The model checkpoint is converted into TensorRT-LLM's intermediate representation, the target precision and quantization scheme are applied, the computation graph is optimized (kernel fusion, layer reordering, memory planning), and a specific, fastest-known kernel implementation is selected for every operation given the target GPU architecture and the configured shape ranges (min/max/optimal batch size and sequence length the engine must support). The output is a serialized <strong>engine</strong> file, plus a runtime config.</li>
+                    <li><strong>Phase 2: Serving (online, repeated per request).</strong> The pre-built engine is loaded and executed by TensorRT-LLM's runtime, which also implements in-flight batching (its own version of continuous batching) and paged KV cache management, conceptually similar to vLLM's approach but implemented independently within the compiled-engine model.</li>
+                </ul>
+
+                <h3>Kernel fusion, concretely</h3>
+                <p>A transformer layer's feed-forward block, for example, typically involves a linear projection, an activation function (e.g. SiLU or GELU), and another linear projection. Executed eagerly, this is at minimum three separate kernel launches with two intermediate tensors written to and read from GPU memory. A fused kernel computes all three as one GPU kernel, keeping intermediate values in fast on-chip registers/shared memory rather than round-tripping through slower global memory — for memory-bandwidth-bound operations (which most LLM inference operations are, especially at small batch sizes), this fusion alone can meaningfully reduce latency, independent of any change in the actual arithmetic being performed.</p>
+
+                <h3>Precision- and shape-specific kernel selection</h3>
+                <p>TensorRT-LLM's build process (borrowing from TensorRT's decade of general-purpose optimization work) can benchmark multiple candidate kernel implementations for a given operation against the target GPU and shape configuration, and select whichever measured fastest — a process sometimes called autotuning. This is invisible to a PyTorch eager user, who typically gets one reasonable, general-purpose kernel per operation type regardless of the exact shapes involved.</p>
+
+                <h3>When the build complexity is not worth it</h3>
+                <p>This is the honest trade-off this chapter exists to make explicit. TensorRT-LLM's build step is real operational cost, and it is not always repaid:</p>
+                <ul>
+                    <li><strong>Rapidly changing models.</strong> If your team swaps base models frequently (evaluating new open-weight releases weekly), rebuilding an engine for every candidate — potentially 30-90 minutes per build, per GPU architecture you need to support — is a heavy tax on iteration speed that vLLM's near-zero-setup workflow avoids entirely.</li>
+                    <li><strong>Small-scale or low-QPS deployments.</strong> The throughput and latency gains TensorRT-LLM offers over a well-tuned vLLM deployment are real but, at low request volume, often small in absolute terms — the operational cost of engine builds and per-GPU-architecture management may not be repaid by the marginal latency improvement.</li>
+                    <li><strong>Heterogeneous or evolving hardware fleets.</strong> An engine is tied to a specific GPU architecture (and often specific driver/CUDA versions); a fleet that mixes GPU generations, or that migrates hardware generations periodically, must maintain and rebuild multiple engines per model, multiplying the operational surface area.</li>
+                    <li><strong>Highly variable request shapes.</strong> An engine is built for a configured range of batch sizes and sequence lengths; workloads with unpredictable or very wide-ranging shapes may see less benefit than workloads with a stable, well-characterized shape distribution the engine can be tuned around.</li>
+                </ul>
+                <p>Conversely, TensorRT-LLM earns its complexity when: the model and hardware target are stable for a meaningful period, request volume is high enough that a percentage-point throughput gain translates into real infrastructure cost savings, and the workload's latency requirements are tight enough that kernel-level optimization matters (real-time voice, for instance, where every millisecond of inter-token latency is user-visible).</p>
+
+                <h3>In-flight batching and speculative decoding</h3>
+                <p>TensorRT-LLM implements its own version of continuous batching (Chapter 5's vLLM chapter covers the concept in depth) under the name <strong>in-flight batching</strong> — the scheduling semantics are the same (a request is admitted into the running batch at the next decoding iteration rather than waiting for the whole batch to finish), but the implementation is built directly into the compiled-engine runtime rather than around an eager PyTorch model. This means the memory management, paged KV cache, and batching scheduler are all part of the same compiled artifact, not a separate layer bolted on afterward.</p>
+                <p>TensorRT-LLM also supports <strong>speculative decoding</strong> as a first-class feature: a small, fast "draft" model proposes several candidate tokens ahead of the main model, and the large "target" model verifies them in a single forward pass, accepting the longest correct prefix and rejecting the rest. Because verification of several draft tokens can be done in roughly the same wall-clock time as generating one token normally (verification is compute-bound and highly parallel, unlike the memory-bandwidth-bound nature of single-token autoregressive decoding), a well-tuned draft model can meaningfully reduce end-to-end latency for exact, unchanged output — the target model's own distribution is what ultimately decides which tokens are accepted, so output quality is unaffected when implemented correctly. Compilation matters here specifically because the draft-and-verify step benefits from the same kernel-fusion and shape-specialization techniques the rest of this chapter describes, applied to two coordinated models instead of one.</p>
+
+                <h3>Choosing precision at build time</h3>
+                <p>Unlike vLLM, where precision can often be changed by passing a different flag at server startup, TensorRT-LLM's precision choice (FP16, FP8, INT8, INT4/AWQ, or a mixed scheme) is baked into the checkpoint conversion and engine build step from Engineering's build pipeline above. This means a precision change is not a runtime configuration change — it requires re-running the checkpoint conversion and the full build, with its own build-time cost from the break-even calculation in Mathematics. Teams that expect to experiment with precision should budget for this iteration cost explicitly, rather than assuming precision is a cheap dial to turn during evaluation.</p>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>An engine built with a maximum batch size of 32 will refuse (or silently degrade) requests that would require batch size 33 — the shape ranges configured at build time are hard constraints on the compiled plan, not soft defaults. Capacity planning must happen <em>before</em> the build, using the same VRAM and concurrency arithmetic from Chapter 4, because changing your mind afterward means rebuilding.</p>
+                </div>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Kernel launch overhead savings from fusion</h3>
+                <p>Each GPU kernel launch carries fixed overhead <code>t_launch</code> (typically low microseconds) independent of the work done, plus the actual compute/memory time <code>t_work</code>. For a chain of <code>n</code> small, memory-bandwidth-bound operations:</p>
+                <div class="math">
+Unfused total time ≈ n &times; (t_launch + t_work_i + t_memory_roundtrip_i)
+
+Fused total time   ≈ t_launch + Σ t_work_i        (memory round-trips
+                                                     eliminated between
+                                                     fused ops; only one
+                                                     launch overhead paid)
+
+Example: n=4 ops, t_launch=5μs, t_work=8μs each,
+         t_memory_roundtrip=6μs each (write+read intermediate)
+
+  unfused ≈ 4 &times; (5 + 8 + 6) = 4 &times; 19 = 76μs
+  fused   ≈ 5 + (4 &times; 8) = 5 + 32 = 37μs
+
+  speedup ≈ 76 / 37 ≈ 2.05x   for this fused sub-graph
+                </div>
+                <p>This per-fusion-group speedup compounds across an entire transformer with dozens of layers, each containing multiple fusible sub-graphs, which is why whole-model compilation tends to outperform kernel-by-kernel hand optimization even when the individual kernels involved are each already well-written.</p>
+
+                <h3>Amortizing build cost against serving volume</h3>
+                <p>The engine build is a fixed, one-time cost; the throughput gain is a recurring, per-request saving. Whether compilation is "worth it" is a straightforward break-even calculation:</p>
+                <div class="math">
+Let: T_build = engine build time (engineering time + compute cost)
+     ΔC_request = cost saved per request from higher throughput
+                  (fewer GPU-seconds needed per request served)
+     R = requests per unit time at this configuration
+
+break_even_time = T_build / (ΔC_request &times; R)
+
+Example: T_build = 2 GPU-hours (build cost, converted to $ via GPU price)
+         ΔC_request = $0.0004 saved per request (from ~15% throughput gain)
+         R = 50 requests/sec = 4,320,000 requests/day
+
+  daily savings = 4,320,000 &times; $0.0004 ≈ $1,728/day
+  break_even_time ≈ (2 GPU-hours &times; $3/hr) / $1,728/day
+                  ≈ $6 / $1,728/day
+                  ≈ a few minutes of production traffic
+
+Contrast a low-volume deployment: R = 0.5 req/s = 43,200 req/day
+  daily savings ≈ 43,200 &times; $0.0004 ≈ $17.28/day
+  break_even_time ≈ $6 / $17.28/day ≈ 8.3 hours
+
+  ...and every model swap or config change repeats this build cost -
+  at low volume with frequent model churn, the engineering time spent
+  managing builds can exceed the compute savings entirely.
+                </div>
+
+                <h3>Speculative decoding speedup</h3>
+                <p>For a draft model proposing <code>k</code> tokens per round and an average per-token acceptance probability <code>&alpha;</code> (the probability the target model agrees with a given draft token), the expected number of tokens accepted per round and the resulting speedup follow directly:</p>
+                <div class="math">
+E[tokens accepted per round] = (1 - &alpha;^(k+1)) / (1 - &alpha;)    for &alpha; &lt; 1
+
+  (this is the expected length of the longest correct prefix
+   across k draft tokens, plus the guaranteed target-model token)
+
+Example: k=4 draft tokens, &alpha;=0.7 (70% average acceptance)
+  E[tokens accepted] = (1 - 0.7^5) / (1 - 0.7)
+                     = (1 - 0.168) / 0.3
+                     = 0.832 / 0.3 ≈ 2.77 tokens per round
+
+If a round (one draft pass + one verification pass) costs roughly
+the same wall-clock time as ONE normal decoding step (a reasonable
+approximation when the draft model is much smaller than the target
+and verification is well-parallelized):
+  speedup ≈ E[tokens accepted per round] ≈ 2.77x
+
+Compare a WEAKER draft model, &alpha;=0.4:
+  E[tokens accepted] = (1 - 0.4^5) / (1 - 0.4)
+                     = (1 - 0.01024) / 0.6 ≈ 1.65 tokens per round
+  speedup ≈ 1.65x
+
+  This is why draft model QUALITY (acceptance rate), not just draft
+  model SPEED, determines whether speculative decoding is worth the
+  added system complexity - a fast but frequently-wrong draft model
+  can add overhead without much speedup.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Two-phase pipeline: build once, serve many times</h3>
+                <div class="ascii-diagram">
+Phase 1: BUILD (offline, once per model+GPU+shape config)
+┌───────────────┐   ┌────────────────┐   ┌──────────────────┐
+│ checkpoint     │──►│ graph optimizer │──►│ engine file        │
+│ (weights,      │   │  - kernel fusion │   │  (compiled,         │
+│  architecture) │   │  - kernel select │   │   architecture-     │
+│                │   │  - quantization  │   │   specific binary)  │
+└───────────────┘   └────────────────┘   └──────────────────┘
+     minutes                                     to serve:
+     to over                              must match the EXACT
+     an hour                              target GPU architecture
+
+Phase 2: SERVE (online, repeated, this is what's fast)
+┌──────────────────┐   ┌────────────────────┐   ┌──────────┐
+│ engine file        │──►│ TensorRT-LLM runtime │──►│ response  │
+│ + in-flight batching│  │  loads engine,        │   │  streams  │
+│ + paged KV cache    │  │  executes fixed plan   │   │  to client│
+└──────────────────┘   └────────────────────┘   └──────────┘
+                </div>
+
+                <h3>2. Fusion collapsing a feed-forward block</h3>
+                <div class="ascii-diagram">
+Unfused (3 kernel launches, 2 memory round-trips):
+
+  x ──► [linear1: kernel launch] ──► mem ──► [activation: kernel launch] ──► mem ──► [linear2: kernel launch] ──► y
+              write to global mem      read+write                  read+write
+
+Fused (1 kernel launch, 0 intermediate memory round-trips):
+
+  x ──► [linear1 + activation + linear2, ALL FUSED, one kernel] ──► y
+         intermediate values stay in fast on-chip registers/shared mem
+                </div>
+
+                <h3>3. Break-even decision map: when compilation pays off</h3>
+                <div class="ascii-diagram">
+                  stable model + hardware
+                          │
+              yes ────────┼──────── no
+               │                     │
+     high request volume    frequent model/hardware churn
+               │                     │
+        yes ───┼─── no        TensorRT-LLM build cost
+         │           │        rarely amortized -
+   TensorRT-LLM   marginal    prefer vLLM's near-zero
+   likely worth   gain, may   setup workflow
+   the build       not repay
+   complexity      complexity
+                </div>
+
+                <h3>4. Speculative decoding: draft, then verify in one pass</h3>
+                <div class="ascii-diagram">
+Normal autoregressive decoding (one token per forward pass):
+
+  [target model] -&gt; token1 -&gt; [target model] -&gt; token2 -&gt; [target model] -&gt; token3
+     (slow, memory-bandwidth-bound step, repeated once per token)
+
+Speculative decoding (draft cheaply, verify in bulk):
+
+  [draft model, FAST] -&gt; proposes: token1' token2' token3' token4'
+                                        │
+                                        ▼
+                          [target model, ONE forward pass]
+                          verifies all 4 draft tokens at once
+                                        │
+                                        ▼
+                    accept token1', token2'   (matched target's own choice)
+                    reject token3'             (target disagrees here)
+                    target supplies its OWN token3 instead, discard token4'
+
+  Net result this round: 3 tokens produced (2 accepted + 1 target-supplied)
+  for roughly the cost of ONE target-model forward pass, not three.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Throughput comparison at fixed hardware</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Engine</th><th scope="col">Setup effort</th><th scope="col">Relative throughput (illustrative)</th><th scope="col">Rebuild needed on model swap?</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Hugging Face eager generate()</td><td>Minimal</td><td>1.0x (baseline)</td><td>No</td></tr>
+                        <tr><td>vLLM</td><td>Low</td><td>~3-5x</td><td>No</td></tr>
+                        <tr><td>TensorRT-LLM (tuned engine)</td><td>High (build pipeline)</td><td>~4-8x</td><td>Yes, per architecture/config</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>These figures are illustrative and workload-dependent — the actual gap between vLLM and TensorRT-LLM narrows or widens substantially based on model architecture, precision, batch size distribution, and how well-tuned the vLLM deployment already is.</p>
+
+                <h3>Example 2: Engine build time by model size (illustrative)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Model size</th><th scope="col">Approx. build time</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>7B</td><td>10-20 minutes</td></tr>
+                        <tr><td>13B</td><td>20-40 minutes</td></tr>
+                        <tr><td>70B (tensor parallel across multiple GPUs)</td><td>45-90+ minutes</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 3: A shape-range mismatch failure</h3>
+                <p>An engine is built with <code>max_batch_size=16</code> and <code>max_input_len=4096</code>. A downstream product change starts sending 6144-token documents. The engine cannot serve these requests at all — not slowly, but not at all — because the compiled plan has no code path for that shape. The fix requires a full rebuild with a wider configured range, which itself may reduce peak performance within the originally-targeted, narrower range (wider shape ranges generally mean less aggressive specialization).</p>
+
+                <h3>Example 4: Speculative decoding speedup by domain</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Workload</th><th scope="col">Typical draft acceptance rate</th><th scope="col">Approx. speedup</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Code completion (predictable syntax)</td><td>~0.75-0.85</td><td>2.5-3.5x</td></tr>
+                        <tr><td>Open-ended creative writing</td><td>~0.35-0.50</td><td>1.4-1.8x</td></tr>
+                        <tr><td>Structured data extraction (fixed schema)</td><td>~0.80-0.90</td><td>3-4x</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Acceptance rate, and therefore speculative decoding's payoff, is highly domain-dependent: more predictable output distributions (code, structured formats) let a small draft model agree with the target model far more often than open-ended, highly creative generation does.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Custom tailoring vs. off-the-rack clothing</h3>
+                <p>vLLM's eager-with-optimized-kernels approach is well-made off-the-rack clothing: it fits well, is available immediately, and adapts easily if your measurements change next month. TensorRT-LLM is bespoke tailoring: a tailor takes exact measurements (the shape configuration), cuts and fits over hours or days (the build), and produces a garment that fits this exact body better than anything off-the-rack could — but if your measurements change significantly, you need a new fitting, not a quick alteration.</p>
+
+                <h3>2. A compiled engine as a factory assembly line, an eager model as a custom workshop</h3>
+                <p>A custom workshop (eager execution) can build any one-off item, retooling between each piece with full flexibility, at the cost of never being as fast per-unit as a dedicated line. A factory assembly line (a compiled engine) is retooled once, expensively, for one exact product, and then runs extremely fast per-unit for as long as that exact product is being made — retooling it for a different product is a real, deliberate project, not a quick adjustment.</p>
+
+                <h3>3. Engine builds as printing a book vs. writing a live blog post</h3>
+                <p>Compiling an engine is like typesetting and printing a hardcover book: significant upfront cost, but each printed copy is fast and cheap to produce, and the format is locked once printed. An eager model is a live blog post: instantly editable and always current, but every reader pays the cost of a fresh render.</p>
+
+                <h3>4. Speculative decoding as a junior associate drafting, a senior partner approving</h3>
+                <p>A law firm can move faster if a junior associate drafts several paragraphs of a contract quickly, and a senior partner then reads and approves (or strikes) them in one pass, rather than the senior partner writing every word themselves from scratch. The firm only saves time if the associate's drafts are usually good enough to approve largely as-is; an associate who is fast but frequently wrong creates more review work than they save, exactly as a low-acceptance-rate draft model does in speculative decoding.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Building a TensorRT-LLM engine (illustrative CLI workflow)</h3>
+                <p>Engine building is a multi-step, configuration-heavy process. This illustrates the shape of the workflow — real usage requires TensorRT-LLM's toolchain matched to your exact model architecture and version.</p>
+                <pre><code># build_engine.sh - convert a checkpoint into a compiled TensorRT-LLM
+# engine, tuned for one exact GPU architecture and shape range.
+set -euo pipefail
+
+MODEL_DIR="./llama-3-8b-hf"
+CHECKPOINT_DIR="./checkpoints/llama-3-8b-fp8"
+ENGINE_DIR="./engines/llama-3-8b-fp8-a100"
+
+# Step 1: convert the Hugging Face checkpoint into TensorRT-LLM's
+# internal checkpoint format, applying the target quantization here.
+python convert_checkpoint.py \
+    --model_dir "$MODEL_DIR" \
+    --output_dir "$CHECKPOINT_DIR" \
+    --dtype float16 \
+    --use_fp8 \
+    --tp_size 1
+
+# Step 2: compile the engine. Shape ranges below are HARD CONSTRAINTS
+# on what the compiled engine can serve at runtime - plan them using
+# the Chapter 4 VRAM budget arithmetic before running this step.
+trtllm-build \
+    --checkpoint_dir "$CHECKPOINT_DIR" \
+    --output_dir "$ENGINE_DIR" \
+    --gemm_plugin float16 \
+    --max_batch_size 32 \
+    --max_input_len 4096 \
+    --max_seq_len 8192 \
+    --use_paged_context_fmha enable \
+    --use_fp8_context_fmha enable
+
+echo "engine built at $ENGINE_DIR"
+echo "NOTE: this engine is specific to the GPU architecture it was"
+echo "built on/for, and to the shape ranges configured above."
+</code></pre>
+
+                <h3>2. Serving the compiled engine with Triton Inference Server</h3>
+                <pre><code># model_repository/llama3_8b/config.pbtxt - Triton model config
+# pointing at the TensorRT-LLM backend and the compiled engine dir.
+name: "llama3_8b"
+backend: "tensorrtllm"
+max_batch_size: 32
+
+parameters {
+  key: "gpt_model_type"
+  value: { string_value: "inflight_fused_batching" }
+}
+parameters {
+  key: "gpt_model_path"
+  value: { string_value: "/engines/llama-3-8b-fp8-a100" }
+}
+parameters {
+  key: "max_beam_width"
+  value: { string_value: "1" }
+}
+</code></pre>
+                <pre><code># client.py - sending a request to Triton's TensorRT-LLM backend
+# via its HTTP API.
+import requests
+
+url = "http://localhost:8000/v2/models/llama3_8b/generate"
+
+payload = {
+    "text_input": "Explain kernel fusion in one paragraph.",
+    "max_tokens": 200,
+    "temperature": 0.7,
+}
+
+resp = requests.post(url, json=payload, timeout=30)
+resp.raise_for_status()
+print(resp.json()["text_output"])
+</code></pre>
+
+                <h3>3. A build-vs-buy decision helper</h3>
+                <p>A small script that formalizes the break-even calculation from Mathematics, to make the "is this worth it" decision explicit and revisitable rather than a one-time gut call.</p>
+                <pre><code># compile_tradeoff.py - estimate whether compiling a TensorRT-LLM
+# engine is likely to pay for itself given expected traffic and
+# expected model/config churn.
+
+def break_even_days(
+    build_hours: float,
+    gpu_cost_per_hour: float,
+    throughput_gain_pct: float,      # e.g. 0.20 for a 20% gain
+    baseline_cost_per_request: float,
+    requests_per_day: float,
+) -&gt; float:
+    build_cost = build_hours * gpu_cost_per_hour
+    savings_per_request = baseline_cost_per_request * throughput_gain_pct
+    daily_savings = savings_per_request * requests_per_day
+    if daily_savings &lt;= 0:
+        return float("inf")
+    return build_cost / daily_savings
+
+
+def recommend(
+    build_hours: float,
+    gpu_cost_per_hour: float,
+    throughput_gain_pct: float,
+    baseline_cost_per_request: float,
+    requests_per_day: float,
+    expected_days_before_next_rebuild: float,
+) -&gt; str:
+    be_days = break_even_days(
+        build_hours, gpu_cost_per_hour, throughput_gain_pct,
+        baseline_cost_per_request, requests_per_day,
+    )
+    if be_days &lt; expected_days_before_next_rebuild * 0.2:
+        return f"STRONGLY RECOMMEND compiling (breaks even in {be_days:.2f} days)"
+    elif be_days &lt; expected_days_before_next_rebuild:
+        return f"LIKELY WORTH IT (breaks even in {be_days:.2f} days, before next rebuild)"
+    else:
+        return (f"PROBABLY NOT WORTH IT (breaks even in {be_days:.2f} days, "
+                f"but model/config churns every ~{expected_days_before_next_rebuild:.0f} days)")
+
+
+if __name__ == "__main__":
+    # High-volume, stable model: strong case for compiling
+    print(recommend(
+        build_hours=1.0, gpu_cost_per_hour=3.0,
+        throughput_gain_pct=0.20, baseline_cost_per_request=0.002,
+        requests_per_day=2_000_000, expected_days_before_next_rebuild=90,
+    ))
+
+    # Low-volume, frequently-changing model: weak case
+    print(recommend(
+        build_hours=1.0, gpu_cost_per_hour=3.0,
+        throughput_gain_pct=0.20, baseline_cost_per_request=0.002,
+        requests_per_day=5_000, expected_days_before_next_rebuild=7,
+    ))
+</code></pre>
+
+                <h3>4. Estimating speculative decoding speedup from measured acceptance rate</h3>
+                <p>A small helper implementing the Mathematics section's formula, useful for deciding whether a candidate draft model is worth wiring into a production engine before investing in the full build and integration work.</p>
+                <pre><code># speculative_speedup.py - estimate speculative decoding speedup
+# from a measured (or assumed) per-token acceptance rate, following
+# the derivation in this chapter's Mathematics section.
+
+def expected_tokens_per_round(k: int, alpha: float) -&gt; float:
+    """k draft tokens proposed per round, alpha = average per-token
+    acceptance probability. Returns expected accepted tokens/round."""
+    if alpha &gt;= 1.0:
+        return k + 1  # every draft token accepted, plus the guaranteed one
+    return (1 - alpha ** (k + 1)) / (1 - alpha)
+
+
+def recommend_speculative(k: int, alpha: float, min_worthwhile_speedup: float = 1.3) -&gt; str:
+    speedup = expected_tokens_per_round(k, alpha)
+    verdict = "WORTH integrating" if speedup &gt;= min_worthwhile_speedup else "NOT worth the added complexity"
+    return (f"k={k} draft tokens, alpha={alpha:.2f} acceptance -&gt; "
+            f"expected speedup ~{speedup:.2f}x ({verdict})")
+
+
+if __name__ == "__main__":
+    # Sweep a few candidate draft models by their measured acceptance rate
+    for alpha in (0.35, 0.55, 0.70, 0.85):
+        print(recommend_speculative(k=4, alpha=alpha))
+
+    # Sweep number of draft tokens at a fixed, decent acceptance rate
+    print()
+    for k in (1, 2, 4, 8):
+        print(recommend_speculative(k=k, alpha=0.7))
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the fundamental difference between TensorRT-LLM and vLLM's execution model?
+                        <ol type="a"><li>They use different programming languages entirely</li><li>TensorRT-LLM compiles the whole model graph ahead of time; vLLM executes eagerly with optimized kernels for key operations</li><li>vLLM does not support GPUs</li><li>TensorRT-LLM does not support batching</li></ol>
+                    </li>
+                    <li>What does kernel fusion primarily save?
+                        <ol type="a"><li>Disk space</li><li>Kernel launch overhead and unnecessary intermediate memory round-trips</li><li>Network bandwidth</li><li>Model accuracy</li></ol>
+                    </li>
+                    <li>Why is a TensorRT-LLM engine tied to a specific GPU architecture?
+                        <ol type="a"><li>Licensing restrictions only</li><li>The compiler selects specific kernel implementations optimized for that exact hardware target</li><li>It is not actually tied to hardware</li><li>Engines are interchangeable across all NVIDIA GPUs automatically</li></ol>
+                    </li>
+                    <li>What happens if a compiled engine receives a request with a batch size larger than its configured maximum?
+                        <ol type="a"><li>It automatically rebuilds itself</li><li>It cannot serve the request; the shape range is a hard constraint set at build time</li><li>It silently truncates the batch</li><li>It falls back to eager execution</li></ol>
+                    </li>
+                    <li>According to this chapter, when is TensorRT-LLM's build complexity least likely to be worth it?
+                        <ol type="a"><li>High, stable request volume on a fixed model and GPU</li><li>Frequent model swaps and low request volume</li><li>Tight latency requirements at scale</li><li>A fixed hardware fleet</li></ol>
+                    </li>
+                    <li>What determines whether speculative decoding provides a meaningful speedup?
+                        <ol type="a"><li>Only the speed of the draft model</li><li>The draft model's per-token acceptance rate relative to the target model, not just its raw speed</li><li>The number of GPUs available</li><li>The size of the KV cache</li></ol>
+                    </li>
+                    <li>Why is precision (FP16, FP8, INT4) harder to change at runtime in TensorRT-LLM than in vLLM?
+                        <ol type="a"><li>TensorRT-LLM does not support multiple precisions</li><li>Precision is baked into the checkpoint conversion and compiled engine, requiring a rebuild to change</li><li>Precision is chosen automatically and cannot be configured</li><li>There is no difference between the two engines here</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>compile_tradeoff.py</code> to also account for engineering time spent maintaining multiple engines across a heterogeneous GPU fleet.</li>
+                    <li>Write a script that parses a TensorRT-LLM build log (or a stub of one) and extracts total build time and selected precision, to log alongside deployment metadata for later auditing.</li>
+                    <li>Given a distribution of real request shapes (batch size, sequence length) from production logs, write a function that recommends a <code>max_batch_size</code>/<code>max_seq_len</code> configuration that covers a target percentile (e.g. p99) of traffic without excessive over-provisioning.</li>
+                    <li>Extend <code>speculative_speedup.py</code> to find the number of draft tokens <code>k</code> that maximizes expected speedup for a given acceptance rate, accounting for a fixed per-round overhead cost that grows slowly with <code>k</code>.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a TensorRT-LLM engine for a small open-weight model and benchmark it against the same model served with vLLM, using the benchmarking harness methodology from Chapter 5.</li>
+                    <li>Measure engine build time for two different shape-range configurations (narrow vs. wide) and compare resulting peak throughput within the narrower range.</li>
+                    <li>Write up a decision memo, using the break-even framework from Mathematics, recommending vLLM or TensorRT-LLM for a stated hypothetical workload (traffic volume, model churn rate, latency SLO).</li>
+                    <li>Prototype speculative decoding with a small draft model and a larger target model from the same family, measure the real acceptance rate on a representative task, and compare the measured speedup to the formula's prediction.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the difference between eager execution and graph compilation, and how each affects optimization opportunities.</li>
+                    <li>What is kernel fusion, and why is it particularly effective for memory-bandwidth-bound operations?</li>
+                    <li>Why is a compiled TensorRT-LLM engine tied to a specific GPU architecture and shape configuration, and what operational consequences does that have?</li>
+                    <li>Describe the two-phase TensorRT-LLM workflow (build, then serve) and what happens at each phase.</li>
+                    <li>What is autotuning in the context of TensorRT-LLM's build process?</li>
+                    <li>Explain speculative decoding and derive, at a high level, why acceptance rate matters more than draft model raw speed.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your team is evaluating a new open-weight model release every week. Would you recommend TensorRT-LLM or vLLM, and why?</li>
+                    <li>A production TensorRT-LLM engine starts rejecting a growing share of requests after a product change increased typical input length. Diagnose the cause and describe the fix.</li>
+                    <li>Given a fixed engineering budget, how would you decide whether the throughput gain from switching to TensorRT-LLM justifies the added build/maintenance complexity for a specific service?</li>
+                    <li>A candidate draft model for speculative decoding is fast but only achieves a 25% acceptance rate against the target model. Would you recommend deploying it, and what would you investigate first?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a CI/CD pipeline that automatically builds and validates TensorRT-LLM engines whenever a model or GPU target changes, including a rollback path if a new engine underperforms.</li>
+                    <li>Design a hybrid architecture that uses vLLM for rapid iteration/staging and TensorRT-LLM for a small number of high-volume, stable production models.</li>
+                    <li>How would you support a fleet with both A100 and H100 GPUs while using TensorRT-LLM, given engines are architecture-specific?</li>
+                    <li>Design an evaluation pipeline for candidate speculative-decoding draft models that measures acceptance rate and end-to-end latency before any model is approved for production.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Adopting TensorRT-LLM for a low-volume, frequently-changing model</td><td>Build/maintenance overhead routinely exceeds the throughput savings at low scale</td><td>Run the break-even calculation from Mathematics before committing; often vLLM is the better fit</td></tr>
+                        <tr><td>Configuring shape ranges too narrowly at build time</td><td>Real traffic that exceeds the configured max batch size or sequence length cannot be served at all</td><td>Size shape ranges against realistic p99 traffic, using the same methodology as Chapter 4's VRAM planning</td></tr>
+                        <tr><td>Assuming one engine works across GPU generations</td><td>Engines are compiled for a specific architecture; an A100 engine will not run correctly on an H100</td><td>Build and maintain a separate engine per target GPU architecture in the fleet</td></tr>
+                        <tr><td>Treating the build step as a one-time cost</td><td>Every model update, precision change, or shape-range change requires a full rebuild</td><td>Budget build time and compute cost into the ongoing model-update process, not just initial rollout</td></tr>
+                        <tr><td>Widening shape ranges "to be safe" without checking the performance cost</td><td>Overly wide ranges reduce how aggressively the compiler can specialize, giving up some of the peak performance gain</td><td>Measure the performance delta between a narrow, well-characterized range and a wide safety-margin range before choosing</td></tr>
+                        <tr><td>Skipping a benchmark comparison against a well-tuned vLLM baseline</td><td>The actual speedup over a properly configured alternative can be much smaller than headline numbers suggest</td><td>Always benchmark against a competently tuned baseline on your own workload before committing engineering effort</td></tr>
+                        <tr><td>Not validating output quality after quantized engine builds</td><td>FP8/INT8 compilation can introduce quality regressions specific to the compiled kernel path, distinct from the quantization scheme alone</td><td>Run the same quality evaluation suite against the compiled engine, not just the pre-compilation quantized checkpoint</td></tr>
+                        <tr><td>Choosing a speculative decoding draft model by speed alone</td><td>A fast but low-acceptance-rate draft model can add overhead without meaningfully improving latency</td><td>Measure real acceptance rate on representative traffic before deploying a draft model</td></tr>
+                        <tr><td>Treating precision as a runtime toggle in TensorRT-LLM</td><td>Precision is fixed at checkpoint conversion and build time, unlike some eager-execution engines</td><td>Budget a full rebuild cycle for any precision change, and plan experiments accordingly</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│               TENSORRT-LLM CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────┤
+│  Compiles the WHOLE graph ahead of time -&gt; a fixed engine  │
+│  vs. vLLM: eager execution + hand-optimized key kernels    │
+│  Build phase (offline, slow) -&gt; Serve phase (online, fast) │
+│  Kernel fusion: fewer launches, fewer memory round-trips   │
+│  Autotuning: benchmarks candidate kernels, picks fastest   │
+│  Engine tied to: exact GPU architecture + shape range       │
+│  Exceeding configured max batch/seq_len = cannot serve      │
+│  Worth it: high stable volume, fixed hardware, tight SLOs  │
+│  Not worth it: frequent model churn, low volume, mixed HW  │
+│  Break-even = build_cost / (savings_per_request x rate)     │
+│  Speculative decoding: E[tokens/round] = (1-a^(k+1))/(1-a)  │
+│  Draft model ACCEPTANCE rate matters more than draft SPEED  │
+│  Precision fixed at checkpoint conversion, not runtime toggle│
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Shape ranges (max batch size, max sequence length) sized against realistic p99 traffic before build</li>
+                    <li>A separate engine built and maintained per target GPU architecture</li>
+                    <li>Build cost budgeted into the ongoing model-update process, not just initial rollout</li>
+                    <li>Break-even calculation run before committing to the compiled-engine approach</li>
+                    <li>Benchmarked against a competently tuned vLLM baseline on real workload shapes</li>
+                    <li>Output quality validated on the actual compiled engine, not just the pre-build checkpoint</li>
+                    <li>Rollback path exists if a new engine underperforms or fails validation</li>
+                    <li>Any candidate speculative-decoding draft model validated on measured acceptance rate, not just speed</li>
+                    <li>Precision changes budgeted as a full rebuild, not a runtime configuration change</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter5.html" class="prev">&laquo; Previous: Chapter 5 - vLLM</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter7.html" class="next">Next: Chapter 7 - Monitoring &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

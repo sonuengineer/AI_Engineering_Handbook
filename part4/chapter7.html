@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 7: Decision Trees - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 4: Machine Learning</h3>
                 <ul>
@@ -146,8 +149,8 @@ classification, mean target for regression).
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Event</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Event</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -219,7 +222,7 @@ BUILD_TREE(node, data):
     for each feature f in data:
         for each candidate threshold t of f:
             gain = impurity(data) - weighted_impurity(split(data, f, t))
-            if gain > best_gain:
+            if gain &gt; best_gain:
                 best_feature, best_threshold, best_gain = f, t, gain
 
     if best_gain == 0:
@@ -240,8 +243,8 @@ BUILD_TREE(node, data):
                 <table>
                     <thead>
                         <tr>
-                            <th>scikit-learn parameter</th>
-                            <th>Effect</th>
+                            <th scope="col">scikit-learn parameter</th>
+                            <th scope="col">Effect</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -349,9 +352,9 @@ Information Gain (Gini)   = 0.48 &minus; 0.16 = 0.32
                 <table>
                     <thead>
                         <tr>
-                            <th>Property</th>
-                            <th>Gini impurity</th>
-                            <th>Entropy</th>
+                            <th scope="col">Property</th>
+                            <th scope="col">Gini impurity</th>
+                            <th scope="col">Entropy</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -522,7 +525,7 @@ Before pruning:                After cost-complexity pruning:
                 <div class="table-scroll">
                 <table>
                     <thead>
-                        <tr><th>income_high</th><th>good_credit</th><th>approved</th></tr>
+                        <tr><th scope="col">income_high</th><th scope="col">good_credit</th><th scope="col">approved</th></tr>
                     </thead>
                     <tbody>
                         <tr><td>Yes</td><td>Yes</td><td>Yes</td></tr>
@@ -599,7 +602,7 @@ print(classification_report(y_test, y_pred))
                 <h3>2. Implementing Gini impurity and information gain from scratch</h3>
                 <pre><code>import numpy as np
 
-def gini_impurity(y: np.ndarray) -> float:
+def gini_impurity(y: np.ndarray) -&gt; float:
     """Gini impurity of a label array."""
     if len(y) == 0:
         return 0.0
@@ -607,16 +610,16 @@ def gini_impurity(y: np.ndarray) -> float:
     probs = counts / counts.sum()
     return 1.0 - np.sum(probs ** 2)
 
-def entropy(y: np.ndarray) -> float:
+def entropy(y: np.ndarray) -&gt; float:
     """Shannon entropy (bits) of a label array."""
     if len(y) == 0:
         return 0.0
     _, counts = np.unique(y, return_counts=True)
     probs = counts / counts.sum()
-    probs = probs[probs > 0]  # avoid log2(0)
+    probs = probs[probs &gt; 0]  # avoid log2(0)
     return -np.sum(probs * np.log2(probs))
 
-def information_gain(y_parent, y_left, y_right, criterion="gini") -> float:
+def information_gain(y_parent, y_left, y_right, criterion="gini") -&gt; float:
     """Weighted reduction in impurity from a split."""
     impurity_fn = gini_impurity if criterion == "gini" else entropy
     n = len(y_parent)
@@ -653,14 +656,14 @@ def best_split(X: np.ndarray, y: np.ndarray, criterion="gini"):
         thresholds = (values[:-1] + values[1:]) / 2
 
         for t in thresholds:
-            left_mask = X[:, feature_idx] <= t
+            left_mask = X[:, feature_idx] &lt;= t
             right_mask = ~left_mask
             if left_mask.sum() == 0 or right_mask.sum() == 0:
                 continue
             gain = information_gain(
                 y, y[left_mask], y[right_mask], criterion=criterion
             )
-            if gain > best_gain:
+            if gain &gt; best_gain:
                 best_gain = gain
                 best_feature = feature_idx
                 best_threshold = t
@@ -751,12 +754,12 @@ clf.fit(X, y)
 
 rules = export_text(clf, feature_names=feature_names)
 print(rules)
-# |--- petal length (cm) <= 2.45
+# |--- petal length (cm) &lt;= 2.45
 # |   |--- class: 0
-# |--- petal length (cm) >  2.45
-# |   |--- petal width (cm) <= 1.75
+# |--- petal length (cm) &gt;  2.45
+# |   |--- petal width (cm) &lt;= 1.75
 # |   |   |--- class: 1
-# |   |--- petal width (cm) >  1.75
+# |   |--- petal width (cm) &gt;  1.75
 # |   |   |--- class: 2
 </code></pre>
 
@@ -945,9 +948,9 @@ print(f"Best CV accuracy: {grid.best_score_:.3f}")
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>

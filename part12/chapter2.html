@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 2: BERT - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: BERT</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: BERT</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Paper</h3>
+                <p>Devlin, Chang, Lee and Toutanova, <strong>"BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"</strong>, Google AI Language, arXiv:1810.04805, later published at NAACL 2019. BERT stands for <strong>B</strong>idirectional <strong>E</strong>ncoder <strong>R</strong>epresentations from <strong>T</strong>ransformers. The paper's contribution is not a new architecture — it uses the Transformer <em>encoder</em> stack from Chapter 1 of this part essentially unmodified — but a new <strong>pretraining objective</strong> that lets that encoder learn genuinely bidirectional representations from unlabeled text, then transfers to a wide range of downstream tasks with minimal task-specific architecture.</p>
+
+                <h3>The Problem It Attacked</h3>
+                <p>By 2018, pretraining language representations on unlabeled text and fine-tuning on a downstream task was already established practice, but the paper identifies a specific limitation of the strongest prior approach, OpenAI GPT (Chapter 3 of this part): GPT is trained with a standard left-to-right language modeling objective, which forces every token to be predicted using only the tokens to its left. That is a good match for text generation, but it is a real limitation for tasks that need to understand a token using context from <em>both</em> directions — for instance, resolving a word's sense from a clause that appears after it. ELMo (Peters et al., 2018) had approached bidirectionality by training a forward and a backward LSTM independently and concatenating their representations — a "shallow" bidirectionality, since neither direction's model ever actually saw the other direction's context during its own computation.</p>
+                <p>BERT's proposal: pretrain a Transformer encoder with an objective that is bidirectional <em>by construction</em>, because the encoder's self-attention already lets every position see every other position (no causal mask, unlike GPT). The obstacle to training such a model as a language model directly is that standard language modeling — predict the next word — is trivially "solved" if the model can see the word it is predicting, which it can in a bidirectional encoder. BERT's solution is the <strong>masked language model (MLM)</strong> objective: randomly hide some tokens and train the model to reconstruct exactly the hidden ones from the surrounding (bidirectional) context.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>BERT is "just" a Transformer encoder (Chapter 1) trained on a different task than translation: fill in the blanks in a sentence, plus a light auxiliary task about whether two sentences follow each other. That change in objective — not a change in architecture — is what produces representations useful for downstream classification, tagging, and span-extraction tasks after light fine-tuning.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Cloze Tests</h3>
+                <p>The masked language model is exactly the "fill in the blank" exercise used in reading comprehension tests (the paper cites the linguistic term "Cloze task", from Taylor, 1953). Given <em>"The [MASK] sat on the mat and purred"</em>, a model that can reliably fill in "cat" must have built a representation of every surrounding word that captures enough about meaning, syntax, and typical co-occurrence to constrain the answer — using words on both sides of the blank simultaneously.</p>
+
+                <h3>Why This Forces Deep Bidirectional Understanding</h3>
+                <p>A left-to-right model predicting "purred" only ever conditions on words before it. It never has to reconcile a prediction against evidence that comes later in the sentence. A cloze-style objective forces exactly that reconciliation for every masked position, because the answer is constrained from both sides at once. This is the paper's central argument for why MLM produces richer representations for understanding tasks than left-to-right language modeling does.</p>
+
+                <h3>Why Not Just Remove the Causal Mask from a Language Model?</h3>
+                <p>If you naively train a bidirectional model to predict every token from all other tokens (no masking), the model can trivially "cheat" — position <code>i</code>'s own identity is available at input, so predicting token <code>i</code> becomes free copying, not a task that teaches anything. Masking is what forces genuine prediction: 15% of positions are corrupted (replaced) and only those positions are scored, so the model must recover missing information from context rather than copy the input.</p>
+
+                <div class="ascii-diagram">
+GPT (left-to-right):     the  cat  sat  on  the  [?]
+                          │    │    │    │    │
+                          └────┴────┴────┴────┘  only left context
+                                                    available at each step
+
+BERT (masked, bidirectional):   the  cat  [MASK]  on  the  mat
+                                  │    │      ▲      │    │
+                                  └────┴──────┼──────┴────┘
+                                     full context, both sides,
+                                     used to predict the mask
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>"Attention Is All You Need" introduces the Transformer encoder-decoder that BERT will reuse (Chapter 1)</td></tr>
+                        <tr><td>Feb 2018</td><td>ELMo (Peters et al.) shows deep contextual word representations from a bidirectional LSTM improve many NLP tasks, but combines two unidirectional models rather than being jointly bidirectional</td></tr>
+                        <tr><td>Jun 2018</td><td>OpenAI's GPT paper (Radford et al.) shows that a left-to-right Transformer decoder, pretrained generatively and fine-tuned, sets new results across NLP benchmarks (Chapter 3 of this part)</td></tr>
+                        <tr><td>Oct 2018</td><td>"BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding" posted to arXiv (1810.04805) by Devlin, Chang, Lee, Toutanova at Google AI Language</td></tr>
+                        <tr><td>2019</td><td>BERT-base and BERT-large released as open-source checkpoints; the paper reports new state-of-the-art results on the GLUE benchmark, SQuAD v1.1, and SQuAD v2.0 at the time of publication</td></tr>
+                        <tr><td>2019</td><td>Paper accepted and presented at NAACL-HLT 2019</td></tr>
+                        <tr><td>2019 onward</td><td>A wave of BERT variants follows: RoBERTa (Liu et al.) shows BERT was undertrained and drops the next-sentence-prediction objective; ALBERT reduces parameters via factorization and cross-layer sharing; DistilBERT compresses BERT via distillation; domain variants (BioBERT, SciBERT) adapt it to specialist text</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>BERT's name follows a naming convention started by ELMo (a Sesame Street character); the field kept the joke going with BERT, and later, more distantly, "Big Bird" and other Muppet-themed model names.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Two Model Sizes</h3>
+                <p>The paper releases <strong>BERT-base</strong> (12 layers, 768 hidden size, 12 attention heads, ~110M parameters — deliberately matched to GPT's size at the time for a fair comparison) and <strong>BERT-large</strong> (24 layers, 1024 hidden size, 16 attention heads, ~340M parameters).</p>
+
+                <h3>Input Representation</h3>
+                <p>Each input sequence begins with a special <code>[CLS]</code> token, whose final hidden state the paper uses as an aggregate sequence representation for classification tasks. When the input is a pair of sentences (for tasks like natural language inference or question answering), the two segments are packed into one sequence separated by a <code>[SEP]</code> token. Every token's input representation is the sum of three learned embeddings: the token embedding, a <strong>segment embedding</strong> (which of the two sentences this token belongs to), and a positional embedding — unlike Chapter 1's fixed sinusoidal encoding, BERT's positional embeddings are <strong>learned</strong>, one vector per absolute position up to a fixed maximum sequence length (512).</p>
+
+                <h3>WordPiece Tokenization</h3>
+                <p>BERT tokenizes with WordPiece (a subword vocabulary of 30,000 tokens), the same family of algorithm covered in Part 7, Chapter 1. This lets it represent rare or unseen words as sequences of known subword pieces rather than mapping them all to an out-of-vocabulary token.</p>
+
+                <h3>Pretrain-Then-Fine-Tune</h3>
+                <p>The paper's central engineering claim is that <strong>one</strong> pretrained BERT checkpoint can be fine-tuned for a wide range of downstream tasks by adding a minimal task-specific output layer and updating all parameters end-to-end on the labeled task data — typically for only 2-4 epochs. This was a significant simplification relative to prior NLP practice, where task-specific architectures (with different components for classification vs. tagging vs. span extraction) were the norm.</p>
+
+                <div class="ascii-diagram">
+Same pretrained encoder, different heads bolted on:
+
+  [CLS] the movie was great [SEP]
+          │  (BERT encoder, 12 or 24 layers)  │
+          └───────────────┬────────────────────┘
+                           │
+       ┌───────────────────┼────────────────────┐
+       ▼                   ▼                     ▼
+ classification      token tagging        span extraction (QA)
+ (use [CLS] vector)  (use every token's    (predict start/end
+ + softmax head       hidden state +        token position with
+                       per-token head)       two linear heads)
+                </div>
+
+                <h3>Pretraining Cost</h3>
+                <p>BERT was pretrained on the BooksCorpus (about 800M words) and English Wikipedia (about 2,500M words, text passages only). The paper reports training BERT-large for roughly 4 days on 64 TPU chips (Pod configuration) — pretraining at this scale was, at the time, out of reach for most academic labs, which shaped the field's subsequent norm of releasing pretrained checkpoints rather than expecting every downstream user to pretrain from scratch.</p>
+
+                <h3>The 512-Token Ceiling</h3>
+                <p>Because BERT's positional information comes from a <em>learned</em> embedding table indexed by absolute position (unlike Chapter 1's fixed sinusoidal formula, which can be evaluated at any position), there is simply no vector defined for position 512 or beyond — the model has never seen, and has no parameters for, positions past its training-time maximum. This is a real engineering ceiling, not a soft degradation: documents longer than 512 WordPiece tokens must be truncated, chunked into overlapping windows and processed separately, or handled by a different pretrained model with a longer maximum length. This constraint is specific to BERT's learned-embedding design choice, not an inherent property of Transformers in general.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Masked Language Model Loss</h3>
+                <p>15% of WordPiece tokens in each sequence are selected for possible masking. Of those selected positions, the paper uses a mixed corruption strategy rather than always inserting a literal <code>[MASK]</code> token — this detail matters and is often mis-stated:</p>
+
+                <div class="math">
+For each of the 15% selected token positions:
+  80% of the time  → replace the token with [MASK]
+  10% of the time  → replace the token with a random token
+  10% of the time  → leave the token unchanged
+
+Loss (masked positions only, M = selected position set):
+
+L_MLM = - Σ_{i ∈ M} log P(x_i | x_context ; θ)
+
+  x_context = the full corrupted sequence, both directions
+  P(x_i | ...) = softmax over the WordPiece vocabulary at position i
+
+Why not always use [MASK]:
+  At fine-tuning time [MASK] never appears — a train/inference
+  mismatch would exist if the model only ever learned to produce
+  predictions in the presence of [MASK]. Mixing in random-token and
+  unchanged-token corruption forces the model to keep a good contextual
+  representation for EVERY position, not only ones with the literal
+  [MASK] token, closing the gap between pretraining and fine-tuning inputs.
+                </div>
+
+                <h3>Next Sentence Prediction (NSP)</h3>
+                <p>Alongside MLM, the original paper trains a second, simpler binary classification objective: given two segments A and B packed into one input, predict whether B is the sentence that actually follows A in the source text (label <code>IsNext</code>) or a random sentence sampled elsewhere from the corpus (label <code>NotNext</code>), sampled 50/50. The prediction is made from the final hidden state of the <code>[CLS]</code> token through a single linear + softmax layer:</p>
+
+                <div class="math">
+P(IsNext | A, B) = softmax( W_NSP · h_[CLS] + b_NSP )
+
+L_NSP = - log P(y | A, B)      y ∈ {IsNext, NotNext}
+
+Total pretraining loss:
+L = L_MLM + L_NSP
+                </div>
+                <p>The paper's stated motivation for NSP is that many downstream tasks — natural language inference, question answering — require reasoning about the <em>relationship</em> between two sentences, which a token-level MLM objective alone does not directly train for.</p>
+
+                <h3>Fine-Tuning Objective</h3>
+                <p>Fine-tuning reuses the pretrained parameters as initialization and adds a small task head. For single-sentence or sentence-pair classification, the loss is standard cross-entropy over the <code>[CLS]</code> representation:</p>
+
+                <div class="math">
+Classification:  P(class | input) = softmax(W_task · h_[CLS])
+Span extraction: two independent linear layers over every token's
+  hidden state produce a start-position score and an end-position
+  score; both are normalized with softmax over sequence positions
+  and trained with cross-entropy against the gold start/end indices.
+
+All BERT parameters + the small task head are updated jointly
+during fine-tuning — nothing is frozen.
+                </div>
+
+                <h3>Why the Span-Extraction Formulation Works</h3>
+                <p>For SQuAD-style question answering, the answer is guaranteed (by the task's construction) to be a contiguous span of tokens inside the given passage. Rather than generating the answer token by token, BERT's span head learns two independent probability distributions over sequence positions — one for "this position is the start of the answer," one for "this position is the end" — and multiplies (a start-score, end-score) pair to score a candidate span:</p>
+
+                <div class="math">
+S = softmax( h · w_start )      over all positions i in the passage
+E = softmax( h · w_end )        over all positions i in the passage
+
+score(start=i, end=j) = S_i · E_j          for valid spans (j &gt;= i)
+
+Predicted answer = argmax over (i, j) of S_i · E_j
+
+Only two extra vectors (w_start, w_end ∈ R^d) are added on top of
+the pretrained encoder — the entire task-specific head is a single
+linear layer with two output columns, reused at every position.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. Input Representation: Three Embeddings Summed</h3>
+                <div class="ascii-diagram">
+Token:      [CLS]   the   dog   ran  [SEP]   it   barked  [SEP]
+Segment:      A      A     A     A     A      B      B      B
+Position:     0      1     2     3     4      5      6      7
+
+input_repr = TokenEmbed + SegmentEmbed + PositionEmbed   (elementwise sum)
+                (30k vocab)  (A or B)     (learned, 0..511)
+                </div>
+
+                <h3>2. Masking Strategy for One Selected Position</h3>
+                <div class="ascii-diagram">
+Original:        the  cat  sat  on   the   mat
+Selected (15%):            ^sat^
+
+  80% chance:    the  cat [MASK] on   the   mat   -&gt; predict "sat"
+  10% chance:    the  cat  dog   on   the   mat   -&gt; predict "sat" (random swap)
+  10% chance:    the  cat  sat   on   the   mat   -&gt; predict "sat" (unchanged)
+
+In all three cases the model is scored on recovering the ORIGINAL
+token "sat" at that position — only the visible input differs.
+                </div>
+
+                <h3>3. Encoder-Only: No Causal Mask</h3>
+                <div class="ascii-diagram">
+GPT decoder attention pattern (Chapter 3):   BERT encoder attention pattern:
+   can attend backward only                     can attend in both directions
+
+  t1  t2  t3  t4                                t1  t2  t3  t4
+t1 X   .   .   .                              t1 X   X   X   X
+t2 X   X   .   .                              t2 X   X   X   X
+t3 X   X   X   .                              t3 X   X   X   X
+t4 X   X   X   X                              t4 X   X   X   X
+
+(X = allowed attention, . = masked out)      every position sees every position
+                </div>
+
+                <h3>4. Span Extraction: Two Independent Position Distributions</h3>
+                <div class="ascii-diagram">
+Passage: "... the treaty was signed in Paris in 1919 ..."
+Question: "Where was the treaty signed?"
+
+token:     the  treaty  was  signed  in  Paris  in  1919
+S (start): .01   .02    .01   .03   .02  .85   .03  .03   &lt;- softmax over positions
+E (end):   .01   .01    .01   .02   .02  .88   .02  .03   &lt;- softmax over positions
+
+predicted span = argmax S_i * E_j over valid (i,j)
+                = start at "Paris", end at "Paris"  -&gt; answer: "Paris"
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: GLUE Results Reported in the Paper</h3>
+                <p>On the GLUE benchmark (a suite of nine sentence- and sentence-pair-level language understanding tasks), the paper reports BERT-large achieving a new state-of-the-art average score at the time of publication, improving over the prior best system by several points and over GPT specifically on nearly every individual task in the suite — the paper's headline evidence that bidirectional pretraining transfers better than left-to-right pretraining for understanding tasks.</p>
+
+                <h3>Example 2: SQuAD Span Extraction</h3>
+                <p>On SQuAD v1.1 (extractive question answering — given a passage and a question, predict the answer's start and end token positions within the passage), BERT-large is reported to exceed prior human-performance baselines on the task's F1 metric. On the harder SQuAD v2.0 (which adds unanswerable questions), the paper also reports strong improvements, though the task explicitly requires the model to additionally decide <em>whether</em> an answer exists.</p>
+
+                <h3>Example 3: The Ablation That Mattered Most</h3>
+                <p>The paper's own ablation study compares "BERT without NSP" against the full model and separately compares a left-to-right (LTR) objective against MLM while keeping everything else fixed. It finds removing MLM in favor of an LTR objective hurts performance substantially on tasks that need bidirectional context (e.g. SQuAD), while removing NSP alone has a smaller effect — evidence, from the authors' own hands, that the masked language model is the more load-bearing of the two pretraining objectives.</p>
+
+                <h3>Example 4: Model Size Ablation</h3>
+                <p>The paper also reports a model-size ablation, training BERT variants at several combinations of layer count and hidden size on a fixed downstream task. It finds performance improves monotonically with size across every configuration tested, including on small fine-tuning datasets — evidence, at the time, against the then-common assumption that larger pretrained models would overfit or provide no benefit when fine-tuning data was scarce.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Crossword Puzzle Analogy</h3>
+                <p>Filling in a crossword clue uses letters that intersect from both the across and down words — you don't solve it by reading only left to right. BERT's masked language model is the same kind of constraint-satisfaction task: the blank is pinned down by evidence flowing in from every direction, not just from what came before it.</p>
+
+                <h3>2. The Redacted Document Analogy</h3>
+                <p>Reading a document with some words blacked out, and being asked to guess exactly what word was redacted, requires understanding the whole surrounding paragraph — not just the sentence fragment before the redaction. That is literally BERT's training signal, repeated over billions of tokens.</p>
+
+                <h3>3. The Swiss-Army-Knife-Base, Task-Specific-Blade Analogy</h3>
+                <p>The pretrained BERT encoder is the tool's shared handle and mechanism; each downstream task (classification, tagging, QA) is a different blade snapped onto the same handle. Almost all the "knowledge" lives in the shared, reusable handle — the blade itself is a thin linear layer.</p>
+
+                <h3>4. The Highlighted Textbook Analogy</h3>
+                <p>A student preparing for an exam by reading a textbook cover to cover, absorbing broad context and connections between chapters, is far better prepared than one who only skims the single paragraph immediately before each practice question. BERT's bidirectional pretraining is the "read the whole book" strategy; a purely left-to-right model resembles the second student, always working with only what came before.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Minimal Masked-LM Head Reimplementation</h3>
+                <pre><code># Part 12, Chapter 2 - BERT
+# A minimal, faithful reimplementation of BERT's masking scheme
+# (Section 3.1) and its masked-LM prediction head, built on top of
+# a plain Transformer encoder (reusing the multi-head attention idea
+# from Chapter 1, but with NO causal mask - full bidirectional attention).
+
+import torch
+import torch.nn as nn
+import random
+
+class BertEncoderLayer(nn.Module):
+    """One bidirectional Transformer encoder layer (post-norm, as in the
+    original BERT paper's implementation)."""
+    def __init__(self, d_model, num_heads, d_ff, dropout=0.1):
+        super().__init__()
+        self.attn = nn.MultiheadAttention(d_model, num_heads,
+                                           dropout=dropout, batch_first=True)
+        self.ff = nn.Sequential(
+            nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model)
+        )
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, x, key_padding_mask=None):
+        # NOTE: no attn_mask (no causal masking) -- every position
+        # can attend to every other position, including "future" ones.
+        attn_out, _ = self.attn(x, x, x, key_padding_mask=key_padding_mask,
+                                 need_weights=False)
+        x = self.norm1(x + self.drop(attn_out))
+        ff_out = self.ff(x)
+        x = self.norm2(x + self.drop(ff_out))
+        return x
+
+
+class MaskedLMHead(nn.Module):
+    """Projects encoder output back to vocabulary logits, one prediction
+    per token position (only positions in the mask set are scored)."""
+    def __init__(self, d_model, vocab_size):
+        super().__init__()
+        self.transform = nn.Sequential(nn.Linear(d_model, d_model), nn.GELU())
+        self.norm = nn.LayerNorm(d_model)
+        self.decoder = nn.Linear(d_model, vocab_size)
+
+    def forward(self, hidden_states):
+        x = self.transform(hidden_states)
+        x = self.norm(x)
+        return self.decoder(x)   # (B, T, vocab_size)
+
+
+def apply_bert_masking(token_ids, vocab_size, mask_token_id, mask_prob=0.15,
+                        special_ids=frozenset()):
+    """
+    Implements Section 3.1's 80/10/10 corruption scheme.
+    Returns: corrupted_ids, labels (original id at masked positions, -100 elsewhere)
+    """
+    corrupted = token_ids.clone()
+    labels = torch.full_like(token_ids, fill_value=-100)  # -100 = ignored by loss
+
+    for i in range(token_ids.size(0)):          # per batch item
+        for j in range(token_ids.size(1)):       # per position
+            tok = token_ids[i, j].item()
+            if tok in special_ids:
+                continue
+            if random.random() &lt; mask_prob:
+                labels[i, j] = tok               # always score against ORIGINAL token
+                r = random.random()
+                if r &lt; 0.8:
+                    corrupted[i, j] = mask_token_id
+                elif r &lt; 0.9:
+                    corrupted[i, j] = random.randint(0, vocab_size - 1)
+                # else: leave unchanged (the remaining 10%)
+    return corrupted, labels
+
+
+# --- demo ---
+torch.manual_seed(0)
+random.seed(0)
+
+VOCAB, D_MODEL, HEADS, D_FF, LAYERS = 1000, 128, 4, 512, 2
+MASK_ID, CLS_ID, SEP_ID = 999, 998, 997
+
+embed = nn.Embedding(VOCAB, D_MODEL)
+layers = nn.ModuleList([BertEncoderLayer(D_MODEL, HEADS, D_FF) for _ in range(LAYERS)])
+mlm_head = MaskedLMHead(D_MODEL, VOCAB)
+
+B, T = 2, 10
+token_ids = torch.randint(0, VOCAB - 3, (B, T))   # keep 997-999 reserved
+corrupted, labels = apply_bert_masking(token_ids, VOCAB, MASK_ID,
+                                        special_ids=frozenset({CLS_ID, SEP_ID}))
+
+x = embed(corrupted)
+for layer in layers:
+    x = layer(x)
+logits = mlm_head(x)                              # (B, T, VOCAB)
+
+loss_fn = nn.CrossEntropyLoss(ignore_index=-100)
+loss = loss_fn(logits.view(-1, VOCAB), labels.view(-1))
+print("logits shape:", logits.shape)
+print("num masked/corrupted positions this batch:", (labels != -100).sum().item())
+print("MLM loss:", loss.item())
+</code></pre>
+
+                <h3>Next Sentence Prediction Head</h3>
+                <pre><code># Part 12, Chapter 2 - the NSP auxiliary objective (Section 3.1).
+# Uses the final hidden state of the [CLS] token only.
+
+import torch
+import torch.nn as nn
+
+class NextSentencePredictionHead(nn.Module):
+    def __init__(self, d_model):
+        super().__init__()
+        self.classifier = nn.Linear(d_model, 2)   # IsNext / NotNext
+
+    def forward(self, cls_hidden_state):
+        return self.classifier(cls_hidden_state)   # (B, 2)
+
+# --- demo: combine MLM + NSP loss for one pretraining step ---
+d_model = 128
+nsp_head = NextSentencePredictionHead(d_model)
+
+# suppose position 0 of each sequence is [CLS]; reuse `x` from the previous
+# snippet's encoder output
+cls_hidden = x[:, 0, :]                 # (B, d_model)
+nsp_logits = nsp_head(cls_hidden)       # (B, 2)
+nsp_labels = torch.tensor([1, 0])       # 1=IsNext, 0=NotNext (toy labels)
+
+nsp_loss = nn.functional.cross_entropy(nsp_logits, nsp_labels)
+total_pretrain_loss = loss + nsp_loss   # L_MLM + L_NSP, as in Section 3.1
+print("NSP loss:", nsp_loss.item())
+print("total pretraining loss:", total_pretrain_loss.item())
+</code></pre>
+
+                <h3>Span-Extraction (SQuAD-Style) Fine-Tuning Head</h3>
+                <pre><code># Part 12, Chapter 2 - the fine-tuning head used for extractive
+# question answering (Section 4.2 of the paper): two independent
+# linear projections producing a start-position and end-position
+# distribution over every token in the passage.
+
+import torch
+import torch.nn as nn
+
+class SpanExtractionHead(nn.Module):
+    """Projects each token's hidden state to a single start-logit and
+    a single end-logit; softmax over the sequence dimension gives the
+    two position distributions S and E."""
+    def __init__(self, d_model):
+        super().__init__()
+        self.qa_outputs = nn.Linear(d_model, 2)   # column 0 = start, 1 = end
+
+    def forward(self, hidden_states):
+        logits = self.qa_outputs(hidden_states)          # (B, T, 2)
+        start_logits, end_logits = logits.split(1, dim=-1)
+        return start_logits.squeeze(-1), end_logits.squeeze(-1)  # each (B, T)
+
+
+def span_extraction_loss(start_logits, end_logits, start_positions, end_positions):
+    """Cross-entropy over sequence POSITIONS (not vocabulary), one
+    term for the gold start index and one for the gold end index."""
+    loss_fn = nn.CrossEntropyLoss()
+    start_loss = loss_fn(start_logits, start_positions)
+    end_loss = loss_fn(end_logits, end_positions)
+    return (start_loss + end_loss) / 2
+
+
+# --- demo ---
+torch.manual_seed(0)
+B, T, D = 3, 24, 128
+hidden_states = torch.randn(B, T, D)   # stand-in for BERT's encoder output
+
+qa_head = SpanExtractionHead(D)
+start_logits, end_logits = qa_head(hidden_states)
+print("start_logits shape:", start_logits.shape)   # (3, 24)
+print("end_logits shape:", end_logits.shape)        # (3, 24)
+
+gold_start = torch.tensor([5, 10, 2])
+gold_end = torch.tensor([7, 10, 4])
+loss = span_extraction_loss(start_logits, end_logits, gold_start, gold_end)
+print("span extraction loss:", loss.item())
+
+# Predicted answer span: the (i, j) with j &gt;= i maximizing S_i * E_j
+start_probs = torch.softmax(start_logits, dim=-1)
+end_probs = torch.softmax(end_logits, dim=-1)
+for b in range(B):
+    joint = start_probs[b].unsqueeze(1) * end_probs[b].unsqueeze(0)  # (T, T)
+    joint = torch.triu(joint)   # zero out j &lt; i (invalid spans)
+    best_start, best_end = (joint == joint.max()).nonzero()[0].tolist()
+    print(f"example {b}: predicted span = ({best_start}, {best_end})")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What Transformer component does BERT reuse from Chapter 1's paper?
+                        <ol type="a">
+                            <li>The decoder stack with causal masking</li>
+                            <li>The encoder stack, without causal masking</li>
+                            <li>Only the positional encoding</li>
+                            <li>Neither encoder nor decoder — a new architecture</li>
+                        </ol>
+                    </li>
+                    <li>Of the 15% of tokens selected for masking, what fraction are replaced with the literal [MASK] token?
+                        <ol type="a">
+                            <li>100%</li>
+                            <li>80%</li>
+                            <li>50%</li>
+                            <li>15%</li>
+                        </ol>
+                    </li>
+                    <li>Why does BERT sometimes leave a selected token unchanged or swap it for a random token, instead of always using [MASK]?
+                        <ol type="a">
+                            <li>To make pretraining faster</li>
+                            <li>To reduce the vocabulary size needed</li>
+                            <li>To reduce the mismatch between pretraining (which sees [MASK]) and fine-tuning (which never does)</li>
+                            <li>It has no real purpose, it's arbitrary</li>
+                        </ol>
+                    </li>
+                    <li>What is the Next Sentence Prediction task?
+                        <ol type="a">
+                            <li>Predicting the next word in a sentence</li>
+                            <li>A binary classification of whether sentence B follows sentence A in the source text</li>
+                            <li>Predicting the sentiment of the next sentence</li>
+                            <li>Predicting how many sentences remain in the document</li>
+                        </ol>
+                    </li>
+                    <li>Which token's final hidden state is used for sequence-level classification after fine-tuning?
+                        <ol type="a">
+                            <li>[SEP]</li>
+                            <li>[MASK]</li>
+                            <li>[CLS]</li>
+                            <li>The last token of the sequence</li>
+                        </ol>
+                    </li>
+                    <li>BERT's positional information is injected via:
+                        <ol type="a">
+                            <li>Fixed sinusoidal functions, as in the original Transformer paper</li>
+                            <li>A learned embedding per absolute position</li>
+                            <li>Relative distance encoded in the attention scores only</li>
+                            <li>No positional information is used</li>
+                        </ol>
+                    </li>
+                    <li>According to the paper's own ablation, which pretraining objective is more load-bearing for tasks like SQuAD?
+                        <ol type="a">
+                            <li>Next Sentence Prediction</li>
+                            <li>The masked language model objective</li>
+                            <li>Neither matters</li>
+                            <li>Both matter equally in every case tested</li>
+                        </ol>
+                    </li>
+                    <li>BERT-base was sized to roughly match which prior model for a fair comparison?
+                        <ol type="a">
+                            <li>ELMo</li>
+                            <li>OpenAI GPT</li>
+                            <li>Word2vec</li>
+                            <li>ByteNet</li>
+                        </ol>
+                    </li>
+                    <li>What tokenization scheme does BERT use?
+                        <ol type="a">
+                            <li>Character-level</li>
+                            <li>WordPiece subword tokenization</li>
+                            <li>Whole-word only</li>
+                            <li>Byte-pair encoding exactly as in GPT-2</li>
+                        </ol>
+                    </li>
+                    <li>What is the key architectural difference between BERT's self-attention and GPT's self-attention (Chapter 3)?
+                        <ol type="a">
+                            <li>BERT uses more heads</li>
+                            <li>BERT has no causal mask; GPT does</li>
+                            <li>BERT has no positional encoding; GPT does</li>
+                            <li>There is no difference</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(c), 4(b), 5(c), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>apply_bert_masking</code> to operate fully vectorized (no Python double loop) using tensor masking operations.</li>
+                    <li>Implement a span-extraction (start/end) head on top of the encoder output from the code section and compute cross-entropy loss against toy gold start/end indices.</li>
+                    <li>Modify the demo to pack two "sentences" with a [SEP] token and segment ids, and verify the segment embedding changes the encoder's output for identical tokens in different segments.</li>
+                    <li>Write an ablation script: train the toy MLM model with and without the NSP loss term and compare convergence on the MLM loss alone.</li>
+                    <li>Implement whole-word masking (mask all WordPiece subtokens of a chosen word together) and explain why this is a stricter variant of the original scheme.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Fine-tune a small pretrained BERT checkpoint (via a library) on a binary sentiment classification dataset and report accuracy before/after fine-tuning the [CLS] head only vs. the full model.</li>
+                    <li>Reproduce a scaled-down version of the paper's LTR-vs-MLM ablation on a toy dataset and report which objective transfers better to a downstream classification task.</li>
+                    <li>Compare a distilled BERT variant's inference latency and accuracy against BERT-base on the same downstream task, and report the trade-off.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain why BERT cannot simply be trained with a standard next-token prediction objective given its bidirectional encoder.</li>
+                    <li>Describe the 80/10/10 masking scheme and explain the purpose of each of the three cases.</li>
+                    <li>What is Next Sentence Prediction, and what does later work (e.g. RoBERTa) find about its necessity?</li>
+                    <li>How does BERT's positional embedding differ from the original Transformer's sinusoidal encoding, and what limitation does that introduce?</li>
+                    <li>Explain how BERT is adapted for span-extraction question answering (SQuAD) with minimal architecture changes.</li>
+                    <li>Why is only 15% of tokens masked per sequence, rather than a much higher or lower fraction?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You fine-tune BERT on a task and get worse-than-expected results using the [CLS] token for classification. What would you check first?</li>
+                    <li>Your downstream task involves documents longer than 512 tokens. What limitation of BERT's positional embeddings does this run into, and what are your options?</li>
+                    <li>A teammate claims removing NSP entirely would break BERT's downstream performance across the board. How would you evaluate that claim, referencing the paper's own ablations?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a data pipeline for constructing masked-LM training examples (masking, segment assignment, sentence-pair sampling for NSP) at corpus scale.</li>
+                    <li>You need to serve a fine-tuned BERT classifier at low latency. What model or serving choices would you consider, and what does BERT's encoder-only, full-attention architecture imply for cost relative to a decoder-only model of similar size?</li>
+                    <li>How would you extend a BERT-style pretraining pipeline to a new, low-resource language, given the corpus and compute requirements described in the paper?</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Believing BERT introduced the Transformer architecture</td><td>BERT reuses the encoder from Vaswani et al. (Chapter 1) essentially unchanged</td><td>Credit BERT for the pretraining objective (MLM + NSP), not the architecture</td></tr>
+                        <tr><td>Assuming every selected token is replaced with [MASK]</td><td>Only 80% are; 10% become random tokens, 10% stay unchanged</td><td>State the full 80/10/10 scheme and its train/inference-mismatch rationale</td></tr>
+                        <tr><td>Treating BERT as a generative model</td><td>Bidirectional attention makes autoregressive generation ill-defined for BERT</td><td>Use BERT for understanding/classification/extraction tasks, not free text generation</td></tr>
+                        <tr><td>Assuming NSP is essential based on the original paper alone</td><td>RoBERTa (2019) later shows removing NSP does not hurt, and can help, with more careful training</td><td>Cite both the original claim and the later finding when discussing NSP's value</td></tr>
+                        <tr><td>Fine-tuning only the small task head and freezing BERT's weights, expecting best results</td><td>The paper's standard recipe fine-tunes all parameters end-to-end</td><td>Full fine-tuning unless you have a specific reason (e.g. compute constraints) to freeze layers</td></tr>
+                        <tr><td>Using BERT beyond its 512-token positional embedding limit without modification</td><td>There are no learned position vectors beyond the trained maximum</td><td>Truncate, use a sliding window, or use a model pretrained for longer contexts</td></tr>
+                        <tr><td>Confusing WordPiece with GPT-2's byte-pair encoding</td><td>They are similar in spirit (subword units) but distinct algorithms with different vocabularies</td><td>Name the specific tokenizer when precision matters</td></tr>
+                        <tr><td>Assuming bigger BERT always transfers better on every task</td><td>Task performance also depends on fine-tuning data size and task nature; the paper itself shows some tasks gain little from BERT-large over BERT-base</td><td>Validate empirically per task rather than assuming monotonic scaling</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                    BERT — CHEAT SHEET                          │
+├─────────────────────────────────────────────────────────────┤
+│  Devlin et al., NAACL 2019, arXiv:1810.04805                   │
+│  Transformer ENCODER only (Chapter 1), no causal mask          │
+│  Pretraining objective 1: Masked Language Model (MLM)          │
+│    - 15% of tokens selected; 80% -&gt; [MASK], 10% -&gt; random,     │
+│      10% -&gt; unchanged; loss scored only on selected positions  │
+│  Pretraining objective 2: Next Sentence Prediction (NSP)       │
+│    - binary IsNext/NotNext from the [CLS] hidden state         │
+│  Input = TokenEmbed + SegmentEmbed + learned PositionEmbed     │
+│  Fine-tuning: add a small head, update ALL params end-to-end   │
+│  BERT-base: 12L/768H/12heads/~110M. BERT-large: 24L/1024H/     │
+│    16heads/~340M                                                 │
+│  Later work (RoBERTa) shows BERT was undertrained and NSP      │
+│    was not necessary — a real "aged badly" finding             │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can explain why plain next-token prediction is unusable for a bidirectional encoder</li>
+                    <li>Can state the 80/10/10 masking scheme from memory and why it exists</li>
+                    <li>Can describe NSP and cite that later work found it non-essential</li>
+                    <li>Knows BERT reuses the Transformer encoder unmodified — the contribution is the objective</li>
+                    <li>Can name the two model sizes and their layer/hidden-size/head counts</li>
+                    <li>Can contrast BERT's full attention with GPT's causal attention (Chapter 3)</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - Attention Is All You Need</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - GPT &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

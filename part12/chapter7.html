@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 7: Mixture of Experts - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Mixture of Experts</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Mixture of Experts</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Papers</h3>
+                <p>The modern, sparsely-gated Mixture-of-Experts (MoE) Transformer traces most directly to two papers: Shazeer, Mirhoseini, Maziarz, Davis, Le, Hinton and Dean, <strong>"Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer"</strong>, Google Brain, arXiv:1701.06538, 2017 (ICLR 2017), which introduces the sparsely-gated MoE layer and its load-balancing mechanism for LSTM-based language models; and Fedus, Zoph and Shazeer, <strong>"Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity"</strong>, Google Brain, arXiv:2101.03961, 2021 (published in JMLR), which simplifies the routing scheme to top-1 (a single expert per token) and demonstrates it scaling a Transformer to over a trillion parameters.</p>
+
+                <h3>The Problem It Attacked</h3>
+                <p>In a standard ("dense") Transformer, every parameter is used for every input token — a bigger feed-forward layer means more compute for every single token processed, with no exceptions. This ties model capacity (total parameter count, roughly correlated with how much the model can "know" or represent) directly to compute cost per token, and that coupling becomes expensive fast: doubling capacity by doubling the feed-forward layer's width doubles the FLOPs spent on every token, whether or not that token actually needed the extra capacity.</p>
+                <p>Mixture-of-Experts proposes to break this coupling. Instead of one feed-forward network applied to every token, an MoE layer contains many separate feed-forward networks ("experts"), and a lightweight, learned <strong>routing/gating network</strong> decides, per token, which small subset of experts (as few as one, in the Switch Transformer's top-1 case) that specific token's representation is sent through. Total parameter count can grow by adding more experts, while compute per token stays roughly fixed, because each token only activates a small, constant number of experts regardless of how many experts exist in total. This decouples parameter count (capacity) from per-token compute (cost) — the core promise of the approach.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A dense Transformer's feed-forward layer is one big function every token must pass through completely. An MoE layer replaces it with many smaller functions (experts) and a router that activates only a few of them per token. Because unused experts contribute zero compute for that token, a model can have a total parameter count far larger than what any single token's forward pass actually touches — this is what "sparse" means in "sparsely-gated": sparse in <em>activation</em>, not in the stored weights.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Specialists Instead of One Generalist</h3>
+                <p>A dense feed-forward layer is one generalist that must handle every kind of token — syntax, facts, arithmetic, code, multiple languages — using the exact same weights every time. An MoE layer's experts can, in principle, specialize: one expert's weights might become well-tuned for tokens in a particular language, another for punctuation-heavy patterns, another for a particular domain's vocabulary. The router's job is to learn which expert (or experts) is the right specialist for each incoming token, so that specialization emerges from training rather than being hand-designed.</p>
+
+                <h3>Why Sparsity, Not Just "More Experts Always Active"</h3>
+                <p>You could imagine running every token through every expert and averaging the results (a "dense" mixture) — but that would cost <em>more</em> compute than a single dense feed-forward layer of comparable total size, defeating the purpose. The entire computational payoff of MoE comes from routing each token to only a <em>few</em> experts and skipping the rest entirely — the unused experts' weights sit in memory but contribute zero FLOPs for that token. This is precisely why MoE is a memory-for-compute trade: total stored parameters can be enormous, while the compute actually spent per token stays close to that of a much smaller dense model.</p>
+
+                <h3>Why Load Balancing Is Not Optional</h3>
+                <p>If the router is left to train freely with no additional pressure, it tends to collapse toward routing most tokens to a small handful of experts it discovers early are "good enough" — those experts then get most of the gradient signal and become even more attractive to route to, while other experts are starved of training data and never specialize (a classic rich-get-richer dynamic). Both the original sparsely-gated MoE paper and Switch Transformer add an explicit <strong>auxiliary load-balancing loss</strong> specifically to counteract this collapse and keep tokens spread reasonably evenly across experts, since even utilization is what makes the total-capacity-for-fixed-compute argument actually pay off in practice.</p>
+
+                <div class="ascii-diagram">
+Dense feed-forward layer:                MoE layer (top-1, e.g. Switch Transformer):
+
+every token                              every token
+    │                                        │
+    ▼                                        ▼  router picks ONE expert
+┌──────────┐                          ┌────────────────────────────┐
+│  one FFN  │  &lt;- always used          │ expert1  expert2  ... exp N │
+│  (all     │     fully                │  (idle)  (ACTIVE)    (idle) │
+│  tokens)  │                          └────────────────────────────┘
+└──────────┘                             only the routed expert's
+                                          weights do any work for
+                                          THIS token
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1991</td><td>Jacobs, Jordan, Nowlan &amp; Hinton introduce the original "adaptive mixtures of local experts" idea — a gating network combining several specialized sub-networks — the conceptual ancestor of modern MoE, long before Transformers existed</td></tr>
+                        <tr><td>2017</td><td>Shazeer et al., "Outrageously Large Neural Networks" (arXiv:1701.06538) introduces the sparsely-gated MoE layer with top-k routing and a load-balancing auxiliary loss, applied to LSTM-based language models, scaling to very large parameter counts with modest added compute</td></tr>
+                        <tr><td>2020</td><td>GShard (Lepikhin et al.) applies sparsely-gated MoE to Transformer machine-translation models at large scale, with explicit techniques for sharding experts across many devices</td></tr>
+                        <tr><td>Jan 2021</td><td>Switch Transformer (Fedus, Zoph, Shazeer, arXiv:2101.03961) simplifies routing to top-1 (a single expert per token) for simplicity and efficiency, and demonstrates scaling to over a trillion total parameters</td></tr>
+                        <tr><td>2021 onward</td><td>MoE becomes an active area of both research and production systems; multiple labs report large MoE-based language models, generally revealing far less architectural detail publicly than the original academic MoE papers</td></tr>
+                        <tr><td>2023 onward</td><td>Open-weight MoE language models (e.g. Mistral's Mixtral family) bring the architecture to widely available, independently inspectable models, making top-k routing and load balancing common practical knowledge rather than a research-lab-only technique</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The 2017 sparsely-gated MoE paper's title, "Outrageously Large Neural Networks," was a deliberate reflection of its own claim: the paper reports models with over 100 billion parameters trained with a compute budget only modestly larger than much smaller dense models — a scale that was startling relative to most 2017-era networks.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Where MoE Sits in a Transformer Block</h3>
+                <p>In the Transformer variants that use MoE (Switch Transformer among them), the feed-forward sublayer of some or all blocks is replaced with an MoE layer; the self-attention sublayer (Chapter 1) is typically left dense and unchanged. This means an MoE Transformer's sparsity is specifically in the feed-forward computation, not in attention.</p>
+
+                <h3>Top-k Routing</h3>
+                <p>The original 2017 paper studies top-k routing with k generally greater than 1 (sending each token to a small handful of experts and combining their outputs by a weighted sum), reasoning that comparing at least two experts' outputs gives the router a useful gradient signal for learning to route well. Switch Transformer's central engineering simplification is top-1 routing — each token goes to exactly <strong>one</strong> expert — which the paper argues reduces routing computation, simplifies the implementation, and reduces communication overhead in a distributed setting, while the paper reports comparable or better quality-per-compute than higher-k routing in its own experiments.</p>
+
+                <h3>Distributed Expert Placement</h3>
+                <p>A model with hundreds or thousands of experts cannot fit its full parameter set on one accelerator. Both the GShard and Switch Transformer papers describe sharding experts across many devices, so that the router's decision for a token determines which device(s) that token's computation is sent to — turning routing into a genuinely distributed-systems problem, not just a modeling choice. This introduces real engineering costs the papers discuss explicitly: cross-device communication to move token representations to the right expert's device and back, and load imbalance across devices when routing is uneven.</p>
+
+                <h3>Capacity Factor and Token Dropping</h3>
+                <p>Because experts run on fixed-size hardware buffers in a distributed implementation, each expert is typically given a fixed "capacity" — a maximum number of tokens it will process in a given batch, computed as a multiple (the <strong>capacity factor</strong>) of the average expected load per expert. If more tokens are routed to an expert than its capacity allows, the paper describes the overflow tokens as <strong>dropped</strong> — they skip that expert's computation for this layer, typically passed forward via a residual connection instead. This is a real, explicitly acknowledged engineering trade-off: too low a capacity factor drops tokens and can hurt quality; too high a capacity factor wastes compute reserving unused capacity.</p>
+
+                <div class="ascii-diagram">
+Switch Transformer top-1 routing with capacity limits:
+
+tokens: [t1, t2, t3, t4, t5, t6]
+router assigns each token to ONE expert:
+
+  expert A (capacity=2): t1, t4        &lt;- within capacity, both processed
+  expert B (capacity=2): t2, t3, t5    &lt;- OVER capacity (3 tokens, cap=2)
+                                            t5 is DROPPED, passes through
+                                            via residual connection instead
+  expert C (capacity=2): t6            &lt;- under capacity, fine
+                </div>
+
+                <h3>Auxiliary-Loss-Free Alternatives</h3>
+                <p>Because a load-balancing auxiliary loss directly competes with the main task loss during training (it is added, weighted by a hyperparameter, to the total loss the model optimizes), some later production MoE systems have explored balancing the router's assignments through other mechanisms — for example, adjusting per-expert routing biases based on recently observed load, updated outside the main gradient step rather than through an auxiliary loss term. The underlying goal (even utilization across experts) is unchanged from the papers covered here; only the mechanism enforcing it differs, and it remains an active area of engineering practice rather than a settled question.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Sparsely-Gated MoE Layer</h3>
+                <p>For an input token representation <code>x</code>, and a set of <code>N</code> expert networks <code>E_1, ..., E_N</code>, a gating network <code>G(x)</code> produces a sparse weight vector over the experts. The layer's output is the weighted sum of the outputs of only the experts with nonzero gate weight:</p>
+
+                <div class="math">
+y = Σ_{i=1}^{N}  G(x)_i · E_i(x)
+
+  G(x) ∈ R^N,  with MOST entries exactly zero (sparsity)
+  Only experts i where G(x)_i != 0 are actually COMPUTED --
+  the sum is not evaluated densely; E_i(x) is simply never
+  run for zero-weighted experts, which is where the compute
+  savings come from.
+                </div>
+
+                <h3>Noisy Top-K Gating (Shazeer et al., 2017)</h3>
+                <p>The original paper's gating function adds trainable Gaussian noise before selecting the top-k experts, both to improve load balancing (by making the routing decision less deterministic and easier to explore during training) and to provide a smoother, more trainable gating signal:</p>
+
+                <div class="math">
+H(x)_i = (x · W_g)_i + StandardNormal() · Softplus((x · W_noise)_i)
+
+G(x) = Softmax( KeepTopK(H(x), k) )
+
+  W_g, W_noise = learned linear projections producing one score
+                 per expert
+  KeepTopK(v, k) = v with all but the largest k entries set to -infinity
+                   (so softmax assigns them exactly zero probability)
+
+Only the k experts surviving KeepTopK receive nonzero gate weight,
+and therefore only those k experts are computed for this token.
+                </div>
+
+                <h3>Switch Transformer's Simplified Top-1 Routing</h3>
+                <div class="math">
+p(x) = Softmax(x · W_router)         p(x) ∈ R^N
+
+i* = argmax_i  p(x)_i                (the single chosen expert)
+
+y = p(x)_{i*} · E_{i*}(x)
+
+Only ONE expert's forward pass is computed per token. The chosen
+expert's own softmax probability p(x)_{i*} is used to scale its
+output -- this keeps a differentiable path back to the router's
+parameters even though the routing DECISION (argmax) itself is
+not differentiable.
+                </div>
+
+                <h3>The Load-Balancing Auxiliary Loss</h3>
+                <p>To prevent the router from collapsing onto a small subset of experts, both papers add an auxiliary loss term encouraging tokens to spread evenly across experts. Switch Transformer's formulation, for a batch of <code>T</code> tokens routed among <code>N</code> experts:</p>
+
+                <div class="math">
+f_i = (1/T) · Σ_t  1[token t is routed to expert i]     (fraction of
+                                                           tokens actually
+                                                           sent to expert i)
+
+P_i = (1/T) · Σ_t  p(x_t)_i                              (average router
+                                                           probability mass
+                                                           assigned to expert i,
+                                                           across the batch)
+
+L_aux = N · Σ_{i=1}^{N}  f_i · P_i
+
+Minimized (weight alpha, added to the main task loss):
+  L_total = L_task + alpha · L_aux
+
+This loss is minimized when BOTH f_i and P_i are uniform (each
+equal to 1/N across all experts) -- multiplying the two together
+means the loss is small only when the ACTUAL routing (f_i) and
+the router's OWN confidence (P_i) are both evenly spread, penalizing
+the router for concentrating either its hard decisions or its soft
+probabilities onto a few experts.
+                </div>
+
+                <h3>Why L_aux Is Minimized at Uniform Routing</h3>
+                <p>It is worth confirming the claim above rather than taking it on faith. Both <code>f</code> and <code>P</code> are probability-like vectors over <code>N</code> experts (each sums to 1 across experts, in expectation). The sum <code>Σ f_i · P_i</code> is a dot product of two such vectors, and among vectors on the probability simplex, the dot product of two identical uniform vectors is provably the minimum achievable value of this particular sum, given the constraint that both sum to 1:</p>
+
+                <div class="math">
+If f = P = uniform = (1/N, 1/N, ..., 1/N):
+
+  Σ_i f_i · P_i = N · (1/N)·(1/N) = 1/N
+  L_aux = N · (1/N) = 1                    (the MINIMUM possible value)
+
+If routing instead collapses onto ONE expert (f_1 = P_1 = 1, rest 0):
+
+  Σ_i f_i · P_i = 1·1 = 1
+  L_aux = N · 1 = N                         (the MAXIMUM possible value,
+                                              N times larger than uniform)
+
+The loss's minimum at perfectly even routing, and its growth toward
+N as routing collapses toward a single expert, is exactly the
+gradient signal that discourages the router from concentrating
+tokens onto a small subset of experts during training.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. MoE Feed-Forward Sublayer Inside a Transformer Block</h3>
+                <div class="ascii-diagram">
+input tokens
+     │
+┌────▼────────────┐
+│  Self-Attention   │   (dense, unchanged -- every token attends normally)
+└────┬─────────────┘
+  Add &amp; Norm
+     │
+┌────▼─────────────────────────────────────────┐
+│                  MoE LAYER                      │
+│    ┌────────┐                                   │
+│ ┌─►│ router  │── picks expert(s) per token        │
+│ │  └────────┘                                   │
+│ │                                                 │
+│ │   ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐  │
+│ └──►│expert 1│ │expert 2│ │expert 3│ │expert N│  │
+│     └───┬────┘ └───┬────┘ └────────┘ └────────┘  │
+│         │ active     │ idle    idle      idle      │
+│         │ (routed)   │ (not routed for THIS token)  │
+└─────────┴────────────┴──────────────────────────┘
+  Add &amp; Norm
+     │
+     ▼
+output tokens
+                </div>
+
+                <h3>2. Router Collapse Without Load Balancing</h3>
+                <div class="ascii-diagram">
+Without load-balancing loss:          With load-balancing loss:
+
+expert 1: ████████████████ 80%        expert 1: ████ 20%
+expert 2: ██ 10%                      expert 2: ████ 20%
+expert 3: █ 5%                        expert 3: ████ 20%
+expert 4: █ 5%                        expert 4: ████ 20%
+   (experts 2-4 rarely trained,          expert 5: ████ 20%
+    stay weak, get routed to             (all experts get useful
+    even less -- rich-get-richer)         gradient signal, specialize)
+                </div>
+
+                <h3>3. Distributed Expert Placement and Token Routing</h3>
+                <div class="ascii-diagram">
+Device 1            Device 2            Device 3
+┌─────────┐         ┌─────────┐         ┌─────────┐
+│Expert 1  │         │Expert 3  │         │Expert 5  │
+│Expert 2  │         │Expert 4  │         │Expert 6  │
+└─────────┘         └─────────┘         └─────────┘
+
+token from device 1's batch, routed to Expert 5:
+  device 1 --[send token repr]--&gt; device 3
+  device 3 --[Expert 5 processes it]--&gt;
+  device 3 --[send result back]--&gt; device 1
+
+This cross-device communication is a real cost the Switch
+Transformer and GShard papers explicitly account for, distinct
+from the FLOP savings of sparse activation itself.
+                </div>
+
+                <h3>4. Effective Compute: Total Parameters vs Active Parameters</h3>
+                <div class="ascii-diagram">
+Dense model, 8B total parameters:
+  every token uses ALL 8B parameters
+  [████████████████████████████████] 8B active per token
+
+MoE model, 64B total parameters, 8 experts, top-1 routing,
+each expert sized so 1 active expert ~ 8B parameters:
+  every token uses only its ROUTED expert's parameters
+  [████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]
+   8B ACTIVE per token          56B STORED but unused for this token
+
+Same per-token compute as the 8B dense model.
+8x the total capacity stored across all experts combined.
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: The 2017 Paper's Scale-vs-Compute Result</h3>
+                <p>The original sparsely-gated MoE paper reports language models with over 100 billion parameters (far larger than dense models trainable with comparable compute budgets at the time), trained with only a modest increase in computational cost over much smaller dense baselines, while improving language modeling and machine translation benchmark results — the paper's central piece of evidence that decoupling capacity from per-token compute is a real, exploitable lever, not just a theoretical one.</p>
+
+                <h3>Example 2: Switch Transformer's Trillion-Parameter Result</h3>
+                <p>The Switch Transformer paper reports successfully training models exceeding a trillion total parameters using top-1 routing, and reports that, for a fixed computational (FLOPs) budget, its sparse models reach a given quality level in substantially fewer training steps than comparable dense models — the paper's headline efficiency claim, stated specifically as a training-speed comparison at matched compute, not a claim that sparse models are unconditionally better in every respect.</p>
+
+                <h3>Example 3: The Trade-off the Papers Are Explicit About</h3>
+                <p>Both papers are candid that MoE's savings are specifically in <em>compute</em> (FLOPs) per token, not in memory: all experts' weights must still be stored somewhere (across many devices, in practice), so a trillion-parameter MoE model requires proportionally large aggregate memory even though any single token's forward pass touches only a small fraction of those weights. Readers who assume MoE reduces total model size, rather than redistributing where the cost falls (compute vs. memory), are misreading the trade-off the papers themselves describe.</p>
+
+                <h3>Example 4: Fine-Tuning Behavior Differs From Dense Models</h3>
+                <p>The Switch Transformer paper also reports that its sparse models can be more prone to overfitting when fine-tuned on smaller downstream datasets than a comparable dense model, and finds that a higher dropout rate specifically inside the expert feed-forward layers helps mitigate this. This is a concrete example of an MoE-specific engineering finding, reported directly in the paper, rather than a property that transfers unchanged from dense-model fine-tuning practice.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Hospital Triage Analogy</h3>
+                <p>A dense feed-forward layer is like sending every patient to see every single specialist in the hospital, regardless of complaint — thorough, but wildly wasteful. An MoE layer is a triage nurse (the router) who reads the patient's complaint and sends them to the one or two relevant specialists (the routed experts), while every other specialist in the building stays free to handle other patients simultaneously. The hospital can afford to employ far more specialists in total than any one patient ever needs to see.</p>
+
+                <h3>2. The Call-Center Routing Analogy</h3>
+                <p>A large call center employs many specialized agents — billing, technical support, sales — but a caller only ever talks to the one or two agents relevant to their issue, routed there by an initial triage step. The company can staff a huge roster of specialists without every caller's call taking as long as it would if they had to talk to the entire roster.</p>
+
+                <h3>3. The Reference Library with a Librarian Analogy</h3>
+                <p>A library can hold millions of specialized reference books (total parameters/experts), but a visitor with one question doesn't read the whole library — they ask the librarian (the router), who directs them to the one or two relevant volumes. The library's total holdings can grow enormous without any single visit taking longer, as long as the librarian routes well and no single shelf gets overwhelmed with requests (load balancing).</p>
+
+                <h3>4. The Department Store Directory Analogy</h3>
+                <p>A department store can stock an enormous total inventory across every department — electronics, clothing, furniture — without any single shopper needing to walk through all of it. The store directory (the router) sends each shopper straight to the relevant department (the routed expert). If the directory always sends everyone to the same one or two popular departments, though, those departments get overcrowded while others sit empty — precisely the load-imbalance failure mode the auxiliary loss is designed to prevent.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Top-k MoE Layer With a Load-Balancing Loss, From Scratch</h3>
+                <pre><code># Part 12, Chapter 7 - Mixture of Experts
+# A minimal, faithful reimplementation of noisy top-k gating
+# (Shazeer et al., 2017, Section 2.1) and the Switch Transformer's
+# load-balancing auxiliary loss (Fedus et al., 2021, Section 2.2).
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class Expert(nn.Module):
+    """One expert = a small feed-forward network, same shape as an
+    ordinary Transformer FFN sublayer."""
+    def __init__(self, d_model, d_ff):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model)
+        )
+
+    def forward(self, x):
+        return self.net(x)
+
+
+class TopKMoELayer(nn.Module):
+    """
+    Sparsely-gated MoE feed-forward layer.
+    k=1 reproduces Switch Transformer's routing; k&gt;1 reproduces the
+    original 2017 paper's top-k gating.
+    """
+    def __init__(self, d_model, d_ff, num_experts, k=1, noise_std=1.0):
+        super().__init__()
+        self.num_experts = num_experts
+        self.k = k
+        self.noise_std = noise_std
+
+        self.experts = nn.ModuleList(
+            [Expert(d_model, d_ff) for _ in range(num_experts)])
+        self.gate = nn.Linear(d_model, num_experts, bias=False)
+        self.noise = nn.Linear(d_model, num_experts, bias=False)
+
+    def forward(self, x, training=True):
+        """
+        x: (num_tokens, d_model) -- flattened batch*seq of token vectors
+        Returns: output (num_tokens, d_model), aux_loss (scalar)
+        """
+        clean_logits = self.gate(x)                     # (T, N)
+
+        if training:
+            noise_scale = F.softplus(self.noise(x))
+            noisy_logits = clean_logits + torch.randn_like(clean_logits) * noise_scale
+        else:
+            noisy_logits = clean_logits
+
+        # --- KeepTopK: mask all but the top-k logits to -inf ---
+        top_vals, top_idx = noisy_logits.topk(self.k, dim=-1)     # (T, k)
+        mask = torch.full_like(noisy_logits, float("-inf"))
+        mask.scatter_(1, top_idx, top_vals)
+        gate_probs = F.softmax(mask, dim=-1)              # (T, N), sparse
+
+        # --- run only the routed experts (dense-for-clarity here;
+        #     production kernels gather/scatter tokens per expert
+        #     instead of computing every expert on every token) ---
+        output = torch.zeros_like(x)
+        for expert_id, expert in enumerate(self.experts):
+            weight = gate_probs[:, expert_id].unsqueeze(-1)   # (T, 1)
+            token_mask = weight.squeeze(-1) &gt; 0
+            if token_mask.any():
+                expert_out = expert(x[token_mask])
+                output[token_mask] += weight[token_mask] * expert_out
+
+        # --- Switch Transformer load-balancing auxiliary loss ---
+        # f_i: fraction of tokens whose TOP-1 choice is expert i
+        top1_idx = noisy_logits.argmax(dim=-1)                   # (T,)
+        f = torch.zeros(self.num_experts, device=x.device)
+        for i in range(self.num_experts):
+            f[i] = (top1_idx == i).float().mean()
+        # P_i: average router probability mass on expert i (using
+        # the DENSE softmax, before top-k masking, per the paper)
+        P = F.softmax(clean_logits, dim=-1).mean(dim=0)          # (N,)
+        aux_loss = self.num_experts * (f * P).sum()
+
+        return output, aux_loss
+
+
+# --- demo ---
+torch.manual_seed(0)
+D_MODEL, D_FF, N_EXPERTS, K = 32, 64, 4, 1   # top-1, Switch-style
+moe = TopKMoELayer(D_MODEL, D_FF, N_EXPERTS, k=K)
+
+x = torch.randn(20, D_MODEL)   # 20 tokens (flattened batch*seq)
+out, aux_loss = moe(x, training=True)
+print("output shape:", out.shape)
+print("load-balancing auxiliary loss:", aux_loss.item())
+
+# combine with a toy task loss, as in L_total = L_task + alpha * L_aux
+task_loss = out.pow(2).mean()   # stand-in for a real task loss
+alpha = 0.01
+total_loss = task_loss + alpha * aux_loss
+print("task loss:", task_loss.item(), " total loss:", total_loss.item())
+</code></pre>
+
+                <h3>Verifying Load Balance Empirically</h3>
+                <pre><code># Part 12, Chapter 7 - checking whether the auxiliary loss actually
+# does its job: train the router briefly with and without L_aux and
+# compare how evenly tokens end up distributed across experts.
+
+import torch
+
+def routing_distribution(moe_layer, x):
+    with torch.no_grad():
+        logits = moe_layer.gate(x)
+        top1 = logits.argmax(dim=-1)
+        counts = torch.bincount(top1, minlength=moe_layer.num_experts)
+    return counts
+
+torch.manual_seed(0)
+D_MODEL, D_FF, N_EXPERTS = 16, 32, 4
+x = torch.randn(200, D_MODEL)
+
+# --- train WITHOUT the auxiliary loss ---
+moe_no_aux = TopKMoELayer(D_MODEL, D_FF, N_EXPERTS, k=1)
+opt = torch.optim.Adam(moe_no_aux.parameters(), lr=0.05)
+target = torch.randn(200, D_MODEL)
+for _ in range(100):
+    opt.zero_grad()
+    out, _ = moe_no_aux(x, training=True)
+    loss = torch.nn.functional.mse_loss(out, target)   # NO aux term added
+    loss.backward()
+    opt.step()
+print("routing WITHOUT load-balancing loss:", routing_distribution(moe_no_aux, x).tolist())
+
+# --- train WITH the auxiliary loss ---
+moe_with_aux = TopKMoELayer(D_MODEL, D_FF, N_EXPERTS, k=1)
+opt2 = torch.optim.Adam(moe_with_aux.parameters(), lr=0.05)
+for _ in range(100):
+    opt2.zero_grad()
+    out, aux_loss = moe_with_aux(x, training=True)
+    loss = torch.nn.functional.mse_loss(out, target) + 0.1 * aux_loss
+    loss.backward()
+    opt2.step()
+print("routing WITH load-balancing loss:   ", routing_distribution(moe_with_aux, x).tolist())
+print("(more even counts across the 4 experts indicate better load balance)")
+</code></pre>
+
+                <h3>Comparing Effective Compute: Dense vs Sparse MoE</h3>
+                <pre><code># Part 12, Chapter 7 - a parameter/FLOPs accounting exercise that
+# makes the "decouples capacity from per-token compute" claim
+# concrete with actual numbers, for a single feed-forward sublayer.
+
+def dense_ffn_params(d_model, d_ff):
+    """Two linear layers: d_model--&gt;d_ff and d_ff--&gt;d_model."""
+    return 2 * d_model * d_ff
+
+def moe_layer_params(d_model, d_ff, num_experts):
+    """N independent experts, each the size of one dense FFN, plus
+    a small router (d_model --&gt; num_experts)."""
+    return num_experts * dense_ffn_params(d_model, d_ff) + d_model * num_experts
+
+def moe_active_params_per_token(d_model, d_ff, k):
+    """Only k experts actually compute anything for a given token."""
+    return k * dense_ffn_params(d_model, d_ff)
+
+
+d_model, d_ff, num_experts, k = 4096, 16384, 64, 1
+
+dense_params = dense_ffn_params(d_model, d_ff)
+moe_total = moe_layer_params(d_model, d_ff, num_experts)
+moe_active = moe_active_params_per_token(d_model, d_ff, k)
+
+print(f"single dense FFN:            {dense_params:,} params (all active per token)")
+print(f"MoE layer, {num_experts} experts:    {moe_total:,} total params stored")
+print(f"MoE layer, top-{k} routing:    {moe_active:,} params ACTIVE per token")
+print()
+print(f"total capacity multiplier vs dense: {moe_total / dense_params:.1f}x")
+print(f"active compute multiplier vs dense: {moe_active / dense_params:.1f}x")
+print()
+print("Capacity grew by ~64x. Per-token compute grew by ~1x.")
+print("This gap IS the entire point of sparse Mixture-of-Experts.")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does an MoE layer replace in a standard Transformer block?
+                        <ol type="a">
+                            <li>The self-attention sublayer</li>
+                            <li>The feed-forward sublayer</li>
+                            <li>The embedding layer</li>
+                            <li>The positional encoding</li>
+                        </ol>
+                    </li>
+                    <li>What does "sparse" refer to in "sparsely-gated" MoE?
+                        <ol type="a">
+                            <li>Most stored weights are literally zero</li>
+                            <li>Only a small subset of experts is activated (computed) per token</li>
+                            <li>The vocabulary is small</li>
+                            <li>The model has few layers</li>
+                        </ol>
+                    </li>
+                    <li>What routing scheme does Switch Transformer use?
+                        <ol type="a">
+                            <li>Top-8 routing across all experts</li>
+                            <li>Top-1 routing: exactly one expert per token</li>
+                            <li>Dense routing: every expert for every token</li>
+                            <li>Random routing with no learned gate</li>
+                        </ol>
+                    </li>
+                    <li>Why is a load-balancing auxiliary loss added to MoE training?
+                        <ol type="a">
+                            <li>To speed up the forward pass</li>
+                            <li>To prevent the router from collapsing onto a small subset of experts</li>
+                            <li>To reduce the number of experts needed</li>
+                            <li>To eliminate the need for a router entirely</li>
+                        </ol>
+                    </li>
+                    <li>What does MoE primarily decouple, relative to a dense model?
+                        <ol type="a">
+                            <li>Training data size from model accuracy</li>
+                            <li>Total parameter count (capacity) from per-token compute cost</li>
+                            <li>Learning rate from batch size</li>
+                            <li>Attention heads from embedding dimension</li>
+                        </ol>
+                    </li>
+                    <li>What happens to a token that exceeds an expert's capacity in a distributed MoE implementation?
+                        <ol type="a">
+                            <li>It is duplicated across all experts</li>
+                            <li>It is typically dropped from that expert and passed through via a residual connection instead</li>
+                            <li>Training halts with an error</li>
+                            <li>The expert's capacity automatically expands</li>
+                        </ol>
+                    </li>
+                    <li>Does MoE reduce total model memory relative to a dense model of comparable quality?
+                        <ol type="a">
+                            <li>Yes, MoE always uses less total memory</li>
+                            <li>No — all experts' weights must still be stored; MoE saves per-token compute, not total memory</li>
+                            <li>Memory and compute are unrelated to MoE entirely</li>
+                            <li>MoE eliminates the need to store any weights</li>
+                        </ol>
+                    </li>
+                    <li>In the load-balancing loss L_aux = N * sum(f_i * P_i), what does P_i represent?
+                        <ol type="a">
+                            <li>The number of tokens routed to expert i</li>
+                            <li>The average router probability mass assigned to expert i across the batch</li>
+                            <li>The number of parameters in expert i</li>
+                            <li>The capacity factor</li>
+                        </ol>
+                    </li>
+                    <li>Why does noisy top-k gating add Gaussian noise to the routing logits during training?
+                        <ol type="a">
+                            <li>To encrypt the routing decision</li>
+                            <li>To aid exploration and load balancing during training</li>
+                            <li>To reduce the model's parameter count</li>
+                            <li>Noise is only used at inference time, not training</li>
+                        </ol>
+                    </li>
+                    <li>What is a key distributed-systems cost introduced by MoE that a dense model does not have?
+                        <ol type="a">
+                            <li>Larger vocabulary size</li>
+                            <li>Cross-device communication to route token representations to the correct expert's device and back</li>
+                            <li>Slower tokenization</li>
+                            <li>Increased embedding dimension</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Modify <code>TopKMoELayer</code> to enforce a hard capacity factor per expert (drop tokens exceeding capacity, passing them through via a residual connection) and measure how many tokens get dropped at different capacity factors.</li>
+                    <li>Extend the routing-distribution experiment to sweep the auxiliary loss coefficient (alpha) across several values and plot/tabulate how evenly tokens are routed at each value.</li>
+                    <li>Implement top-2 routing (k=2) and compare the load-balancing behavior and task loss against top-1 routing on the same toy data.</li>
+                    <li>Replace the dense-for-clarity expert loop in the code section with a gather/scatter implementation that only computes each expert on the tokens actually routed to it, and verify the outputs match.</li>
+                    <li>Measure the effective compute (total FLOPs across all experts) used by a k=1, N=8 MoE layer versus a single dense FFN of equivalent width, and verify the sparse layer uses substantially less per-token compute.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a small MoE Transformer (2 blocks, 4 experts, top-1 routing) and train it on a toy language-modeling task; compare its parameter count and validation loss against a dense Transformer with comparable compute (not comparable parameter count).</li>
+                    <li>Instrument your MoE model to log per-expert token counts during training and visualize (or tabulate) whether load balance holds steady, degrades, or improves over the course of training.</li>
+                    <li>Investigate the effect of capacity factor on final task quality: train the same MoE model at two or three different capacity factors and report the accuracy/dropped-token trade-off.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain how an MoE layer decouples total parameter count from per-token compute cost, and why a dense layer cannot do this.</li>
+                    <li>Derive or explain the noisy top-k gating function and what role the added noise plays during training.</li>
+                    <li>Explain the load-balancing auxiliary loss: what does it penalize, and why does it use the product of f_i and P_i rather than either alone?</li>
+                    <li>What is the key routing simplification Switch Transformer makes relative to the original 2017 sparsely-gated MoE paper, and what does the Switch Transformer paper argue is gained by it?</li>
+                    <li>Why does MoE not reduce total model memory, even though it reduces per-token compute?</li>
+                    <li>What is token dropping, when does it happen, and what mechanism absorbs a dropped token's contribution to the layer's output?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You train an MoE model and observe that two experts receive the vast majority of routed tokens while the rest are nearly unused. Diagnose the likely cause and the fix.</li>
+                    <li>Your MoE model shows unexpectedly high cross-device communication overhead in a distributed training run. What aspect of MoE's design would you investigate first?</li>
+                    <li>A colleague argues "MoE models are strictly more efficient than dense models." What nuance from the papers would you add to that claim?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a distributed training system for a large MoE model, including how you would shard experts across devices and route tokens between them.</li>
+                    <li>How would you choose the number of experts, top-k, and capacity factor for a new MoE model, balancing quality, training stability, and infrastructure cost?</li>
+                    <li>Design a monitoring system to detect router collapse (load imbalance) during training and trigger an intervention before it degrades model quality.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Believing MoE reduces total model memory</td><td>All experts' weights must still be stored; the savings are in per-token compute, not total parameters</td><td>Describe MoE as trading memory for compute efficiency, not reducing total size</td></tr>
+                        <tr><td>Omitting the load-balancing auxiliary loss</td><td>Without it, routing tends to collapse onto a few experts, wasting the rest of the model's capacity</td><td>Always include an auxiliary load-balancing term, as both foundational papers do</td></tr>
+                        <tr><td>Assuming more experts always means better quality at the same compute</td><td>Both papers show diminishing and eventually saturating returns, and highlight real infrastructure costs (communication, imbalance) that scale with expert count</td><td>Treat expert count as a tuned hyperparameter with real infrastructure trade-offs, not a free lever</td></tr>
+                        <tr><td>Applying MoE to the self-attention sublayer instead of the feed-forward sublayer</td><td>The papers covered here apply MoE specifically to the position-wise feed-forward computation, leaving attention dense</td><td>Be precise about which sublayer is being made sparse when describing an MoE Transformer</td></tr>
+                        <tr><td>Ignoring token dropping when capacity factor is too low</td><td>Dropped tokens skip expert computation for that layer, which can measurably hurt quality if it happens often</td><td>Monitor drop rate and tune capacity factor rather than assuming all tokens are always processed</td></tr>
+                        <tr><td>Treating the router's argmax as a differentiable operation on its own</td><td>Argmax itself has zero gradient; the differentiable path runs through the selected expert's own gate probability multiplying its output</td><td>Understand that gradients flow to the router via the softmax probability used to scale the chosen expert's output, not via the discrete selection itself</td></tr>
+                        <tr><td>Assuming MoE and dense scaling laws behave identically</td><td>MoE models trade differently between parameters, compute, and data than dense models studied in earlier scaling-law work</td><td>Evaluate MoE scaling behavior on its own terms rather than reusing dense-model scaling assumptions unchanged</td></tr>
+                        <tr><td>Confusing the number of experts with the number of experts ACTIVE per token</td><td>These are very different quantities — e.g. 128 total experts with top-1 routing means only 1 is active per token</td><td>Always report both total expert count and k (active experts per token) together</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│               MIXTURE OF EXPERTS — CHEAT SHEET                  │
+├─────────────────────────────────────────────────────────────┤
+│  Shazeer et al. 2017 (arXiv:1701.06538): sparsely-gated MoE,   │
+│    top-k routing, noisy gating, load-balancing loss             │
+│  Fedus, Zoph, Shazeer 2021 (Switch Transformer,                │
+│    arXiv:2101.03961): simplifies to TOP-1 routing, scales to   │
+│    &gt;1 trillion params                                          │
+│  y = sum_i G(x)_i * E_i(x), G(x) mostly ZERO -&gt; unused experts │
+│    contribute NO compute for that token (sparse ACTIVATION,    │
+│    not sparse storage)                                          │
+│  Replaces the feed-forward sublayer; attention stays dense      │
+│  Load-balancing loss: L_aux = N * sum(f_i * P_i), penalizes    │
+│    uneven routing (f_i = actual fraction routed, P_i = avg     │
+│    router probability mass)                                     │
+│  Capacity factor + token dropping: fixed per-expert buffer      │
+│    size; overflow tokens skip that expert via residual          │
+│  Decouples PARAMETER COUNT from PER-TOKEN COMPUTE -- does       │
+│    NOT reduce total memory (all experts still stored)           │
+│  Real cost: cross-device communication when experts are         │
+│    sharded across many accelerators                             │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can write the MoE layer equation and explain why unused experts cost zero compute</li>
+                    <li>Can explain the load-balancing loss and why it uses f_i * P_i rather than either term alone</li>
+                    <li>Can contrast top-k (2017 paper) with top-1 (Switch Transformer) routing and the stated reason for simplifying</li>
+                    <li>Knows MoE trades compute for memory — it does NOT reduce total stored parameters</li>
+                    <li>Can explain capacity factor and token dropping as a real, tunable engineering trade-off</li>
+                    <li>Can name the distributed-systems cost (cross-device routing communication) that dense models don't incur</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Chain of Thought</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part13/chapter1.html" class="next">Next: Part 13 - 50 Beginner Projects &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

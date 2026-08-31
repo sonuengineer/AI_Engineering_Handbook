@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: GPT-3 - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: GPT-3</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: GPT-3</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>GPT-3, published by OpenAI in May 2020 as "Language Models are Few-Shot Learners" (Brown et al., 31 authors), keeps the same decoder-only, pre-norm architecture family established by GPT-2 (Chapter 2) and pushes scale further still: roughly 116&times; more parameters than GPT-2 XL, and roughly 45&times; more training data. But its central contribution is not just size — it is the systematic demonstration that <strong>in-context learning</strong> improves smoothly and predictably with scale, and that at 175 billion parameters a frozen model can perform new tasks competitively from a handful of examples placed directly in the prompt, with zero gradient updates.</p>
+
+                <h3>Three Regimes of In-Context Learning</h3>
+                <p>The GPT-3 paper formalizes a spectrum that GPT-2 only gestured at:</p>
+                <ul>
+                    <li><strong>Zero-shot:</strong> only a natural-language task description, no examples (what GPT-2 mainly demonstrated).</li>
+                    <li><strong>One-shot:</strong> a task description plus exactly one input/output example.</li>
+                    <li><strong>Few-shot:</strong> a task description plus several (typically 10-100, bounded by context length) input/output examples.</li>
+                </ul>
+                <p>In every regime, the model's weights are completely frozen — "learning" happens purely by the model conditioning its next-token predictions on the examples present in its context window. This is fundamentally different from GPT-1's fine-tuning (Chapter 1), which updates weights via gradient descent. GPT-3's few-shot performance across dozens of benchmarks improves substantially over zero-shot, and at 175B parameters it becomes competitive with, and on some tasks exceeds, prior state-of-the-art fine-tuned systems — without a single gradient update at task time.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>In-context learning is not learning in the gradient-descent sense. The model's parameters do not change between examples in the prompt. What changes is the <strong>activation pattern</strong> inside a fixed forward pass: attention over the demonstration examples lets the model infer the task's input/output mapping and apply it to the new query, purely as a side effect of the causal self-attention mechanism described in Part 7.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Scale as the Main Lever</h3>
+                <p>GPT-1 to GPT-2 already showed that zero-shot ability improves with scale. GPT-3's authors took this trend and asked how far it would extend before saturating. The answer, empirically, was: not yet. Across eight model sizes (125M to 175B), few-shot accuracy on most benchmarks kept improving with no sign of a plateau at 175B — a striking, and expensive, confirmation that scale alone, without any architectural innovation, was still yielding capability gains.</p>
+
+                <h3>Why Examples in the Prompt Work at All</h3>
+                <p>A causal Transformer's self-attention mechanism lets every token attend to every earlier token in its context. When a prompt contains several worked examples followed by a new query, the model's attention over those examples can effectively "read off" the task's pattern (the mapping from inputs to outputs) and complete the new query consistently with that pattern — all within a single forward pass. Chapter 5 of Part 7 (Attention) is the mechanical basis for this: nothing new is added to the architecture, only more capacity and more context to hold the examples.</p>
+
+                <div class="ascii-diagram">
+Few-shot prompt (frozen model, no gradient updates):
+
+  "Convert to French:
+   sea otter =&gt; loutre de mer
+   plush giraffe =&gt; girafe peluche
+   cheese =&gt;"
+              │
+              ▼  single forward pass, causal self-attention
+              │  over the two examples + the query
+              ▼
+        "fromage"
+
+No weights changed. The "learning" is purely in-context.
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Date</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>May 2020</td><td>OpenAI publishes "Language Models are Few-Shot Learners"; GPT-3 (175B) trained and evaluated across dozens of NLP benchmarks in zero/one/few-shot settings</td></tr>
+                        <tr><td>June 2020</td><td>Private beta of the GPT-3 API begins, marking the shift from open research checkpoints (GPT-2) to a hosted, closed-weight API as OpenAI's primary distribution model</td></tr>
+                        <tr><td>2020-2021</td><td>GPT-3-powered applications proliferate (writing assistants, code generation prototypes, chatbots) built entirely on prompting, no fine-tuning infrastructure required by most developers</td></tr>
+                        <tr><td>2021</td><td>Codex, a GPT-3 variant fine-tuned heavily on public source code, powers early GitHub Copilot</td></tr>
+                        <tr><td>January 2022</td><td>InstructGPT is published, applying supervised fine-tuning and RLHF (Chapter 6) on top of GPT-3-class models to align outputs with human intent — the direct ancestor of ChatGPT</td></tr>
+                        <tr><td>November 2022</td><td>ChatGPT launches on a fine-tuned GPT-3.5-class model, driving mainstream public adoption of conversational LLMs</td></tr>
+                        <tr><td>March 2023</td><td>GPT-4 succeeds the GPT-3 line (Chapter 4)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>GPT-3's full training run was estimated in the original paper at roughly 3,640 petaflop/s-days of compute. OpenAI never released GPT-3's weights publicly; from GPT-3 onward, the dominant distribution model for the largest GPT-class models becomes a hosted API rather than a downloadable checkpoint, reshaping how the rest of the industry builds on top of these models.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Eight GPT-3 Sizes</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Name</th><th scope="col">Layers</th><th scope="col"><code>d_model</code></th><th scope="col">Heads</th><th scope="col">Head dim</th><th scope="col">Parameters</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>GPT-3 Small</td><td>12</td><td>768</td><td>12</td><td>64</td><td>125M</td></tr>
+                        <tr><td>GPT-3 Medium</td><td>24</td><td>1024</td><td>16</td><td>64</td><td>350M</td></tr>
+                        <tr><td>GPT-3 Large</td><td>24</td><td>1536</td><td>16</td><td>96</td><td>760M</td></tr>
+                        <tr><td>GPT-3 XL</td><td>24</td><td>2048</td><td>24</td><td>128</td><td>1.3B</td></tr>
+                        <tr><td>GPT-3 2.7B</td><td>32</td><td>2560</td><td>32</td><td>80</td><td>2.7B</td></tr>
+                        <tr><td>GPT-3 6.7B</td><td>32</td><td>4096</td><td>32</td><td>128</td><td>6.7B</td></tr>
+                        <tr><td>GPT-3 13B</td><td>40</td><td>5140</td><td>40</td><td>128</td><td>13.0B</td></tr>
+                        <tr><td>GPT-3 175B ("davinci")</td><td>96</td><td>12288</td><td>96</td><td>128</td><td>175.0B</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Context Length and Attention Pattern</h3>
+                <p>GPT-3's context length is 2048 tokens, double GPT-2's 1024. Its self-attention alternates between dense attention layers (every position attends to every earlier position, as in Part 7) and <strong>locally banded sparse attention</strong> layers, inspired by the Sparse Transformer — each position attends densely only within a local window plus a strided set of earlier positions, reducing compute for a fraction of the layers while retaining long-range access through the dense layers. This is a compute optimization, not a change to what the model is fundamentally capable of representing.</p>
+
+                <h3>Training Data Mixture</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Dataset</th><th scope="col">Tokens (weighted)</th><th scope="col">Sampling weight during training</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Common Crawl (filtered)</td><td>&asymp; 410B</td><td>60%</td></tr>
+                        <tr><td>WebText2</td><td>&asymp; 19B</td><td>22%</td></tr>
+                        <tr><td>Books1</td><td>&asymp; 12B</td><td>8%</td></tr>
+                        <tr><td>Books2</td><td>&asymp; 55B</td><td>8%</td></tr>
+                        <tr><td>Wikipedia</td><td>&asymp; 3B</td><td>3%</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Note the sampling weights are not proportional to raw dataset size — higher-quality sources (WebText2, Wikipedia, Books) are <strong>up-weighted</strong> relative to their share of raw tokens, and Common Crawl, despite being the largest raw source, is heavily filtered and down-sampled relative to its size. Total training tokens across the full run: approximately 300 billion.</p>
+
+                <h3>Training Infrastructure</h3>
+                <p>Training a 175B-parameter model requires distributing both the model's parameters and the computation across many GPUs, since the model does not fit on a single accelerator. GPT-3 used a mixture of model parallelism (splitting individual layers' matrices across GPUs) and data parallelism (splitting the batch across GPU groups) on a high-bandwidth GPU cluster. Chapter 6 develops the training pipeline in more general engineering detail; the key point here is that scale of this kind is not just a bigger config file — it requires distributed-systems engineering that did not exist as a shared concern at GPT-1/GPT-2 scale.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Scaling Laws</h3>
+                <p>Shortly before GPT-3, Kaplan et al. (2020) published empirical scaling laws showing that a Transformer language model's test loss follows a smooth power law in parameter count <code>N</code>, dataset size <code>D</code>, and compute <code>C</code>, over many orders of magnitude, with no sign of an intrinsic ceiling within the studied range:</p>
+                <div class="math">
+L(N) ≈ (N_c / N)^α_N        (loss falls as a power law in parameters)
+L(D) ≈ (D_c / D)^α_D        (loss falls as a power law in data)
+L(C) ≈ (C_c / C)^α_C        (loss falls as a power law in compute)
+
+  α_N, α_D, α_C are small positive exponents (empirically ≈ 0.05-0.1)
+  N_c, D_c, C_c are fitted constants
+                </div>
+                <p>GPT-3 is best understood as a direct, large-scale test of this law: if loss keeps falling predictably with more parameters and more data, then training a much bigger model on much more data should produce a much more capable model, and it did. This same scaling-law reasoning underlies essentially every subsequent large model's design, and reappears in Chapter 6's discussion of compute-optimal training.</p>
+
+                <h3>Compute Cost at 175B</h3>
+                <p>Using the <code>6ND</code> approximation introduced in Chapter 1:</p>
+                <div class="math">
+Training compute ≈ 6 · N · D
+
+  N = 175 × 10^9 parameters
+  D = 300 × 10^9 tokens
+
+Training compute ≈ 6 × (1.75×10^11) × (3×10^11)
+                 ≈ 3.15 × 10^23 FLOPs
+
+Compare:
+  GPT-1 (Ch 1):  ~10^16-10^17 FLOPs
+  GPT-2 XL:      ~10^19-10^20 FLOPs (order-of-magnitude estimate)
+  GPT-3 175B:    ~3×10^23 FLOPs
+
+GPT-3 used roughly a million times more training compute
+than GPT-1, over less than two years.
+                </div>
+
+                <h3>In-Context Learning as Implicit Bayesian Inference</h3>
+                <p>One useful (if informal) way to think about why few-shot prompting works is to treat the demonstrations as evidence the model uses to infer a latent "task" it was implicitly trained to recognize during pre-training (because similar demonstration-then-continuation patterns occurred naturally in the training data, as discussed for GPT-2's WebText in Chapter 2):</p>
+                <div class="math">
+P(output | query, demonstrations) =
+    Σ_task P(output | query, task) · P(task | demonstrations)
+
+  The demonstrations narrow the model's implicit belief over
+  "what task is this," concentrating probability mass on the
+  task consistent with all the examples shown so far — each
+  additional example sharpens P(task | demonstrations).
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Zero/One/Few-Shot Spectrum</h3>
+                <div class="ascii-diagram">
+Zero-shot:
+  "Translate to French: cheese =&gt;"
+
+One-shot:
+  "Translate to French:
+   sea otter =&gt; loutre de mer
+   cheese =&gt;"
+
+Few-shot:
+  "Translate to French:
+   sea otter =&gt; loutre de mer
+   plush giraffe =&gt; girafe peluche
+   cheese =&gt; fromage
+   book =&gt;"
+                                     ↑
+                    each additional example narrows
+                    the model's implicit belief about
+                    the task and its exact format
+                </div>
+
+                <h3>2. Scale Across GPT Generations</h3>
+                <div class="ascii-diagram">
+Parameters (log scale, roughly to size):
+
+GPT-1   ▪ 117M
+GPT-2   ▪▪▪ 1.5B
+GPT-3   ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 175B
+
+Each generation: same core recipe (decoder-only, causal LM),
+scaled up in parameters, data, and context length.
+                </div>
+
+                <h3>3. Dense vs Locally Banded Sparse Attention</h3>
+                <div class="ascii-diagram">
+Dense attention layer:            Sparse (banded) attention layer:
+every position attends to         each position attends only to a
+every earlier position            local window + strided positions
+
+  q1 → k1                          q1 → k1
+  q2 → k1 k2                       q2 → k1 k2
+  q3 → k1 k2 k3                    q3 →    k2 k3
+  q4 → k1 k2 k3 k4                 q4 →       k3 k4
+  ...full lower-triangle...        ...banded, cheaper per layer...
+
+GPT-3 alternates these two layer types to cut compute while
+retaining long-range access through the dense layers.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Few-Shot Arithmetic</h3>
+                <p>The GPT-3 paper reports a striking result on simple arithmetic (e.g. 2-digit addition) performed purely via few-shot prompting with no external calculator: accuracy rises sharply with model scale, and the 175B model performs the task with high accuracy in a few-shot setting despite never being explicitly trained to "do arithmetic" — it emerges from patterns of numbers and their sums seen during pre-training, sharpened by the in-context examples.</p>
+
+                <h3>Example 2: News Article Generation</h3>
+                <p>Given a headline and a short lead sentence, GPT-3 175B generates full news-style articles that human evaluators found difficult to distinguish from human-written articles at a rate close to chance in the paper's study — an important data point in later discussions (Chapter 4-5) about misuse risk and the growing importance of alignment and detection.</p>
+
+                <h3>Example 3: Codex — Fine-Tuning a GPT-3 Variant</h3>
+                <p>Codex takes a GPT-3-class base model and continues pre-training on a large corpus of public source code. This shows that even in the "in-context learning" era, continued pre-training / fine-tuning on a domain-specific corpus remains a powerful and complementary technique to prompting — the two are not mutually exclusive, a theme fully developed in Chapter 6's training pipeline.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Expert Who Infers the Rules From a Few Examples</h3>
+                <p>Show a skilled crossword solver three clues and their answers from an unusual puzzle format, and they infer the pattern and solve the fourth without anyone re-teaching them crosswords from scratch. In-context learning works similarly: the model already has broad competence from pre-training, and the few-shot examples just point it at the specific pattern to apply right now.</p>
+
+                <h3>2. Reading the Room</h3>
+                <p>A skilled conversationalist adjusts their vocabulary and tone within seconds of hearing how someone else is speaking, without "retraining" their personality. Few-shot prompting is the model "reading the room" of the prompt's examples and matching that pattern for its own output, all within a single pass.</p>
+
+                <h3>3. Sparse Attention as Selective Reading</h3>
+                <p>A dense-attention layer is like reading every earlier page of a book before writing the next sentence. A banded sparse-attention layer is like mostly re-reading the last few pages plus occasionally flipping back to earlier chapters at fixed intervals — cheaper, and sufficient most of the time when combined with occasional full re-reads.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Alternating Dense / Local-Sparse Attention</h3>
+                <pre><code># Part 8, Chapter 3 - GPT-3
+# Demonstrates the alternating dense / locally-banded sparse
+# attention pattern GPT-3 uses to control compute at large scale.
+# Builds on the CausalSelfAttention pattern from Chapters 1-2.
+
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+def causal_mask(T, device):
+    return torch.triu(torch.ones(T, T, device=device), diagonal=1).bool()
+
+def local_band_mask(T, window, stride, device):
+    """True where attention is DISALLOWED: outside the local window
+    and not aligned with the fixed stride pattern."""
+    idx = torch.arange(T, device=device)
+    i = idx.view(T, 1)
+    j = idx.view(1, T)
+    causal = j &gt; i                                   # never see the future
+    too_far = (i - j) &gt; window                        # outside local window
+    not_strided = ((i - j) % stride) != 0              # not on the stride grid
+    disallow_far = too_far &amp; not_strided
+    return causal | disallow_far
+
+class GPT3Attention(nn.Module):
+    """A single attention layer that can be configured as dense
+    (GPT-2 style, full causal) or locally-banded sparse (GPT-3 style)."""
+    def __init__(self, d_model, n_heads, sparse=False, window=8, stride=4, dropout=0.1):
+        super().__init__()
+        self.n_heads = n_heads
+        self.head_dim = d_model // n_heads
+        self.sparse = sparse
+        self.window = window
+        self.stride = stride
+        self.qkv = nn.Linear(d_model, 3 * d_model)
+        self.out_proj = nn.Linear(d_model, d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        B, T, D = x.shape
+        q, k, v = self.qkv(x).split(D, dim=2)
+        q = q.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+        k = k.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+        v = v.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        if self.sparse:
+            mask = local_band_mask(T, self.window, self.stride, x.device)
+        else:
+            mask = causal_mask(T, x.device)
+        scores = scores.masked_fill(mask, float("-inf"))
+        attn = self.dropout(F.softmax(scores, dim=-1))
+
+        out = (attn @ v).transpose(1, 2).contiguous().view(B, T, D)
+        return self.out_proj(out)
+
+
+# Sanity check: sparse layer attends to strictly fewer positions
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    T, D, H = 16, 64, 4
+    x = torch.randn(1, T, D)
+
+    dense = GPT3Attention(D, H, sparse=False)
+    sparse = GPT3Attention(D, H, sparse=True, window=3, stride=4)
+
+    print("dense output shape :", dense(x).shape)
+    print("sparse output shape:", sparse(x).shape)
+
+    dense_mask = causal_mask(T, x.device)
+    sparse_mask = local_band_mask(T, window=3, stride=4, device=x.device)
+    print("dense allowed positions per row (avg):",
+          (~dense_mask).float().sum(dim=1).mean().item())
+    print("sparse allowed positions per row (avg):",
+          (~sparse_mask).float().sum(dim=1).mean().item())
+</code></pre>
+
+                <h3>Python: Building Zero/One/Few-Shot Prompts</h3>
+                <pre><code># A small, reusable few-shot prompt builder, illustrating exactly
+# what changes between zero-shot (Chapter 2) and few-shot prompting:
+# only the STRING passed to the frozen model changes.
+
+def build_fewshot_prompt(task_description: str,
+                          examples: list[tuple[str, str]],
+                          query: str,
+                          sep: str = " =&gt; ") -&gt; str:
+    """
+    task_description: natural-language instruction
+    examples:          list of (input, output) demonstration pairs
+    query:              the new input to solve
+    """
+    lines = [task_description, ""]
+    for inp, out in examples:
+        lines.append(f"{inp}{sep}{out}")
+    lines.append(f"{query}{sep}")           # model completes from here
+    return "\n".join(lines)
+
+zero_shot = build_fewshot_prompt("Translate English to French:", [], "cheese")
+one_shot = build_fewshot_prompt(
+    "Translate English to French:",
+    [("sea otter", "loutre de mer")],
+    "cheese",
+)
+few_shot = build_fewshot_prompt(
+    "Translate English to French:",
+    [("sea otter", "loutre de mer"), ("plush giraffe", "girafe peluche")],
+    "cheese",
+)
+
+for name, prompt in [("zero-shot", zero_shot), ("one-shot", one_shot), ("few-shot", few_shot)]:
+    print(f"--- {name} ---")
+    print(prompt)
+    print()
+# output = model.generate(tokenizer.encode(few_shot), max_new_tokens=5)
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is GPT-3's largest published parameter count?
+                        <ol type="a">
+                            <li>1.5 billion</li>
+                            <li>13 billion</li>
+                            <li>175 billion</li>
+                            <li>1.7 trillion</li>
+                        </ol>
+                    </li>
+                    <li>In few-shot in-context learning, what changes between examples?
+                        <ol type="a">
+                            <li>The model's weights, via gradient descent</li>
+                            <li>Nothing changes in the weights; only the prompt's content changes</li>
+                            <li>The tokenizer's vocabulary</li>
+                            <li>The optimizer's learning rate</li>
+                        </ol>
+                    </li>
+                    <li>What is GPT-3's context length?
+                        <ol type="a">
+                            <li>512</li>
+                            <li>1024</li>
+                            <li>2048</li>
+                            <li>4096</li>
+                        </ol>
+                    </li>
+                    <li>What attention pattern does GPT-3 alternate between layers?
+                        <ol type="a">
+                            <li>Dense and locally banded sparse attention</li>
+                            <li>Cross-attention and self-attention</li>
+                            <li>Convolution and attention</li>
+                            <li>Bidirectional and unidirectional attention</li>
+                        </ol>
+                    </li>
+                    <li>Roughly what training compute did GPT-3 175B use, in FLOPs?
+                        <ol type="a">
+                            <li>~10^12</li>
+                            <li>~10^17</li>
+                            <li>~10^23</li>
+                            <li>~10^30</li>
+                        </ol>
+                    </li>
+                    <li>What do empirical scaling laws (Kaplan et al.) describe?
+                        <ol type="a">
+                            <li>A hard ceiling on model capability</li>
+                            <li>A smooth power-law relationship between loss and model size / data / compute</li>
+                            <li>The exact architecture to use at any scale</li>
+                            <li>A rule for choosing the tokenizer</li>
+                        </ol>
+                    </li>
+                    <li>Which data source received the largest sampling weight during GPT-3 training?
+                        <ol type="a">
+                            <li>Wikipedia</li>
+                            <li>Books2</li>
+                            <li>Common Crawl (filtered)</li>
+                            <li>WebText2</li>
+                        </ol>
+                    </li>
+                    <li>How does GPT-3 continue to be distributed after its release, in contrast to GPT-2?
+                        <ol type="a">
+                            <li>As downloadable open weights</li>
+                            <li>Primarily as a hosted API, with weights not released publicly</li>
+                            <li>Only via academic partnerships</li>
+                            <li>Embedded in a mobile app</li>
+                        </ol>
+                    </li>
+                    <li>What later model applies supervised fine-tuning and RLHF on top of a GPT-3-class base model?
+                        <ol type="a">
+                            <li>GPT-1</li>
+                            <li>GPT-2</li>
+                            <li>InstructGPT</li>
+                            <li>BERT</li>
+                        </ol>
+                    </li>
+                    <li>What is the approximate number of training tokens GPT-3 175B was trained on?
+                        <ol type="a">
+                            <li>~800 million</li>
+                            <li>~40 billion</li>
+                            <li>~300 billion</li>
+                            <li>~15 trillion</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(c), 2(b), 3(c), 4(a), 5(c), 6(b), 7(c), 8(b), 9(c), 10(c)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement the <code>local_band_mask</code> function's edge cases for <code>window=0</code> and <code>stride=1</code>, and explain what each degenerate case reduces to.</li>
+                    <li>Extend <code>build_fewshot_prompt</code> to support multiple queries batched into one prompt, and discuss why this can degrade quality compared to one query per prompt.</li>
+                    <li>Write a script that measures wall-clock attention compute (approximate FLOPs) for dense vs sparse attention at <code>T = 2048</code> and reports the ratio.</li>
+                    <li>Implement a toy in-context arithmetic evaluator: generate random 2-digit addition problems as few-shot examples, and (using a small randomly initialized model as a stand-in) measure whether more examples changes output entropy.</li>
+                    <li>Reproduce the parameter-count formula from Chapter 2 for GPT-3's 8 configurations and compare to the published table.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Using any available API-based GPT-3-class model, empirically compare zero-shot, one-shot, and few-shot accuracy on a small custom classification task you construct (10-20 examples).</li>
+                    <li>Write a short report estimating the training compute cost (in FLOPs and, using a public price-per-FLOP estimate, in dollars) for a hypothetical 175B model trained on 300B tokens.</li>
+                    <li>Investigate and summarize how Codex's fine-tuning on code differs from GPT-3's general pre-training mixture, and what implications that has for domain-specialized LLMs.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is in-context learning, and how is it fundamentally different from fine-tuning?</li>
+                    <li>Explain the zero-shot / one-shot / few-shot spectrum and how GPT-3's paper measures the effect of scale on each.</li>
+                    <li>What are empirical scaling laws, and how did they motivate training a 175B-parameter model?</li>
+                    <li>Why does GPT-3 alternate dense and locally banded sparse attention layers, and what tradeoff does this represent?</li>
+                    <li>Why couldn't GPT-3 175B be trained on a single GPU, and what two forms of parallelism does large-scale training typically combine?</li>
+                    <li>Why might few-shot prompting fail on tasks where the pattern is genuinely novel and not represented anywhere in pre-training data?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You have a fixed compute budget and must choose between a smaller model trained on more data or a larger model trained on less data. What considerations from scaling laws inform this choice?</li>
+                    <li>A few-shot prompt performs inconsistently depending on the order of the examples. How would you diagnose and mitigate this?</li>
+                    <li>Your application needs 50 examples in-context but the model's context window only fits 20. What are your options?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design an API service that serves a 175B-parameter model to thousands of concurrent users, considering that the model does not fit on a single GPU.</li>
+                    <li>How would you design an evaluation harness that fairly compares zero-shot, few-shot, and fine-tuned performance across model sizes?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Calling few-shot prompting "fine-tuning"</td><td>No gradients are computed or applied; weights never change</td><td>Reserve "fine-tuning" for actual weight updates (Chapter 6)</td></tr>
+                        <tr><td>Assuming GPT-3's weights are publicly downloadable</td><td>OpenAI distributes GPT-3-class models via a hosted API, not open weights</td><td>Check the specific model's release terms before assuming access</td></tr>
+                        <tr><td>Believing scale alone guarantees better few-shot accuracy on every task</td><td>The paper shows strong average trends but with real per-task variance, and some tasks GPT-3 still performs poorly on</td><td>Evaluate per-task, not just on aggregate benchmark scores</td></tr>
+                        <tr><td>Overloading the context window with too many or too-similar examples</td><td>Marginal benefit shrinks, and ordering/selection effects can dominate</td><td>Curate a small, diverse, well-ordered set of demonstrations</td></tr>
+                        <tr><td>Confusing sparse attention (compute optimization) with a fundamentally different capability</td><td>It changes compute cost, not what the model can in principle represent</td><td>Treat GPT-3's sparse layers as an efficiency technique, not a capability source</td></tr>
+                        <tr><td>Ignoring data mixture weighting when reasoning about "training data size"</td><td>Raw token counts differ from effective sampling weight (e.g. Common Crawl is down-sampled)</td><td>Always check sampling weights, not just raw corpus size</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                    GPT-3 CHEAT SHEET                       │
+├─────────────────────────────────────────────────────────┤
+│  May 2020, OpenAI, decoder-only, 8 sizes (125M-175B)        │
+│  Headline result: FEW-SHOT in-context learning at scale       │
+│  Zero/one/few-shot: NO gradient updates, only prompt changes  │
+│  175B params, 96 layers, d_model=12288, 96 heads, ctx=2048    │
+│  Attention: alternating dense + locally banded sparse layers   │
+│  Data: ~300B tokens (Common Crawl, WebText2, Books, Wikipedia) │
+│  Compute: ~3×10^23 FLOPs (6ND rule)                            │
+│  Distribution shift: hosted API, not open weights               │
+│  Scaling laws (Kaplan et al.) predicted this trend beforehand   │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can define in-context learning and distinguish it from fine-tuning</li>
+                    <li>Can explain zero/one/few-shot and give an example prompt for each</li>
+                    <li>Can state GPT-3's headline architecture numbers (175B, 96 layers, ctx 2048)</li>
+                    <li>Can explain why GPT-3 alternates dense and sparse attention layers</li>
+                    <li>Can describe the training data mixture and why sampling weights differ from raw size</li>
+                    <li>Can state the empirical scaling-law intuition and the 6ND compute approximation</li>
+                    <li>Ready to see the trend continue, and its limits, in Chapter 4 (GPT-4)</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - GPT-2</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - GPT-4 &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

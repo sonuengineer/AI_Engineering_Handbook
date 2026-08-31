@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 8: Logging - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: Logging</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 8: Logging</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>Chapter 7's metrics tell you <em>that</em> something is wrong — TTFT p99 crossed the SLO at 14:04. They cannot, by design, tell you <em>which specific request</em> was slow, <em>what prompt</em> it contained, or <em>which downstream call</em> inside that one request took too long — metrics are pre-aggregated numbers with deliberately low cardinality (Chapter 7's warning about high-cardinality labels exists for exactly this reason). <strong>Logging</strong> fills that gap: it records discrete, timestamped events about individual occurrences, at whatever level of per-request detail you choose to keep, so an engineer can reconstruct exactly what happened to one specific request during an investigation.</p>
+
+                <p>Two disciplines matter enormously for logs to be useful at scale, and both are non-negotiable for a production LLM service: <strong>structured logging</strong> and <strong>trace propagation</strong>.</p>
+                <ul>
+                    <li><strong>Structured logging</strong> means every log entry is a machine-parseable record (in practice, almost always JSON) with consistent field names, not a free-text sentence. A free-text log line like <code>"request abc123 took 450ms and generated 120 tokens"</code> requires regex parsing to extract data from later; a structured line <code>{"request_id": "abc123", "duration_ms": 450, "tokens": 120}</code> can be queried, aggregated, and filtered directly by any log-analysis tool, at any scale, without guessing at a format.</li>
+                    <li><strong>Trace IDs</strong> are a unique identifier generated at the moment a request enters the system and threaded through every subsequent log line, every downstream service call, and every async task that request touches — including across process and network boundaries (the FastAPI service, a vector database call, the inference engine, a moderation API). Without a trace ID, correlating "everything that happened for this one user's request" across a distributed system is close to impossible once volume is high enough that log lines interleave unpredictably.</li>
+                </ul>
+
+                <p>LLM services add a third discipline this chapter must cover that a typical CRUD service does not need nearly as urgently: <strong>PII handling in logs</strong>. Every request to an LLM service potentially contains a user's raw natural-language input — which routinely includes names, health information, financial details, or other sensitive content typed directly into a chat box — and every response potentially contains the model's generated continuation of that same sensitive content. Logging prompts and completions verbatim, by default, at scale, without a deliberate redaction and retention policy, is one of the most common and most consequential privacy mistakes in LLM deployments.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Metrics answer "is something wrong, and how bad." Logs answer "what exactly happened to this one request." Traces (built from trace-ID-linked logs and spans) answer "where, across a distributed system, did the time or the failure occur." All three are necessary and none substitutes for the others — and for an LLM service specifically, the content flowing through logs is unusually sensitive, which makes the redaction discipline in this chapter as important as the mechanics of logging itself.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Think of structured logs as a hospital's patient chart versus a doctor's loose handwritten notes. Loose notes ("patient seemed tired, gave some medicine, felt a bit better") capture the same underlying facts as a structured chart, but they cannot be queried across ten thousand patients to answer "how many patients on this medicine reported feeling better within an hour" — you would have to re-read every note by hand. A structured chart with discrete fields (medicine: X, dosage: Y, time_administered: Z, outcome_recorded_at: W) can answer that question with one query. Structured logging is the difference between narrative notes and a queryable chart, at the scale of millions of requests per day.</p>
+
+                <p>Trace IDs are best understood as a claim-check ticket at a coat check. The moment you hand over your coat (the moment a request enters the system), you receive one ticket number. That same ticket number is stamped on every subsequent step involving your coat — moved to storage, retrieved, handed back — no matter how many other people's coats are being handled at the exact same time, interleaved on the same rack. Without the ticket number, once hundreds of coats are moving through the system simultaneously, there is no way to reliably pick out "everything that happened to my specific coat" from the general chaos. A trace ID is that ticket number, stamped onto every log line a request touches.</p>
+
+                <div class="ascii-diagram">
+Without a trace ID (log lines from many concurrent requests, interleaved):
+
+  [12:00:01] received request
+  [12:00:01] received request
+  [12:00:02] calling vector DB
+  [12:00:02] validation failed
+  [12:00:03] vector DB responded
+  [12:00:03] calling inference engine
+     ...which "calling vector DB" belongs to which "received request"?
+        IMPOSSIBLE to reconstruct reliably once volume is high.
+
+With a trace ID (same events, now attributable):
+
+  [12:00:01] trace=a1b2 received request
+  [12:00:01] trace=c3d4 received request
+  [12:00:02] trace=a1b2 calling vector DB
+  [12:00:02] trace=c3d4 validation failed
+  [12:00:03] trace=a1b2 vector DB responded
+  [12:00:03] trace=a1b2 calling inference engine
+     filter by trace=a1b2 -&gt; the complete, ordered story of ONE request
+                </div>
+
+                <p>The PII intuition is simple but easy to under-weight: a log line is, functionally, a copy of the data that gets stored, often for weeks or months, often shipped to a third-party log aggregation vendor, often accessible to a wider set of engineers than the production database itself. Logging a raw user prompt by default means every sensitive thing a user has ever typed into your chat box now also lives in your logging pipeline, under a much weaker set of access controls and retention guarantees than wherever you'd normally store "real" user data.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1980s&ndash;1990s</td><td>Syslog establishes the standard for free-text, line-based logging across Unix systems, a format still common in legacy tooling today</td></tr>
+                        <tr><td>2010</td><td>Splunk and early ELK (Elasticsearch, Logstash, Kibana) stacks popularize centralized log aggregation and search at scale</td></tr>
+                        <tr><td>2010</td><td>Google publishes the Dapper paper, formalizing distributed tracing with trace/span IDs propagated across service boundaries</td></tr>
+                        <tr><td>2015</td><td>Structured (JSON) logging becomes a widely adopted default in microservice architectures, driven by the need to query logs programmatically at scale</td></tr>
+                        <tr><td>2016</td><td>OpenTracing forms as a vendor-neutral standard for distributed tracing instrumentation</td></tr>
+                        <tr><td>2019</td><td>OpenTelemetry launches, merging OpenTracing and OpenCensus into one standard covering traces, metrics, and logs together</td></tr>
+                        <tr><td>2018&ndash;2020</td><td>GDPR and CCPA come into force, formalizing legal obligations around PII retention and access that directly affect logging policy design</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>LLM-specific "observability" tooling emerges (LangSmith, Langfuse, Helicone, and similar), purpose-built for logging prompts, completions, and multi-step agent traces with redaction and evaluation features</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Google's Dapper tracing system, which formalized the trace-ID-propagation pattern this chapter relies on, was built partly because engineers debugging Google's search pipeline in the mid-2000s found that a single user query could touch hundreds of internal services — far beyond what any human could trace by reading interleaved logs by hand, which is exactly the scale problem structured, trace-linked logging was invented to solve.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Log levels and what belongs at each</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Level</th><th scope="col">Use for</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>DEBUG</td><td>Verbose internal detail useful only during active development or a deep investigation; disabled by default in production</td></tr>
+                        <tr><td>INFO</td><td>Normal request lifecycle events (request received, batch dispatched, response sent) — the backbone of routine operational visibility</td></tr>
+                        <tr><td>WARNING</td><td>Recoverable anomalies that did not fail the request but indicate degraded conditions (retried a downstream call, fell back to a default)</td></tr>
+                        <tr><td>ERROR</td><td>A specific request or operation failed and could not be recovered</td></tr>
+                        <tr><td>CRITICAL</td><td>The service itself is compromised — not just one request, but the process's ability to serve any request</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Structured logging in practice</h3>
+                <p>Every log line should be emitted as a single JSON object with a consistent, documented schema across the service: at minimum a timestamp, a level, a trace ID, a logger/component name, a human-readable message, and any relevant structured fields for that event type. This lets a log aggregation system (Elasticsearch, Loki, CloudWatch Logs Insights, or similar) index and query fields directly — "show me every ERROR-level log with <code>status_code=500</code> for <code>endpoint=/v1/generate</code> in the last hour" — without regex parsing free text.</p>
+
+                <h3>Trace ID propagation across the stack</h3>
+                <p>A trace ID must be generated as early as possible (ideally at the load balancer or API gateway, or as the very first line of the FastAPI request if nothing upstream sets one), attached to the request context (commonly via <code>contextvars</code> in async Python, so it is automatically available to every log call within that request's async task without manually threading it through every function signature), included in every log line emitted while processing that request, and forwarded in outbound headers to every downstream service call (the vector database, the inference engine's own API, a moderation service) so those services' own logs can be correlated too. OpenTelemetry has become the standard, vendor-neutral way to implement this propagation, using the W3C Trace Context header standard (<code>traceparent</code>) so traces survive across services built with entirely different logging stacks.</p>
+
+                <h3>PII handling: redaction, not omission</h3>
+                <p>The naive fix — "just don't log the prompt" — throws away exactly the information needed to debug quality issues, reproduce a bad response, or investigate an abuse report. The correct approach is deliberate, layered redaction:</p>
+                <ul>
+                    <li><strong>Structural redaction</strong> — apply a PII-detection pass (regex for emails/phone numbers/SSNs at minimum; a dedicated NER-based PII detector for names and addresses) to prompts and completions before they are written to any log sink, replacing detected spans with a typed placeholder (<code>[EMAIL_REDACTED]</code>) rather than deleting them, so the shape and context of the text is preserved for debugging.</li>
+                    <li><strong>Field-level access control</strong> — even after redaction, keep raw prompt/completion content (if retained at all) in a separate, more tightly access-controlled store than operational logs, with a shorter retention window than metadata like latency and token counts.</li>
+                    <li><strong>Retention limits</strong> — set an explicit, enforced expiration on any log data containing user content, distinct from (usually much shorter than) the retention window for purely operational metadata.</li>
+                    <li><strong>Opt-in raw capture</strong> — for the subset of requests where full, unredacted content genuinely needs to be reviewed (e.g. a user-submitted abuse report, a specific debugging session), require an explicit, audited, time-boxed access path rather than blanket default logging of everything.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>Redaction regexes are never perfectly complete — a phone number written with unusual spacing, a name embedded in a sentence, a medical condition described in prose without any recognizable pattern will slip past a regex-only filter. Treat automated redaction as a strong first layer, not a guarantee, and combine it with strict access controls and short retention on the underlying content as defense in depth, exactly the way Chapter 9's security model treats any single control as one layer, not a complete solution.</p>
+                </div>
+
+                <h3>Correlating logs with metrics and traces</h3>
+                <p>Chapter 7's metrics and this chapter's logs are most useful together, not separately: a Prometheus alert on TTFT p99 (Chapter 7) tells you <em>that</em> a problem exists across the whole fleet; the same time window's logs, filtered by the affected endpoint and correlated by timestamp, tell you which specific requests were slow and why. The practical link between the two is shared labels — the same <code>endpoint</code>, <code>model</code>, and <code>pod</code>/<code>node</code> identifiers should appear both as low-cardinality metric labels (Chapter 7) and as structured log fields (this chapter), so an engineer can pivot from "this metric spiked" directly to "show me the logs for that exact endpoint and time window" without guessing at a translation between the two systems.</p>
+
+                <h3>Log shipping and the cost of durability</h3>
+                <p>Logs written to a container's stdout (as the examples in this chapter do) are ephemeral by default — they disappear when the container is replaced, which happens routinely during rolling updates (Chapter 3) and autoscaling events. A log shipping agent (Fluent Bit, Vector, or a cloud provider's native log agent) running as a DaemonSet reads each pod's log stream and forwards it to durable storage before the pod exits. This shipping step is itself a place where PII redaction should be double-checked — a shipping pipeline that ships raw stdout unmodified bypasses any redaction implemented only in application code if a bug ever causes unredacted content to be printed.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Log volume and storage cost estimation</h3>
+                <p>Logging every request in detail has a real, quantifiable storage and ingestion cost that should be estimated before committing to a verbosity level:</p>
+                <div class="math">
+daily_log_volume_bytes = requests_per_day &times; avg_log_bytes_per_request
+
+Example: 2,000,000 requests/day, avg structured log entry (request
+         lifecycle: received, batched, completed) totals ~2 KB/request
+  daily_log_volume ≈ 2,000,000 &times; 2,000 bytes = 4,000,000,000 bytes
+                    ≈ 3.7 GiB/day
+
+Over a 30-day retention window:
+  total_retained ≈ 3.7 GiB &times; 30 ≈ 111 GiB
+
+Adding raw prompt/completion capture (avg 1.5 KB extra per request,
+retained only 7 days per the retention-limit policy above):
+  extra_volume ≈ 2,000,000 &times; 1,500 bytes &times; 7
+              ≈ 21,000,000,000 bytes ≈ 19.6 GiB
+
+  This is why separating operational metadata (long retention, small
+  per-record size) from raw content (short retention, larger size) is
+  both a privacy AND a cost-control decision.
+                </div>
+
+                <h3>Sampling for high-volume DEBUG-level detail</h3>
+                <p>At very high request volume, logging every request at full DEBUG detail is often neither necessary nor affordable. A common practice is deterministic sampling, keyed by trace ID, so an entire request's log lines are consistently kept or dropped together (never partially logged, which would break traceability):</p>
+                <div class="math">
+keep_debug_logs(trace_id) = ( hash(trace_id) mod 100 ) &lt; sample_rate_pct
+
+Example: sample_rate_pct = 5   (retain full DEBUG detail for 5% of requests)
+  For any given trace_id, hash(trace_id) mod 100 is deterministic,
+  so EVERY log line for that trace_id is consistently kept or dropped
+  -   never a partial trace with some lines sampled out and others kept.
+
+Expected daily DEBUG-detail volume at 5% sampling on 2,000,000 req/day:
+  sampled_requests ≈ 2,000,000 &times; 0.05 = 100,000 requests/day
+                    (a 20x reduction in DEBUG-level volume, while still
+                     retaining a statistically representative sample
+                     for investigation)
+                </div>
+
+                <h3>Probability of catching a rare failure mode under sampling</h3>
+                <p>A natural worry about sampling is: what if the rare bug I need to debug only shows up in the 95% of requests that were NOT sampled? The probability of catching at least one occurrence of a failure mode that affects a fraction <code>f</code> of requests, across <code>n</code> occurrences of that failure in a day, is governed by the complement of "every occurrence was unsampled":</p>
+                <div class="math">
+P(at least one occurrence sampled) = 1 - (1 - sample_rate)^n
+
+Example: sample_rate = 0.05, a rare bug occurs n=50 times/day
+  P(catch it) = 1 - (1 - 0.05)^50
+              = 1 - (0.95)^50
+              ≈ 1 - 0.0769
+              ≈ 92.3%
+
+Even at only 5% sampling, a failure recurring 50 times a day is
+caught with over 92% probability - sampling trades away certainty
+of capturing any SINGLE occurrence for near-certainty of capturing
+a RECURRING pattern, at a fraction of the storage cost.
+For a failure occurring only once or twice a day, however, sampling
+meaningfully risks missing it entirely (P(catch) ≈ 1-(0.95)^2 ≈ 9.75%
+for n=2) - which is why ERROR-level logs (Chapter 7's error rate
+signal) should generally NOT be sampled, only high-volume DEBUG detail.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. A trace ID threading through the whole request lifecycle</h3>
+                <div class="ascii-diagram">
+Client request
+      │
+      ▼  trace_id=a1b2c3 generated HERE (first entry point)
+┌─────────────────────────┐
+│ FastAPI endpoint           │  log: {"trace_id":"a1b2c3", "event":"received"}
+└──────────┬───────────────┘
+           │  traceparent header carries trace_id downstream
+           ▼
+┌─────────────────────────┐
+│ Vector DB lookup            │  log: {"trace_id":"a1b2c3", "event":"vdb_query", "ms":42}
+└──────────┬───────────────┘
+           │
+           ▼
+┌─────────────────────────┐
+│ Inference engine (vLLM)     │  log: {"trace_id":"a1b2c3", "event":"generate", "tokens":180}
+└──────────┬───────────────┘
+           │
+           ▼
+┌─────────────────────────┐
+│ Response streamed to client │  log: {"trace_id":"a1b2c3", "event":"completed", "total_ms":510}
+└─────────────────────────┘
+
+  ONE query for trace_id=a1b2c3 across ALL log sinks reconstructs
+  the complete, ordered story of this single request.
+                </div>
+
+                <h3>2. Layered PII redaction pipeline</h3>
+                <div class="ascii-diagram">
+raw prompt: "My name is Priya, my email is priya@example.com,
+             and I'm having chest pain, what should I do?"
+      │
+      ▼  regex layer (structured patterns: email, phone, SSN)
+"My name is Priya, my email is [EMAIL_REDACTED],
+ and I'm having chest pain, what should I do?"
+      │
+      ▼  NER layer (names, locations - less structured)
+"My name is [NAME_REDACTED], my email is [EMAIL_REDACTED],
+ and I'm having chest pain, what should I do?"
+      │
+      ▼  sensitive-topic flag (health, financial, legal - metadata only,
+      │   does not redact TEXT but tags the record for stricter retention)
+[record tagged: contains_health_topic=true]
+      │
+      ▼  WRITE to logs: redacted text + retention_days=7 (short window)
+           separate from operational metadata (retention_days=90)
+                </div>
+
+                <h3>3. Log levels as a funnel</h3>
+                <div class="ascii-diagram">
+DEBUG     ████████████████████████████████████████  (highest volume,
+                                                        sampled at 5%,
+                                                        shortest retention)
+INFO      ████████████████████████                  (every request,
+                                                        lifecycle events)
+WARNING   ████████                                    (recoverable anomalies)
+ERROR     ████                                        (failed requests)
+CRITICAL  █                                            (service-level failure,
+                                                          always pages)
+
+  Volume shrinks and signal-per-line rises as you move down the funnel.
+  Alerting (Chapter 7) typically watches ERROR/CRITICAL rates directly;
+  INFO/DEBUG exist for investigation AFTER an alert fires.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Free-text vs. structured log line</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Style</th><th scope="col">Example</th><th scope="col">Queryable?</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Free-text</td><td><code>Request abc123 to /v1/generate took 450ms, generated 120 tokens, status 200</code></td><td>Only via regex; brittle if format changes</td></tr>
+                        <tr><td>Structured (JSON)</td><td><code>{"trace_id":"abc123","endpoint":"/v1/generate","duration_ms":450,"tokens":120,"status":200}</code></td><td>Directly filterable/aggregatable by any field</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 2: Reconstructing an incident from trace-linked logs</h3>
+                <p>A customer reports a specific bad response at approximately 14:32. Support provides the trace ID captured client-side in the response headers. Querying all logs for that single trace ID reconstructs the exact sequence: request received at 14:32:01, a downstream retrieval call took an unusually long 2.1 seconds (visible in a WARNING-level log), and the model then received a truncated context as a result — explaining the bad output precisely, without needing to guess from aggregate metrics alone.</p>
+
+                <h3>Example 3: Redaction before and after</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Field</th><th scope="col">Raw</th><th scope="col">Logged (redacted)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>prompt</td><td>"My SSN is 412-34-5678, can you help draft a dispute letter?"</td><td>"My SSN is [SSN_REDACTED], can you help draft a dispute letter?"</td></tr>
+                        <tr><td>completion</td><td>"Dear Sir/Madam, regarding account ending 5678..."</td><td>"Dear Sir/Madam, regarding account ending [DIGITS_REDACTED]..."</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Structured logs as a well-designed form, free text as a blank sheet of paper</h3>
+                <p>Asking a thousand people to describe an incident on a blank sheet of paper produces a thousand differently-worded, differently-organized accounts that must each be read individually to extract facts. Asking the same thousand people to fill in a structured incident form (date, time, location, severity, description) produces data you can sort, filter, and count instantly across all thousand at once. Structured logging is choosing the form over the blank sheet, at the scale of millions of log lines a day.</p>
+
+                <h3>2. Trace ID as a certified mail tracking number</h3>
+                <p>Once you drop a certified letter in the mail, the tracking number lets you see every waypoint it passes through — sorting facility, transit hub, local delivery — regardless of how many thousands of other letters are moving through the same postal system at the same time. You never confuse your letter's journey with anyone else's, because every waypoint scan records the same tracking number. A trace ID does exactly this for a request moving through a distributed system.</p>
+
+                <h3>3. PII redaction as blurring faces in a published photo, not deleting the photo</h3>
+                <p>A news outlet publishing a crowd photo doesn't need to destroy the photo to protect bystanders' privacy — it blurs identifiable faces while keeping the scene, the context, and the newsworthy content intact. Redacting logs works the same way: the shape and substance of an interaction remains available for debugging, while the specific identifying details are systematically obscured before anyone downstream ever sees them.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Structured JSON logging with trace ID propagation via contextvars</h3>
+                <pre><code># logging_setup.py - structured logging with automatic trace_id
+# propagation through async request context, for the Chapter 1
+# FastAPI service.
+import contextvars
+import json
+import logging
+import sys
+import time
+import uuid
+
+trace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "trace_id", default="-"
+)
+
+
+class JSONFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -&gt; str:
+        payload = {
+            "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%S.%fZ"),
+            "level": record.levelname,
+            "logger": record.name,
+            "trace_id": trace_id_var.get(),
+            "message": record.getMessage(),
+        }
+        # Any extra structured fields passed via logger.info(..., extra={...})
+        # are merged in directly, keeping the schema flat and queryable.
+        for key, value in getattr(record, "extra_fields", {}).items():
+            payload[key] = value
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+        return json.dumps(payload)
+
+
+def configure_logging(level=logging.INFO):
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JSONFormatter())
+    root = logging.getLogger()
+    root.handlers = [handler]
+    root.setLevel(level)
+
+
+def log(logger: logging.Logger, level: int, message: str, **fields):
+    logger.log(level, message, extra={"extra_fields": fields})
+
+
+def new_trace_id() -&gt; str:
+    return uuid.uuid4().hex[:16]
+</code></pre>
+
+                <h3>2. FastAPI middleware wiring trace IDs into every request</h3>
+                <pre><code># tracing_middleware.py - generates/propagates a trace_id per request
+# and attaches it to the async context so every log call within that
+# request automatically includes it, with no manual threading needed.
+import time
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+
+from logging_setup import trace_id_var, new_trace_id, log
+import logging
+
+logger = logging.getLogger("http")
+
+
+class TracingMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        # Honor an inbound trace ID (e.g. from an upstream gateway or
+        # the W3C traceparent header) if present; otherwise mint one.
+        incoming = request.headers.get("x-trace-id")
+        trace_id = incoming or new_trace_id()
+        token = trace_id_var.set(trace_id)
+
+        start = time.monotonic()
+        log(logger, logging.INFO, "request_received",
+            path=request.url.path, method=request.method)
+
+        try:
+            response = await call_next(request)
+            duration_ms = (time.monotonic() - start) * 1000
+            log(logger, logging.INFO, "request_completed",
+                path=request.url.path, status_code=response.status_code,
+                duration_ms=round(duration_ms, 2))
+            response.headers["x-trace-id"] = trace_id
+            return response
+        except Exception:
+            duration_ms = (time.monotonic() - start) * 1000
+            log(logger, logging.ERROR, "request_failed",
+                path=request.url.path, duration_ms=round(duration_ms, 2))
+            raise
+        finally:
+            trace_id_var.reset(token)
+</code></pre>
+
+                <h3>3. PII redaction before logging prompts and completions</h3>
+                <pre><code># redact.py - layered PII redaction applied to any user-generated
+# text before it is written to a log sink. Regex layer first (fast,
+# high precision for structured patterns), then a pluggable NER-based
+# layer for less structured PII (names, addresses).
+import re
+
+# Structured pattern layer: emails, phone numbers, SSNs, credit cards.
+PATTERNS = [
+    (re.compile(r"\b[\w.+-]+@[\w-]+\.[a-zA-Z]{2,}\b"), "[EMAIL_REDACTED]"),
+    (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[SSN_REDACTED]"),
+    (re.compile(r"\b(?:\d[ -]*?){13,16}\b"), "[CARD_REDACTED]"),
+    (re.compile(r"\b\+?\d{1,2}[\s.-]?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b"),
+     "[PHONE_REDACTED]"),
+]
+
+
+def redact_structured(text: str) -&gt; str:
+    for pattern, replacement in PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def redact_for_logging(text: str, ner_redactor=None) -&gt; str:
+    """Apply the structured regex layer, then an optional pluggable
+    NER-based redactor (e.g. a spaCy or presidio pipeline) for names,
+    locations, and other less-structured PII. Treat this as defense
+    in depth, not a guarantee - see the Watch Out box in Engineering.
+    """
+    text = redact_structured(text)
+    if ner_redactor is not None:
+        text = ner_redactor(text)
+    return text
+
+
+def log_generation_event(logger, trace_id, prompt, completion, retention_days=7):
+    import logging
+    from logging_setup import log
+
+    log(logger, logging.INFO, "generation_completed",
+        prompt_redacted=redact_for_logging(prompt),
+        completion_redacted=redact_for_logging(completion),
+        prompt_char_count=len(prompt),
+        completion_char_count=len(completion),
+        retention_days=retention_days,   # attached so downstream log
+                                          # pipeline enforces expiry
+    )
+</code></pre>
+
+                <h3>4. Deterministic trace-ID-based DEBUG sampling</h3>
+                <p>Implements the Mathematics section's sampling rule: an entire trace's DEBUG-level log lines are kept or dropped together, never partially, and the decision is a pure, deterministic function of the trace ID so any process handling a request agrees on whether to emit DEBUG detail for it without needing to communicate.</p>
+                <pre><code># debug_sampling.py - deterministic, trace-ID-keyed sampling for
+# high-volume DEBUG-level logging.
+import hashlib
+
+
+def should_emit_debug(trace_id: str, sample_rate_pct: int) -&gt; bool:
+    """Deterministic per trace_id: every log call for the SAME
+    trace_id gets the SAME answer, so a request's DEBUG logs are
+    never partially sampled - they are all kept or all dropped.
+    """
+    digest = hashlib.sha256(trace_id.encode()).hexdigest()
+    bucket = int(digest, 16) % 100
+    return bucket &lt; sample_rate_pct
+
+
+def debug_log(logger, trace_id: str, sample_rate_pct: int, message: str, **fields):
+    if not should_emit_debug(trace_id, sample_rate_pct):
+        return
+    import logging
+    from logging_setup import log
+    log(logger, logging.DEBUG, message, **fields)
+
+
+if __name__ == "__main__":
+    # Sanity check: at 5% sampling, roughly 5% of many trace IDs
+    # should be sampled in, and the decision should be reproducible.
+    sampled = sum(
+        should_emit_debug(f"trace-{i}", sample_rate_pct=5)
+        for i in range(100_000)
+    )
+    print(f"sampled {sampled} / 100000 trace IDs ({sampled / 1000:.2f}%)")
+
+    # Reproducibility check: same trace_id always gets the same answer
+    tid = "trace-42"
+    results = {should_emit_debug(tid, 5) for _ in range(1000)}
+    assert len(results) == 1, "sampling decision must be deterministic per trace_id"
+    print(f"trace {tid!r} consistently sampled: {results.pop()}")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the main advantage of structured (JSON) logging over free-text logging?
+                        <ol type="a"><li>It uses less disk space always</li><li>It can be queried and aggregated directly by field without regex parsing</li><li>It is required by law</li><li>It is faster to write to disk</li></ol>
+                    </li>
+                    <li>What problem does a trace ID solve?
+                        <ol type="a"><li>Reducing log volume</li><li>Correlating every log line and downstream call belonging to one specific request across a distributed system</li><li>Encrypting log data</li><li>Compressing logs for storage</li></ol>
+                    </li>
+                    <li>Why is "just don't log the prompt" not the recommended fix for PII in LLM logs?
+                        <ol type="a"><li>It is technically impossible to omit fields</li><li>It discards information needed for debugging and quality investigation that redaction can preserve safely</li><li>Prompts never contain PII</li><li>Logging frameworks require all fields to be present</li></ol>
+                    </li>
+                    <li>What should happen when sampling DEBUG-level logs at high volume?
+                        <ol type="a"><li>Each individual log line should be independently sampled</li><li>Sampling should be deterministic per trace ID, so an entire request's logs are kept or dropped together</li><li>Sampling should only apply to ERROR-level logs</li><li>DEBUG logs should never be sampled</li></ol>
+                    </li>
+                    <li>Why should raw prompt/completion content typically have a shorter retention window than operational metadata like latency?
+                        <ol type="a">
+                            <li>Metadata is more valuable</li>
+                            <li>Raw content carries higher privacy risk and should be minimized in both scope and retention time</li>
+                            <li>Storage systems cannot store text longer than metadata</li>
+                            <li>There is no reason to differ retention windows</li>
+                        </ol>
+                    </li>
+                    <li>At 5% DEBUG sampling, what is the approximate probability of catching a bug that recurs 30 times in a day?
+                        <ol type="a"><li>About 5%</li><li>About 79%</li><li>Exactly 0%</li><li>Exactly 100%</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>redact.py</code> with a pattern for street addresses and add a unit test confirming it does not also match unrelated numeric text (e.g. token counts).</li>
+                    <li>Modify <code>TracingMiddleware</code> to propagate the trace ID as a W3C-compliant <code>traceparent</code> header to a downstream <code>httpx</code> call.</li>
+                    <li>Implement deterministic trace-ID-based sampling for DEBUG-level logs, per the Mathematics formula, and verify empirically that all log lines for a sampled-in trace ID are retained.</li>
+                    <li>Write a small script that scans a batch of stored log files for any un-redacted email or phone number patterns that slipped through, as a periodic compliance check.</li>
+                    <li>Extend <code>debug_sampling.py</code> to compute, for a chosen sample rate, the recurrence count at which catch-probability crosses 95%, and explain what that implies for ERROR-level logs.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Wire the logging setup and tracing middleware into the Chapter 1 FastAPI service, ship logs to a local log aggregator (e.g. Loki or an ELK stack via docker-compose), and reconstruct one full request's lifecycle by trace ID.</li>
+                    <li>Design and document a full log retention policy for a hypothetical LLM product, distinguishing operational metadata, redacted content, and any raw-content access path, with explicit retention windows and access controls for each tier.</li>
+                    <li>Measure real log storage cost for your service at current volume and verbosity, and evaluate the effect of DEBUG-level sampling on both cost and investigative usefulness.</li>
+                    <li>Add shared correlating labels (endpoint, model, pod) to both your Chapter 7 metrics and this chapter's structured logs, and practice pivoting from a metric spike to the matching log lines.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the difference between metrics, logs, and traces, and what question each is best suited to answer.</li>
+                    <li>Why is structured logging preferred over free-text logging at scale?</li>
+                    <li>How does a trace ID get propagated across process and network boundaries, and what standard exists for this?</li>
+                    <li>Describe a layered approach to PII redaction in logs and why no single layer is sufficient on its own.</li>
+                    <li>What is deterministic sampling by trace ID, and why is it preferred over independently sampling each log line?</li>
+                    <li>Why should shared, low-cardinality labels connect metrics and logs, and what breaks if they don't?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A customer reports a bad response but support cannot find any logs matching the report. Walk through what might be misconfigured in the logging/tracing pipeline.</li>
+                    <li>Your logging costs have tripled after a traffic increase. Propose at least two different levers to control cost without losing critical investigative capability.</li>
+                    <li>A security audit finds unredacted SSNs in production logs from six months ago. Walk through the immediate response and the process changes you would propose to prevent recurrence.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a logging and tracing architecture for an LLM service composed of five microservices (gateway, retrieval, inference, moderation, billing), ensuring trace continuity across all of them.</li>
+                    <li>Design a tiered log retention and access-control system that satisfies both debugging needs and a strict data-minimization privacy requirement.</li>
+                    <li>How would you design an audited, time-boxed "raw content access" workflow for the rare cases where an engineer genuinely needs to see unredacted prompt/completion content?</li>
+                    <li>Design a log shipping pipeline that guarantees redaction happens before logs leave the cluster, even if application-level redaction is accidentally bypassed by a bug.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Logging free-text messages instead of structured fields</td><td>Cannot be reliably queried or aggregated at scale; brittle to format changes</td><td>Emit structured (JSON) log entries with a consistent field schema</td></tr>
+                        <tr><td>No trace ID, or a trace ID that isn't propagated to downstream calls</td><td>Impossible to reconstruct one request's full journey across services once volume is high</td><td>Generate a trace ID at the entry point and propagate it via context and outbound headers to every downstream call</td></tr>
+                        <tr><td>Logging raw prompts and completions verbatim by default</td><td>Stores potentially sensitive PII in a system with weaker access control and retention than primary data stores</td><td>Apply layered redaction before logging; treat raw content as high-sensitivity data with its own retention policy</td></tr>
+                        <tr><td>Treating regex-only redaction as complete</td><td>Regexes miss unstructured PII (names, addresses, context-dependent sensitive statements)</td><td>Layer regex redaction with NER-based detection and strict access control as defense in depth</td></tr>
+                        <tr><td>Same retention window for metadata and raw content</td><td>Unnecessarily extends the privacy exposure window for the most sensitive data</td><td>Give raw/redacted content a shorter, explicitly enforced retention window than operational metadata</td></tr>
+                        <tr><td>Independently sampling individual log lines at high volume</td><td>Breaks traceability - some lines for a request survive sampling, others don't, corrupting the reconstructed story</td><td>Sample deterministically by trace ID so a request's logs are kept or dropped as a whole</td></tr>
+                        <tr><td>Logging everything at INFO level in production, all the time</td><td>Excess volume and cost without proportional investigative value</td><td>Reserve full DEBUG-level detail for sampled traffic or on-demand elevated logging during an active investigation</td></tr>
+                        <tr><td>No periodic audit for redaction failures</td><td>Redaction gaps can persist silently for a long time before being noticed</td><td>Run periodic automated scans of stored logs for PII patterns that slipped through</td></tr>
+                        <tr><td>Sampling ERROR-level logs at the same rate as DEBUG</td><td>Rare, low-frequency failures can be missed entirely, per the catch-probability arithmetic in Mathematics</td><td>Never sample ERROR/CRITICAL logs; sample only high-volume DEBUG detail</td></tr>
+                        <tr><td>No shared correlating labels between metrics and logs</td><td>Forces manual guesswork to connect a metric spike to the relevant log lines during an incident</td><td>Use the same low-cardinality identifiers (endpoint, model, pod) in both systems</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                   LOGGING CHEAT SHEET                       │
+├─────────────────────────────────────────────────────────┤
+│  Metrics: is something wrong? Logs: what happened HERE?    │
+│  Structured (JSON) logs &gt; free text - queryable by field    │
+│  Trace ID: generated once, propagated everywhere, always    │
+│  Log levels: DEBUG &lt; INFO &lt; WARNING &lt; ERROR &lt; CRITICAL      │
+│  PII: redact, don't omit - preserve shape, hide identity     │
+│  Layered redaction: regex + NER + access control + retention│
+│  Sample DEBUG logs deterministically by trace_id, not per-line│
+│  Raw content: shorter retention than operational metadata    │
+│  Audit redaction periodically - regexes are never complete   │
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>All log entries structured (JSON) with a consistent schema</li>
+                    <li>Trace ID generated at entry and propagated to every downstream call and log line</li>
+                    <li>Prompts and completions redacted before being written to any log sink</li>
+                    <li>Raw content retention window shorter than operational metadata retention</li>
+                    <li>DEBUG-level sampling, if used, is deterministic by trace ID</li>
+                    <li>Periodic automated audit for redaction gaps</li>
+                    <li>Access controls on raw/redacted content stricter than on aggregate metrics</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - Monitoring</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - Security &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

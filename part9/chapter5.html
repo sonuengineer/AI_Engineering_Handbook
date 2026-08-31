@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 5: Retrieval - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Retrieval</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Retrieval</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Retrieval Is a Pipeline, Not a Single Function Call</h3>
+                <p>Chapters 1-4 built the pieces — chunks, embeddings, an index. <strong>Retrieval</strong> is the query-time process that turns a user's question into a ranked list of candidate chunks, and in a mature system it is itself a small pipeline with several stages, not a single <code>search()</code> call:</p>
+                <ol>
+                    <li><strong>Query understanding</strong> — is the raw user input actually a good query? Follow-up questions, typos, and vague phrasing may need to be rewritten first.</li>
+                    <li><strong>Query embedding</strong> — the (possibly rewritten) query is embedded with the same model used at index time (Chapter 3).</li>
+                    <li><strong>Candidate search</strong> — an ANN or brute-force search (Chapter 2) returns the top-N candidates by similarity.</li>
+                    <li><strong>Filtering</strong> — metadata constraints (permissions, date ranges, document type) narrow the candidates.</li>
+                    <li><strong>(Optional) re-ranking</strong> — a more accurate but slower model re-scores the shortlist (Chapter 6).</li>
+                </ol>
+                <p>This chapter focuses on stages 1-4 and, critically, on how to <strong>measure</strong> whether any of it is actually working — because a retrieval pipeline that looks correct in a code review can still fail silently in production if nobody ever measured its recall on realistic queries.</p>
+
+                <h3>Sparse vs. Dense Retrieval, Previewed</h3>
+                <p>Everything built in Chapters 1-4 is <strong>dense retrieval</strong>: similarity search over embedding vectors. There is an entirely separate, much older retrieval family — <strong>sparse (lexical) retrieval</strong>, exemplified by BM25 — that matches on exact terms rather than learned semantics. Chapter 7 builds BM25 from scratch and combines it with dense retrieval into hybrid search; this chapter's evaluation metrics (recall@k, MRR, nDCG) apply identically to either family, since they measure ranking quality, not the ranking method.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>"It answered my test questions correctly" is a demo, not evaluation. A demo is a handful of hand-picked queries you already expect to work, run once, judged by eye. Evaluation is a labeled, repeatable, reasonably-sized query set with known correct answers, scored by a fixed metric, re-run after every change. The rest of this chapter builds the second thing.</p>
+                </div>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Retrieval as a Funnel</h3>
+                <p>Think of retrieval as a funnel that narrows a potentially huge corpus down to a small, ranked shortlist a language model can actually read. Each stage removes candidates using a cheaper, coarser signal before spending more expensive computation on what's left — which is also exactly why re-ranking (Chapter 6) belongs at the <em>narrow</em> end of the funnel, not the wide end.</p>
+
+                <div class="ascii-diagram">
+   millions of chunks in the index
+              │
+              ▼
+     ┌─────────────────┐
+     │  ANN search      │   cheap, approximate, wide net
+     │  (top ~50-100)    │
+     └────────┬─────────┘
+              ▼
+     ┌─────────────────┐
+     │  metadata filter  │   drop anything the user can't see /
+     │                    │   doesn't match constraints
+     └────────┬─────────┘
+              ▼
+     ┌─────────────────┐
+     │  re-rank (Ch. 6)  │   expensive, accurate, narrow list
+     │  (top ~5-10)       │
+     └────────┬─────────┘
+              ▼
+      chunks handed to the LLM prompt
+                </div>
+
+                <h3>Why "It Looks Good in the Demo" Fails</h3>
+                <p>A demo query is almost always phrased by someone who already knows what's in the corpus — it tends to echo the source document's own vocabulary. Real users phrase questions in their own words, with typos, with incomplete context, and about edge cases the demo never covered. A retrieval system tuned only against a handful of demo queries can have excellent-looking demo performance and mediocre real-world recall, and the gap is invisible until you build a proper evaluation set and measure it.</p>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1960s-1970s</td><td>Cranfield paradigm — the foundational idea that IR systems should be evaluated with fixed query sets and human relevance judgments (qrels), still the basis of retrieval evaluation today</td></tr>
+                        <tr><td>1994</td><td>BM25 (Okapi) formalizes term-frequency-based lexical retrieval — the sparse-retrieval baseline every dense method is still compared against (Chapter 7)</td></tr>
+                        <tr><td>2000s</td><td>TREC (Text REtrieval Conference) standardizes recall/precision-style evaluation methodology across the IR research community</td></tr>
+                        <tr><td>2002</td><td>nDCG introduced (Jarvik &amp; Kekalainen) — the first widely adopted metric that accounts for <em>graded</em> relevance and rank position together, not just binary relevant/not-relevant</td></tr>
+                        <tr><td>2020</td><td>Dense Passage Retrieval shows learned dense retrieval can outperform BM25 on open-domain QA benchmarks, reviving interest in retrieval-quality evaluation for neural methods</td></tr>
+                        <tr><td>2021</td><td>BEIR benchmark — a standardized, diverse suite of retrieval evaluation tasks specifically to test whether a retriever generalizes beyond the single dataset it was tuned on</td></tr>
+                        <tr><td>2022</td><td>HyDE (Hypothetical Document Embeddings) — a query-rewriting technique where an LLM first drafts a hypothetical answer, and that draft (not the raw question) is embedded for retrieval</td></tr>
+                        <tr><td>2023+</td><td>RAG's production boom makes retrieval evaluation an everyday engineering practice, not just an academic benchmark exercise — teams build their own labeled qrels for their own corpora</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>"Qrels" (query relevance judgments) — the ground-truth labels every retrieval metric in this chapter depends on — trace directly back to the 1960s Cranfield experiments, where researchers manually judged which of a fixed document collection was relevant to each of a fixed set of queries. The exact same idea — a frozen set of queries with known-correct answers — is what a modern RAG regression test (Chapter 1's Code section) is doing in miniature.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Query Rewriting and Expansion</h3>
+                <p>Not every user query is a good search query as written:</p>
+                <ul>
+                    <li><strong>Follow-up resolution</strong> — "what about the second one?" carries no retrievable signal without conversation history; rewrite it into a standalone query first (introduced in Chapter 1).</li>
+                    <li><strong>HyDE (Hypothetical Document Embeddings)</strong> — ask the LLM to draft a plausible answer to the question first, then embed <em>that draft</em> instead of the raw question. A drafted answer often uses vocabulary closer to the source documents than the question does, improving match quality — at the cost of an extra LLM call before retrieval even starts.</li>
+                    <li><strong>Multi-query expansion</strong> — generate several rephrasings of the same question and retrieve for each, merging results — increases recall for ambiguous phrasing at the cost of more retrieval calls.</li>
+                    <li><strong>Query decomposition</strong> — split a multi-part question ("compare X and Y") into sub-queries retrieved separately, addressing the multi-hop failure mode from Chapter 1, Example 4.</li>
+                </ul>
+
+                <h3>Choosing k</h3>
+                <p>Retrieving more candidates (<code>top-N</code> before filtering/re-ranking) generally increases recall but adds cost and, if fed directly to generation, dilutes the prompt. The standard production pattern separates two different <code>k</code> values: retrieve a wider <code>N</code> (e.g. 50-100) cheaply, then narrow to a much smaller final <code>k</code> (e.g. 5-10) via re-ranking (Chapter 6) before it reaches the prompt.</p>
+
+                <h3>Building an Evaluation Set (Qrels)</h3>
+                <p>A usable retrieval evaluation set needs, for each query, a judgment of which documents/chunks are actually relevant. Building one well matters as much as any algorithm choice:</p>
+                <ol>
+                    <li><strong>Source realistic queries</strong> — from real user logs where available, or written by people who did <em>not</em> author the source documents (to avoid vocabulary leakage from writing the query too much like the answer).</li>
+                    <li><strong>Judge relevance per query</strong> — binary (relevant/not) is simplest; graded relevance (0-3 scale) supports nDCG and captures "somewhat relevant" cases realistically.</li>
+                    <li><strong>Include hard negatives</strong> — documents that are topically similar but not actually the answer, so the evaluation set actually stresses the system's precision, not just whether it can find an obviously unique match.</li>
+                    <li><strong>Keep it versioned and re-run automatically</strong> — the same discipline as any other regression test suite (Chapter 1).</li>
+                </ol>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Recall@k and Precision@k</h3>
+                <div class="math">
+For a single query with a set of RELEVANT documents R,
+and the system's top-k retrieved documents RET_k:
+
+Recall@k    = | RET_k ∩ R |  /  | R |
+              "of all relevant docs, what fraction did we find
+               in the top k?"
+
+Precision@k = | RET_k ∩ R |  /  k
+              "of the k docs we returned, what fraction were
+               actually relevant?"
+
+Recall@k is non-decreasing in k (more retrieved -&gt; can only
+find more, never fewer). Precision@k typically DECREASES as
+k grows, since low-relevance items eventually fill the list.
+                </div>
+
+                <h3>Mean Reciprocal Rank (MRR)</h3>
+                <p>MRR measures how close to the <em>top</em> of the ranking the first relevant result appeared — appropriate when there is usually exactly one clearly-correct answer, and its exact position matters (e.g. "did the right chunk show up first, or fifth?").</p>
+                <div class="math">
+For query i, let rank_i = the position of the FIRST relevant
+result in the ranked list (1-indexed). If no relevant result
+appears at all, its reciprocal rank is 0.
+
+Reciprocal Rank_i = 1 / rank_i
+
+MRR = (1 / |Q|)  &middot;  Σ_i  (1 / rank_i)     over all queries Q
+
+First relevant result at rank 1 -&gt; contributes 1.0 (best)
+First relevant result at rank 4 -&gt; contributes 0.25
+No relevant result found       -&gt; contributes 0.0 (worst)
+                </div>
+
+                <h3>Discounted Cumulative Gain (DCG) and nDCG</h3>
+                <p>Recall and MRR treat relevance as binary. Real relevance is often graded (a chunk can be "exactly the answer," "helpful context," or "barely related"), and position matters more subtly than "first or not" — a highly relevant result at rank 2 instead of rank 1 is a small loss; the same result buried at rank 20 is a large one. DCG captures both:</p>
+                <div class="math">
+Let rel_i = graded relevance of the item at rank i (e.g. 0-3)
+
+DCG@k = Σ_{i=1}^{k}  rel_i / log2(i + 1)
+
+  - relevance in the numerator: more relevant = more gain
+  - log2(i+1) in the denominator: a DISCOUNT that shrinks
+    the contribution of items further down the ranking
+
+IDCG@k = DCG@k computed on the IDEAL ranking
+         (same items, sorted by relevance, best first)
+         — the highest possible DCG@k for this query
+
+nDCG@k = DCG@k / IDCG@k          (normalized to [0, 1])
+
+nDCG@k = 1.0  -&gt;  the ranking IS the ideal ordering
+nDCG@k = 0.0  -&gt;  nothing relevant was retrieved at all
+                </div>
+                <p>Normalizing by <code>IDCG</code> makes nDCG comparable <em>across queries</em> that have different numbers of relevant documents — a query with only 1 relevant document and a query with 10 both get scored on the same 0-1 scale, which raw DCG alone does not provide.</p>
+
+                <h3>Worked Example by Hand</h3>
+                <div class="math">
+Query has 2 relevant docs: D_a (relevance 3) and D_b (relevance 1)
+System returns ranked list: [D_x(0), D_a(3), D_c(0), D_b(1), D_y(0)]
+
+DCG@5 = 0/log2(2) + 3/log2(3) + 0/log2(4) + 1/log2(5) + 0/log2(6)
+      = 0 + 3/1.585 + 0 + 1/2.322 + 0
+      = 1.893 + 0.431
+      = 2.324
+
+Ideal ranking (best relevance first): [D_a(3), D_b(1), D_x(0), D_c(0), D_y(0)]
+IDCG@5 = 3/log2(2) + 1/log2(3) + 0 + 0 + 0
+       = 3/1 + 1/1.585
+       = 3.0 + 0.631
+       = 3.631
+
+nDCG@5 = 2.324 / 3.631 = 0.640
+
+Recall@5 = 2/2 = 1.0        (both relevant docs eventually appeared)
+MRR (this query) = 1/2 = 0.5 (first relevant doc, D_a, at rank 2)
+
+Recall@5 says "we found everything." MRR and nDCG both correctly
+penalize that D_a wasn't ranked first — three different metrics,
+three different (all valid) perspectives on the same ranked list.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Recall vs. Precision as k Grows</h3>
+                <div class="ascii-diagram">
+score
+  │
+1.0┤●───●───●───●───●───●   recall@k (non-decreasing)
+   │
+0.8┤
+   │        ●
+0.6┤            ●
+   │                ●
+0.4┤                    ●        precision@k (typically
+   │                        ●     decreases as k grows)
+0.2┤                            ●
+   └──┬───┬───┬───┬───┬───┬───┬──▶ k
+      1   2   3   4   5   6   7
+
+Recall@k can only go up (or stay flat) as k grows - you're
+never removing anything from consideration. Precision@k
+usually falls, because eventually low-relevance items fill
+the growing list.
+                </div>
+
+                <h3>2. The DCG Discount by Rank Position</h3>
+                <div class="ascii-diagram">
+discount = 1 / log2(rank + 1)
+
+rank 1:  1/log2(2) = 1.000   ██████████████████████████
+rank 2:  1/log2(3) = 0.631   █████████████████
+rank 3:  1/log2(4) = 0.500   ██████████████
+rank 5:  1/log2(6) = 0.387   ███████████
+rank 10: 1/log2(11) = 0.289  ████████
+rank 20: 1/log2(21) = 0.221  ██████
+
+A relevant result at rank 1 is worth roughly 4-5x as much
+DCG as the same relevant result buried at rank 20 - the
+discount is steep near the top, then flattens out.
+                </div>
+
+                <h3>3. Demo Query vs. Evaluation Set</h3>
+                <div class="ascii-diagram">
+"IT WORKS" DEMO                    REAL EVALUATION
+┌────────────────────┐            ┌─────────────────────────┐
+│ 3 hand-picked       │            │ 50-200+ realistic        │
+│ queries, phrased    │            │ queries, varied phrasing,│
+│ like the docs,      │            │ including edge cases      │
+│ checked by eye      │            │ and hard negatives         │
+│                     │            │                           │
+│ Result: "looks      │            │ Result: recall@k, MRR,    │
+│  great!" (no number)│            │ nDCG - actual NUMBERS,     │
+│                     │            │ re-run on every change     │
+└────────────────────┘            └─────────────────────────┘
+        │                                    │
+        ▼                                    ▼
+  tells you almost nothing            tells you whether a
+  about production behavior           change helped or hurt
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Choosing Between MRR and nDCG</h3>
+                <p>A code-search tool where each query almost always has exactly one "correct" function to jump to is well-served by MRR — it directly measures how close to the top that one answer landed. A document-search tool where a query can have several genuinely useful (but not equally good) results is better served by nDCG, which accounts for graded relevance across a full ranked list rather than only the position of the single first hit.</p>
+
+                <h3>Example 2: A High Recall, Low Precision System</h3>
+                <p>A retriever configured with a very large <code>k</code> (say 50) and no re-ranking can post excellent recall@50 while being nearly useless in production: the correct chunk is <em>somewhere</em> in those 50, but it might be ranked 43rd, buried under 42 marginally-relevant chunks the generation model has to wade through. This is exactly why recall alone is an incomplete picture — MRR/nDCG (or precision@k at the actual k used downstream) must be reported alongside it.</p>
+
+                <h3>Example 3: A HyDE Win</h3>
+                <p>Query: "why did my payment fail." The literal query shares little vocabulary with a source document written as "Transactions are declined by the payment processor when the card issuer returns a decline code (e.g. insufficient funds, expired card)." A HyDE-rewritten query — an LLM's hypothetical answer draft, e.g. "your payment may have failed due to insufficient funds, an expired card, or a decline from your bank" — shares far more vocabulary with the source text, and empirically retrieves it more reliably. This is a real, measurable improvement, not just a plausible-sounding idea — which is exactly why it should be validated with recall@k on your own evaluation set rather than adopted on faith.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Fishing Net</h3>
+                <p>Retrieval is a net cast into a lake of documents. A wide-mesh, wide-cast net (high <code>k</code>, low precision) catches almost every relevant fish but also a lot of junk you have to sort through afterward. A narrow, precisely-aimed net (low <code>k</code>, high precision) catches fewer fish overall but with much less sorting — the right net size depends on whether you can afford to sort afterward (re-ranking) or need precision immediately.</p>
+
+                <h3>2. Grading a Search Engine Like a Teacher Grades an Exam</h3>
+                <p>Evaluation metrics are a rubric, not a vibe check. A teacher who "eyeballs" three essays and declares the class did well is not grading; a teacher with a rubric applied consistently to every essay, with a score that can be compared across attempts, is. Recall@k, MRR, and nDCG are that rubric for a retrieval system — repeatable, comparable across changes, and immune to the tester's own familiarity with the right answer.</p>
+
+                <h3>3. The DCG Discount as a Newspaper's Front Page</h3>
+                <p>A story on a newspaper's front page (rank 1) is read by nearly everyone; the same story on page 20 (rank 20) is read by almost no one, even though it's the identical story. DCG's logarithmic discount encodes exactly this: position near the top is worth dramatically more attention than the same content further back, and the discount curve flattens out because the difference between "nobody reads page 20" and "nobody reads page 21" is small.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. The Query Pipeline: Embed, Search, Filter</h3>
+                <pre><code># Part 9, Chapter 5 - A query-time retrieval pipeline: embed,
+# ANN/brute-force search, then metadata filtering.
+# Reuses the embedder/index pattern from Chapters 1-2.
+
+import re
+import numpy as np
+from collections import Counter
+
+class HashedTfidfEmbedder:
+    def __init__(self, dim=256):
+        self.dim = dim
+        self.doc_freq = Counter()
+        self.n_docs = 0
+    def fit(self, texts):
+        self.n_docs = len(texts)
+        for t in texts:
+            for tok in set(re.findall(r"[a-z0-9]+", t.lower())):
+                self.doc_freq[tok] += 1
+    def embed(self, text):
+        vec = np.zeros(self.dim)
+        for tok, tf in Counter(re.findall(r"[a-z0-9]+", text.lower())).items():
+            import math
+            idf = math.log((self.n_docs + 1) / (self.doc_freq.get(tok, 0) + 1)) + 1
+            vec[hash(tok) % self.dim] += tf * idf
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm &gt; 0 else vec
+
+class RetrievalPipeline:
+    def __init__(self, embedder):
+        self.embedder = embedder
+        self.vectors = []
+        self.chunks = []
+        self.meta = []
+
+    def index(self, chunk_text, meta):
+        self.vectors.append(self.embedder.embed(chunk_text))
+        self.chunks.append(chunk_text)
+        self.meta.append(meta)
+
+    def retrieve(self, query, n=10, filter_fn=None, rewrite_fn=None):
+        """n: how many candidates to pull BEFORE filtering.
+        filter_fn: optional predicate over metadata dicts.
+        rewrite_fn: optional query rewriting step (HyDE, follow-up
+        resolution, etc.) applied before embedding."""
+        search_text = rewrite_fn(query) if rewrite_fn else query
+        q_vec = self.embedder.embed(search_text)
+
+        M = np.stack(self.vectors)
+        scores = M @ q_vec
+        top_idx = np.argsort(-scores)[:n]
+
+        results = []
+        for i in top_idx:
+            if filter_fn is not None and not filter_fn(self.meta[i]):
+                continue
+            results.append({
+                "chunk": self.chunks[i],
+                "meta": self.meta[i],
+                "score": float(scores[i]),
+            })
+        return results
+
+if __name__ == "__main__":
+    corpus = [
+        ("Refunds are processed within 5-7 business days.", {"tenant": "acme", "section": "refunds"}),
+        ("Store credit never expires and stacks with future orders.", {"tenant": "acme", "section": "credit"}),
+        ("International returns are accepted within 30 days; buyer pays shipping.", {"tenant": "acme", "section": "intl"}),
+        ("Our office is in Pune; support hours are 9-6 IST weekdays.", {"tenant": "acme", "section": "contact"}),
+        ("Refund policy: 14 days, restocking fee applies.", {"tenant": "globex", "section": "refunds"}),
+    ]
+    embedder = HashedTfidfEmbedder()
+    embedder.fit([c for c, _ in corpus])
+    pipeline = RetrievalPipeline(embedder)
+    for text, meta in corpus:
+        pipeline.index(text, meta)
+
+    # Retrieval scoped to a single tenant via metadata filtering
+    results = pipeline.retrieve(
+        "how long does a refund take",
+        n=5,
+        filter_fn=lambda m: m["tenant"] == "acme",
+    )
+    for r in results:
+        print(f"{r['score']:.3f}  {r['meta']['section']:10s}  {r['chunk']}")
+</code></pre>
+
+                <h3>2. Recall@k, MRR, and nDCG From Scratch</h3>
+                <pre><code># Part 9, Chapter 5 - Retrieval evaluation metrics, implemented
+# from the formulas derived in the Mathematics section.
+
+import math
+
+def recall_at_k(retrieved_ids, relevant_ids, k):
+    top_k = set(retrieved_ids[:k])
+    relevant = set(relevant_ids)
+    if not relevant:
+        return None
+    return len(top_k &amp; relevant) / len(relevant)
+
+def precision_at_k(retrieved_ids, relevant_ids, k):
+    top_k = retrieved_ids[:k]
+    relevant = set(relevant_ids)
+    if not top_k:
+        return 0.0
+    hits = sum(1 for doc_id in top_k if doc_id in relevant)
+    return hits / len(top_k)
+
+def reciprocal_rank(retrieved_ids, relevant_ids):
+    relevant = set(relevant_ids)
+    for rank, doc_id in enumerate(retrieved_ids, start=1):
+        if doc_id in relevant:
+            return 1.0 / rank
+    return 0.0
+
+def dcg_at_k(retrieved_ids, relevance_map, k):
+    """relevance_map: dict doc_id -&gt; graded relevance (0 if absent)."""
+    total = 0.0
+    for i, doc_id in enumerate(retrieved_ids[:k], start=1):
+        rel = relevance_map.get(doc_id, 0)
+        total += rel / math.log2(i + 1)
+    return total
+
+def ndcg_at_k(retrieved_ids, relevance_map, k):
+    dcg = dcg_at_k(retrieved_ids, relevance_map, k)
+    ideal_order = sorted(relevance_map.values(), reverse=True)[:k]
+    idcg = sum(rel / math.log2(i + 1) for i, rel in enumerate(ideal_order, start=1))
+    return dcg / idcg if idcg &gt; 0 else 0.0
+
+def evaluate_retriever(all_queries):
+    """all_queries: list of dicts with keys
+    'retrieved' (ranked list of doc ids),
+    'relevance' (dict doc_id -&gt; graded relevance, 0-3)."""
+    n = len(all_queries)
+    recalls, mrrs, ndcgs = [], [], []
+    for q in all_queries:
+        relevant_ids = [d for d, r in q["relevance"].items() if r &gt; 0]
+        recalls.append(recall_at_k(q["retrieved"], relevant_ids, k=5))
+        mrrs.append(reciprocal_rank(q["retrieved"], relevant_ids))
+        ndcgs.append(ndcg_at_k(q["retrieved"], q["relevance"], k=5))
+    print(f"Recall@5: {sum(recalls)/n:.3f}")
+    print(f"MRR:      {sum(mrrs)/n:.3f}")
+    print(f"nDCG@5:   {sum(ndcgs)/n:.3f}")
+
+if __name__ == "__main__":
+    # Reproduces the worked-by-hand example from the Mathematics section
+    worked_example = {
+        "retrieved": ["D_x", "D_a", "D_c", "D_b", "D_y"],
+        "relevance": {"D_a": 3, "D_b": 1},   # D_x, D_c, D_y implicitly 0
+    }
+    print("Worked example check:")
+    print("  recall@5:", recall_at_k(worked_example["retrieved"],
+                                      ["D_a", "D_b"], k=5))
+    print("  MRR:", reciprocal_rank(worked_example["retrieved"], ["D_a", "D_b"]))
+    print("  nDCG@5:", round(ndcg_at_k(worked_example["retrieved"],
+                                        worked_example["relevance"], k=5), 3))
+    # Expect recall=1.0, MRR=0.5, nDCG@5≈0.640 - matches the hand
+    # calculation in the Mathematics section exactly.
+
+    print("\nSimulated evaluation set (5 queries):")
+    simulated = [
+        {"retrieved": ["a1", "a2", "a3"], "relevance": {"a1": 3}},
+        {"retrieved": ["b3", "b1", "b2"], "relevance": {"b1": 2}},
+        {"retrieved": ["c1", "c2", "c3"], "relevance": {"c9": 3}},   # miss
+        {"retrieved": ["d2", "d1", "d3"], "relevance": {"d1": 1, "d3": 2}},
+        {"retrieved": ["e1", "e2", "e3"], "relevance": {"e1": 3, "e2": 2}},
+    ]
+    evaluate_retriever(simulated)
+</code></pre>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the key difference between recall@k and precision@k?
+                        <ol type="a">
+                            <li>They are the same metric with different names</li>
+                            <li>Recall measures the fraction of relevant docs found; precision measures the fraction of retrieved docs that are relevant</li>
+                            <li>Recall only applies to sparse retrieval</li>
+                            <li>Precision always increases as k grows</li>
+                        </ol>
+                    </li>
+                    <li>MRR is most appropriate when:
+                        <ol type="a">
+                            <li>Every query has many equally relevant documents</li>
+                            <li>There is typically one clearly-correct answer and its rank position matters</li>
+                            <li>Relevance is never graded</li>
+                            <li>The corpus has no metadata</li>
+                        </ol>
+                    </li>
+                    <li>What does the log2(i+1) term in DCG represent?
+                        <ol type="a">
+                            <li>The relevance score itself</li>
+                            <li>A discount that reduces the contribution of results further down the ranking</li>
+                            <li>The number of relevant documents</li>
+                            <li>The embedding dimensionality</li>
+                        </ol>
+                    </li>
+                    <li>Why is nDCG normalized by IDCG?
+                        <ol type="a">
+                            <li>To make scores comparable across queries with different numbers of relevant documents</li>
+                            <li>To make the metric always equal 1.0</li>
+                            <li>Normalization has no purpose here</li>
+                            <li>To convert relevance from graded to binary</li>
+                        </ol>
+                    </li>
+                    <li>Why is "it answered my 3 test questions correctly" not real evaluation?
+                        <ol type="a">
+                            <li>Because those 3 questions are usually not representative of real, varied user phrasing, and there is no repeatable metric</li>
+                            <li>Because 3 is an even number</li>
+                            <li>It actually is sufficient evaluation</li>
+                            <li>Because test questions are always wrong</li>
+                        </ol>
+                    </li>
+                    <li>What does HyDE do before retrieval?
+                        <ol type="a">
+                            <li>Deletes irrelevant documents from the index</li>
+                            <li>Generates a hypothetical answer draft and embeds that instead of the raw query</li>
+                            <li>Doubles the embedding dimension</li>
+                            <li>Removes stop words only</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(a), 5(a), 6(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>evaluate_retriever</code> to also compute and print precision@k, and verify by hand that it decreases as k grows on a query with only 1 relevant document.</li>
+                    <li>Implement a simple query-rewriting function that resolves a follow-up question using the previous turn's question (string concatenation is a fine starting point), and measure recall@k with and without it on a small multi-turn evaluation set.</li>
+                    <li>Add graded relevance (0-3) to the evaluation set in <code>evaluate_retriever</code> and confirm nDCG changes appropriately when you swap the order of two differently-graded relevant documents in the retrieved list.</li>
+                    <li>Build a 20-query evaluation set for the <code>RetrievalPipeline</code> example (varying phrasing, including at least 3 unanswerable queries), and report recall@3, MRR, and nDCG@3.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Implement HyDE using a real LLM API: draft a hypothetical answer for each query in your evaluation set, embed the draft instead of the raw query, and measure whether recall@k improves versus embedding the raw query directly.</li>
+                    <li>Build a small "evaluation dashboard" script that runs your retrieval pipeline's full metric suite (recall@k, MRR, nDCG) after every code change and fails a build if any metric regresses below a set threshold.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>Explain recall@k, MRR, and nDCG, and when you'd choose each.</strong><br>Recall@k answers "did we find everything relevant within the top k" — good for measuring whether a system misses answers entirely. MRR answers "how close to the top was the first correct answer" — good when there's typically one right answer. nDCG answers "how good is the whole ranking, accounting for graded relevance and position" — the most complete single metric when relevance isn't strictly binary.</li>
+                    <li><strong>Why can a system have perfect recall@k but still be a poor user experience?</strong><br>Recall only asks whether relevant items appear somewhere in the top k, not where — a relevant chunk ranked last out of k still counts as "found," even though a user (or downstream LLM) reading results top-down may never effectively use it. Precision/MRR/nDCG capture the ordering problem recall misses.</li>
+                    <li><strong>What is query rewriting, and give two different techniques.</strong><br>Transforming the raw user input into a better search query before embedding/retrieval. HyDE drafts a hypothetical answer and embeds that; multi-query expansion generates several rephrasings and merges retrieved results; follow-up resolution rewrites a conversational fragment into a standalone question using prior turns.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>Recall@10 is high (0.9) but users still complain the bot "can't find things." What would you check?</strong><br>Check precision/MRR/nDCG, not just recall — the relevant chunk may be found but ranked low (e.g. position 9 of 10), and if generation only reads the top few or the model under-weights buried context, high recall doesn't translate into a good answer. Also check whether k=10 is even what's reaching the prompt after any filtering/re-ranking.</li>
+                    <li><strong>An evaluation set built entirely from queries written by the same person who wrote the source documents shows great numbers, but production recall is much worse. What happened?</strong><br>Vocabulary leakage — queries written by someone intimately familiar with the source text tend to reuse its exact phrasing, which dense retrieval matches easily; real users phrase things differently. The evaluation set needs to be built (or at least validated) using realistic, independently-phrased queries.</li>
+                    <li><strong>nDCG looks fine in aggregate but a specific class of queries (say, comparison questions) always score near zero. How would you investigate?</strong><br>Segment the evaluation set by query type and compute metrics per segment, not just in aggregate — an aggregate average can hide a systematic failure on one category. This likely points to the multi-hop/aggregation retrieval limitation discussed in Chapter 1, requiring query decomposition rather than a bigger k.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design a continuous evaluation system for a production RAG retriever that catches regressions before they reach users.</strong><br>Maintain a versioned qrels set covering varied query types (including hard negatives and unanswerable queries), compute recall@k/MRR/nDCG automatically on every pipeline change (chunking, embedding model, index parameters, prompt), gate deploys on a minimum threshold, and periodically refresh the qrels set from sampled production traffic to avoid staleness.</li>
+                    <li><strong>How would you incorporate real user feedback (e.g. thumbs up/down on answers) into retrieval evaluation over time?</strong><br>Log which chunks were retrieved and used for each answer alongside the feedback signal; use negative feedback as a weak signal to sample candidate additions to the qrels set for human review (feedback alone is noisy and shouldn't auto-label ground truth), and track whether retrieval metrics correlate with feedback over time as a sanity check that the metrics measure what actually matters to users.</li>
+                    <li><strong>Design query rewriting for a multilingual support bot where users ask in many languages but the knowledge base is English-only.</strong><br>Translate (or have the LLM paraphrase-and-translate) the query to English before embedding, since the embedding model's training distribution and the corpus are both English; validate this doesn't lose intent by evaluating recall@k on a labeled multilingual query set against the English-only qrels.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Treating a handful of demo queries as evaluation</td><td>Demo queries are usually unrepresentative and phrased like the source text</td><td>Build a labeled, varied, repeatable evaluation set (qrels)</td></tr>
+                        <tr><td>Reporting only recall@k</td><td>Hides ranking quality — a relevant result buried at the bottom still counts as "found"</td><td>Report MRR and/or nDCG alongside recall to capture position</td></tr>
+                        <tr><td>Building an evaluation set from queries written by the source document's author</td><td>Vocabulary leakage inflates scores unrealistically</td><td>Source queries independently, or validate against real user phrasing</td></tr>
+                        <tr><td>Ignoring unanswerable queries in the evaluation set</td><td>Never tests whether the system correctly refuses when nothing relevant exists</td><td>Include queries with no correct answer and check refusal behavior</td></tr>
+                        <tr><td>Feeding a large, unranked candidate set directly into the prompt</td><td>Dilutes the prompt and buries the relevant chunk under marginal ones</td><td>Narrow with re-ranking (Ch. 6) before generation, not raw ANN top-N</td></tr>
+                        <tr><td>Never re-running evaluation after pipeline changes</td><td>A change to chunking, embedding model, or index parameters can silently regress retrieval</td><td>Re-run the full metric suite on every meaningful change, automatically</td></tr>
+                        <tr><td>Aggregating metrics across all query types</td><td>A systematic failure on one query category (e.g. multi-hop) can hide inside a healthy overall average</td><td>Segment evaluation by query type and inspect per-segment scores</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                    RETRIEVAL CHEAT SHEET                      │
+├─────────────────────────────────────────────────────────────┤
+│  Pipeline: rewrite query -&gt; embed -&gt; search -&gt; filter -&gt;      │
+│            (re-rank, Ch. 6) -&gt; hand to LLM                     │
+│                                                                │
+│  Recall@k    = |retrieved ∩ relevant| / |relevant|             │
+│  Precision@k = |retrieved ∩ relevant| / k                      │
+│  MRR         = mean(1 / rank of first relevant result)         │
+│  nDCG@k      = DCG@k / IDCG@k,  DCG = Σ rel_i / log2(i+1)      │
+│                                                                │
+│  Recall: did we find it anywhere in top k?                     │
+│  MRR:    how close to #1 was the first correct hit?            │
+│  nDCG:   how good is the WHOLE ranking, graded relevance?      │
+│                                                                │
+│  "Looks good in the demo" != evaluation.                       │
+│  Build a labeled, varied, repeatable query set. Re-run it.     │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>A labeled evaluation set (qrels) exists, sourced independently of the documents</li>
+                    <li>Recall, MRR, and/or nDCG are all tracked, not recall alone</li>
+                    <li>Unanswerable queries are included and refusal behavior is checked</li>
+                    <li>Evaluation is segmented by query type, not just aggregated</li>
+                    <li>Evaluation re-runs automatically on pipeline changes</li>
+                    <li>Query rewriting strategy (if used) is validated with a measured recall improvement, not assumed</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - Chunking</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Re-ranking &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

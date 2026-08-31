@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 2: Daily Schedule - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 15: Roadmap</h3>
                 <ul>
@@ -112,10 +115,10 @@ Day 14: Final revision        → 90%+ permanent
                 <table>
                     <thead>
                         <tr>
-                            <th>Block</th>
-                            <th>Duration</th>
-                            <th>Activity</th>
-                            <th>Purpose</th>
+                            <th scope="col">Block</th>
+                            <th scope="col">Duration</th>
+                            <th scope="col">Activity</th>
+                            <th scope="col">Purpose</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -267,9 +270,9 @@ WEEKEND: 5 hours — full project sprints + mock interviews
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Research Finding</th>
-                            <th>Practical Application</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Research Finding</th>
+                            <th scope="col">Practical Application</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -615,7 +618,7 @@ FRIDAY (Month 10, Week 40)
   Notes: Components: Retriever + Generator + Vector DB
 
 07:00 - 08:30  CODING
-  Task: Build PDF Q&A bot
+  Task: Build PDF Q&amp;A bot
   Step 1: PDF text extraction (PyPDF2)
   Step 2: Chunking strategy (500 tokens)
   Step 3: Embedding generation (OpenAI)
@@ -708,10 +711,10 @@ class DailyScheduleTracker:
         self.schedule["project"]["actual"].append(project_min)
 
         # Check if day was completed
-        if (theory_min >= self.schedule["theory"]["target_minutes"] and
-            coding_min >= self.schedule["coding"]["target_minutes"] and
-            revision_min >= self.schedule["revision"]["target_minutes"] and
-            project_min >= self.schedule["project"]["target_minutes"]):
+        if (theory_min &gt;= self.schedule["theory"]["target_minutes"] and
+            coding_min &gt;= self.schedule["coding"]["target_minutes"] and
+            revision_min &gt;= self.schedule["revision"]["target_minutes"] and
+            project_min &gt;= self.schedule["project"]["target_minutes"]):
             self.streak += 1
         else:
             self.streak = 0
@@ -756,26 +759,26 @@ class DailyScheduleTracker:
         break_length = 5
         full_pomodoros = coding_minutes // (pomodoro_length + break_length)
         remaining = coding_minutes % (pomodoro_length + break_length)
-        if remaining >= pomodoro_length:
+        if remaining &gt;= pomodoro_length:
             full_pomodoros += 1
         return full_pomodoros
 
     def suggest_improvements(self):
         """Suggest improvements based on logged data."""
-        if len(self.daily_logs) < 3:
+        if len(self.daily_logs) &lt; 3:
             print("  Need at least 3 days of data for suggestions.")
             return
 
         averages = self.get_weekly_average()
         suggestions = []
 
-        if averages.get("theory", 0) < 50:
+        if averages.get("theory", 0) &lt; 50:
             suggestions.append("Theory time is low. Try reading for 10 more minutes.")
-        if averages.get("coding", 0) < 80:
+        if averages.get("coding", 0) &lt; 80:
             suggestions.append("Coding practice needs more time. Add 1 more problem daily.")
-        if averages.get("revision", 0) < 20:
+        if averages.get("revision", 0) &lt; 20:
             suggestions.append("Revision is skipped often. Use flashcards for 10 min.")
-        if averages.get("project", 0) < 50:
+        if averages.get("project", 0) &lt; 50:
             suggestions.append("Project work is low. Dedicate focused 1-hour blocks.")
 
         if not suggestions:
@@ -833,17 +836,17 @@ class SpacedRepetition:
 
     def review_card(self, card_index, quality):
         """Review a card. quality: 1-5 (1=hard, 5=easy)"""
-        if card_index >= len(self.cards):
+        if card_index &gt;= len(self.cards):
             return "Card not found"
 
         card = self.cards[card_index]
         card["reviews"] += 1
         card["last_reviewed"] = datetime.now().strftime("%Y-%m-%d")
 
-        if quality >= 4:
+        if quality &gt;= 4:
             # Good review — move to next level
             card["level"] = min(card["level"] + 1, len(self.intervals) - 1)
-        elif quality <= 2:
+        elif quality &lt;= 2:
             # Bad review — go back one level
             card["level"] = max(card["level"] - 1, 0)
 
@@ -857,7 +860,7 @@ class SpacedRepetition:
     def get_due_cards(self):
         """Get all cards due for review today."""
         today = datetime.now().strftime("%Y-%m-%d")
-        due = [c for c in self.cards if c["next_review"] <= today]
+        due = [c for c in self.cards if c["next_review"] &lt;= today]
         return due
 
     def display_schedule(self):
@@ -869,7 +872,7 @@ class SpacedRepetition:
         for i, card in enumerate(self.cards):
             level = card["level"]
             interval = self.intervals[level]
-            is_due = card["next_review"] <= datetime.now().strftime("%Y-%m-%d")
+            is_due = card["next_review"] &lt;= datetime.now().strftime("%Y-%m-%d")
             status = "DUE" if is_due else f"Next: {card['next_review']}"
 
             print(f"\n  Card {i+1}: {card['front'][:40]}...")
@@ -1114,9 +1117,9 @@ timer.display_summary()
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>

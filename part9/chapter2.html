@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 2: Vector Database - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: Vector Database</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: Vector Database</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What a Vector Database Actually Stores</h3>
+                <p>A vector database stores <strong>(vector, payload)</strong> pairs — a high-dimensional numeric vector produced by an embedding model (Chapter 3), plus a payload of the original text and metadata (source, timestamp, permissions, tags). Its one specialized job is to answer, extremely fast, at scale: <em>"given a query vector, which stored vectors are closest to it?"</em> This is the <strong>nearest-neighbor search</strong> problem, and everything else a vector database offers — filtering, CRUD, replication, hybrid search — is built around making that one operation fast, accurate, and scalable.</p>
+
+                <h3>Exact vs. Approximate Nearest Neighbor</h3>
+                <p>There are two fundamentally different ways to answer a nearest-neighbor query:</p>
+                <ul>
+                    <li><strong>Exact search (kNN):</strong> compute the similarity between the query and <em>every</em> stored vector, then sort. Guarantees the true top-k. Cost grows linearly with the number of stored vectors — <code>O(N &middot; d)</code> per query.</li>
+                    <li><strong>Approximate search (ANN):</strong> build an index ahead of time that lets you skip comparing against most vectors, at the cost of occasionally missing the true nearest neighbor. Cost is sublinear in <code>N</code> — typically <code>O(log N)</code> or better.</li>
+                </ul>
+                <p>Below roughly 10<sup>5</sup>-10<sup>6</sup> vectors, brute-force exact search on modern hardware (vectorized with numpy/BLAS) is often fast enough and is always the correctness baseline you compare an ANN index against. Past that scale, exact search becomes too slow for interactive latency, and an ANN index becomes necessary. This chapter builds both, in that order.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A vector database is not a new kind of database engine from first principles — it is a storage layer specialized around one query pattern (nearest-neighbor over dense vectors) plus the surrounding machinery (persistence, filtering, scaling) that any database needs. The hard, interesting part is the ANN index; everything else is standard distributed-systems engineering.</p>
+                </div>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why Brute Force Doesn't Scale</h3>
+                <p>Imagine finding the closest match to a photo among 10 photos by eye — trivial. Among 10 million photos, comparing against every single one, one at a time, becomes the bottleneck no matter how fast each comparison is. An ANN index solves this the way a library solves "find books about gardening" — not by reading every book's spine, but by walking a structure (floor &rarr; section &rarr; shelf) that discards most of the building without looking at it.</p>
+
+                <h3>The Core Trade-off: Recall vs. Speed</h3>
+                <p>Every ANN index trades <strong>recall</strong> (how often it finds the true nearest neighbors) against <strong>speed and memory</strong>. There is no free lunch: an index tuned for maximum recall approaches brute-force cost; an index tuned for maximum speed will occasionally miss a true neighbor. Production tuning is choosing where on that curve your application needs to sit — a legal-document search tool may need near-perfect recall, while a "related products" widget can tolerate an occasional miss for the sake of sub-10ms latency.</p>
+
+                <div class="ascii-diagram">
+                 accuracy (recall)
+                       │
+                  100% ┤●  ← brute force (exact, slow)
+                       │  ╲
+                       │   ●  ← ANN, high recall setting
+                       │    ╲
+                       │     ●  ← ANN, balanced
+                       │      ╲
+                   low ┤       ●  ← ANN, max speed setting
+                       └──────────────────────────▶ speed
+                        slow                    fast
+
+                Every ANN index lives somewhere on this curve.
+                Tuning parameters (ef, nprobe, etc.) slide you along it.
+                </div>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1975</td><td>k-d trees (Bentley) — exact nearest neighbor in low dimensions; degrades badly as dimensionality grows ("curse of dimensionality")</td></tr>
+                        <tr><td>2008</td><td>Locality-Sensitive Hashing (LSH) matures as a practical approximate technique for high-dimensional similarity search</td></tr>
+                        <tr><td>2014</td><td>Annoy (Spotify) — tree-of-random-projections ANN library, built for music recommendation at scale</td></tr>
+                        <tr><td>2016</td><td>Malkov &amp; Yashunin publish the HNSW (Hierarchical Navigable Small World) algorithm — becomes the dominant graph-based ANN method</td></tr>
+                        <tr><td>2017</td><td>FAISS (Facebook AI) released — a library of ANN algorithms (IVF, PQ, HNSW) with GPU support, still an industry standard</td></tr>
+                        <tr><td>2018-2019</td><td>ScaNN (Google) — anisotropic vector quantization tuned specifically for maximum inner product search</td></tr>
+                        <tr><td>2019</td><td>Milvus released — one of the first databases built specifically around vector search as a first-class citizen, not a plugin</td></tr>
+                        <tr><td>2021</td><td>pgvector — brings ANN indexing (initially IVF, later HNSW) directly into PostgreSQL as an extension</td></tr>
+                        <tr><td>2021-2023</td><td>Managed vector database products mature into a category: Pinecone, Weaviate, Qdrant, Chroma — driven directly by the RAG boom</td></tr>
+                        <tr><td>2023+</td><td>Hybrid dense+sparse search (Chapter 7) and metadata-filtered ANN become standard expectations, not add-ons</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>HNSW's name describes its structure precisely: it is <strong>hierarchical</strong> (multiple layers), builds a <strong>navigable</strong> graph (you can always find a path to the target), and each layer is a <strong>small world</strong> graph — a network where most nodes are reachable from any other in a small number of hops, the same property that makes "six degrees of separation" work in social networks.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Choosing an Index Strategy by Scale</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Corpus size</th><th scope="col">Recommended approach</th><th scope="col">Why</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>&lt; 10,000 vectors</td><td>Brute-force exact search</td><td>A numpy matmul over this many vectors is single-digit milliseconds; an ANN index adds complexity for no benefit</td></tr>
+                        <tr><td>10,000 - 1,000,000</td><td>HNSW (in-memory graph index)</td><td>Excellent recall/speed trade-off; memory cost is acceptable at this scale</td></tr>
+                        <tr><td>1M - 100M+</td><td>IVF + Product Quantization, or HNSW with quantization</td><td>Full-precision HNSW's memory footprint becomes the bottleneck; quantization compresses vectors at a small recall cost</td></tr>
+                        <tr><td>100M+, cost-sensitive, or on-disk</td><td>Disk-based ANN (e.g. DiskANN-style designs) or a sharded managed vector DB</td><td>Cannot fit the full index in RAM affordably; needs disk-aware graph layouts and horizontal sharding</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Metadata Filtering</h3>
+                <p>Real queries are rarely "find the 5 closest vectors in the whole corpus" — they are "find the 5 closest vectors <em>among documents this user is allowed to see</em>," or "<em>published after 2024</em>." This is <strong>filtered ANN search</strong>, and it is harder than it looks:</p>
+                <ul>
+                    <li><strong>Pre-filtering</strong> — filter by metadata first, then search only the surviving subset. Exact, but if the filter is very selective (e.g. 0.1% of the corpus matches) the ANN index's graph/cluster structure may not have enough surviving neighbors to search efficiently.</li>
+                    <li><strong>Post-filtering</strong> — run ANN search first, then drop results that fail the filter. Fast, but if the filter is selective, you may retrieve zero valid results even though relevant matches exist deeper in the ranking (you only searched the unfiltered top-k).</li>
+                    <li><strong>Filter-aware indexes</strong> — modern vector databases build indexes that incorporate metadata into the graph/cluster structure itself, avoiding both failure modes. This is an active engineering area and a genuine differentiator between vector database products.</li>
+                </ul>
+
+                <h3>Quantization: Trading Precision for Memory</h3>
+                <p><strong>Product Quantization (PQ)</strong> compresses each vector by splitting it into sub-vectors and replacing each sub-vector with the index of its nearest entry in a small learned codebook — turning a 768-dimensional float32 vector (3072 bytes) into a handful of bytes. This is essential once a corpus reaches hundreds of millions of vectors, where storing full-precision vectors in RAM becomes the dominant cost. The trade-off is a small, measurable drop in recall, which is why production systems benchmark recall before and after enabling quantization rather than assuming it is "close enough."</p>
+
+                <h3>Upserts, Deletes, and Index Staleness</h3>
+                <p>Unlike a static benchmark dataset, production corpora change continuously. Graph-based indexes like HNSW support incremental inserts reasonably well, but deletes are often handled by <em>tombstoning</em> (marking a vector as deleted without immediately restructuring the graph) followed by periodic compaction — removing a node outright from a navigable graph risks disconnecting the graph's traversal paths.</p>
+
+                <h3>Sharding and Replication</h3>
+                <p>Past a single machine's memory capacity, a vector index has to be split across machines. Two orthogonal concerns drive the design:</p>
+                <ul>
+                    <li><strong>Sharding (scale-out):</strong> the corpus is partitioned across N machines, each holding an independent ANN index over its slice. A query fans out to every shard, each returns its own local top-k, and a merge step combines them into a global top-k. This adds network round-trip cost and means total query cost grows with shard count, not just corpus size — so shard count is itself a tuning knob, not "more is always better."</li>
+                    <li><strong>Replication (availability and read throughput):</strong> the same shard is copied across multiple machines so reads can be load-balanced and a machine failure does not lose data. Writes must be propagated to every replica, which is where consistency trade-offs (does a read immediately see a just-written vector, or eventually?) enter the design.</li>
+                </ul>
+                <p>Most managed vector databases handle sharding and replication transparently, but the underlying trade-offs — fan-out latency, merge correctness, write propagation lag — remain the same whether you build them yourself or configure someone else's system.</p>
+
+                <h3>The Vector Database Landscape</h3>
+                <p>By 2026 the market has settled into a few recognizable shapes. Exact feature sets and pricing change constantly — treat this as an orientation, not a buying guide, and check current documentation before choosing:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Category</th><th scope="col">Examples</th><th scope="col">Typical fit</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>ANN library (you build the service)</td><td>FAISS, hnswlib, ScaNN</td><td>Maximum control and lowest cost, at the price of building persistence, filtering, and scaling yourself</td></tr>
+                        <tr><td>Purpose-built vector database</td><td>Pinecone, Weaviate, Qdrant, Milvus</td><td>Vector search as the primary workload; built-in sharding, filtering, hybrid search out of the box</td></tr>
+                        <tr><td>Extension to an existing database</td><td>pgvector (PostgreSQL), vector search in Elasticsearch/OpenSearch</td><td>Teams that already run that database and want vector search alongside existing relational/text data without a new system to operate</td></tr>
+                        <tr><td>Embedded / local-first</td><td>Chroma, sqlite-vec</td><td>Prototyping, small applications, or on-device search where running a separate server is undesirable</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Distance Metrics</h3>
+                <div class="math">
+Euclidean (L2) distance:
+  d(a, b) = sqrt( Σ_i (a_i - b_i)^2 )
+
+Cosine similarity (direction only, ignores magnitude):
+  cos_sim(a, b) = (a &middot; b) / (||a|| &middot; ||b||)
+
+Dot product (direction AND magnitude):
+  dot(a, b) = Σ_i a_i &middot; b_i
+
+If a and b are L2-normalized (||a|| = ||b|| = 1):
+  dot(a, b) = cos_sim(a, b)
+  → ranking by dot product and by cosine similarity
+    give IDENTICAL results on normalized vectors
+    (see Chapter 3 for when this equivalence matters)
+                </div>
+
+                <h3>Brute-Force Cost</h3>
+                <div class="math">
+N = number of stored vectors, d = dimensionality, k = top-k wanted
+
+Brute force:
+  compare query against all N vectors:     O(N &middot; d)
+  select top-k from N scores:               O(N log k)
+  total per query:                          O(N &middot; d + N log k)
+
+At N = 1,000,000 and d = 768, a single query touches
+~768 million multiply-adds. Vectorized (BLAS/numpy), this
+still runs in tens of milliseconds — but it scales LINEARLY
+with N, so 100M vectors means ~100x the latency.
+                </div>
+
+                <h3>IVF: Inverted File Index</h3>
+                <p>IVF partitions the vector space into <code>nlist</code> clusters (via k-means), assigning each stored vector to its nearest cluster centroid. A query only searches the <code>nprobe</code> clusters whose centroids are closest to it, instead of all <code>N</code> vectors:</p>
+                <div class="math">
+Index build:  run k-means with nlist centroids over the corpus
+              assign each vector to its nearest centroid
+              (this partitions space into nlist "Voronoi cells")
+
+Query:        find the nprobe centroids nearest the query
+              search only vectors assigned to those nprobe cells
+
+Cost per query ≈ O(nlist &middot; d)        [find nearest centroids]
+              + O((N / nlist) &middot; nprobe &middot; d)  [search inside cells]
+
+nprobe = 1              → fastest, lowest recall
+nprobe = nlist           → equivalent to brute force, exact
+                </div>
+                <p>The clusters approximate a partition of the space; a vector's true nearest neighbor can occasionally sit just across a cluster boundary and be missed if that neighboring cluster isn't among the <code>nprobe</code> searched — the classic ANN recall/speed trade-off made concrete.</p>
+
+                <h3>The Curse of Dimensionality</h3>
+                <p>Both index families exist because nearest-neighbor search gets qualitatively harder as dimensionality <code>d</code> grows. In high dimensions, the ratio between the distance to the nearest and farthest point in a random dataset shrinks toward 1 — intuitively, in enough dimensions almost everything ends up "about equally far" from a query, which erodes the very structure that low-dimensional spatial indexes (like k-d trees) rely on:</p>
+                <div class="math">
+As d → ∞, for i.i.d. random points:
+
+  (dist_max - dist_min) / dist_min  →  0
+
+  "nearest" and "farthest" neighbor become
+  almost indistinguishable in high-dimensional space
+
+This is why k-d trees (great in 2-3 dimensions) collapse to
+near-brute-force performance at d = 768, and why HNSW/IVF -
+which do not rely on axis-aligned space partitioning - dominate
+in the dimensionality ranges embedding models actually produce
+(hundreds to low thousands).
+                </div>
+
+                <h3>HNSW: Layered Graph Search</h3>
+                <p>HNSW builds several layers of a proximity graph. The top layer is sparse (few nodes, long-range links); each lower layer is progressively denser, and layer 0 contains every vector. A search starts at an entry point in the top layer and greedily walks toward the query, dropping down a layer each time no further improvement is found at the current layer:</p>
+                <div class="math">
+Layer assignment: each inserted vector gets a maximum layer L
+  drawn from an exponentially decaying distribution:
+    L = floor( -ln(uniform(0,1)) &middot; m_L )
+  (most vectors only exist at layer 0; a few reach higher layers
+   — mirrors real-world "small world" networks: most nodes are
+   local, a few act as long-range hubs)
+
+Search cost: O(log N) expected, versus O(N) for brute force
+  — because each layer greedily narrows the search region before
+    handing off to a denser, more local layer below it.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. IVF: Partitioning Space Into Clusters</h3>
+                <div class="ascii-diagram">
+Corpus vectors, partitioned into nlist=4 clusters (Voronoi cells):
+
+        Cluster A          Cluster B
+      ●   ●                       ●   ●
+    ●   ● ●                     ●   ●   ●
+      ●  ●                        ●  ●
+    ─ ─ ─ ─ ─ ─ ─ ─ ─ ┼ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
+        Cluster C          Cluster D
+      ●    ●                    ●     ●
+        ●●                        ● ●
+      ●   ●  ●                  ●    ●
+
+Query ★ lands here:  ─ ─ ─ ─ ─ ┼★─ ─ ─ ─ ─ ─
+                     nprobe=2 → search only
+                     Cluster B and Cluster D
+                     (the 2 nearest centroids),
+                     skip A and C entirely.
+                </div>
+
+                <h3>2. HNSW: Layers From Sparse to Dense</h3>
+                <div class="ascii-diagram">
+Layer 2 (sparsest, long-range hops)
+   ●───────────────────●
+   │                    │
+Layer 1 (denser)
+   ●───●────────●───────●───●
+   │   │        │       │   │
+Layer 0 (every vector lives here)
+   ●─●─●─●──●─●─●─●──●─●─●─●─●─●─●─●
+
+Search path for query ★:
+  1. enter at layer 2, greedily walk to nearest node
+  2. drop to layer 1 at that node, greedily walk again
+  3. drop to layer 0, do a final fine-grained local search
+  4. return the k closest nodes found
+
+Each layer narrows the search region before handing off
+to a denser layer below — like taking a highway (layer 2)
+to get near your destination, then local roads (layer 0)
+for the last mile.
+                </div>
+
+                <h3>3. Query Fan-Out Across Shards</h3>
+                <div class="ascii-diagram">
+                     query vector
+                          │
+                          ▼
+                  ┌───────────────┐
+                  │  router / QP  │
+                  └───────┬───────┘
+        ┌──────────┬──────┴──────┬──────────┐
+        ▼          ▼             ▼          ▼
+   ┌────────┐ ┌────────┐   ┌────────┐ ┌────────┐
+   │ Shard 0│ │ Shard 1│   │ Shard 2│ │ Shard 3│
+   │ (ANN)  │ │ (ANN)  │   │ (ANN)  │ │ (ANN)  │
+   └───┬────┘ └───┬────┘   └───┬────┘ └───┬────┘
+   local top-k  local top-k  local top-k local top-k
+        └──────────┴──────┬──────┴──────────┘
+                           ▼
+                   merge &amp; re-rank
+                   into global top-k
+                           │
+                           ▼
+                        results
+
+Each shard does its own ANN search independently; the router
+pays a network round trip to every shard and then a cheap
+merge - so latency is roughly max(shard latencies) + merge,
+not sum(shard latencies), IF shards are queried in parallel.
+                </div>
+
+                <h3>4. Recall/Speed Knobs, Side by Side</h3>
+                <div class="ascii-diagram">
+                  IVF                          HNSW
+        ┌──────────────────┐        ┌──────────────────────┐
+        │ nlist  = # of     │        │ M      = links per    │
+        │  clusters built   │        │  node (graph density) │
+        │ nprobe = # of     │        │ ef_search = candidates│
+        │  clusters searched│        │  explored per query    │
+        │  per query         │        │                       │
+        │                    │        │                       │
+        │ ↑ nprobe →        │        │ ↑ ef_search →         │
+        │   ↑ recall,       │        │   ↑ recall,           │
+        │   ↑ latency        │        │   ↑ latency            │
+        └──────────────────┘        └──────────────────────┘
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: When Brute Force Is the Right Answer</h3>
+                <p>A startup indexes 3,000 internal support articles. Brute-force cosine search over 3,000 768-dimensional vectors is a single numpy matmul, comfortably under 5ms. Building an HNSW index here would add operational complexity (index build time, tuning parameters, memory for graph structure) with no measurable latency benefit. The right engineering call is to <em>not</em> add an ANN index yet.</p>
+
+                <h3>Example 2: When ANN Becomes Necessary</h3>
+                <p>The same company scales to 5 million product reviews across all customers. Brute force now costs roughly 1,600x more compute per query than the 3,000-document case — tens to hundreds of milliseconds just for the vector comparison, before generation even starts. An HNSW index with a tuned <code>ef_search</code> brings this back down to single-digit milliseconds at 95%+ recall, which is the point where the accuracy cost becomes acceptable relative to the latency win.</p>
+
+                <h3>Example 3: A Filtering Trap</h3>
+                <p>A multi-tenant SaaS product stores every customer's documents in one shared vector index, relying on a metadata filter (<code>tenant_id = X</code>) at query time. If the ANN index performs post-filtering (search top-50 unfiltered, then drop non-matching tenants), a tenant with very few documents relative to the whole corpus can receive zero results even when relevant documents exist — the true matches never made the unfiltered top-50. The fix is either a filter-aware index or per-tenant index partitioning, not simply raising k.</p>
+
+                <h3>Example 4: Sizing an Index for a Real Workload</h3>
+                <p>A document-search product has 40 million chunks at 768 dimensions, fp32. Stored uncompressed, the raw vectors alone need <code>40,000,000 &times; 768 &times; 4 bytes &asymp; 123 GB</code> — before any graph or cluster structure is added on top. This single number usually settles the architecture question: this is squarely in the "quantize, and probably shard" range from the scale table above, not a case where a single-machine, full-precision HNSW index is a realistic starting point.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Library, Two Ways</h3>
+                <p>Brute-force search is reading the spine of every single book in the library to find ones about gardening. IVF search is walking straight to the "gardening" section (a cluster) and only reading spines there. HNSW search is more like asking the librarian, who points you to the right floor, then the right aisle, then the right shelf — each step narrowing the search using progressively finer structure.</p>
+
+                <h3>2. Voronoi Cells as a City's Delivery Zones</h3>
+                <p>IVF's clusters are like a city divided into delivery zones, each with a depot at its center. A delivery request (query) is routed to the nearest depot(s); the driver only searches addresses assigned to that depot, not the whole city. If a house sits right on the boundary between two zones, it might get served by the "wrong" depot occasionally — exactly the missed-neighbor case at cluster edges.</p>
+
+                <h3>3. HNSW as Flights, Then Trains, Then Walking</h3>
+                <p>Top-layer hops in HNSW are like international flights — a few long-range connections that get you into the right general area fast. Mid-layer hops are regional trains. Layer-0 hops are walking the last block. Nobody walks from New York to Tokyo; nobody flies to check the house next door. Each layer is the right tool for its distance scale.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Brute-Force Cosine Search (the Correctness Baseline)</h3>
+                <p>Every ANN implementation should be checked against this. It is also the right choice up to tens of thousands of vectors, as discussed above.</p>
+                <pre><code># Part 9, Chapter 2 - Brute-force exact nearest neighbor search.
+# This is both a usable small-scale search engine AND the ground
+# truth we measure ANN recall against.
+
+import numpy as np
+
+class BruteForceIndex:
+    def __init__(self, dim: int):
+        self.dim = dim
+        self.vectors = np.zeros((0, dim), dtype=np.float32)
+        self.ids = []
+
+    def add(self, vectors: np.ndarray, ids: list):
+        """vectors: (n, dim), assumed already L2-normalized."""
+        self.vectors = np.vstack([self.vectors, vectors])
+        self.ids.extend(ids)
+
+    def search(self, query: np.ndarray, k: int = 5):
+        # normalized vectors -&gt; dot product == cosine similarity
+        scores = self.vectors @ query
+        top_idx = np.argpartition(-scores, min(k, len(scores) - 1))[:k]
+        top_idx = top_idx[np.argsort(-scores[top_idx])]
+        return [(self.ids[i], float(scores[i])) for i in top_idx]
+
+def l2_normalize(vectors: np.ndarray) -&gt; np.ndarray:
+    norms = np.linalg.norm(vectors, axis=-1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return vectors / norms
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    N, dim = 20_000, 128
+    corpus = l2_normalize(rng.normal(size=(N, dim)).astype(np.float32))
+
+    index = BruteForceIndex(dim)
+    index.add(corpus, ids=list(range(N)))
+
+    query = l2_normalize(rng.normal(size=(dim,)).astype(np.float32))
+
+    import time
+    t0 = time.perf_counter()
+    results = index.search(query, k=5)
+    elapsed = (time.perf_counter() - t0) * 1000
+    print(f"Brute force over {N} vectors: {elapsed:.2f} ms")
+    print("Top-5:", results)
+</code></pre>
+
+                <h3>2. A From-Scratch, Simplified HNSW</h3>
+                <p>Production systems use a mature library (hnswlib, FAISS's HNSW, or a vector database's built-in implementation) — those are heavily optimized in C++ and battle-tested. The implementation below is deliberately simplified for teaching: it builds the same layered-graph idea from the Mathematics and Visual Explanations sections above, in plain Python, so the mechanism is visible rather than hidden behind a compiled library.</p>
+                <pre><code># Part 9, Chapter 2 - A simplified, from-scratch HNSW.
+# Educational implementation: illustrates layer assignment,
+# greedy graph search, and the recall/speed knobs (M, ef_search).
+# Not optimized - do not use this for large corpora in production;
+# use hnswlib / FAISS / a vector database's built-in ANN index.
+
+import math
+import random
+import numpy as np
+
+class SimpleHNSW:
+    def __init__(self, dim: int, M: int = 8, ef_construction: int = 64):
+        self.dim = dim
+        self.M = M                            # max links per node per layer
+        self.ef_construction = ef_construction
+        self.vectors = {}                     # id -&gt; vector
+        self.layers = {}                      # id -&gt; max layer
+        self.graph = {}                       # (id, layer) -&gt; set of neighbor ids
+        self.entry_point = None
+        self.max_layer = -1
+        self.m_L = 1.0 / math.log(M)          # controls layer distribution
+
+    def _random_layer(self):
+        # exponential decay: most nodes land at layer 0, few reach higher
+        return int(-math.log(random.random()) * self.m_L)
+
+    def _cosine(self, a, b):
+        return float(np.dot(a, b))            # vectors are pre-normalized
+
+    def _search_layer(self, query, entry_ids, layer, ef):
+        """Greedy best-first search within one layer, returns up to ef
+        closest candidates found."""
+        visited = set(entry_ids)
+        candidates = [(self._cosine(query, self.vectors[e]), e) for e in entry_ids]
+        candidates.sort(reverse=True)
+        best = list(candidates)
+
+        improved = True
+        while improved:
+            improved = False
+            for score, node in list(candidates):
+                for neighbor in self.graph.get((node, layer), set()):
+                    if neighbor in visited:
+                        continue
+                    visited.add(neighbor)
+                    n_score = self._cosine(query, self.vectors[neighbor])
+                    best.append((n_score, neighbor))
+                    if n_score &gt; min(s for s, _ in candidates):
+                        candidates.append((n_score, neighbor))
+                        candidates.sort(reverse=True)
+                        candidates[:] = candidates[:ef]
+                        improved = True
+        best.sort(reverse=True)
+        return best[:ef]
+
+    def add(self, node_id, vector: np.ndarray):
+        self.vectors[node_id] = vector
+        layer = self._random_layer()
+        self.layers[node_id] = layer
+
+        if self.entry_point is None:
+            self.entry_point = node_id
+            self.max_layer = layer
+            for l in range(layer + 1):
+                self.graph[(node_id, l)] = set()
+            return
+
+        # descend from the top layer to just above the new node's layer,
+        # greedily narrowing the entry point
+        entry = self.entry_point
+        for l in range(self.max_layer, layer, -1):
+            candidates = self._search_layer(vector, [entry], l, ef=1)
+            entry = candidates[0][1]
+
+        # at each layer from min(layer, max_layer) down to 0, connect
+        # the new node to its nearest existing neighbors
+        for l in range(min(layer, self.max_layer), -1, -1):
+            found = self._search_layer(vector, [entry], l, self.ef_construction)
+            neighbors = [n for _, n in found[:self.M]]
+            self.graph.setdefault((node_id, l), set()).update(neighbors)
+            for n in neighbors:
+                self.graph.setdefault((n, l), set()).add(node_id)
+            if found:
+                entry = found[0][1]
+
+        if layer &gt; self.max_layer:
+            self.max_layer = layer
+            self.entry_point = node_id
+            for l in range(layer + 1):
+                self.graph.setdefault((node_id, l), set())
+
+    def search(self, query: np.ndarray, k: int = 5, ef_search: int = 32):
+        entry = self.entry_point
+        for l in range(self.max_layer, 0, -1):
+            candidates = self._search_layer(query, [entry], l, ef=1)
+            entry = candidates[0][1]
+        found = self._search_layer(query, [entry], 0, ef_search)
+        return found[:k]
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(1)
+    N, dim = 2_000, 32
+    vectors = rng.normal(size=(N, dim)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+
+    index = SimpleHNSW(dim, M=8, ef_construction=48)
+    for i in range(N):
+        index.add(i, vectors[i])
+
+    query = vectors[0] + rng.normal(scale=0.01, size=dim).astype(np.float32)
+    query /= np.linalg.norm(query)
+
+    approx = index.search(query, k=5, ef_search=32)
+    true_scores = vectors @ query
+    exact_top5 = set(np.argsort(-true_scores)[:5].tolist())
+    approx_ids = {node_id for _, node_id in approx}
+
+    recall = len(approx_ids &amp; exact_top5) / 5
+    print("Approximate top-5:", approx)
+    print(f"Recall@5 vs. brute force: {recall:.2f}")
+    # Try lowering ef_search or M and re-running: recall drops,
+    # but so does search time - the trade-off is directly observable.
+</code></pre>
+
+                <div class="info-box warning">
+                    <h4>Library APIs Change</h4>
+                    <p>The educational implementation above is intentionally simple. Production systems should use a maintained library — <code>hnswlib</code>, <code>faiss</code>, or a managed vector database's client SDK. Exact method names, parameter defaults, and index-building APIs change between library versions; always check the current documentation for the version you are pinning rather than copying code from an old tutorial (including this one, over time).</p>
+                </div>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the main advantage of approximate nearest neighbor (ANN) search over brute force?
+                        <ol type="a">
+                            <li>It always finds the exact top-k</li>
+                            <li>It trades a small amount of recall for sublinear query time as the corpus grows</li>
+                            <li>It uses less disk space for the raw vectors</li>
+                            <li>It removes the need for embeddings</li>
+                        </ol>
+                    </li>
+                    <li>On L2-normalized vectors, ranking by dot product and ranking by cosine similarity:
+                        <ol type="a">
+                            <li>Give different, unrelated results</li>
+                            <li>Give identical results</li>
+                            <li>Are only equal for 2D vectors</li>
+                            <li>Cosine is always faster to compute</li>
+                        </ol>
+                    </li>
+                    <li>In IVF, what does raising <code>nprobe</code> do?
+                        <ol type="a">
+                            <li>Increases recall and latency by searching more clusters</li>
+                            <li>Decreases index build time</li>
+                            <li>Has no effect on search quality</li>
+                            <li>Reduces the number of clusters</li>
+                        </ol>
+                    </li>
+                    <li>In HNSW, what is the purpose of the upper, sparser layers?
+                        <ol type="a">
+                            <li>To store backup copies of vectors</li>
+                            <li>To provide long-range hops that get the search into the right region quickly, before finer search at layer 0</li>
+                            <li>To reduce memory usage to zero</li>
+                            <li>They have no functional purpose</li>
+                        </ol>
+                    </li>
+                    <li>Below roughly 10,000-100,000 vectors, which approach is often the right engineering choice?
+                        <ol type="a">
+                            <li>A distributed, sharded ANN cluster</li>
+                            <li>Brute-force exact search</li>
+                            <li>Product quantization is mandatory</li>
+                            <li>No search is possible at this scale</li>
+                        </ol>
+                    </li>
+                    <li>What problem does post-filtering (search first, filter after) risk when a metadata filter is very selective?
+                        <ol type="a">
+                            <li>It always returns too many results</li>
+                            <li>It can return zero valid results even when relevant matches exist deeper in the ranking</li>
+                            <li>It corrupts the vector index</li>
+                            <li>It has no risk, it is strictly better than pre-filtering</li>
+                        </ol>
+                    </li>
+                    <li>What does Product Quantization primarily reduce?
+                        <ol type="a">
+                            <li>Query latency to zero</li>
+                            <li>Memory footprint per vector, at a small recall cost</li>
+                            <li>The number of stored documents</li>
+                            <li>The embedding dimensionality of the model itself</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(a), 4(b), 5(b), 6(b), 7(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>BruteForceIndex</code> to support metadata filtering by adding an optional predicate function applied before ranking.</li>
+                    <li>Benchmark <code>BruteForceIndex.search</code> at N = 1,000, 10,000, 100,000, and 1,000,000 vectors and plot latency vs. N — confirm it grows linearly.</li>
+                    <li>In the <code>SimpleHNSW</code> example, sweep <code>ef_search</code> from 4 to 128 and plot recall@5 vs. query latency to reproduce the recall/speed curve from the Intuition section.</li>
+                    <li>Implement a minimal IVF index from scratch using <code>sklearn.cluster.KMeans</code> (or your own k-means) for the cluster assignment step, and measure its recall against brute force at varying <code>nprobe</code>.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Install a real ANN library (e.g. <code>hnswlib</code> or <code>faiss</code>), index 100,000 embedding vectors from a public dataset, and compare its recall/latency curve against your from-scratch <code>SimpleHNSW</code>.</li>
+                    <li>Design and implement a filter-aware index for a multi-tenant scenario: partition vectors by tenant ID into separate small indexes instead of one shared index, and compare recall against the shared-index-with-post-filtering approach from Example 3.</li>
+                    <li>Simulate the sharded query fan-out diagram: split a corpus into 4 in-memory brute-force shards, query them in parallel with a thread pool, and merge results into a global top-k. Verify the merged result matches a single unsharded brute-force search exactly.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>What is the fundamental trade-off every ANN index makes?</strong><br>Recall (finding the true nearest neighbors) versus speed and memory. No ANN index gives perfect recall at sublinear cost — that would contradict the problem's information-theoretic lower bound. Tuning parameters (nprobe, ef_search, M) move you along that trade-off curve.</li>
+                    <li><strong>Explain how HNSW's layered structure achieves logarithmic search time.</strong><br>Upper layers are sparse with long-range links, letting a search jump close to the target region in few hops; each lower layer is denser and more local, refining the search. This mirrors small-world network navigation — most of the "distance" is covered by a few long hops, not many short ones.</li>
+                    <li><strong>Why does IVF use k-means clustering as part of index construction?</strong><br>K-means partitions the vector space into cells such that a query only needs to compare against centroids (cheap) to identify likely-relevant cells, then search within just those cells — avoiding a full scan while still approximating the vector space's structure.</li>
+                    <li><strong>When would you choose brute-force search over an ANN index in a real system?</strong><br>When the corpus is small enough (roughly under 10^5-10^6 vectors) that brute force already meets latency requirements — the added operational complexity (index building, parameter tuning, staleness handling) of an ANN index is not worth it below that scale.</li>
+                    <li><strong>Why does nearest-neighbor search get qualitatively harder in high dimensions?</strong><br>The "curse of dimensionality": as dimensionality grows, the distance between the nearest and farthest point in a random dataset converges, eroding the distance structure that low-dimensional spatial indexes (like k-d trees) exploit — which is why graph- and cluster-based ANN methods (HNSW, IVF) dominate at embedding-model dimensionalities rather than classical spatial trees.</li>
+                    <li><strong>What is the difference between sharding and replication, and why do systems need both?</strong><br>Sharding splits the corpus across machines to scale beyond one machine's capacity (each shard holds different data); replication copies the same shard across machines for availability and read throughput. A production system typically needs sharding to fit the data at all, and replication so a single machine failure doesn't cause downtime or data loss.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>A team notices their vector search recall dropped after enabling Product Quantization. How would you diagnose and fix it?</strong><br>Measure recall against a brute-force baseline before and after quantization on a held-out query set; if the drop is too large, reduce the compression ratio (more sub-vectors / larger codebooks) or exempt the most latency-tolerant, accuracy-critical queries from quantization.</li>
+                    <li><strong>A multi-tenant vector search sometimes returns zero results for small tenants, even though relevant documents exist. What's the likely cause and fix?</strong><br>Post-filtering: the ANN search retrieves top-k from the whole corpus before filtering by tenant, and the tenant's documents didn't make that unfiltered cutoff. Fix with pre-filtering, per-tenant index partitioning, or a filter-aware index.</li>
+                    <li><strong>Query latency for a vector search spikes after the index grows from 1M to 50M vectors, even though it's supposedly an ANN index. What would you check?</strong><br>Whether the index parameters (nprobe/ef_search, or cluster count) were re-tuned for the new scale — a fixed nprobe that searches a fixed number of clusters becomes proportionally less effective as the corpus (and hence cluster size) grows; also check whether the index still fits in RAM or has started swapping to disk.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design a vector search system that must support both real-time inserts and low-latency queries at 500M vectors.</strong><br>Key elements: a sharded ANN index (e.g. HNSW per shard) with quantized vectors to fit in memory, a write path that inserts into an active shard with periodic rebalancing/compaction, tombstoning for deletes, and a routing layer that fans a query out to all shards and merges top-k results.</li>
+                    <li><strong>How would you design metadata filtering so it works efficiently even for highly selective filters?</strong><br>Build filter-aware indexes (e.g. maintain separate small indexes per common filter value, or encode filter bits into the graph traversal so the search can skip non-matching regions), rather than relying purely on post-filtering an unfiltered top-k.</li>
+                    <li><strong>How would you evaluate whether to switch from a managed vector database to a self-hosted ANN library?</strong><br>Benchmark recall/latency/cost at your actual scale and query pattern (not vendor marketing numbers), account for operational burden (index rebuilding, scaling, monitoring) the managed service currently absorbs, and pilot the migration on a non-critical index first.</li>
+                    <li><strong>Design a query fan-out layer across 8 shards that must return results within a 50ms budget even if one shard is slow.</strong><br>Query all shards in parallel (not sequentially) with a per-shard timeout shorter than the overall budget; if a shard doesn't respond in time, merge results from the shards that did respond rather than blocking the whole request, and surface a degraded-recall signal so the miss is visible rather than silent.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Adding an ANN index at small scale "to be safe"</td><td>Adds tuning complexity and recall loss with no latency benefit below ~10^5 vectors</td><td>Start with brute force; introduce ANN only when measured latency requires it</td></tr>
+                        <tr><td>Never measuring recall after enabling an ANN index</td><td>Default parameters may sacrifice more accuracy than the application can tolerate</td><td>Benchmark ANN recall against a brute-force baseline on a held-out query set</td></tr>
+                        <tr><td>Mixing normalized and unnormalized vectors</td><td>Cosine similarity and dot product diverge on unnormalized vectors, silently changing rankings</td><td>Normalize consistently at index time and query time (Ch. 3)</td></tr>
+                        <tr><td>Treating post-filtering as equivalent to pre-filtering</td><td>Selective filters can return empty results despite relevant matches existing</td><td>Use pre-filtering or a filter-aware index for selective filters</td></tr>
+                        <tr><td>Never re-tuning nprobe/ef_search as the corpus grows</td><td>Fixed parameters searched a shrinking fraction of a growing index, degrading recall silently</td><td>Re-benchmark and re-tune index parameters as corpus size changes materially</td></tr>
+                        <tr><td>Deleting vectors by rebuilding the whole index every time</td><td>Extremely expensive at scale for what should be a routine operation</td><td>Use tombstoning with periodic compaction</td></tr>
+                        <tr><td>Assuming quantization is "basically free"</td><td>Compression always costs some recall; the amount varies by data and compression ratio</td><td>Measure the actual recall delta before enabling quantization in production</td></tr>
+                        <tr><td>Querying shards sequentially instead of in parallel</td><td>Total latency becomes the sum of shard latencies instead of the max</td><td>Fan out queries to all shards concurrently and merge as results arrive</td></tr>
+                        <tr><td>Choosing a vector database by feature checklist alone</td><td>Marketing feature lists don't reveal recall/latency/cost at your actual scale</td><td>Benchmark candidates on your real data, query pattern, and scale</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                 VECTOR DATABASE CHEAT SHEET                  │
+├─────────────────────────────────────────────────────────────┤
+│  Stores (vector, payload) pairs; answers nearest-neighbor    │
+│  queries fast at scale.                                      │
+│                                                                │
+│  EXACT:   brute force, O(N&middot;d) per query, correctness baseline│
+│  APPROX:  ANN, sublinear, trades recall for speed             │
+│                                                                │
+│  IVF:  cluster space (k-means) -&gt; search nprobe clusters only │
+│  HNSW: layered graph, sparse-to-dense, greedy descent         │
+│                                                                │
+│  &lt; 10^5 vectors        -&gt; brute force is usually enough       │
+│  10^5 - 10^6           -&gt; HNSW (in-memory)                    │
+│  10^6 - 10^8+          -&gt; IVF+PQ or quantized HNSW             │
+│  100M+, disk-bound     -&gt; disk-based ANN / sharded managed DB │
+│                                                                │
+│  Always benchmark recall against brute force after tuning.    │
+│  Metadata filters: pre-filter or filter-aware index for       │
+│  selective filters — post-filtering alone can return nothing. │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Chosen index strategy matches actual corpus scale, not a guess</li>
+                    <li>Recall benchmarked against a brute-force baseline, not assumed</li>
+                    <li>Vectors normalized consistently between index-time and query-time</li>
+                    <li>Metadata filtering strategy chosen deliberately (pre/post/filter-aware)</li>
+                    <li>Delete/update path defined (tombstone + compaction, not full rebuild)</li>
+                    <li>Index parameters re-validated as corpus size changes materially</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - RAG</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - Embeddings &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

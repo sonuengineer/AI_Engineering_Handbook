@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 7: Monitoring - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Monitoring</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Monitoring</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>Chapters 1 through 6 built a service, packaged it, orchestrated it, and made its GPU usage efficient. None of that tells you, at 3 a.m. when something goes wrong, <em>what</em> went wrong, <em>how badly</em>, or <em>for whom</em>. <strong>Monitoring</strong> is the discipline of continuously measuring a running system's behavior and turning those measurements into signals a human (or an automated system) can act on before, during, and after an incident.</p>
+
+                <p>The classic framework for deciding what to measure is the <strong>four golden signals</strong>, originally articulated by Google's Site Reliability Engineering practice for general distributed services: <strong>latency</strong> (how long requests take), <strong>traffic</strong> (how much demand the system is under), <strong>errors</strong> (the rate of failed requests), and <strong>saturation</strong> (how full the system's most constrained resource is). This framework transfers directly to LLM services, but each signal needs LLM-specific refinement, because a generic HTTP service's "latency" is one number, while an LLM service's user-perceived latency is genuinely multi-dimensional — a fact Chapter 1 already introduced with TTFT versus total latency.</p>
+
+                <p>The LLM-specific golden signals this chapter builds on top of the general framework are:</p>
+                <ul>
+                    <li><strong>Time-to-first-token (TTFT)</strong> — latency until the first generated token is visible to the client; dominated by queueing delay plus prefill compute (processing the input prompt).</li>
+                    <li><strong>Inter-token latency (ITL)</strong> — the time between successive tokens once generation has started; dominated by per-step decode compute and batch composition.</li>
+                    <li><strong>Tokens per second</strong> — aggregate throughput across the service, the LLM-serving equivalent of "traffic," measured both as total system throughput and as per-request generation speed.</li>
+                    <li><strong>Queue depth</strong> — the saturation signal introduced mathematically in Chapter 1, and the earliest leading indicator that a service is approaching capacity, ahead of latency visibly degrading.</li>
+                    <li><strong>Cost per request</strong> — GPU-seconds consumed per request, translated into a dollar figure; unlike a typical web service, LLM inference cost varies enormously by request (a 50-token reply and a 4000-token document summary cost very different amounts), so this must be measured per-request, not assumed constant.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A dashboard showing only "average response time: 800ms" and "error rate: 0.1%" is answering the wrong question for an LLM service. The right questions are: how long until the user sees <em>anything</em> (TTFT), how smoothly does text keep arriving once it starts (ITL), is the queue growing (a leading indicator of trouble before latency even moves), and how much is each request actually costing. Monitoring an LLM service means instrumenting for these specifically, not reusing a generic web-service dashboard unchanged.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Think about a doctor taking vital signs versus reading a patient's full genome. A full genome (every log line, every trace, every raw metric) contains everything, but it is too much to act on in the moment. Vital signs — pulse, blood pressure, temperature, respiration — are a small, deliberately chosen set of numbers known, from long clinical experience, to be the earliest and most reliable indicators that something is wrong, well before a patient can articulate symptoms. The golden signals play exactly this role for a service: a small set of numbers, chosen because experience across many production incidents shows they are the first things to move when trouble starts.</p>
+
+                <p>Queue depth deserves special intuition because it is the "resting heart rate creeping up" signal — the kind of leading indicator that is easy to under-value because nothing looks broken yet. Chapter 1's queueing mathematics showed that as utilization <code>&rho;</code> approaches 1, expected wait time grows non-linearly, exploding right near saturation. Crucially, queue depth starts rising well before that explosion becomes visible in average latency, because early growth in queue depth is still being absorbed by the batching window rather than by users waiting. By the time p50 latency visibly degrades, the service may already be deep into the steep part of the curve — which is why alerting on queue depth catches problems earlier than alerting on latency alone.</p>
+
+                <div class="ascii-diagram">
+                       ┌─── p50 latency looks FINE here
+                       │         (masking the real trend)
+    metric             ▼
+     │                              ╱  &lt;- p50 latency finally
+     │                            ╱       visibly spikes (LATE warning)
+     │                          ╱
+     │          ____________ ╱
+     │  ______╱  &lt;- queue depth already climbing steadily,
+     │╱          well before latency moves (EARLY warning)
+     └──────────────────────────────────────────────► time
+       Alerting on queue depth catches the problem here,
+       minutes before alerting on latency alone would.
+                </div>
+
+                <p>Cost per request needs a different intuition: unlike a typical CRUD API where every request costs roughly the same fixed amount of compute, an LLM request's cost is a direct, measurable function of tokens processed (prompt tokens for prefill, generated tokens for decode), and those quantities vary by orders of magnitude between requests. Averaging cost across all requests hides this — you need a distribution, and ideally a breakdown by endpoint, customer, or use case, to understand where money is actually going.</p>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2003</td><td>Google begins formalizing Site Reliability Engineering practices internally, including early forms of the golden-signals framework</td></tr>
+                        <tr><td>2012</td><td>StatsD and Graphite popularize lightweight, push-based application metrics for web-scale services</td></tr>
+                        <tr><td>2012</td><td>SoundCloud engineers begin work on <strong>Prometheus</strong>, a pull-based metrics system with a purpose-built query language (PromQL)</td></tr>
+                        <tr><td>2015</td><td>Prometheus reaches 1.0 and joins the CNCF shortly after Kubernetes, becoming its de facto default metrics stack given how naturally pull-based scraping fits Kubernetes' service discovery</td></tr>
+                        <tr><td>2016</td><td>Google's SRE book formally publishes the four golden signals (latency, traffic, errors, saturation) as a standard framework</td></tr>
+                        <tr><td>2018</td><td>Grafana becomes the standard visualization layer paired with Prometheus, completing the "scrape + query + dashboard" stack still dominant today</td></tr>
+                        <tr><td>2020&ndash;2022</td><td>NVIDIA's DCGM (Data Center GPU Manager) exporter matures, exposing GPU utilization, memory, and temperature metrics in Prometheus format</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>LLM serving engines (vLLM, TensorRT-LLM/Triton) add native Prometheus metrics endpoints exposing TTFT, ITL, queue depth, and cache utilization, formalizing the LLM-specific golden signals this chapter covers</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Prometheus is named after the Greek Titan who stole fire from the gods and gave it to humanity — a deliberate nod to Google's earlier internal monitoring system, Borgmon, and the idea of bringing that kind of operational visibility out of Google and into the open-source world.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Metric types in Prometheus</h3>
+                <p>Prometheus's data model distinguishes a small number of metric types, and choosing the right one for each signal matters for how it can later be queried:</p>
+                <ul>
+                    <li><strong>Counter</strong> — a value that only increases (or resets to zero on restart), used for cumulative totals like total requests served or total tokens generated. Rates are derived with PromQL's <code>rate()</code> function.</li>
+                    <li><strong>Gauge</strong> — a value that can go up or down, used for point-in-time state like current queue depth or current GPU memory used.</li>
+                    <li><strong>Histogram</strong> — buckets observations into configurable ranges and tracks a cumulative count per bucket, used for latency distributions (TTFT, ITL) so that percentiles can be computed server-side via PromQL's <code>histogram_quantile()</code>.</li>
+                </ul>
+                <p>Latency metrics specifically should almost always be histograms, not gauges of "last observed latency" or averages computed client-side — averages hide exactly the tail behavior (p99, p99.9) that most often correlates with real user pain, and a pre-averaged number cannot be un-averaged later during an incident investigation.</p>
+
+                <h3>The pull model and service discovery</h3>
+                <p>Prometheus scrapes metrics by pulling from a <code>/metrics</code> HTTP endpoint each target exposes, on a configured interval, rather than services pushing metrics out. Combined with Kubernetes service discovery (Chapter 3), Prometheus can automatically find and scrape every pod matching a label selector as replicas scale up and down — no manual registration needed when the HPA adds a new replica.</p>
+
+                <h3>Instrumenting an LLM service for the golden signals</h3>
+                <p>Building on the Chapter 1 FastAPI service, each golden signal maps to a specific instrumentation point in the request lifecycle:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Signal</th><th scope="col">Metric type</th><th scope="col">Instrumentation point</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>TTFT</td><td>Histogram</td><td>Time from request received to first streamed token sent</td></tr>
+                        <tr><td>ITL</td><td>Histogram</td><td>Time between each pair of consecutive streamed tokens</td></tr>
+                        <tr><td>Tokens/sec</td><td>Counter (rate)</td><td>Incremented per token generated, rate computed over a window</td></tr>
+                        <tr><td>Queue depth</td><td>Gauge</td><td>Current size of the batching/scheduling queue, sampled continuously</td></tr>
+                        <tr><td>Cost per request</td><td>Histogram</td><td>Computed at request completion from (prompt_tokens, generated_tokens, GPU-time-share) &times; GPU $/hour</td></tr>
+                        <tr><td>Error rate</td><td>Counter (rate)</td><td>Incremented per failed request, labeled by error type/status code</td></tr>
+                        <tr><td>GPU utilization/memory</td><td>Gauge</td><td>Scraped from DCGM exporter, correlated with the above via shared labels</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Alerting: symptoms, not causes</h3>
+                <p>Alerts should fire on user-visible symptoms (TTFT p99 exceeds SLO, error rate exceeds threshold, queue depth exceeds a saturation-predicting level) rather than on every possible internal cause. This keeps the number of pages a human receives proportional to actual user impact, and keeps root-cause investigation (which internal metric explains the symptom) as a separate step performed during triage, using dashboards, not as a flood of individually-firing low-level alerts.</p>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>High-cardinality labels — attaching a unique value like <code>user_id</code> or full <code>request_id</code> directly as a Prometheus label — cause metric cardinality explosion: Prometheus creates a new time series for every unique label combination, and millions of unique users means millions of time series, which can degrade or crash a Prometheus instance. Per-request or per-user detail belongs in logs and traces (Chapter 8), not in metric labels; metrics should use low-cardinality labels (endpoint name, model name, status code class, GPU node) and aggregate everything else.</p>
+                </div>
+
+                <h3>Service Level Objectives and error budgets</h3>
+                <p>A golden-signals dashboard becomes actionable when paired with an explicit <strong>Service Level Objective (SLO)</strong> — a target such as "99% of requests achieve TTFT under 500ms over a rolling 30-day window." The gap between the SLO target and 100% is the <strong>error budget</strong>: a deliberate, quantified allowance for imperfection that gives a team room to ship changes, run experiments, and absorb occasional incidents without treating every single slow request as an emergency. Burn-rate alerting — firing faster and louder when the error budget is being consumed unusually quickly (a "fast burn") than when it is being consumed at a slow, sustainable rate — lets a team distinguish a genuine emerging incident from ordinary, expected variance well before the full 30-day budget is exhausted.</p>
+
+                <h3>Dashboards for humans vs. alerts for pagers</h3>
+                <p>A dashboard and an alert answer different questions and should be designed differently. A dashboard is explored by a human during an active investigation — it can show many signals at once, broken down by many dimensions, because a human is choosing what to look at. An alert is consumed involuntarily, often at 3 a.m., and must convey the single most important fact (what broke, how badly, what to check first) in the notification text itself, without requiring the on-call engineer to first open a dashboard just to understand whether the page is serious.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Computing percentiles from a histogram</h3>
+                <p>Prometheus histograms store cumulative counts per bucket boundary. A percentile is estimated by linear interpolation within the bucket that contains the target rank:</p>
+                <div class="math">
+Given buckets with upper bounds b_1 &lt; b_2 &lt; ... &lt; b_n
+and cumulative counts c_1 &le; c_2 &le; ... &le; c_n (c_n = total count)
+
+target_rank = p &times; c_n                       (e.g. p=0.99 for p99)
+
+Find bucket k such that c_(k-1) &lt; target_rank &le; c_k
+
+estimated_percentile ≈ b_(k-1) + (b_k - b_(k-1)) &times;
+                        (target_rank - c_(k-1)) / (c_k - c_(k-1))
+
+Example: buckets at [100ms, 250ms, 500ms, 1000ms] with cumulative
+counts [820, 970, 995, 1000] out of 1000 total requests, p99:
+  target_rank = 0.99 &times; 1000 = 990
+  990 falls between c_2=970 (at 250ms) and c_3=995 (at 500ms)
+  p99 ≈ 250 + (500-250) &times; (990-970)/(995-970)
+      ≈ 250 + 250 &times; (20/25)
+      ≈ 250 + 200 = 450ms
+                </div>
+                <p>This is why <strong>bucket boundary choice matters</strong>: a histogram with buckets too coarse near the latency range that actually matters (e.g. only [10ms, 1000ms, 10000ms] for a service whose real p99 sits around 400ms) produces a very imprecise percentile estimate — bucket boundaries should be denser in the range where your SLOs live.</p>
+
+                <h3>Cost per request</h3>
+                <div class="math">
+cost_per_request = (prompt_tokens &times; t_prefill_per_token
+                     + generated_tokens &times; t_decode_per_token)
+                    &times; (gpu_cost_per_second / effective_batch_share)
+
+Simplified, using measured GPU-seconds directly attributed to the
+request (via the serving engine's own accounting):
+  cost_per_request = gpu_seconds_attributed &times; (gpu_$_per_hour / 3600)
+
+Example: 1.2 GPU-seconds attributed, GPU costs $3.00/hour
+  cost_per_request = 1.2 &times; (3.00 / 3600) = 1.2 &times; 0.000833
+                    ≈ $0.0010 per request
+
+Aggregate daily cost for 2,000,000 requests/day at this average:
+  daily_cost ≈ 2,000,000 &times; $0.0010 = $2,000/day
+                </div>
+
+                <h3>Queue depth as an early-warning signal, formalized</h3>
+                <p>Recall from Chapter 1 the M/M/1 approximation <code>E[wait] = &rho; / (&mu;(1-&rho;))</code>. Since queue depth <code>Q</code> under this model relates to wait time via Little's Law (<code>Q = &lambda; &times; E[wait]</code>), and <code>E[wait]</code>'s derivative with respect to <code>&rho;</code> grows without bound as <code>&rho; &rarr; 1</code>:</p>
+                <div class="math">
+d(E[wait]) / d&rho;  =  1 / (&mu;(1-&rho;)&sup2;)      &rarr;  &infin;  as &rho; &rarr; 1
+
+This derivative is small and gentle at low &rho; (e.g. &rho;=0.5) and
+becomes explosively steep only very close to &rho;=1. Queue depth Q,
+tracked continuously, reveals the RISING &rho; well before E[wait]
+(and therefore observed latency) enters this steep region - which
+is precisely why alerting on Q catches trouble earlier than
+alerting on latency percentiles alone.
+                </div>
+
+                <h3>Error budget burn rate</h3>
+                <p>Given an SLO target (e.g. 99% of requests meet the TTFT threshold over a 30-day window), the error budget is the allowed fraction of failing requests, and the burn rate measures how quickly that budget is being consumed relative to a sustainable pace:</p>
+                <div class="math">
+error_budget = 1 - SLO_target
+             = 1 - 0.99 = 0.01   (1% of requests may breach the SLO)
+
+burn_rate = observed_failure_rate / error_budget
+
+Example: SLO target 99%, observed failure rate over the last hour = 4%
+  burn_rate = 0.04 / 0.01 = 4x
+
+  A burn rate of 4x means: if this rate continues, the ENTIRE 30-day
+  error budget will be exhausted in 30 days / 4 = 7.5 days - a clear
+  signal to page immediately (fast burn), versus a burn rate of 1.1x,
+  which would exhaust the budget in ~27 days - closer to expected and
+  worth a lower-urgency notification instead of a 3am page.
+
+time_to_exhaustion = window_days / burn_rate
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The metrics pipeline</h3>
+                <div class="ascii-diagram">
+┌─────────────────┐   scrape every 15s   ┌────────────────┐
+│ inference pod A   │◄────────────────────│                  │
+│ GET /metrics       │                     │   Prometheus     │
+│ (counters, gauges, │◄────────────────────│   server         │
+│  histograms)        │   scrape pod B      │   - stores time  │
+└─────────────────┘                     │     series        │
+┌─────────────────┐                     │   - evaluates      │
+│ DCGM GPU exporter  │◄────────────────────│     alert rules   │
+│ GET /metrics        │                     │   - answers       │
+│ (GPU util, mem,     │                     │     PromQL query  │
+│  temp per device)    │                     └────────┬─────────┘
+└─────────────────┘                              │
+                                                   ▼
+                                          ┌──────────────────┐
+                                          │  Grafana           │
+                                          │  dashboards +       │
+                                          │  Alertmanager        │
+                                          │  routes pages/Slack  │
+                                          └──────────────────┘
+                </div>
+
+                <h3>2. TTFT vs. ITL over a streamed response</h3>
+                <div class="ascii-diagram">
+request received
+      │
+      │◄──────── TTFT ────────►│
+      │                         │
+      ▼                         ▼
+  [ queueing +               [first token
+    prefill compute ]         streamed  ]
+                                │◄─ITL─►│◄─ITL─►│◄─ITL─►│
+                                ▼        ▼        ▼        ▼
+                             token1   token2   token3   token4 ...
+
+  TTFT: one number per request (queueing delay dominates under load)
+  ITL:  many numbers per request (one gap per token pair);
+        report the DISTRIBUTION, since a few slow gaps feel like
+        stutter even if the average ITL looks fine
+                </div>
+
+                <h3>3. Golden signals dashboard layout</h3>
+                <div class="ascii-diagram">
+┌─────────────────┬─────────────────┬─────────────────┬─────────────────┐
+│  TTFT p50/p99      │  ITL p50/p99      │  Queue depth       │  Error rate        │
+│  (latency)          │  (latency)          │  (saturation,       │  (errors)           │
+│                     │                     │   leading signal)   │                     │
+├─────────────────┼─────────────────┼─────────────────┼─────────────────┤
+│  Tokens/sec          │  Cost/request        │  GPU utilization     │  Active replicas     │
+│  (traffic)            │  (cost, LLM-specific)│  (saturation)        │  (capacity context)  │
+└─────────────────┴─────────────────┴─────────────────┴─────────────────┘
+   One row = the four golden signals; second row = LLM-specific
+   detail that explains WHY the top row is moving.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A PromQL query for TTFT p99</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Query</th><th scope="col">Meaning</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>histogram_quantile(0.99, rate(ttft_seconds_bucket[5m]))</code></td><td>p99 time-to-first-token over a trailing 5-minute window</td></tr>
+                        <tr><td><code>rate(tokens_generated_total[1m])</code></td><td>Tokens generated per second, current throughput</td></tr>
+                        <tr><td><code>inference_queue_depth</code></td><td>Current queue depth (gauge, instant value)</td></tr>
+                        <tr><td><code>rate(requests_failed_total[5m]) / rate(requests_total[5m])</code></td><td>Error rate over 5 minutes</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 2: Cost breakdown by endpoint</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Endpoint</th><th scope="col">Avg tokens/request</th><th scope="col">Avg cost/request</th><th scope="col">Requests/day</th><th scope="col">Daily cost</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>/chat (short replies)</td><td>180</td><td>$0.0003</td><td>1,500,000</td><td>$450</td></tr>
+                        <tr><td>/summarize (long documents)</td><td>3,200</td><td>$0.0048</td><td>50,000</td><td>$240</td></tr>
+                        <tr><td>/autocomplete (very short)</td><td>25</td><td>$0.00004</td><td>4,000,000</td><td>$160</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Without per-endpoint breakdown, a single blended "average cost per request" would obscure that <code>/summarize</code> costs roughly 16x more per request than <code>/chat</code> despite having far fewer requests — critical information for capacity and pricing decisions.</p>
+
+                <h3>Example 3: Queue depth alert catching an incident early</h3>
+                <p>At 14:02, queue depth per pod rises from a baseline of 2 to 18 over three minutes while TTFT p50 is still within normal range (queueing delay is still small relative to prefill time at this point). An alert fires on queue depth at 14:04. By 14:09, without intervention, TTFT p99 would have crossed the SLO threshold — the queue-depth alert provided a 5-minute head start on the same underlying problem.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Golden signals as a car's dashboard, not its full diagnostic computer</h3>
+                <p>A car's dashboard shows speed, fuel level, engine temperature, and a check-engine light — four or five signals chosen because they are the ones a driver needs to see continuously to drive safely. The full diagnostic computer, with thousands of raw sensor readings, exists too, but you plug into it only after the check-engine light tells you something is wrong. Golden signals are the dashboard; logs and traces (Chapter 8) are the diagnostic computer.</p>
+
+                <h3>2. Histograms as a grocery store's checkout-time survey, not a single average</h3>
+                <p>Asking "what's the average checkout time" gives one number that could describe a store where everyone waits exactly 3 minutes, or a store where 95% of people wait 1 minute and 5% wait 40 minutes because of a jammed register. A histogram is the full distribution of survey responses, bucketed — it lets you see the second store's problem, which the average alone hides completely.</p>
+
+                <h3>3. Cost per request as a taxi meter, not a flat bus fare</h3>
+                <p>A bus charges a flat fare regardless of distance traveled — easy to reason about, but wrong for a resource whose true cost varies enormously by trip. A taxi's meter tracks distance and time directly, so a two-block ride and a cross-town ride are billed (and can be understood) very differently. LLM request cost, tied directly to token counts, is a taxi meter, not a bus fare — treating it as a flat average hides exactly the variation that matters for capacity and pricing decisions.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Instrumenting the Chapter 1 FastAPI service with Prometheus metrics</h3>
+                <pre><code># metrics.py - Prometheus instrumentation for the LLM golden signals,
+# designed to attach to the Chapter 1 FastAPI inference service.
+import time
+from contextlib import contextmanager
+
+from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from fastapi import FastAPI, Response
+
+# --- Metric definitions -------------------------------------------
+# Histogram buckets are chosen DENSELY in the range that matters for
+# this service's SLOs (sub-second TTFT), per the Mathematics section.
+TTFT_SECONDS = Histogram(
+    "ttft_seconds", "Time to first token",
+    buckets=[0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0, 2.0, 5.0],
+)
+ITL_SECONDS = Histogram(
+    "inter_token_latency_seconds", "Time between consecutive tokens",
+    buckets=[0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.5],
+)
+TOKENS_GENERATED = Counter(
+    "tokens_generated_total", "Total tokens generated across all requests"
+)
+REQUESTS_TOTAL = Counter(
+    "requests_total", "Total requests received", ["endpoint", "status"]
+)
+QUEUE_DEPTH = Gauge(
+    "inference_queue_depth", "Current number of requests waiting to be batched"
+)
+COST_PER_REQUEST = Histogram(
+    "cost_per_request_usd", "Estimated GPU cost per request in USD",
+    buckets=[0.0001, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05],
+)
+
+GPU_SECONDS_PER_DOLLAR = 3600 / 3.00   # $3.00/hour GPU, illustrative
+
+
+def record_cost(gpu_seconds_attributed: float):
+    cost = gpu_seconds_attributed / GPU_SECONDS_PER_DOLLAR
+    COST_PER_REQUEST.observe(cost)
+
+
+@contextmanager
+def track_ttft():
+    """Usage: with track_ttft() as mark: ... mark() when first token sent."""
+    start = time.monotonic()
+    marked = {"done": False}
+
+    def mark():
+        if not marked["done"]:
+            TTFT_SECONDS.observe(time.monotonic() - start)
+            marked["done"] = True
+
+    yield mark
+
+
+class InterTokenTimer:
+    """Call .tick() every time a token is streamed; records ITL between calls."""
+    def __init__(self):
+        self._last = None
+
+    def tick(self):
+        now = time.monotonic()
+        if self._last is not None:
+            ITL_SECONDS.observe(now - self._last)
+        self._last = now
+        TOKENS_GENERATED.inc()
+
+
+def register_metrics_endpoint(app: FastAPI):
+    @app.get("/metrics")
+    async def metrics():
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+</code></pre>
+
+                <h3>2. Wiring instrumentation into the streaming endpoint</h3>
+                <pre><code># app_instrumented.py - excerpt showing how metrics.py plugs into
+# the Chapter 1 streaming generation endpoint.
+from fastapi import FastAPI
+from metrics import (
+    track_ttft, InterTokenTimer, QUEUE_DEPTH, REQUESTS_TOTAL,
+    record_cost, register_metrics_endpoint,
+)
+
+app = FastAPI()
+register_metrics_endpoint(app)
+
+
+async def instrumented_token_stream(req, engine):
+    QUEUE_DEPTH.set(engine.queue.qsize())
+
+    with track_ttft() as mark_first_token:
+        itl_timer = InterTokenTimer()
+        token_count = 0
+        prefill_tokens = len(req.prompt.split())   # illustrative estimate
+
+        try:
+            item = await engine.submit(req)
+            result = await item.future
+            words = result["text"].split()
+
+            for i, word in enumerate(words):
+                if i == 0:
+                    mark_first_token()   # records TTFT exactly once
+                itl_timer.tick()          # records ITL between tokens
+                token_count += 1
+                yield f"data: {{\"delta\": {word!r}}}\n\n"
+
+            REQUESTS_TOTAL.labels(endpoint="/v1/generate/stream", status="200").inc()
+        except Exception:
+            REQUESTS_TOTAL.labels(endpoint="/v1/generate/stream", status="error").inc()
+            raise
+        finally:
+            # Attribute GPU-seconds proportionally to tokens processed;
+            # a real engine would report this directly per-request.
+            gpu_seconds = (prefill_tokens + token_count) * 0.004
+            record_cost(gpu_seconds)
+
+    yield "data: [DONE]\n\n"
+</code></pre>
+
+                <h3>3. Prometheus scrape config and an alert rule</h3>
+                <pre><code># prometheus.yml - scrape config using Kubernetes service discovery,
+# so new pods created by the HPA (Chapter 3) are found automatically.
+scrape_configs:
+  - job_name: "inference-service"
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: inference-service
+      - source_labels: [__meta_kubernetes_pod_ip]
+        target_label: __address__
+        replacement: "${1}:8000"
+
+  - job_name: "dcgm-gpu-exporter"
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: dcgm-exporter
+</code></pre>
+                <pre><code># alerts.yml - symptom-based alerts, not internal-cause alerts.
+groups:
+  - name: inference-golden-signals
+    rules:
+      - alert: HighTTFT
+        expr: histogram_quantile(0.99, rate(ttft_seconds_bucket[5m])) &gt; 1.0
+        for: 3m
+        labels:
+          severity: page
+        annotations:
+          summary: "p99 TTFT exceeds 1.0s SLO"
+
+      - alert: QueueDepthRising
+        expr: avg(inference_queue_depth) &gt; 15
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Queue depth rising - early saturation signal, check before latency degrades"
+
+      - alert: ElevatedErrorRate
+        expr: |
+          sum(rate(requests_total{status="error"}[5m]))
+          / sum(rate(requests_total[5m])) &gt; 0.02
+        for: 3m
+        labels:
+          severity: page
+        annotations:
+          summary: "Error rate above 2% over 5 minutes"
+
+      # Fast-burn: consuming the 30-day error budget at 14x the
+      # sustainable rate over a short window - page immediately.
+      - alert: ErrorBudgetFastBurn
+        expr: |
+          (
+            sum(rate(requests_total{status="error"}[1h]))
+            / sum(rate(requests_total[1h]))
+          ) &gt; (14 * 0.01)
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Error budget fast burn (14x) - will exhaust 30-day budget in ~51 hours if sustained"
+</code></pre>
+
+                <h3>4. Computing SLO burn rate from raw counters</h3>
+                <p>A small helper implementing the Mathematics section's burn-rate formula, useful for building custom burn-rate alerts or a weekly SLO report independent of any specific alerting tool's built-in syntax.</p>
+                <pre><code># burn_rate.py - compute SLO error-budget burn rate and time to
+# exhaustion from observed failure counts, following this chapter's
+# Mathematics section.
+
+def burn_rate(observed_failure_rate: float, slo_target: float) -&gt; float:
+    error_budget = 1 - slo_target
+    if error_budget &lt;= 0:
+        raise ValueError("slo_target must be less than 1.0")
+    return observed_failure_rate / error_budget
+
+
+def time_to_exhaustion_days(burn: float, window_days: float = 30.0) -&gt; float:
+    if burn &lt;= 0:
+        return float("inf")
+    return window_days / burn
+
+
+def classify_severity(burn: float) -&gt; str:
+    if burn &gt;= 14:
+        return "PAGE (fast burn - budget exhausted in under ~2 days)"
+    elif burn &gt;= 6:
+        return "PAGE (moderate-fast burn - investigate within hours)"
+    elif burn &gt;= 1:
+        return "WARNING (slow burn - review during business hours)"
+    else:
+        return "OK (within sustainable budget consumption)"
+
+
+if __name__ == "__main__":
+    SLO_TARGET = 0.99  # 99% of requests must meet the TTFT threshold
+
+    for observed_rate in (0.005, 0.02, 0.04, 0.15):
+        b = burn_rate(observed_rate, SLO_TARGET)
+        days = time_to_exhaustion_days(b)
+        print(f"observed_failure_rate={observed_rate:.3f} -&gt; "
+              f"burn_rate={b:.2f}x, exhausts in {days:.1f} days -&gt; {classify_severity(b)}")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Which of Google's four golden signals is queue depth an example of?
+                        <ol type="a"><li>Traffic</li><li>Saturation</li><li>Errors</li><li>Latency</li></ol>
+                    </li>
+                    <li>Why should latency metrics like TTFT be recorded as Prometheus histograms rather than averages?
+                        <ol type="a"><li>Histograms use less storage</li><li>Histograms preserve the distribution, allowing accurate percentile computation and revealing tail behavior averages hide</li><li>Averages are not supported by Prometheus</li><li>Histograms are faster to scrape</li></ol>
+                    </li>
+                    <li>What is the main risk of using a high-cardinality value like <code>user_id</code> as a Prometheus metric label?
+                        <ol type="a"><li>It is illegal under most data policies</li><li>It creates a huge number of unique time series, degrading or crashing the metrics system</li><li>Prometheus does not allow string labels</li><li>It slows down the application itself</li></ol>
+                    </li>
+                    <li>Why does queue depth act as an earlier warning signal than latency for an approaching saturation event?
+                        <ol type="a"><li>Queue depth is measured more frequently</li><li>Queueing delay's growth is non-linear near saturation, and queue depth starts rising before that steep region is reached</li><li>Latency metrics are unreliable</li><li>Queue depth is not actually an earlier signal</li></ol>
+                    </li>
+                    <li>Why is cost per request typically tracked as a distribution rather than a single average for LLM services?
+                        <ol type="a"><li>LLM requests always cost the same amount</li><li>Token counts (and therefore cost) vary enormously by request, and averaging hides that variation</li><li>Cost cannot be measured per request</li><li>It is a regulatory requirement</li></ol>
+                    </li>
+                    <li>What should production alerts primarily fire on?
+                        <ol type="a"><li>Every internal metric that changes at all</li><li>User-visible symptoms like SLO breaches, keeping root-cause investigation as a separate triage step</li><li>CPU usage exclusively</li><li>Log line counts</li></ol>
+                    </li>
+                    <li>What does an error budget represent?
+                        <ol type="a"><li>The total infrastructure budget for the quarter</li><li>The allowed fraction of requests that may fail to meet an SLO, given the target</li><li>The number of errors a developer is allowed to introduce</li><li>A budget specifically for error-handling code</li></ol>
+                    </li>
+                    <li>A burn rate of 4x on a 30-day error budget means the budget will be exhausted in approximately:
+                        <ol type="a"><li>4 days</li><li>7.5 days</li><li>30 days</li><li>120 days</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a histogram tracking prompt length (in tokens) to <code>metrics.py</code> and correlate it against TTFT in a query, to test whether long prompts explain TTFT tail latency.</li>
+                    <li>Write a PromQL query that computes tokens/sec per replica, not just aggregate, to detect one underperforming pod among many.</li>
+                    <li>Extend the alert rules to add a burn-rate style alert (fast-burn vs. slow-burn) for an error-budget-based SLO, rather than a single fixed threshold.</li>
+                    <li>Write a script that queries the Prometheus HTTP API directly (not through Grafana) to compute daily cost per endpoint and print a summary table.</li>
+                    <li>Extend <code>burn_rate.py</code> to compute a rolling 1-hour AND 6-hour burn rate simultaneously, and only classify as a fast-burn page when both windows agree, reducing noise from short spikes.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Stand up Prometheus and Grafana locally (e.g. via docker-compose), point Prometheus at the instrumented Chapter 1 service, and build a dashboard matching the golden-signals layout from Visual Explanations.</li>
+                    <li>Load-test the instrumented service and observe, in real time, how queue depth rises before TTFT p99 crosses your configured alert threshold; record the time gap between the two.</li>
+                    <li>Design and implement a cost-attribution system that tags requests by customer/tenant and produces a per-tenant daily cost report from the metrics collected.</li>
+                    <li>Define an SLO for a service you operate or have access to, compute its error budget, and build a burn-rate alert using the formulas in this chapter.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the four golden signals and how each maps to an LLM-specific metric.</li>
+                    <li>What is the difference between a Prometheus counter, gauge, and histogram, and when would you use each?</li>
+                    <li>Why is TTFT tracked separately from inter-token latency for a streaming LLM service?</li>
+                    <li>Explain metric cardinality and why per-user labels are dangerous in a metrics system.</li>
+                    <li>How does <code>histogram_quantile()</code> estimate a percentile from bucketed data, and what limits its accuracy?</li>
+                    <li>Explain error budgets and burn-rate alerting, and why a burn-rate alert is often preferred over a single fixed threshold.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your dashboards show flat average latency, but users are complaining about slow responses. What would you check first, and why?</li>
+                    <li>Queue depth is climbing steadily but no alert has fired. Walk through how you would diagnose whether the alert threshold, the query, or the underlying capacity is the problem.</li>
+                    <li>Your team wants to bill customers based on actual LLM usage cost. What would you instrument, and what pitfalls would you watch for in attributing shared GPU cost to individual requests?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a monitoring stack for a multi-region LLM service, including how you would aggregate golden signals across regions without losing per-region detail.</li>
+                    <li>Design an alerting strategy that distinguishes between a slow, gradual capacity shortfall and a sudden incident, using different signals and response processes for each.</li>
+                    <li>How would you extend this chapter's metrics to also capture output quality signals (e.g. refusal rate, safety filter triggers) as a golden-signal-style dashboard?</li>
+                    <li>Design a burn-rate alerting scheme with multiple windows (e.g. 1-hour and 6-hour) that balances fast detection of real incidents against noise from short-lived spikes.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Tracking only average latency, not percentiles</td><td>Averages hide tail latency, which is usually what correlates with real user complaints</td><td>Use histograms and track p50/p90/p99 for both TTFT and ITL</td></tr>
+                        <tr><td>Using generic web-service dashboards unchanged for an LLM service</td><td>Misses TTFT/ITL split, queue depth, and per-request cost, which are the LLM-specific signals that matter most</td><td>Build dashboards explicitly around the LLM-specific golden signals in this chapter</td></tr>
+                        <tr><td>Adding high-cardinality labels like <code>user_id</code> or <code>request_id</code> to metrics</td><td>Causes cardinality explosion, degrading or crashing the metrics backend</td><td>Keep per-request/per-user detail in logs and traces (Chapter 8); keep metric labels low-cardinality</td></tr>
+                        <tr><td>Alerting only on latency, not on queue depth</td><td>Latency alerts fire late relative to the actual onset of saturation</td><td>Alert on queue depth as an earlier-warning saturation signal alongside latency SLO alerts</td></tr>
+                        <tr><td>Choosing histogram bucket boundaries that don't match the actual SLO range</td><td>Percentile estimates become imprecise exactly where accuracy matters most</td><td>Set buckets densely around the SLO threshold, not evenly spaced across an arbitrary wide range</td></tr>
+                        <tr><td>Reporting a single blended average cost per request</td><td>Hides which endpoints or use cases actually drive spend</td><td>Break cost down by endpoint, model, and (aggregated, non-PII) customer segment</td></tr>
+                        <tr><td>Paging on every internal metric anomaly</td><td>Alert fatigue causes real symptom-based alerts to get ignored</td><td>Alert on user-visible symptoms; use dashboards for root-cause drill-down during triage</td></tr>
+                        <tr><td>Forgetting to correlate GPU-level metrics (DCGM) with application-level metrics</td><td>Makes it hard to tell whether a slowdown is application logic or genuine GPU saturation</td><td>Share consistent labels (node, pod) across GPU and application metrics so they can be joined in queries</td></tr>
+                        <tr><td>Using a single fixed threshold instead of burn-rate alerting for SLOs</td><td>Cannot distinguish a slow, sustainable trickle of failures from a fast-developing incident</td><td>Use burn-rate alerts with multiple windows to catch both fast and slow budget consumption appropriately</td></tr>
+                        <tr><td>Designing alert notifications like dashboard panels</td><td>An on-call engineer paged at 3am needs the key fact immediately, not a wall of numbers to interpret</td><td>Keep alert text focused on what broke, how badly, and where to look first</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                 MONITORING CHEAT SHEET                      │
+├─────────────────────────────────────────────────────────┤
+│  4 golden signals: latency, traffic, errors, saturation    │
+│  LLM-specific: TTFT, ITL, tokens/sec, queue depth, cost/req│
+│  Counter: only increases. Gauge: up/down. Histogram: dist. │
+│  Latency -&gt; ALWAYS histogram, never average-only            │
+│  Queue depth = EARLIEST saturation signal, alert on it too │
+│  Cost varies by tokens - track distribution, not one avg   │
+│  No high-cardinality labels (user_id) on metrics - use logs │
+│  Alert on SYMPTOMS (SLO breach), drill down via dashboards  │
+│  Prometheus (pull, scrape) + Grafana (dashboards) = standard│
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>TTFT and ITL both tracked as histograms with SLO-appropriate bucket boundaries</li>
+                    <li>Queue depth tracked as a gauge and alerted on separately from latency</li>
+                    <li>Cost per request tracked as a distribution, broken down by endpoint</li>
+                    <li>No high-cardinality labels on any metric</li>
+                    <li>Alerts fire on user-visible symptoms, not every internal fluctuation</li>
+                    <li>GPU-level and application-level metrics share correlating labels</li>
+                    <li>Dashboard exists matching the golden-signals layout</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - TensorRT-LLM</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - Logging &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: GPU Serving - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part11">Part 11 &middot; Deployment</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: GPU Serving</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 11: Deployment</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: FastAPI</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Docker</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Kubernetes</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: GPU Serving</a></li>
+                    <li><a href="chapter5.html">Chapter 5: vLLM</a></li>
+                    <li><a href="chapter6.html">Chapter 6: TensorRT-LLM</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Monitoring</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Logging</a></li>
+                    <li><a href="chapter9.html">Chapter 9: Security</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: GPU Serving</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+                <p>Chapters 1-3 built the plumbing: a service framework, a packaging format, an orchestrator. None of that plumbing changes the one hard physical constraint underneath every LLM deployment: a GPU has a fixed, finite amount of high-bandwidth memory (VRAM), and every byte of that memory is claimed by something — model weights, activation memory, or the <strong>KV cache</strong> — before a single token can be generated. GPU serving is the discipline of reasoning quantitatively about that memory budget and about the compute/latency trade-offs that follow from it, so that the plumbing chapters have something correctly-sized to route traffic to.</p>
+
+                <p>Three numbers dominate every capacity decision in this chapter:</p>
+                <ul>
+                    <li><strong>Weight memory</strong> — the size of the model's parameters in whatever numeric precision they are stored in (fp16, bf16, int8, fp8, or 4-bit). This is fixed per model and precision, and does not grow with traffic.</li>
+                    <li><strong>KV cache memory</strong> — for every token in every active sequence, the attention mechanism (Part 7) must keep that token's key and value vectors around for every subsequent token to attend back to. This grows linearly with context length <em>and</em> with the number of concurrent sequences being served — it is the part of the memory budget that traffic, not the model, determines.</li>
+                    <li><strong>Activation memory</strong> — transient memory used during the forward pass itself, generally the smallest of the three for inference (no backward pass, no optimizer state) but non-zero, especially for large batch sizes.</li>
+                </ul>
+
+                <p>The central engineering tension of GPU serving is that these three consumers compete for the same fixed VRAM pool, and the amount of VRAM left over for the KV cache directly determines how many concurrent requests, and how long a context, the service can actually handle — which in turn determines real-world throughput. This chapter builds the arithmetic to reason about that trade-off precisely; Chapters 5 and 6 build the serving engines (vLLM, TensorRT-LLM) that manage it in production.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A model "fits on a GPU" is a meaningless claim on its own — weights fitting is necessary but not sufficient. The real question is: after loading the weights, how much VRAM remains for KV cache, and does that remaining budget support the concurrency and context length your traffic actually needs? Sizing GPU serving infrastructure means answering that second question, not the first.</p>
+            </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+                <p>Picture VRAM as a fixed-size warehouse. The model's weights are large, heavy shelving units bolted to the floor the moment the warehouse opens — they take up a large, fixed footprint and never move. Every customer (request) that walks in needs floor space too — not for shelving, but for a shopping cart that grows the longer they stay (their KV cache, one slot per token they've spoken or heard so far). The warehouse's real capacity question is never "do the shelves fit" — of course they do, you built the warehouse around them — it's "once the shelves are in, how many customers with how-full carts can still fit on the remaining floor before someone has to be turned away at the door."</p>
+
+                <p>This reframes almost every serving decision in this chapter as a floor-space trade:</p>
+                <ul>
+                    <li><strong>Quantization</strong> shrinks the shelving units (weight memory), freeing floor space for more customers — at some cost to how precisely the shelves are labeled (numerical precision, and thus output quality).</li>
+                    <li><strong>Batching</strong> is deciding how many customers to let in the door before you start ringing anyone up — more customers per checkout run means better checkout-lane throughput, but each individual customer's cart takes floor space the whole time they wait.</li>
+                    <li><strong>Tensor/pipeline parallelism</strong> is renting a second warehouse next door and either splitting each shelving unit in half across both buildings (tensor parallel) or putting different departments in different buildings (pipeline parallel) — either way, you now have twice the floor space, but customers (or their requests) have to walk between buildings, which costs time.</li>
+                </ul>
+
+                <div class="ascii-diagram">
+Fixed VRAM budget on one GPU (e.g. 80 GB A100):
+
+┌──────────────────────────────────────────────────────┐
+│ Weights (fixed, e.g. 14 GB for a 7B model in fp16)     │
+├──────────────────────────────────────────────────────┤
+│ Activation memory (small, transient during forward)   │
+├──────────────────────────────────────────────────────┤
+│                                                          │
+│           KV CACHE  (grows with concurrency x          │
+│           context length; this is what's LEFT OVER,    │
+│           and what actually limits throughput)         │
+│                                                          │
+└──────────────────────────────────────────────────────┘
+  Shrink the top two boxes (quantize, reduce batch)
+  -&gt; more room for the box that determines how many
+     users you can actually serve at once.
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2017</td><td>The Transformer (Part 7) establishes the attention mechanism whose KV cache would later dominate inference-serving memory budgets</td></tr>
+                        <tr><td>2019&ndash;2020</td><td>GPT-2/GPT-3-era models popularize autoregressive decoding; naive implementations recompute all past keys/values every step, wasting enormous compute</td></tr>
+                        <tr><td>2020&ndash;2021</td><td>KV caching becomes standard practice: cache past keys/values once, reuse them, only compute the new token's contribution each step</td></tr>
+                        <tr><td>2021</td><td>Mixed-precision (fp16/bf16) inference becomes the default, roughly halving weight memory versus fp32 with minimal quality loss</td></tr>
+                        <tr><td>2022</td><td>INT8 quantization methods (e.g. LLM.int8()) demonstrate large models can run in 8-bit with limited quality degradation, doubling effective capacity again</td></tr>
+                        <tr><td>2022</td><td>Megatron-LM and DeepSpeed popularize tensor and pipeline parallelism for serving models too large for one GPU</td></tr>
+                        <tr><td>2023</td><td>4-bit quantization (GPTQ, AWQ) matures, making 70B-class models servable on far smaller GPU footprints</td></tr>
+                        <tr><td>2023</td><td>PagedAttention (vLLM, Chapter 5) reframes KV cache management as virtual memory paging, eliminating most fragmentation waste</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>FP8 inference (Hopper-generation GPUs) becomes production-viable, offering INT8-like memory savings with better numerical behavior for some workloads</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Before KV caching was standard, generating token <code>N</code> of a sequence meant recomputing attention over all <code>N-1</code> previous tokens from scratch — an O(N&sup2;) total-compute pattern across a full generation. Caching keys and values turns each new token into an O(N) operation against a growing but already-computed cache, which is why KV cache is often called the single most important inference-time optimization in transformer history.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The VRAM budget equation</h3>
+                <p>Total VRAM usage during serving is, to a first approximation:</p>
+                <div class="math">
+VRAM_used = VRAM_weights + VRAM_kv_cache + VRAM_activations + VRAM_overhead
+
+VRAM_available_for_kv = VRAM_total - VRAM_weights - VRAM_activations - VRAM_overhead
+                </div>
+                <p>Every serving decision in this chapter is, at bottom, an attempt to make <code>VRAM_available_for_kv</code> as large as possible relative to the concurrency and context length the workload actually needs, without degrading output quality below an acceptable threshold.</p>
+
+                <h3>Batching vs. latency</h3>
+                <p>Larger batches raise GPU utilization (Chapter 1's throughput table) but increase two costs simultaneously: per-request latency (a request may wait in a batching window, and the batched forward pass itself takes longer) and KV cache memory pressure (every sequence in the batch holds its own KV cache slot for the duration of the batch, not just its own compute time). At some batch size, growth in KV cache memory demand exceeds what remains after weights are loaded, and the server must either reject new requests, evict/preempt a sequence, or reduce the maximum context length it will accept — this is the throughput ceiling every serving engine ultimately runs into.</p>
+
+                <h3>Quantization trade-offs</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Precision</th><th scope="col">Bytes/param</th><th scope="col">Relative weight memory</th><th scope="col">Typical quality impact</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>FP32</td><td>4</td><td>1.0x (baseline)</td><td>None (reference precision)</td></tr>
+                        <tr><td>FP16 / BF16</td><td>2</td><td>0.5x</td><td>Negligible; standard default for inference</td></tr>
+                        <tr><td>FP8</td><td>1</td><td>0.25x</td><td>Small, workload-dependent; needs Hopper-class hardware support for best results</td></tr>
+                        <tr><td>INT8</td><td>1</td><td>0.25x</td><td>Small to moderate; sensitive to calibration quality and outlier activations</td></tr>
+                        <tr><td>INT4 (GPTQ/AWQ)</td><td>0.5</td><td>0.125x</td><td>Moderate; noticeable on complex reasoning tasks, usually acceptable for chat/retrieval-style tasks with a good quantization method</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Quantization is not free even beyond quality: lower-precision formats often require specialized kernels to realize their theoretical throughput advantage (a naive INT4 matmul on hardware without native INT4 support can be <em>slower</em> than FP16, because the values must be dequantized before compute). The memory savings are close to guaranteed; the compute-speed savings depend on kernel and hardware support (Chapters 5-6 cover the serving engines that provide these kernels).</p>
+
+                <h3>Tensor parallelism vs. pipeline parallelism</h3>
+                <p>When a model's weights alone exceed a single GPU's VRAM (or when the desired KV cache budget requires more headroom than one GPU offers), the model must be split across multiple GPUs. Two orthogonal strategies exist, and production systems often combine both:</p>
+                <ul>
+                    <li><strong>Tensor parallelism (TP)</strong> splits individual weight matrices (e.g. each attention head group, each feed-forward layer's matrices) across GPUs, so every layer's computation is distributed and every GPU participates in every layer. This requires fast, frequent communication (all-reduce) between GPUs after nearly every layer, so it needs high-bandwidth interconnect (NVLink) and is typically kept within a single node.</li>
+                    <li><strong>Pipeline parallelism (PP)</strong> splits the model by <em>layer</em> — GPU 0 holds layers 1-10, GPU 1 holds layers 11-20, and so on — so each GPU only communicates with its neighbors, once per micro-batch, as activations flow through the pipeline stage boundary. This tolerates slower interconnect and can span multiple nodes, but introduces "pipeline bubbles" (idle time while later stages wait for the first micro-batch to arrive) unless carefully scheduled.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>Watch Out</h4>
+                    <p>Splitting a model across GPUs does not multiply available KV cache budget for free — it multiplies available VRAM, some of which is now spent on communication buffers and, in tensor parallelism, on replicated activation memory. A common mistake is assuming 2 GPUs means exactly 2x the servable concurrency; in practice it is somewhat less, and the exact factor depends on the parallelism strategy and communication overhead.</p>
+                </div>
+
+                <h3>Speculative decoding as a compute-for-memory trade</h3>
+                <p>Speculative decoding (covered in depth in Chapter 6) is worth mentioning here because it changes the shape of the GPU serving trade-off in an unusual way: it spends <em>extra compute</em> (running a small draft model, plus a verification pass) to reduce <em>wall-clock latency</em>, without touching the VRAM budget equation at all. This makes it a useful lever specifically when a service is VRAM-constrained (already near the KV cache ceiling from the equation above) but has spare compute headroom — a combination that is common for latency-sensitive, moderate-concurrency deployments where the GPU is rarely at 100% compute utilization even though its memory is nearly full.</p>
+
+                <h3>Prefix caching as a KV cache multiplier</h3>
+                <p>When many requests share an identical prompt prefix (a common system prompt, a shared retrieval context template), a serving engine that supports prefix caching (vLLM's copy-on-write blocks, covered in Chapter 5) can store that shared prefix's KV cache once and reference it from every sequence that shares it, rather than recomputing and storing it per request. This effectively multiplies the usable KV cache budget for prefix-heavy workloads without changing the underlying hardware at all — it is a software-level lever on top of the same VRAM budget equation, and it is often the single highest-leverage optimization available for RAG-style or templated-prompt services before reaching for quantization or additional GPUs.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Weight memory</h3>
+                <div class="math">
+VRAM_weights = num_parameters &times; bytes_per_parameter
+
+Example: 7B parameter model, fp16 (2 bytes/param)
+  VRAM_weights = 7,000,000,000 &times; 2 bytes
+               = 14,000,000,000 bytes
+               ≈ 13.04 GiB
+                </div>
+
+                <h3>KV cache memory per token</h3>
+                <p>For a transformer with <code>L</code> layers, <code>n_kv_heads</code> key/value heads (accounting for grouped-query attention, where fewer KV heads than query heads may be used), <code>d_head</code> dimension per head, and <code>bytes_per_element</code> precision, each token contributes:</p>
+                <div class="math">
+kv_bytes_per_token = 2 &times; L &times; n_kv_heads &times; d_head &times; bytes_per_element
+
+  the leading 2 accounts for storing BOTH the key vector
+  and the value vector per token, per layer
+
+Example: L=32 layers, n_kv_heads=8 (GQA), d_head=128, fp16 (2 bytes)
+  kv_bytes_per_token = 2 &times; 32 &times; 8 &times; 128 &times; 2
+                     = 131,072 bytes ≈ 128 KiB per token
+                </div>
+
+                <h3>Total KV cache for a batch</h3>
+                <div class="math">
+VRAM_kv_cache = kv_bytes_per_token &times; Σ (context_length_i) over all active sequences i
+
+Simplified (uniform sequences):
+  VRAM_kv_cache = kv_bytes_per_token &times; batch_size &times; avg_context_length
+
+Example: 128 KiB/token, batch_size=64, avg_context_length=2048 tokens
+  VRAM_kv_cache = 128 KiB &times; 64 &times; 2048
+                = 128 KiB &times; 131,072
+                ≈ 16.0 GiB
+                </div>
+
+                <h3>Putting it together: how many concurrent sequences fit?</h3>
+                <div class="math">
+Given: GPU with 80 GiB VRAM, 7B model at fp16 (≈13 GiB weights),
+       ≈2 GiB reserved for activations/overhead,
+       kv_bytes_per_token ≈ 128 KiB, context length 2048 tokens
+
+VRAM_available_for_kv = 80 - 13 - 2 = 65 GiB
+
+max_concurrent_sequences = VRAM_available_for_kv / (kv_bytes_per_token &times; context_length)
+                          = 65 &times; 1024&sup2; KiB / (128 KiB &times; 2048)
+                          = 68,157,440 KiB / 262,144 KiB
+                          ≈ 260 sequences
+
+Now compare to the SAME model at INT4 (0.25x weight memory, ≈3.25 GiB):
+VRAM_available_for_kv = 80 - 3.25 - 2 = 74.75 GiB
+max_concurrent_sequences ≈ 74.75 &times; 1024&sup2; / 262,144 ≈ 299 sequences
+
+Quantizing weights from fp16 to int4 here buys roughly 15% more
+concurrent capacity - a smaller gain than intuition suggests, because
+at this batch size the KV CACHE, not the weights, already dominates
+the memory budget. Quantization matters most when weights are still
+the larger term (small batch, long context is the opposite regime -
+KV cache dominates and weight quantization matters comparatively less).
+                </div>
+
+                <h3>Prefix caching's effect on effective KV budget</h3>
+                <p>If <code>N</code> concurrent sequences share an identical prefix of length <code>P</code> tokens, and each sequence additionally has <code>U</code> unique tokens beyond that shared prefix, the memory saved by storing the prefix once rather than <code>N</code> times is:</p>
+                <div class="math">
+without_sharing = N &times; (P + U) &times; kv_bytes_per_token
+with_sharing     = P &times; kv_bytes_per_token + N &times; U &times; kv_bytes_per_token
+
+memory_saved = without_sharing - with_sharing
+             = (N - 1) &times; P &times; kv_bytes_per_token
+
+Example: N=100 concurrent requests, shared system prompt P=500 tokens,
+         U=150 unique tokens each, kv_bytes_per_token ≈ 128 KiB
+
+  without_sharing = 100 &times; (500+150) &times; 128 KiB ≈ 8.13 GiB
+  with_sharing     = 500 &times; 128 KiB + 100 &times; 150 &times; 128 KiB ≈ 1.90 GiB
+
+  memory_saved ≈ 6.23 GiB (≈ 76.6% reduction for this workload)
+
+  That freed memory converts DIRECTLY into more max_concurrent_sequences
+  via the same formula used above - prefix sharing is frequently a
+  larger lever than quantization for prompt-template-heavy workloads.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. VRAM budget shifting as batch size and context length grow</h3>
+                <div class="ascii-diagram">
+Low concurrency, short context:        High concurrency, long context:
+┌──────────────────────┐               ┌──────────────────────┐
+│ weights   (large      │               │ weights (same size,   │
+│  slice of the pie)    │               │  now a SMALL slice)   │
+├──────────────────────┤               ├──────────────────────┤
+│ activations (small)   │               │ activations (small)   │
+├──────────────────────┤               ├──────────────────────┤
+│ KV cache (small)      │               │                        │
+│                        │               │  KV CACHE              │
+│  lots of headroom      │               │  (dominates the        │
+│  unused                │               │   budget; this is       │
+│                        │               │   the real ceiling)     │
+└──────────────────────┘               └──────────────────────┘
+   quantizing weights                     quantizing weights
+   here: big relative win                 here: small relative win
+   (weights are the big cost)             (KV cache is the big cost)
+                </div>
+
+                <h3>2. Tensor parallelism: split within a layer</h3>
+                <div class="ascii-diagram">
+Single GPU:                    Tensor-parallel across 2 GPUs:
+
+┌─────────────┐                 GPU 0                GPU 1
+│  Layer N     │                ┌───────────┐         ┌───────────┐
+│  full weight │                │ Layer N    │         │ Layer N    │
+│  matrix      │                │ half of the │  &lt;--&gt;   │ half of the │
+└─────────────┘                │ weight      │  all-   │ weight      │
+                                │ matrix      │  reduce │ matrix      │
+                                └───────────┘  every   └───────────┘
+                                              layer
+  every GPU participates in EVERY layer; needs fast
+  interconnect (NVLink) because of frequent all-reduce
+                </div>
+
+                <h3>3. Pipeline parallelism: split across layers</h3>
+                <div class="ascii-diagram">
+GPU 0: layers 1-10   GPU 1: layers 11-20   GPU 2: layers 21-30
+┌──────────────┐      ┌──────────────┐      ┌──────────────┐
+│ micro-batch 1 │ ───► │ micro-batch 1 │ ───► │ micro-batch 1 │ ───► out
+│              │      │              │      │              │
+│ micro-batch 2│ ───► │(waiting for   │      │              │
+│  (starts once │      │ mb1 to arrive)│      │              │
+│  mb1 leaves)  │      │              │      │              │
+└──────────────┘      └──────────────┘      └──────────────┘
+  each GPU only talks to its neighbor, once per micro-batch
+  boundary; tolerates slower interconnect than tensor parallel,
+  but early stages can sit idle waiting ("pipeline bubble")
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Same GPU, different models</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Model size (fp16)</th><th scope="col">Weight VRAM</th><th scope="col">Remaining for KV cache (80 GiB GPU, 2 GiB overhead)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>7B</td><td>~13 GiB</td><td>~65 GiB</td></tr>
+                        <tr><td>13B</td><td>~24 GiB</td><td>~54 GiB</td></tr>
+                        <tr><td>70B</td><td>~130 GiB</td><td>negative - does not fit on one 80 GiB GPU at all</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>The 70B row is exactly why tensor/pipeline parallelism exist: not an optimization, but a requirement once weights alone exceed a single device's capacity.</p>
+
+                <h3>Example 2: Same model, different precision, same GPU</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Precision</th><th scope="col">70B weight VRAM</th><th scope="col">Fits on one 80 GiB GPU?</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>FP16</td><td>~130 GiB</td><td>No</td></tr>
+                        <tr><td>INT8</td><td>~65 GiB</td><td>Yes, but ~15 GiB left for KV cache + overhead - very limited concurrency</td></tr>
+                        <tr><td>INT4</td><td>~32.5 GiB</td><td>Yes, ~47.5 GiB left for KV cache - comfortable concurrency</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Example 3: Context length's effect on max concurrency</h3>
+                <p>Using the 7B/fp16/128 KiB-per-token example from Mathematics, doubling average context length from 2048 to 4096 tokens roughly halves the maximum number of concurrent sequences the same 65 GiB KV budget can support (from ~260 to ~130) — context length and concurrency trade off directly against the same memory pool.</p>
+
+                <h3>Example 4: Prefix caching vs. quantization as competing levers</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Workload shape</th><th scope="col">Higher-leverage optimization</th><th scope="col">Why</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>RAG service, shared retrieval template, short unique queries</td><td>Prefix caching</td><td>Large shared prefix dominates; sharing it once removes most redundant KV memory</td></tr>
+                        <tr><td>Diverse, unrelated prompts, no shared structure</td><td>Quantization</td><td>No prefix to share; reducing weight/KV bytes per token is the only lever available</td></tr>
+                        <tr><td>Long-context document summarization</td><td>Quantization + reduced concurrency target</td><td>KV cache dominates regardless of sharing; fewer, longer sequences per GPU is often the only option</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The parking garage</h3>
+                <p>VRAM is a parking garage with a fixed number of levels. The model's weights are the garage's own structure and permanently parked maintenance vehicles — fixed, unavoidable, present before a single customer arrives. Each active conversation is a car that stays parked for its entire visit, and the longer the conversation (more tokens), the bigger the vehicle it needs (a compact car for a short chat, a moving truck for a 32K-token document). The garage's real capacity is not "how many cars can physically exist" — it's "how many cars, of today's mix of sizes, still fit after the permanent structure is subtracted."</p>
+
+                <h3>2. Quantization as smaller filing cabinets</h3>
+                <p>Storing each weight in fp32 is like keeping every number on an oversized index card in a filing cabinet — precise, but bulky. FP16 halves the card size; INT8 halves it again; INT4 halves it again. You can now fit far more filing cabinets (KV cache) in the same room, but the smaller the card, the less precisely you can write each number, and at some point the imprecision starts to matter for what you're recording.</p>
+
+                <h3>3. Tensor parallel as an assembly line working on one part together; pipeline parallel as a relay race</h3>
+                <p>Tensor parallelism is four people jointly lifting one heavy object at the same time, at the same station — they must coordinate constantly and stand close together (needing NVLink-class proximity). Pipeline parallelism is a relay race: each runner (GPU) only handles their own leg of the race and hands off once, at a fixed point, to the next runner — they can be much farther apart, but a slow first runner leaves later runners standing idle at the start line.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. VRAM budget calculator</h3>
+                <p>A small, reusable tool for exactly the arithmetic worked out in Mathematics — the first thing any serving engineer should run before choosing a GPU, a precision, or a max-concurrency setting.</p>
+                <pre><code># vram_budget.py - estimate weight, KV cache, and remaining
+# VRAM headroom for a transformer serving deployment.
+
+from dataclasses import dataclass
+
+
+@dataclass
+class ModelConfig:
+    num_parameters: int      # total parameter count
+    num_layers: int          # transformer blocks
+    n_kv_heads: int          # KV heads (post grouped-query-attention reduction)
+    d_head: int               # dimension per attention head
+
+
+@dataclass
+class PrecisionConfig:
+    name: str
+    bytes_per_element: float  # 4=fp32, 2=fp16/bf16, 1=int8/fp8, 0.5=int4
+
+
+def weight_memory_bytes(model: ModelConfig, precision: PrecisionConfig) -&gt; float:
+    return model.num_parameters * precision.bytes_per_element
+
+
+def kv_bytes_per_token(model: ModelConfig, precision: PrecisionConfig) -&gt; float:
+    # factor of 2: one vector for keys, one for values, per layer
+    return 2 * model.num_layers * model.n_kv_heads * model.d_head * precision.bytes_per_element
+
+
+def max_concurrent_sequences(
+    total_vram_gib: float,
+    model: ModelConfig,
+    precision: PrecisionConfig,
+    context_length: int,
+    overhead_gib: float = 2.0,
+) -&gt; int:
+    GIB = 1024 ** 3
+    total_vram = total_vram_gib * GIB
+    weights = weight_memory_bytes(model, precision)
+    overhead = overhead_gib * GIB
+
+    available_for_kv = total_vram - weights - overhead
+    if available_for_kv &lt;= 0:
+        raise ValueError(
+            f"model does not fit: weights ({weights / GIB:.1f} GiB) + "
+            f"overhead ({overhead_gib} GiB) exceed total VRAM ({total_vram_gib} GiB)"
+        )
+
+    per_seq_kv = kv_bytes_per_token(model, precision) * context_length
+    return int(available_for_kv // per_seq_kv)
+
+
+if __name__ == "__main__":
+    # A GQA-style 7B model, similar in shape to common open-weight models.
+    llama_7b = ModelConfig(
+        num_parameters=7_000_000_000,
+        num_layers=32,
+        n_kv_heads=8,
+        d_head=128,
+    )
+
+    fp16 = PrecisionConfig("fp16", bytes_per_element=2)
+    int4 = PrecisionConfig("int4", bytes_per_element=0.5)
+
+    for precision in (fp16, int4):
+        w_gib = weight_memory_bytes(llama_7b, precision) / (1024 ** 3)
+        for ctx in (2048, 4096, 8192):
+            n = max_concurrent_sequences(
+                total_vram_gib=80.0,
+                model=llama_7b,
+                precision=precision,
+                context_length=ctx,
+            )
+            print(
+                f"{precision.name:5s} weights={w_gib:6.2f} GiB  "
+                f"ctx={ctx:5d}  max_concurrent_sequences={n}"
+            )
+</code></pre>
+
+                <h3>2. Measuring real VRAM usage during a forward pass</h3>
+                <p>Theory gives you a first estimate; always validate it against the actual allocator. PyTorch's memory stats reveal the true weight, activation, and (if you manage your own cache) KV footprint.</p>
+                <pre><code># measure_vram.py - validate the budget calculator against reality
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+MODEL_NAME = "gpt2"          # substitute a larger model as VRAM allows
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+model = AutoModelForCausalLM.from_pretrained(
+    MODEL_NAME, torch_dtype=torch.float16
+).to(DEVICE)
+model.eval()
+
+if DEVICE == "cuda":
+    torch.cuda.reset_peak_memory_stats()
+    torch.cuda.synchronize()
+    weight_bytes = sum(p.numel() * p.element_size() for p in model.parameters())
+    print(f"weight memory: {weight_bytes / 1024**3:.3f} GiB")
+
+    prompt = "The history of graphics processing units began"
+    inputs = tokenizer(prompt, return_tensors="pt").to(DEVICE)
+
+    with torch.no_grad():
+        # use_cache=True keeps past key/values around, mirroring how a
+        # real serving engine retains KV cache across decoding steps
+        out = model.generate(
+            **inputs, max_new_tokens=128, use_cache=True, do_sample=False
+        )
+
+    torch.cuda.synchronize()
+    peak_bytes = torch.cuda.max_memory_allocated()
+    print(f"peak allocated (weights + activations + kv cache): "
+          f"{peak_bytes / 1024**3:.3f} GiB")
+    print(f"implied activations + kv cache: "
+          f"{(peak_bytes - weight_bytes) / 1024**3:.3f} GiB")
+    print(tokenizer.decode(out[0], skip_special_tokens=True))
+else:
+    print("CUDA not available; run on a GPU host to measure real VRAM usage")
+</code></pre>
+
+                <h3>3. Prefix caching savings calculator</h3>
+                <p>Implements the Mathematics section's prefix-sharing formula, useful for deciding whether restructuring prompts to share a byte-identical prefix (per Chapter 5's discussion of copy-on-write blocks) is worth the engineering effort for a given workload.</p>
+                <pre><code># prefix_savings.py - estimate KV cache memory saved by sharing an
+# identical prompt prefix across N concurrent sequences.
+
+def kv_memory_gib(num_tokens: int, kv_bytes_per_token: float) -&gt; float:
+    return (num_tokens * kv_bytes_per_token) / (1024 ** 3)
+
+
+def prefix_sharing_savings(
+    n_sequences: int,
+    shared_prefix_tokens: int,
+    unique_tokens_per_seq: int,
+    kv_bytes_per_token: float,
+) -&gt; dict:
+    without_sharing = n_sequences * (shared_prefix_tokens + unique_tokens_per_seq)
+    with_sharing = shared_prefix_tokens + n_sequences * unique_tokens_per_seq
+
+    without_gib = kv_memory_gib(without_sharing, kv_bytes_per_token)
+    with_gib = kv_memory_gib(with_sharing, kv_bytes_per_token)
+
+    return {
+        "without_sharing_gib": round(without_gib, 3),
+        "with_sharing_gib": round(with_gib, 3),
+        "saved_gib": round(without_gib - with_gib, 3),
+        "pct_saved": round(100 * (1 - with_gib / without_gib), 1) if without_gib else 0.0,
+    }
+
+
+if __name__ == "__main__":
+    KV_BYTES_PER_TOKEN = 128 * 1024  # 128 KiB, from the Ch4 worked example
+
+    for n in (10, 100, 500):
+        result = prefix_sharing_savings(
+            n_sequences=n, shared_prefix_tokens=500,
+            unique_tokens_per_seq=150, kv_bytes_per_token=KV_BYTES_PER_TOKEN,
+        )
+        print(f"N={n:4d}: {result}")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Which memory component grows with both concurrency and context length, rather than being fixed per model?
+                        <ol type="a"><li>Weight memory</li><li>KV cache memory</li><li>Model file size on disk</li><li>The tokenizer vocabulary</li></ol>
+                    </li>
+                    <li>What does "2x" in the KV cache formula's <code>2 &times; L &times; n_kv_heads &times; d_head</code> refer to?
+                        <ol type="a"><li>Two GPUs</li><li>Storing both the key vector and the value vector per token per layer</li><li>fp16 uses 2 bytes</li><li>Batch size of 2</li></ol>
+                    </li>
+                    <li>A model whose weights alone exceed a single GPU's VRAM requires which technique at minimum?
+                        <ol type="a"><li>A bigger batching window</li><li>Model parallelism (tensor and/or pipeline) across multiple GPUs</li><li>A faster CPU</li><li>Increasing the context length</li></ol>
+                    </li>
+                    <li>Why might INT4 quantization fail to deliver a compute speedup even though it reduces memory?
+                        <ol type="a"><li>INT4 is always faster in every case</li><li>Without native low-precision kernel support, values may need dequantizing before compute, negating the speed benefit</li><li>INT4 is not supported by any hardware</li><li>Quantization only affects the KV cache, not weights</li></ol>
+                    </li>
+                    <li>Tensor parallelism, compared to pipeline parallelism, generally requires:
+                        <ol type="a"><li>Slower interconnect between GPUs</li><li>Faster, more frequent communication (e.g. NVLink) because every layer needs an all-reduce</li><li>No communication between GPUs at all</li><li>Fewer GPUs than pipeline parallelism</li></ol>
+                    </li>
+                    <li>If a service doubles its average context length while keeping batch size fixed, what happens to KV cache memory demand?
+                        <ol type="a"><li>It halves</li><li>It roughly doubles</li><li>It stays constant</li><li>It becomes zero</li></ol>
+                    </li>
+                    <li>What does prefix caching primarily save memory on?
+                        <ol type="a"><li>Model weights</li><li>KV cache for tokens shared identically across multiple concurrent sequences</li><li>Activation memory during the backward pass</li><li>Disk space for the tokenizer</li></ol>
+                    </li>
+                    <li>Speculative decoding primarily trades what for what?
+                        <ol type="a"><li>Extra VRAM for less compute</li><li>Extra compute (draft + verify) for reduced wall-clock latency, without changing the VRAM budget</li><li>Model quality for throughput</li><li>Weight memory for KV cache memory</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>vram_budget.py</code> to account for tensor parallelism across <code>N</code> GPUs, splitting weight memory by <code>N</code> and adding a configurable communication-buffer overhead per GPU.</li>
+                    <li>Add a function that, given a target number of concurrent sequences and context length, recommends the minimum precision needed to fit within a given VRAM budget.</li>
+                    <li>Modify <code>measure_vram.py</code> to sweep batch size (1, 2, 4, 8) and plot measured peak memory against the calculator's prediction.</li>
+                    <li>Write a function that computes the "quantization crossover point": the batch size at which KV cache memory exceeds weight memory, given a model config and precision.</li>
+                    <li>Extend <code>prefix_savings.py</code> to compute the break-even shared-prefix length below which prefix caching saves negligible memory relative to its implementation complexity.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Take a real open-weight model's published config (num layers, hidden size, num KV heads) and compute its exact KV-bytes-per-token; compare fp16 vs int4 max concurrency on a GPU you have access to (or a stated GPU size).</li>
+                    <li>Benchmark actual throughput (tokens/sec) at three different batch sizes on a real model and compare the empirical latency/throughput trade-off to the VRAM-budget-only prediction.</li>
+                    <li>Design a capacity plan for a hypothetical service with a stated QPS, average context length, and latency SLO, choosing GPU count, precision, and parallelism strategy, and justify each choice with the arithmetic from this chapter.</li>
+                    <li>Measure how much of a real RAG service's total KV cache footprint is attributable to a shared system prompt, and estimate the concurrency gain from enabling prefix caching using this chapter's formula.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the three components of GPU memory usage during LLM inference and which one scales with traffic rather than model size.</li>
+                    <li>Derive the formula for KV cache memory per token and explain the role of grouped-query attention in reducing it.</li>
+                    <li>Compare the memory and compute trade-offs of FP16, INT8, and INT4 quantization for inference.</li>
+                    <li>Explain the difference between tensor parallelism and pipeline parallelism, including their communication patterns and typical use cases.</li>
+                    <li>Why does a 70B model require multiple GPUs even for a single request, independent of any throughput concerns?</li>
+                    <li>Explain prefix caching and why it can be a higher-leverage optimization than quantization for some workloads.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A service supports far fewer concurrent users than your VRAM math predicted. What are three possible explanations you would investigate?</li>
+                    <li>Your team wants to quantize a model to INT4 to increase capacity, but measured throughput barely improves. Diagnose likely causes.</li>
+                    <li>Given a fixed GPU budget, you must choose between serving more concurrent users at 2K context or fewer users at 8K context. Walk through how you would make this trade-off for a customer-support chatbot versus a long-document summarizer.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design the GPU allocation strategy (precision, parallelism, batch size) for serving a 70B model at a fixed latency SLO with unpredictable, bursty concurrency.</li>
+                    <li>How would you decide when to add more GPUs (scale out, Chapter 3) versus switching to a smaller/quantized model (scale down the per-request cost)?</li>
+                    <li>Design a mixed-workload GPU cluster serving both a latency-sensitive chat endpoint and a throughput-oriented batch summarization job on the same hardware.</li>
+                    <li>Design a prompt-structuring convention across a product's endpoints so that shared prefixes are consistently byte-identical, maximizing prefix-caching benefit without a serving engine change.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Checking only whether weights fit on the GPU</td><td>Weights fitting says nothing about KV cache headroom, which is what actually limits concurrency</td><td>Always compute remaining VRAM after weights, and size KV cache budget against expected concurrency and context length</td></tr>
+                        <tr><td>Assuming N GPUs gives N&times; servable concurrency after parallelism</td><td>Communication buffers and replicated activation memory eat into the theoretical gain</td><td>Measure real achievable concurrency per GPU count empirically, not just by linear extrapolation</td></tr>
+                        <tr><td>Quantizing weights and expecting proportional speedup</td><td>Memory savings are close to guaranteed; compute speedup depends on kernel/hardware support for that precision</td><td>Verify a serving engine has native low-precision kernels before expecting a latency win, not just a memory win</td></tr>
+                        <tr><td>Ignoring context length when sizing concurrency</td><td>KV cache scales with context length; a service tuned for short chats can silently run out of memory on long documents</td><td>Size the KV budget against realistic worst-case context length, not just average</td></tr>
+                        <tr><td>Choosing tensor parallelism across nodes without fast interconnect</td><td>Frequent all-reduce over slow network links destroys latency</td><td>Keep tensor parallelism within a single high-bandwidth (NVLink) node; use pipeline parallelism across nodes</td></tr>
+                        <tr><td>Treating quantization quality loss as uniformly acceptable</td><td>Quality impact varies by task; aggressive quantization can silently hurt reasoning-heavy workloads more than chat</td><td>Evaluate quantized model quality on representative tasks before shipping, not just on perplexity</td></tr>
+                        <tr><td>Sizing batch size purely for GPU utilization</td><td>Maximizing utilization can push KV cache memory past budget under real traffic mixes, causing OOM under load</td><td>Cap batch size using the VRAM budget equation, not GPU utilization alone</td></tr>
+                        <tr><td>Structuring prompts so shared context is not byte-identical across requests</td><td>Minor formatting differences (whitespace, ordering) prevent prefix caching from recognizing a shared prefix</td><td>Standardize prompt templates so genuinely shared content is byte-for-byte identical</td></tr>
+                        <tr><td>Reaching for a bigger GPU before checking prefix-sharing opportunities</td><td>Adds cost when a software-level optimization could have freed comparable memory for free</td><td>Evaluate prefix caching and quantization before scaling hardware for prompt-template-heavy workloads</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                 GPU SERVING CHEAT SHEET                    │
+├─────────────────────────────────────────────────────────┤
+│  VRAM = weights + activations + KV cache + overhead       │
+│  Weights: fixed per model + precision                     │
+│  KV cache: grows with concurrency x context length         │
+│  kv_bytes/token = 2 x L x n_kv_heads x d_head x bytes/elem │
+│  Quantization: guaranteed memory win, conditional speed win│
+│  fp16(2B) &gt; int8(1B) &gt; int4(0.5B) bytes per parameter      │
+│  Tensor parallel: split WITHIN a layer, needs NVLink        │
+│  Pipeline parallel: split ACROSS layers, tolerates slower  │
+│    interconnect, but bubbles cost idle time                │
+│  Long context or high concurrency: KV cache dominates,     │
+│    not weights - quantization matters less there            │
+└─────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Weight memory computed for the target precision</li>
+                    <li>KV cache budget computed for realistic worst-case concurrency and context length</li>
+                    <li>Remaining VRAM after weights and overhead validated as sufficient before deployment</li>
+                    <li>Quantization quality validated on representative tasks, not just perplexity</li>
+                    <li>Parallelism strategy matches interconnect topology (TP within node, PP across nodes)</li>
+                    <li>Batch size capped by the VRAM budget, not chosen for GPU utilization alone</li>
+                    <li>Real measured VRAM usage checked against the theoretical estimate</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Kubernetes</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - vLLM &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

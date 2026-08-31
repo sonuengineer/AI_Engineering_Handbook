@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 7: Multi-Head Attention - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part7">Part 7 &middot; Transformers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 7: Multi-Head Attention</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 7: Transformers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Tokenizer</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tokens &amp; Vocabulary</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Positional Encoding</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Attention</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Self Attention</a></li>
+                    <li><a href="chapter7.html" class="active">Chapter 7: Multi-Head Attention</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Feed Forward</a></li>
+                    <li><a href="chapter9.html">Chapter 9: LayerNorm</a></li>
+                    <li><a href="chapter10.html">Chapter 10: Residual Connections</a></li>
+                    <li><a href="chapter11.html">Chapter 11: Softmax &amp; Logits</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 7: Multi-Head Attention</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>One Attention Pattern Is Not Enough</h3>
+                <p>Chapters 5 and 6 built a single self-attention operation: one set of <code>W_Q, W_K, W_V</code> matrices, producing one <code>(T &times; T)</code> attention matrix per sequence. But language requires attending for many <em>different reasons at once</em> — a token might simultaneously need to track its grammatical subject, its coreference target, the previous token, and a thematically related word much earlier in the text. A single softmax distribution over keys can express only <em>one</em> such weighting per query at a time; averaging all these needs into one attention pattern would blur them together. <strong>Multi-head attention</strong> solves this by running several independent attention operations — <strong>heads</strong> — in parallel, each with its own learned <code>W_Q, W_K, W_V</code>, and combining their outputs.</p>
+
+                <div class="math">
+Multi-head attention with h heads, model dimension d, per-head
+dimension d_k = d_v = d / h:
+
+  for each head i = 1, ..., h:
+      Q_i = X W_Q^(i),  K_i = X W_K^(i),  V_i = X W_V^(i)
+      head_i = Attention(Q_i, K_i, V_i) = softmax(Q_i K_i^T / sqrt(d_k)) V_i
+
+  MultiHead(X) = Concat(head_1, ..., head_h) W_O
+
+  W_Q^(i), W_K^(i) &isin; R^(d &times; d_k)
+  W_V^(i)           &isin; R^(d &times; d_v)
+  W_O               &isin; R^(h&middot;d_v &times; d)     (output projection, mixes heads)
+</div>
+
+                <p>Each head operates in its own, lower-dimensional subspace (<code>d_k = d/h</code> rather than the full <code>d</code>), computes its own independent attention pattern over the sequence, and the results are concatenated and linearly mixed by <code>W_O</code> back into the full model dimension. Crucially, the <em>total</em> parameter count and compute of multi-head attention with <code>h</code> heads of dimension <code>d/h</code> is comparable to single-head attention of the full dimension <code>d</code> — multi-head attention is not "h times more expensive," it is "the same budget, split h ways, and recombined."</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Multi-head attention lets the model attend to information from <strong>different representation subspaces at different positions simultaneously</strong>. Each head can specialize — one tracking syntax, another tracking coreference, another tracking positional adjacency — and the output projection learns how to recombine those specialized views into a single representation the rest of the network can use.</p>
+            </div>
+
+                <h3>Why Splitting Dimension, Not Just Running Attention Twice</h3>
+                <p>An important design choice: heads do not each get the <em>full</em> dimension <code>d</code> — they split it. This keeps total compute roughly constant regardless of head count (Mathematics derives this precisely), so adding heads is "free" in the sense of not blowing up the parameter or FLOP budget, while still giving the model multiple independent attention patterns to work with.</p>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Committee, Not a Single Judge</h3>
+                <p>Imagine asking one judge to evaluate a gymnastics routine on execution, difficulty, artistry, and synchronization all at once, producing a single blended score. Important nuance gets lost in the average. Now imagine four <em>specialist</em> judges, each scoring only their own criterion, whose scores are then combined by a head judge who knows how to weigh each specialist's input. Multi-head attention is the second setup: each head is a specialist judge attending for its own reason, and <code>W_O</code> is the head judge combining their verdicts.</p>
+
+                <div class="ascii-diagram">
+Single head (one "judge"):        Multi-head (four specialists):
+
+  "it" -&gt; one blended score       "it" -&gt; head 1: coreference
+          per key, averaging               ("animal" gets 0.7)
+          multiple signals into
+          one softmax             "it" -&gt; head 2: previous-token
+                                           adjacency ("was" gets 0.6)
+
+                                   "it" -&gt; head 3: syntactic subject
+                                           ("didn't" gets 0.5)
+
+                                   "it" -&gt; head 4: broad theme
+                                           ("tired" gets 0.4)
+
+                                   W_O combines all four specialist
+                                   views into one output vector.
+</div>
+
+                <h3>Why Lower-Dimensional Heads Still Work</h3>
+                <p>It might seem like shrinking each head to <code>d/h</code> dimensions loses information compared to one big <code>d</code>-dimensional attention. In practice the opposite tends to hold: constraining each head to a smaller subspace <em>forces specialization</em> — a head cannot "hedge" across every possible attention pattern in only 64 or 128 dimensions, so different heads are pushed toward genuinely different behaviors, which the concatenation-plus-projection step can then recombine into something more expressive than any single full-width attention pattern would have been.</p>
+
+                <h3>The Output Projection Is Not an Afterthought</h3>
+                <p><code>W_O</code> is often glossed over, but it does real work: it is the only place in multi-head attention where information from <em>different heads</em> gets mixed together. Without it, the concatenated heads would simply sit side by side, and every downstream layer would need to know which dimensions belonged to which head. <code>W_O</code> learns how to blend the specialists' outputs into a single coherent representation.</p>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Milestone</th></tr></thead>
+                    <tbody>
+                        <tr><td>2017</td><td>Vaswani et al. introduce multi-head attention as a core Transformer component, using h=8 heads with d_k=d_v=64 for a d_model=512 base model, explicitly motivated by "allowing the model to jointly attend to information from different representation subspaces at different positions"</td></tr>
+                        <tr><td>2019</td><td>Michel, Levy &amp; Neubig, "Are Sixteen Heads Really Better than One?" — show many heads can be pruned after training with minimal performance loss, revealing significant redundancy in typical multi-head configurations</td></tr>
+                        <tr><td>2019</td><td>Voita et al., "Analyzing Multi-Head Self-Attention" — identify a small number of specialized, interpretable heads (positional, syntactic, rare-token) doing most of the useful work, with many remaining heads contributing comparatively little</td></tr>
+                        <tr><td>2019</td><td>Shazeer, "Fast Transformer Decoding: One Write-Head is All You Need" — introduces <strong>Multi-Query Attention (MQA)</strong>: many query heads but a single shared key/value head, dramatically shrinking the KV-cache at some quality cost</td></tr>
+                        <tr><td>2023</td><td>Ainslie et al., "GQA: Training Generalized Multi-Query Transformer Models" — introduces <strong>Grouped-Query Attention (GQA)</strong>, an interpolation between full multi-head attention and MQA, grouping several query heads per shared KV head</td></tr>
+                        <tr><td>2023</td><td>Llama 2 70B adopts GQA to make long-context inference memory-feasible; by 2024, GQA becomes the default in most open-weight LLMs (Llama 3, Mistral, Gemma)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The original Transformer's choice of 8 heads was not derived from theory — it was found empirically to work well, and the paper's own ablation shows both too few heads (1, single-head) and too many (32) with fixed total dimension hurt quality, with the sweet spot near 8&ndash;16 for their model sizes. Modern large models use anywhere from 16 to 128+ heads, generally scaling with model width.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Shapes Through Multi-Head Attention</h3>
+                <div class="ascii-diagram">
+X: (B, T, d)                                    d = h * d_k  (typically)
+
+Project ALL heads at once (one big matmul, then reshape -- this
+is how production code actually implements it, NOT h separate
+small matmuls):
+
+  QKV = X @ W_QKV        -&gt; (B, T, 3*d)          one fused projection
+  Q, K, V = split(QKV)   -&gt; each (B, T, d)
+  reshape to heads:      -&gt; each (B, h, T, d_k)   d split into h * d_k
+
+  scores = Q @ K^T / sqrt(d_k)      -&gt; (B, h, T, T)   PER HEAD scores
+  weights = softmax(scores, -1)     -&gt; (B, h, T, T)
+  head_out = weights @ V            -&gt; (B, h, T, d_k)
+
+  concat heads:           -&gt; (B, T, h*d_k) = (B, T, d)
+  output = concat @ W_O   -&gt; (B, T, d)             mixed back to d
+</div>
+
+                <h3>Why Production Code Uses One Big Matmul, Not h Small Ones</h3>
+                <p>Mathematically, computing <code>h</code> separate <code>Q_i = X W_Q^(i)</code> matmuls is equivalent to computing one big <code>Q = X W_Q</code> (with <code>W_Q</code> the horizontal concatenation of all <code>W_Q^(i)</code>) and then reshaping the result into <code>h</code> heads. GPUs are dramatically more efficient at one large matmul than many small ones (better utilization of tensor cores, less kernel-launch overhead), so every serious implementation does the fused version and reshapes afterward — the reshape is a "free" (metadata-only) view operation, not a data movement.</p>
+
+                <h3>Multi-Query and Grouped-Query Attention: Shrinking the KV-Cache</h3>
+                <p>Chapter 6 showed the KV-cache grows linearly with context length and scales with the number of <em>key/value</em> heads. Full multi-head attention gives every query head its own key/value head — <code>h</code> heads means <code>h</code> separate KV projections to cache. <strong>Multi-Query Attention (MQA)</strong> keeps <code>h</code> separate query heads but shares a <em>single</em> key/value head across all of them, cutting KV-cache size by a factor of <code>h</code>. <strong>Grouped-Query Attention (GQA)</strong> is the middle ground: query heads are split into <code>g</code> groups, each group sharing one KV head (<code>1 &lt; g &lt; h</code>), trading some of MQA's aggressive cache savings for closer-to-full-MHA quality.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Scheme</th><th scope="col">Query heads</th><th scope="col">KV heads</th><th scope="col">KV-cache size (relative to MHA)</th><th scope="col">Used by</th></tr></thead>
+                    <tbody>
+                        <tr><td>Multi-Head Attention (MHA)</td><td>h</td><td>h</td><td>1&times;</td><td>Original Transformer, GPT-2/3, early LLMs</td></tr>
+                        <tr><td>Multi-Query Attention (MQA)</td><td>h</td><td>1</td><td>1/h &times;</td><td>PaLM, Falcon</td></tr>
+                        <tr><td>Grouped-Query Attention (GQA)</td><td>h</td><td>g (1&lt;g&lt;h)</td><td>g/h &times;</td><td>Llama 2 70B, Llama 3, Mistral, Gemma</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="ascii-diagram">
+MHA: every query head has its own K,V           MQA: all query heads
+                                                 SHARE one K, V
+
+Q1 Q2 Q3 Q4      K1 K2 K3 K4                    Q1 Q2 Q3 Q4
+ |  |  |  |       |  |  |  |                     |  |  |  |
+ v  v  v  v       v  v  v  v                     +--+--+--+
+attend individually to matching K,V                     |
+(4 separate KV sets to cache)                    all attend to the SAME
+                                                  single K, V (1 KV set
+                                                  to cache: 4x smaller)
+
+GQA (g=2 groups of 2 query heads each):
+Q1 Q2    Q3 Q4
+ |  |     |  |
+ +--+     +--+
+   |        |
+  KV_A     KV_B          (2 KV sets to cache: 2x smaller than MHA)
+</div>
+
+                <div class="info-box warning">
+                    <h4>Warning: Number of Heads Must Divide the Model Dimension</h4>
+                    <p><code>d_model</code> must be evenly divisible by <code>h</code> so that <code>d_k = d_model / h</code> is an integer — a common configuration bug when adjusting model width without adjusting head count proportionally. Frameworks typically raise an assertion error, but some silently pad or truncate, corrupting the architecture without warning.</p>
+                </div>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>1. Parameter and Compute Budget: Why More Heads Doesn't Mean More Cost</h3>
+                <div class="math">
+SINGLE-HEAD attention at full dimension d:
+    W_Q, W_K, W_V each &isin; R^(d x d)     params = 3d^2
+    (no separate W_O needed conceptually, output is already d-dim)
+
+MULTI-HEAD attention with h heads, d_k = d_v = d/h:
+    per head: W_Q^(i), W_K^(i) &isin; R^(d x d/h),  W_V^(i) &isin; R^(d x d/h)
+        params per head = 3 * d * (d/h) = 3d^2/h
+    h heads total:  h * 3d^2/h = 3d^2                &lt;- SAME as single-head!
+    plus W_O &isin; R^(d x d):  +d^2
+
+    Total multi-head params = 3d^2 + d^2 = 4d^2
+    (one extra d^2 term for W_O, independent of h)
+
+CONCLUSION: splitting into h heads of dimension d/h keeps the
+Q/K/V parameter budget IDENTICAL to single full-width attention
+(3d^2), regardless of h. The only addition is W_O (d^2), a FIXED
+cost independent of head count. Multi-head attention is "free"
+in this precise sense -- you get h independent attention patterns
+for (almost) the price of one.
+</div>
+
+                <h3>2. FLOPs Comparison</h3>
+                <div class="math">
+Single-head, dimension d:  scores = QK^T costs O(T^2 d) FLOPs
+
+Multi-head, h heads of dimension d/h:
+    each head's scores cost O(T^2 * d/h)
+    h heads total: h * O(T^2 * d/h) = O(T^2 d)        &lt;- SAME total FLOPs
+
+The score-matrix compute is IDENTICAL in total between one
+full-width head and h split heads -- the quadratic-in-T attention
+cost from Chapter 5 is unaffected by how you partition the width.
+What DOES change is the pattern of computation: h independent
+(T,T) score matrices instead of one, which is why multi-head
+attention needs h times the ACTIVATION memory for the score
+matrices even though FLOPs match.
+</div>
+
+                <h3>3. KV-Cache Size, Formalized for MHA / GQA / MQA</h3>
+                <div class="math">
+Per-layer KV-cache size (elements), for context length T:
+
+    MHA:  2 (K and V) * h * T * d_k       = 2 h T d_k
+    GQA:  2 (K and V) * g * T * d_k       = 2 g T d_k      (g &lt; h)
+    MQA:  2 (K and V) * 1 * T * d_k       = 2 T d_k
+
+    Since d_k = d/h  (assuming d_k unchanged across schemes):
+
+    GQA / MHA ratio  =  g / h
+    MQA / MHA ratio  =  1 / h
+
+WORKED EXAMPLE: h=32 query heads, d_k=128, T=8192, fp16 (2 bytes),
+32 layers:
+
+    MHA:  2*32*8192*128*2 bytes/layer = 134.2 MB/layer
+          x32 layers = 4.29 GB total KV-cache
+
+    GQA (g=8):  2*8*8192*128*2 = 33.6 MB/layer x32 = 1.07 GB
+                (4x smaller than MHA)
+
+    MQA (g=1):  2*1*8192*128*2 = 4.19 MB/layer x32 = 134 MB
+                (32x smaller than MHA)
+
+This is precisely why GQA/MQA exist: at long context lengths and
+high concurrency, KV-cache memory -- not model weights -- becomes
+the dominant memory consumer in a serving fleet.
+</div>
+
+                <h3>4. Why Concatenation, Not Summation, of Heads</h3>
+                <div class="math">
+Two candidate ways to combine h head outputs (each in R^(d/h)):
+
+  (a) SUM:      combined = head_1 + head_2 + ... + head_h    &isin; R^(d/h)
+  (b) CONCAT:   combined = [head_1; head_2; ...; head_h]      &isin; R^d
+
+Summation collapses different heads' outputs into the SAME
+subspace, forcing them to interfere (a large positive value in
+head 1 can be cancelled by a large negative value in head 2,
+losing information). Concatenation keeps every head's output in
+its OWN dedicated set of dimensions, fully preserved, until W_O
+explicitly (and learnably) decides how to mix them. This is why
+the Transformer definition uses Concat, followed by a learned
+LINEAR mixing (W_O) rather than a fixed SUM.
+</div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Full Multi-Head Attention Pipeline</h3>
+                <div class="ascii-diagram">
+X (B,T,d)
+   |
+   +--&gt; W_Q, W_K, W_V (fused big matmuls) --&gt; Q,K,V (B,T,d)
+                                                  |
+                                        reshape into h heads
+                                                  |
+              +----------+----------+----------+----------+
+              v          v          v          v          |
+           head 1     head 2     head 3     head h    (each (B,T,d_k))
+           scores     scores     scores     scores
+           softmax    softmax    softmax    softmax
+           x V_1      x V_2      x V_3      x V_h
+              |          |          |          |
+              +----------+----------+----------+
+                             |
+                       concat -&gt; (B,T,d)
+                             |
+                        W_O projection
+                             |
+                       output (B,T,d)
+</div>
+
+                <h3>2. Different Heads, Different Attention Patterns (Schematic)</h3>
+                <div class="ascii-diagram">
+Same query token "it", four heads, four DIFFERENT weight rows:
+
+Head 1 (previous-token):   [.  .  .  .  X  .  .]  attends mostly
+                                          ^one back  to t-1
+Head 2 (coreference):      [.  X  .  .  .  .  .]  attends to a
+                               ^"animal"           distant noun
+Head 3 (broad/diffuse):    [X  X  X  X  X  X  X]  spreads weight
+                                                    across everything
+Head 4 (syntactic):        [.  .  X  .  .  .  .]  attends to the
+                                     ^ verb          governing verb
+
+Same input, same query position, FOUR genuinely different
+attention distributions -- exactly what a single head cannot
+express simultaneously.
+</div>
+
+                <h3>3. MHA vs GQA vs MQA KV-Cache Footprint (Bar Chart, Relative)</h3>
+                <div class="ascii-diagram">
+KV-cache size, h=32 query heads, relative to MHA:
+
+MHA (32 KV heads)   ################################  32x  (baseline)
+GQA (g=8 KV heads)  ########                           8x
+GQA (g=4 KV heads)  ####                                4x
+MQA (1 KV head)     #                                   1x
+
+Quality typically degrades mildly from MHA -&gt; GQA -&gt; MQA; GQA with
+g=8 is a common production sweet spot (Llama 2 70B, Llama 3).
+</div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: GPT-2 Small's Multi-Head Configuration</h3>
+                <p>GPT-2 small uses <code>d_model = 768</code>, <code>h = 12</code> heads, so each head operates in <code>d_k = 768 / 12 = 64</code> dimensions — a per-head dimension that has remained a common default (64) across many later architectures, even as total model width and head count scale up together.</p>
+
+                <h3>Example 2: Llama 2 70B's GQA Configuration</h3>
+                <p>Llama 2 70B uses 64 query heads but only 8 key/value heads (<code>g = 8</code>) — a GQA group size of 8 query heads sharing each KV head, reducing KV-cache size by 8&times; relative to full MHA while the paper reports quality close to the full-MHA baseline on downstream evaluations.</p>
+
+                <h3>Example 3: Head Pruning Without Retraining</h3>
+                <p>Michel et al. (2019) show that in a trained multi-head Transformer, many heads can be zeroed out entirely at inference time with minimal change in output quality, while a small subset of heads cause a sharp quality drop if removed — direct evidence that heads specialize unevenly and that the "many independent views" theoretical benefit is real but not perfectly utilized in practice.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Orchestra Section Analogy</h3>
+                <p>A single musician playing every note of a symphony alone can only play one line at a time. An orchestra splits the piece across sections — strings, brass, woodwinds, percussion — each playing a different part simultaneously, and the conductor (analogous to <code>W_O</code>) blends the sections into one coherent performance. No individual section carries the whole piece; the combination does.</p>
+
+                <h3>2. The Camera Array Analogy</h3>
+                <p>Multi-head attention is like an array of cameras pointed at the same scene from different angles, each capturing a distinct view; a downstream process (W_O) fuses the multiple views into a single, richer 3D understanding no single camera could provide alone. Each head is one camera; the concatenation is the raw multi-angle footage; <code>W_O</code> is the fusion step.</p>
+
+                <h3>3. GQA/MQA as Shared Reference Books</h3>
+                <p>Full MHA is like giving every reader (query head) their own personal copy of the reference book (K/V) to annotate freely. MQA is the whole reading group sharing a single copy of the book — cheaper to print, but everyone must work from the same annotations. GQA is a middle ground: small groups of readers share one copy each, rather than either extreme.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: Multi-Head Attention From Scratch (Fused Projections)</h3>
+                <pre><code># Part 7, Chapter 7 - Multi-Head Attention
+# Implements MultiHead(X) = Concat(head_1..head_h) W_O using ONE
+# fused QKV projection and a reshape, as production code does.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, d_model: int, num_heads: int, causal: bool = True):
+        super().__init__()
+        assert d_model % num_heads == 0, "d_model must be divisible by num_heads"
+        self.h = num_heads
+        self.d_k = d_model // num_heads
+        self.causal = causal
+
+        # One fused projection instead of h separate small ones
+        self.W_QKV = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.W_O = nn.Linear(d_model, d_model, bias=False)
+
+    def forward(self, x, padding_mask=None):
+        B, T, d = x.shape
+
+        qkv = self.W_QKV(x)                          # (B, T, 3d)
+        Q, K, V = qkv.chunk(3, dim=-1)                # each (B, T, d)
+
+        # Reshape into heads: (B, T, d) -&gt; (B, h, T, d_k)
+        def split_heads(t):
+            return t.view(B, T, self.h, self.d_k).transpose(1, 2)
+
+        Q, K, V = split_heads(Q), split_heads(K), split_heads(V)  # (B,h,T,d_k)
+
+        scores = Q @ K.transpose(-2, -1) / math.sqrt(self.d_k)     # (B,h,T,T)
+
+        if self.causal:
+            mask = torch.triu(torch.ones(T, T, dtype=torch.bool,
+                                          device=x.device), diagonal=1)
+            scores = scores.masked_fill(mask, float("-inf"))
+
+        if padding_mask is not None:
+            key_mask = ~padding_mask.view(B, 1, 1, T)
+            scores = scores.masked_fill(key_mask, float("-inf"))
+
+        weights = F.softmax(scores, dim=-1)            # (B,h,T,T)
+        head_out = weights @ V                          # (B,h,T,d_k)
+
+        # Concat heads: (B,h,T,d_k) -&gt; (B,T,h*d_k) = (B,T,d)
+        concat = head_out.transpose(1, 2).contiguous().view(B, T, d)
+
+        return self.W_O(concat), weights
+
+
+torch.manual_seed(0)
+B, T, d_model, h = 2, 8, 64, 8
+
+mha = MultiHeadAttention(d_model, h, causal=True)
+x = torch.randn(B, T, d_model)
+out, weights = mha(x)
+
+print("output shape :", out.shape)       # (2, 8, 64)
+print("weights shape:", weights.shape)   # (2, 8, 8, 8) = (B, h, T, T)
+print("per-head d_k  :", d_model // h)   # 8
+
+# Confirm each head attends to a genuinely different pattern
+head0_top = weights[0, 0, -1].argmax().item()
+head1_top = weights[0, 1, -1].argmax().item()
+print(f"head 0's top attended position (last query): {head0_top}")
+print(f"head 1's top attended position (last query): {head1_top}")
+</code></pre>
+
+                <h3>PyTorch: Grouped-Query Attention (GQA)</h3>
+                <pre><code># GQA: many query heads, fewer shared key/value heads. This
+# shrinks the KV-cache used during autoregressive generation
+# (Chapter 6) by a factor of num_heads / num_kv_heads.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class GroupedQueryAttention(nn.Module):
+    def __init__(self, d_model: int, num_heads: int, num_kv_heads: int, causal=True):
+        super().__init__()
+        assert num_heads % num_kv_heads == 0, \
+            "num_heads must be divisible by num_kv_heads"
+        self.h = num_heads
+        self.g = num_kv_heads
+        self.d_k = d_model // num_heads
+        self.group_size = num_heads // num_kv_heads     # queries per KV head
+        self.causal = causal
+
+        self.W_Q = nn.Linear(d_model, num_heads * self.d_k, bias=False)
+        # NOTE: far fewer output features for K, V than Q
+        self.W_K = nn.Linear(d_model, num_kv_heads * self.d_k, bias=False)
+        self.W_V = nn.Linear(d_model, num_kv_heads * self.d_k, bias=False)
+        self.W_O = nn.Linear(num_heads * self.d_k, d_model, bias=False)
+
+    def forward(self, x):
+        B, T, d = x.shape
+
+        Q = self.W_Q(x).view(B, T, self.h, self.d_k).transpose(1, 2)   # (B,h,T,dk)
+        K = self.W_K(x).view(B, T, self.g, self.d_k).transpose(1, 2)   # (B,g,T,dk)
+        V = self.W_V(x).view(B, T, self.g, self.d_k).transpose(1, 2)   # (B,g,T,dk)
+
+        # Expand each KV head to be shared by `group_size` query heads
+        K = K.repeat_interleave(self.group_size, dim=1)   # (B,h,T,dk)
+        V = V.repeat_interleave(self.group_size, dim=1)   # (B,h,T,dk)
+
+        scores = Q @ K.transpose(-2, -1) / math.sqrt(self.d_k)   # (B,h,T,T)
+        if self.causal:
+            mask = torch.triu(torch.ones(T, T, dtype=torch.bool,
+                                          device=x.device), diagonal=1)
+            scores = scores.masked_fill(mask, float("-inf"))
+
+        weights = F.softmax(scores, dim=-1)
+        head_out = weights @ V                              # (B,h,T,dk)
+        concat = head_out.transpose(1, 2).contiguous().view(B, T, self.h * self.d_k)
+        return self.W_O(concat)
+
+
+torch.manual_seed(0)
+B, T, d_model, h, g = 1, 6, 64, 8, 2   # 8 query heads, only 2 KV heads
+
+gqa = GroupedQueryAttention(d_model, h, g, causal=True)
+x = torch.randn(B, T, d_model)
+out = gqa(x)
+print("GQA output shape:", out.shape)                 # (1, 6, 64)
+
+kv_params_mha = 2 * d_model * (h * (d_model // h))
+kv_params_gqa = 2 * d_model * (g * (d_model // h))
+print(f"KV projection params -- full MHA equiv: {kv_params_mha}, "
+      f"GQA (g={g}): {kv_params_gqa}  "
+      f"(reduction: {kv_params_mha/kv_params_gqa:.1f}x)")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What problem does multi-head attention solve that single-head attention cannot?
+                        <ol type="a">
+                            <li>Single-head attention has no softmax</li>
+                            <li>A single softmax distribution can express only one attention pattern per query at a time</li>
+                            <li>Single-head attention cannot use positional encoding</li>
+                            <li>Multi-head attention removes the need for W_O</li>
+                        </ol>
+                    </li>
+                    <li>If d_model=512 and there are 8 heads, what is d_k per head?
+                        <ol type="a">
+                            <li>512</li>
+                            <li>64</li>
+                            <li>8</li>
+                            <li>4096</li>
+                        </ol>
+                    </li>
+                    <li>How are head outputs combined before the final projection?
+                        <ol type="a">
+                            <li>Summed</li>
+                            <li>Concatenated</li>
+                            <li>Averaged</li>
+                            <li>Multiplied elementwise</li>
+                        </ol>
+                    </li>
+                    <li>What is the role of W_O in multi-head attention?
+                        <ol type="a">
+                            <li>It computes the causal mask</li>
+                            <li>It mixes information across the concatenated heads back into one representation</li>
+                            <li>It scales the embedding table</li>
+                            <li>It computes positional encodings</li>
+                        </ol>
+                    </li>
+                    <li>How does splitting d into h heads of size d/h affect total Q/K/V parameter count compared to one full-width head?
+                        <ol type="a">
+                            <li>It roughly doubles it</li>
+                            <li>It keeps it approximately the same</li>
+                            <li>It reduces it to 1/h</li>
+                            <li>It has no defined relationship</li>
+                        </ol>
+                    </li>
+                    <li>What does Multi-Query Attention (MQA) share across all query heads?
+                        <ol type="a">
+                            <li>A single set of key/value projections</li>
+                            <li>A single query projection</li>
+                            <li>The output projection W_O only</li>
+                            <li>Nothing; MQA is identical to MHA</li>
+                        </ol>
+                    </li>
+                    <li>Grouped-Query Attention (GQA) is best described as:
+                        <ol type="a">
+                            <li>Identical to MQA</li>
+                            <li>An interpolation between full MHA and MQA, with groups of query heads sharing a KV head</li>
+                            <li>A scheme with no key/value heads at all</li>
+                            <li>Only usable at training time, never inference</li>
+                        </ol>
+                    </li>
+                    <li>Why does production code use one fused QKV matmul instead of h separate small matmuls?
+                        <ol type="a">
+                            <li>It changes the mathematical result</li>
+                            <li>GPUs are far more efficient at one large matmul than many small ones</li>
+                            <li>PyTorch does not support small matmuls</li>
+                            <li>It reduces the number of attention heads</li>
+                        </ol>
+                    </li>
+                    <li>What is the primary motivation for GQA/MQA over full MHA?
+                        <ol type="a">
+                            <li>Faster training only, no inference benefit</li>
+                            <li>Reducing KV-cache memory during autoregressive inference</li>
+                            <li>Increasing vocabulary size</li>
+                            <li>Removing the need for positional encoding</li>
+                        </ol>
+                    </li>
+                    <li>If total FLOPs for computing attention scores is compared between one full-width head and h split heads (same total dimension), the result is:
+                        <ol type="a">
+                            <li>h times more FLOPs for split heads</li>
+                            <li>Approximately the same total FLOPs</li>
+                            <li>h times fewer FLOPs for split heads</li>
+                            <li>Undefined</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(a), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement multi-head attention with h separate small matmuls (no fusion) and verify it produces identical output to the fused implementation in the chapter.</li>
+                    <li>Modify the <code>MultiHeadAttention</code> class to print the entropy of each head's attention distribution and identify which heads are most "focused" versus most "diffuse."</li>
+                    <li>Implement Multi-Query Attention (MQA) as a special case of the <code>GroupedQueryAttention</code> class (set <code>num_kv_heads=1</code>) and confirm the KV-cache size reduction matches the formula in Mathematics #3.</li>
+                    <li>Write a function that computes KV-cache memory in bytes given (num_layers, num_kv_heads, d_k, context_length, dtype) and reproduce the worked example in Mathematics #3.</li>
+                    <li>Experiment with replacing concatenation with summation of head outputs in a small trained model and compare validation loss.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Train small MHA, GQA, and MQA variants of the same model on a toy task and compare validation loss versus KV-cache size trade-offs.</li>
+                    <li>Reproduce a simplified head-pruning experiment (Michel et al. style): zero out individual heads one at a time in a trained model and measure the quality drop per head.</li>
+                    <li>Benchmark inference throughput (tokens/sec) for MHA vs GQA vs MQA configurations at increasing context lengths and batch sizes.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Why is a single attention head insufficient for language modeling, and how does multi-head attention address the limitation?</li>
+                    <li>Derive why multi-head attention's total Q/K/V parameter count is approximately independent of the number of heads.</li>
+                    <li>Explain the role of the output projection W_O, and what would be lost if head outputs were summed instead of concatenated.</li>
+                    <li>Compare MHA, GQA, and MQA in terms of KV-cache size, quality, and typical use cases.</li>
+                    <li>Why do production implementations use a single fused QKV projection rather than separate per-head projections?</li>
+                    <li>What does empirical head-pruning research (Michel et al., Voita et al.) reveal about how multi-head attention is actually used in trained models?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your model's KV-cache is the memory bottleneck in serving. Walk through the trade-offs of migrating from MHA to GQA, including retraining considerations.</li>
+                    <li>A model configuration has d_model=768 and you want 20 heads. What's the problem, and how would you fix it?</li>
+                    <li>Given a trained MHA model, propose a method to convert it to GQA post-hoc (without training from scratch) and discuss expected quality impact.</li>
+                    <li>Design an experiment to determine the optimal number of heads for a new model size, balancing quality and inference cost.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a serving architecture for a 128k-context model where KV-cache memory across many concurrent sessions is the primary constraint.</li>
+                    <li>How would you decide between GQA and MQA for a new model intended for high-concurrency, long-context deployment?</li>
+                    <li>Design a benchmark suite to compare MHA, GQA, and MQA variants across quality, latency, and memory dimensions.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Choosing num_heads that doesn't divide d_model</td><td>d_k = d_model/num_heads must be an integer</td><td>Always verify divisibility; assert it in code</td></tr>
+                        <tr><td>Summing head outputs instead of concatenating</td><td>Collapses distinct heads into the same subspace, causing interference</td><td>Concatenate heads, then apply a learned linear mixing (W_O)</td></tr>
+                        <tr><td>Forgetting the output projection W_O entirely</td><td>Heads remain unmixed; downstream layers see disjoint subspaces</td><td>Always apply W_O after concatenation</td></tr>
+                        <tr><td>Implementing h separate small matmuls in production code</td><td>Severely underutilizes GPU tensor cores compared to one fused matmul</td><td>Fuse Q/K/V projections into one matmul, then reshape into heads</td></tr>
+                        <tr><td>Assuming more heads always improves quality</td><td>Diminishing and sometimes negative returns; many heads end up redundant</td><td>Tune head count empirically; consider pruning studies</td></tr>
+                        <tr><td>Applying GQA/MQA without retraining an MHA-pretrained model</td><td>Query/key/value distributions were fit assuming per-head KV; naive sharing degrades quality</td><td>Retrain or fine-tune (uptrain) after converting to GQA/MQA, as done for Llama 2 70B</td></tr>
+                        <tr><td>Confusing "number of heads" with "per-head dimension"</td><td>They are inversely related for fixed d_model; conflating them misconfigures models</td><td>Always specify both d_model and num_heads together; derive d_k</td></tr>
+                        <tr><td>Ignoring KV-cache savings when choosing an attention scheme</td><td>MHA becomes memory-prohibitive at long context and high concurrency</td><td>Factor KV-cache size into the architecture decision, not just training quality</td></tr>
+                        <tr><td>Assuming all heads are equally important</td><td>Empirical studies show a minority of heads carry most of the useful signal</td><td>Use head-importance analysis before aggressive pruning decisions</td></tr>
+                        <tr><td>Mismatching group size between training and serving in GQA</td><td>Changes which query heads share which KV head, corrupting learned behavior</td><td>Keep group assignment fixed and identical between training and inference</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│             MULTI-HEAD ATTENTION CHEAT SHEET              │
+├─────────────────────────────────────────────────────────┤
+│  MultiHead(X) = Concat(head_1..head_h) W_O                │
+│  head_i = Attention(X W_Q^i, X W_K^i, X W_V^i)             │
+│  d_k = d_v = d_model / h  (per-head dimension)             │
+│  Total Q/K/V params ~ independent of h (splitting is free) │
+│  Heads specialize: syntax, coreference, position, etc.      │
+│  Concat (not sum) preserves each head's subspace            │
+│  MHA: h KV heads | GQA: g&lt;h shared KV heads | MQA: 1 KV head│
+│  KV-cache size scales with num KV heads, not query heads    │
+│  Fused QKV matmul + reshape = standard production pattern   │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Multi-Head Attention Checklist</h3>
+                <ol>
+                    <li>num_heads evenly divides d_model</li>
+                    <li>Head outputs concatenated, then passed through W_O</li>
+                    <li>QKV projections fused into one matmul where possible</li>
+                    <li>Attention scheme (MHA/GQA/MQA) chosen based on serving memory constraints</li>
+                    <li>GQA/MQA models retrained or uptrained, not naively converted</li>
+                    <li>Causal and padding masks applied consistently across all heads</li>
+                    <li>KV-cache size budgeted per the chosen scheme's KV head count</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter6.html" class="prev">&laquo; Previous: Chapter 6 - Self Attention</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter8.html" class="next">Next: Chapter 8 - Feed Forward &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

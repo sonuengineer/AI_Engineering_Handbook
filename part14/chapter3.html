@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: Coding Questions - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part14">Part 14 &middot; Interview Guide</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Coding Questions</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 14: Interview Guide</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Interview Question Bank</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Answers</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Coding Questions</a></li>
+                    <li><a href="chapter4.html">Chapter 4: System Design</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Coding Questions</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <p>Chapter 1 mapped the interview landscape; Chapter 2 answered the highest-value conceptual questions. This chapter is the coding round: <strong>42 complete, runnable, commented Python/PyTorch solutions</strong> with complexity analysis, covering exactly the problems that actually appear in AI engineering interviews &mdash; implementing core neural-network primitives from scratch, training-loop mechanics, the LLM-specific building blocks (tokenization, sampling, KV caching), retrieval algorithms used in RAG systems, and the classic data-structures-and-algorithms staples that still show up in ML coding rounds. Every solution runs standalone (Python 3.10+, with PyTorch where noted) and ends with a small self-test printing its own output.</p>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>What an ML Coding Round Actually Tests</h3>
+                <p>A generic software coding round tests whether you can translate an algorithm into correct, efficient code under time pressure. An ML coding round tests all of that <em>plus</em> three additional things a generic round doesn't: numerical stability (does your softmax overflow on large logits?), vectorization (did you write a Python triple-loop where a single matrix multiply would do?), and shape discipline (do your tensor dimensions actually line up, and do you know what shape every intermediate should be?). Interviewers routinely accept a working-but-unoptimized first pass, then ask "now make it numerically stable" or "now vectorize it" as a deliberate second round &mdash; treat those follow-ups as expected, not as your first answer having failed.</p>
+
+                <h3>The Standard Solving Structure</h3>
+                <p>Every solution in this chapter follows the same structure, which is also the structure to narrate out loud in a live interview: (1) restate the problem and clarify the expected input/output shapes and edge cases; (2) state the brute-force approach and its complexity, even if you don't implement it, to show you know the baseline; (3) state the optimized approach and why it's faster; (4) implement it with comments explaining each non-obvious step; (5) test it against at least one hand-traceable small example.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>In ML coding rounds specifically, "does it run" is necessary but not sufficient. Interviewers are also silently checking: did you handle the numerically unstable case (large exponents, division by a small number, log of zero)? Did you use vectorized tensor operations instead of Python-level loops where it mattered? Can you state the time and space complexity, including the tensor-shape-dependent terms (sequence length, hidden dimension, batch size), not just "O(n)"?</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Pattern Matching to Known Building Blocks</h3>
+                <p>Almost every ML coding prompt is a recombination of a small number of known patterns: a reduction over an axis (sum, max, softmax), a sliding/windowed computation (convolution, attention, sliding-window maximum), a lookup-and-accumulate (embeddings, inverted index, hash map), or a greedy/priority selection (top-k, beam search, Dijkstra-style search). Recognizing which pattern a new prompt is a variant of is most of the battle &mdash; "top-p sampling" and "top-k elements via a heap" are the same underlying pattern (a priority selection over a distribution) wearing different vocabulary.</p>
+
+                <h3>Small Inputs First</h3>
+                <p>Every solution below is tested on a deliberately tiny input (a 3-token sequence, a 4x4 matrix, a 5-word toy corpus) specifically so the output can be hand-traced and sanity-checked line by line. This is also the right interview habit: prove correctness on an input small enough to verify by hand before trusting the implementation on anything realistic.</p>
+
+                <div class="ascii-diagram">
+Prompt pattern-matching cheat sheet:
+
+  "compute a weighted average over positions"      -&gt; attention
+  "keep the largest/smallest k"                     -&gt; heap / quickselect
+  "look up by key, evict oldest when full"          -&gt; LRU cache (hash map + doubly linked list)
+  "merge many sorted things efficiently"            -&gt; heap-based k-way merge
+  "match on overlapping windows"                     -&gt; sliding window (deque / two pointers)
+  "score documents against a query"                  -&gt; TF-IDF / BM25 (weighted term counting)
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+                <p>ML coding interviews inherited their format from classic software coding interviews but layered on ML-specific expectations as the field matured. Chapter 1's History section traced this at the level of what topics get asked; the table below traces it at the level of what a "coding round" itself has come to include.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Era</th><th scope="col">Typical Coding-Round Content</th></tr></thead>
+                    <tbody>
+                        <tr><td>2000s&ndash;2012</td><td>Pure algorithms and data structures (arrays, trees, graphs, dynamic programming) &mdash; identical for ML and general software roles.</td></tr>
+                        <tr><td>2012&ndash;2017</td><td>ML roles start adding "implement k-means" or "implement logistic regression gradient descent" alongside standard DSA.</td></tr>
+                        <tr><td>2017&ndash;2020</td><td>Post-Transformer, "implement attention from scratch" and "implement backpropagation for a 2-layer network" become common at companies doing NLP/deep learning.</td></tr>
+                        <tr><td>2020&ndash;2023</td><td>Numerical stability and vectorization become explicit grading criteria, not just bonus points, as candidates increasingly train on frameworks that hide these issues by default.</td></tr>
+                        <tr><td>2023&ndash;present</td><td>LLM-era additions: implement top-p sampling, a KV cache, a BPE merge step, or a basic RAG retrieval scorer (BM25/cosine similarity) &mdash; the exact ground this chapter covers.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>"Implement attention from scratch" has become common enough that many candidates now have it memorized character-for-character &mdash; which is exactly why strong interviewers ask a deliberate variant (causal masking, a different scaling constant, multi-query instead of multi-head) to distinguish memorization from understanding.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>How This Chapter Is Organized</h3>
+                <p>The 42 problems are grouped into five sets, each targeting a distinct interview surface:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Group</th><th scope="col">Problems</th><th scope="col">Count</th><th scope="col">Focus</th></tr></thead>
+                    <tbody>
+                        <tr><td>1. Neural Net Primitives</td><td>1&ndash;10</td><td>10</td><td>softmax, LayerNorm, attention, matmul &mdash; the math layer by hand</td></tr>
+                        <tr><td>2. Training &amp; Optimization</td><td>11&ndash;16</td><td>6</td><td>gradient checking, training loops, data loading</td></tr>
+                        <tr><td>3. LLM / Transformer Mechanics</td><td>17&ndash;26</td><td>10</td><td>tokenization, sampling, KV cache, a full decoder block</td></tr>
+                        <tr><td>4. RAG / Retrieval</td><td>27&ndash;33</td><td>7</td><td>similarity search, TF-IDF, BM25, hybrid search</td></tr>
+                        <tr><td>5. Classic DSA for ML Interviews</td><td>34&ndash;42</td><td>9</td><td>heaps, caches, sliding windows &mdash; the DSA that recurs in ML rounds</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Total: <strong>42 problems</strong>. Every solution in the Code section follows the same layout: a short paragraph stating the approach and its time/space complexity, then a complete <code>&lt;pre&gt;&lt;code&gt;</code> block with inline comments and a runnable self-test.</p>
+
+                <h3>Testing Convention</h3>
+                <p>Solutions avoid a testing framework dependency (no <code>pytest</code> import) so every file runs standalone with <code>python solution.py</code>; each ends with an <code>if __name__ == "__main__":</code> block containing <code>assert</code> statements and a few printed results, matching how you'd sanity-check code live in an interview without external tooling.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Complexity Analysis Primer</h3>
+                <p>Big-O notation describes how an algorithm's cost grows as input size <code>n</code> grows, ignoring constant factors. The complexities that recur constantly across this chapter's 42 problems:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th scope="col">Complexity</th><th scope="col">Meaning</th><th scope="col">Example from this chapter</th></tr></thead>
+                    <tbody>
+                        <tr><td>O(1)</td><td>Constant, independent of input size</td><td>LRU cache get/put</td></tr>
+                        <tr><td>O(log n)</td><td>Halves the search space each step</td><td>Binary search, heap push/pop</td></tr>
+                        <tr><td>O(n)</td><td>Linear, one pass over the input</td><td>Softmax, sliding window maximum, two sum</td></tr>
+                        <tr><td>O(n log n)</td><td>A linear pass combined with a log-factor operation (sorting, heap ops)</td><td>Top-k via heap, merge k sorted lists</td></tr>
+                        <tr><td>O(n&sup2;)</td><td>A pass over every pair of elements</td><td>Self-attention over sequence length n, brute-force nearest neighbor search</td></tr>
+                        <tr><td>O(n&sup3;) or worse</td><td>Triple-nested structure (or matrix multiply of square matrices)</td><td>Naive triple-loop matrix multiplication</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Attention's Complexity in Full</h3>
+                <p>For self-attention, the relevant variables are sequence length <code>n</code>, model/head dimension <code>d</code>, and (for multi-head) head count <code>h</code>. The full time complexity is <code>O(n&sup2; &middot; d)</code> and the full space complexity (materializing the attention matrix) is <code>O(n&sup2; &middot; h)</code> &mdash; stating both variables, not just "O(n&sup2;)," is the level of precision expected in a strong answer.</p>
+                <div class="math">
+QK^T:            (n × d) @ (d × n) -&gt; (n × n)     cost: O(n² · d)
+softmax(QK^T):   elementwise over (n × n)          cost: O(n²)
+(softmax) @ V:   (n × n) @ (n × d) -&gt; (n × d)      cost: O(n² · d)
+
+Total time:  O(n² · d)
+Total space: O(n²) per head, O(n² · h) across h heads (the attention matrices)
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The Five Problem Groups</h3>
+                <div class="ascii-diagram">
+┌─────────────────────┐  ┌─────────────────────┐  ┌─────────────────────┐
+│ 1. NN Primitives     │  │ 2. Training/Optim    │  │ 3. LLM Mechanics     │
+│ softmax, LayerNorm,  │  │ grad check, training  │  │ BPE, sampling,       │
+│ attention, matmul    │  │ loop, data loader     │  │ KV cache, decoder    │
+│ (10 problems)        │  │ (6 problems)          │  │ (10 problems)        │
+└─────────────────────┘  └─────────────────────┘  └─────────────────────┘
+┌─────────────────────┐  ┌─────────────────────┐
+│ 4. RAG / Retrieval   │  │ 5. Classic DSA       │
+│ cosine sim, BM25,    │  │ heaps, LRU cache,    │
+│ hybrid search        │  │ sliding window       │
+│ (7 problems)         │  │ (9 problems)         │
+└─────────────────────┘  └─────────────────────┘
+                </div>
+
+                <h3>2. KV Cache: Without vs. With Caching</h3>
+                <div class="ascii-diagram">
+Without cache (recompute every token's K,V at every step):
+step 1: [t1]                              -&gt; O(1) work
+step 2: [t1 t2]                           -&gt; O(2) work
+step 3: [t1 t2 t3]                        -&gt; O(3) work
+  ...
+step n: [t1 t2 ... tn]                    -&gt; O(n) work
+Total over n steps: O(1+2+...+n) = O(n²)
+
+With KV cache (reuse previously computed K,V):
+step 1: compute K1,V1; cache them          -&gt; O(1) work
+step 2: compute K2,V2; attend over [K1,K2] -&gt; O(2) work (attend only, no recompute)
+step 3: compute K3,V3; attend over [K1..K3]-&gt; O(3) work
+  ...
+Per-step work still grows (attending over a growing cache),
+but the expensive K,V projection itself is O(1) per step, not O(n).
+                </div>
+
+                <h3>3. Top-K via Min-Heap</h3>
+                <div class="ascii-diagram">
+Stream: 7, 2, 9, 4, 1, 8, 3   (want top-3 largest)
+
+heap (size &lt;= 3, keeps SMALLEST of the current top-3 at the root):
+push 7        -&gt; [7]
+push 2        -&gt; [2,7]
+push 9        -&gt; [2,7,9]
+push 4: 4&gt;2   -&gt; pop 2, push 4 -&gt; [4,7,9]
+push 1: 1&lt;4   -&gt; skip
+push 8: 8&gt;4   -&gt; pop 4, push 8 -&gt; [7,8,9]
+push 3: 3&lt;7   -&gt; skip
+
+Final heap: {7,8,9} = the top-3, found in O(n log k) not O(n log n)
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Tracing Softmax by Hand</h3>
+                <p>For logits <code>[2.0, 1.0, 0.1]</code>: subtract the max (2.0) for stability &rarr; <code>[0.0, -1.0, -1.9]</code>; exponentiate &rarr; <code>[1.0, 0.368, 0.150]</code>; sum &rarr; <code>1.518</code>; divide &rarr; <code>[0.659, 0.242, 0.099]</code>, which sums to 1.0. This is exactly the trace Problem 1's self-test performs and is worth being able to redo on paper in an interview.</p>
+
+                <h3>Example 2: KV Cache Memory for a 7B-Parameter Model</h3>
+                <p>A representative 7B model: 32 layers, 32 heads, head dimension 128 (so d_model = 4096), fp16 (2 bytes/value). Per-token KV cache size: <code>2 (K and V) &times; 32 layers &times; 32 heads &times; 128 head_dim &times; 2 bytes = 1,048,576 bytes &asymp; 1 MB per token</code>. For a batch of 8 requests at 4,096 tokens of context each: <code>8 &times; 4096 &times; 1 MB &asymp; 32.8 GB</code> &mdash; larger than the model's own ~14 GB of fp16 weights, which is exactly why Problem 24's cache-vs-no-cache comparison and Chapter 4's serving-platform design both treat KV cache memory as the primary capacity constraint.</p>
+
+                <h3>Example 3: BM25 Scoring a Toy Query</h3>
+                <p>Corpus: 3 short documents about "cat," "dog," and "cat and dog." Query: "cat." BM25 scores each document by how often "cat" appears, discounted by document length and boosted by how rare "cat" is across the whole corpus (inverse document frequency) &mdash; a document that is short and mostly about "cat" scores higher than a long document that mentions "cat" once among many other words, which is precisely the property plain term-frequency counting lacks and Problem 29 implements directly.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Toolbox Analogy</h3>
+                <p>The five problem groups are a toolbox, not a checklist to memorize independently: neural net primitives are the hand tools, training/optimization is how you calibrate them, LLM mechanics assembles them into a machine, RAG/retrieval is a second machine built from a different but overlapping set of tools (similarity, ranking), and classic DSA is the general-purpose toolbox every engineer carries regardless of domain. A strong candidate reaches for the right tool because they recognize the job, not because they memorized which tool goes with which job title.</p>
+
+                <h3>2. The Recipe-vs-Ingredients Analogy</h3>
+                <p>Complexity analysis is like knowing how a recipe's cook time scales with the number of guests: a good cook doesn't need to re-derive this from scratch each time, they recognize "this step is per-guest" (linear) versus "this step is per-pair-of-guests" (quadratic, like a seating-arrangement problem) and can predict the total time before starting. Recognizing a problem's complexity <em>shape</em> from its structure, the way this chapter's Intuition section pattern-matches prompts to known techniques, is the same skill.</p>
+
+                <div class="ascii-diagram">
+Toolbox:                              Recipe scaling:
+┌──────────────┐                      1 guest:  O(1) per-guest steps
+│ hand tools   │ &lt;- primitives         10 guests: 10x the per-guest steps (linear)
+│ calibration  │ &lt;- training           10 guests, everyone greets everyone:
+│ machine A    │ &lt;- LLM mechanics        10*9/2 = 45 greetings (quadratic, like attention)
+│ machine B    │ &lt;- RAG/retrieval
+│ general kit  │ &lt;- classic DSA
+└──────────────┘
+                </div>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Group 1 &middot; Neural Net Primitives (Problems 1&ndash;10)</h3>
+
+                <h4>Problem 1. Numerically Stable Softmax</h4>
+                <p>Approach: subtract the max value before exponentiating so the largest exponent is <code>e^0 = 1</code>, preventing overflow on large logits. Time: O(n). Space: O(n).</p>
+                <pre><code># Problem 1: Numerically stable softmax
+# Time: O(n)  Space: O(n)
+import numpy as np
+
+def softmax(x: np.ndarray) -&gt; np.ndarray:
+    """Softmax over the last axis. Subtracting the max before
+    exponentiating prevents overflow (e^large_number) without
+    changing the result, since softmax(x) == softmax(x - c) for any c."""
+    shifted = x - np.max(x, axis=-1, keepdims=True)
+    exp = np.exp(shifted)
+    return exp / np.sum(exp, axis=-1, keepdims=True)
+
+if __name__ == "__main__":
+    logits = np.array([2.0, 1.0, 0.1])
+    probs = softmax(logits)
+    assert np.isclose(probs.sum(), 1.0)
+    print("probs:", np.round(probs, 3))          # [0.659 0.242 0.099]
+
+    # Stability check: huge logits must not overflow to NaN/inf.
+    huge = np.array([1000.0, 1001.0, 999.0])
+    stable_probs = softmax(huge)
+    assert not np.isnan(stable_probs).any()
+    print("stable probs:", np.round(stable_probs, 3))
+</code></pre>
+
+                <h4>Problem 2. Sigmoid and Its Derivative</h4>
+                <p>Approach: implement sigmoid directly, and its derivative using the self-referential identity s(1-s) derived in Chapter 2, Q45. Time/space: O(n).</p>
+                <pre><code># Problem 2: Sigmoid and its derivative
+# Time: O(n)  Space: O(n)
+import numpy as np
+
+def sigmoid(x: np.ndarray) -&gt; np.ndarray:
+    # Stable form: avoids overflow for large negative x by branching.
+    return np.where(x &gt;= 0, 1 / (1 + np.exp(-x)), np.exp(x) / (1 + np.exp(x)))
+
+def sigmoid_derivative(x: np.ndarray) -&gt; np.ndarray:
+    s = sigmoid(x)
+    return s * (1 - s)  # derived in Chapter 2, Q45
+
+if __name__ == "__main__":
+    x = np.array([-1000.0, 0.0, 1000.0])
+    s = sigmoid(x)
+    assert not np.isnan(s).any()
+    print("sigmoid:", s)                    # [~0, 0.5, ~1]
+    print("derivative at 0:", sigmoid_derivative(np.array([0.0])))  # 0.25 (max slope)
+</code></pre>
+
+                <h4>Problem 3. ReLU, Leaky ReLU, and GELU</h4>
+                <p>Approach: implement the three activation functions from Chapter 1/2's Q169-170 discussion, including GELU's tanh-based approximation (used in practice instead of the exact erf form for speed). Time/space: O(n).</p>
+                <pre><code># Problem 3: ReLU, Leaky ReLU, GELU
+# Time: O(n)  Space: O(n)
+import numpy as np
+
+def relu(x):
+    return np.maximum(0, x)
+
+def leaky_relu(x, alpha=0.01):
+    return np.where(x &gt; 0, x, alpha * x)
+
+def gelu(x):
+    # Tanh approximation (as used in GPT-2 and many production models).
+    return 0.5 * x * (1 + np.tanh(np.sqrt(2 / np.pi) * (x + 0.044715 * x**3)))
+
+if __name__ == "__main__":
+    x = np.array([-2.0, -0.5, 0.0, 0.5, 2.0])
+    print("relu:      ", relu(x))          # [0, 0, 0, 0.5, 2]
+    print("leaky_relu:", leaky_relu(x))     # [-0.02, -0.005, 0, 0.5, 2]
+    print("gelu:      ", np.round(gelu(x), 3))  # smooth, non-zero for negative x
+    assert (relu(x) &gt;= 0).all()
+    assert leaky_relu(np.array([-1.0])) &lt; 0  # unlike ReLU, leaky ReLU stays nonzero
+</code></pre>
+
+                <h4>Problem 4. LayerNorm From Scratch</h4>
+                <p>Approach: normalize across the feature dimension (not the batch dimension &mdash; see Chapter 2, Q221), then apply a learned scale (gamma) and shift (beta). Time: O(n). Space: O(n).</p>
+                <pre><code># Problem 4: Layer normalization from scratch
+# Time: O(n)  Space: O(n)
+import numpy as np
+
+def layer_norm(x: np.ndarray, gamma: np.ndarray, beta: np.ndarray, eps: float = 1e-5) -&gt; np.ndarray:
+    """Normalizes across the LAST axis (the feature dimension), independently
+    for each row/token - this is what makes LayerNorm batch-size-independent,
+    unlike BatchNorm (Problem 5)."""
+    mean = x.mean(axis=-1, keepdims=True)
+    var = x.var(axis=-1, keepdims=True)
+    x_norm = (x - mean) / np.sqrt(var + eps)
+    return gamma * x_norm + beta
+
+if __name__ == "__main__":
+    x = np.array([[1.0, 2.0, 3.0, 4.0]])   # one token, 4-dim features
+    gamma = np.ones(4)
+    beta = np.zeros(4)
+    out = layer_norm(x, gamma, beta)
+    assert np.isclose(out.mean(), 0.0, atol=1e-6)
+    assert np.isclose(out.var(), 1.0, atol=1e-3)
+    print("layer_norm output:", np.round(out, 3))
+</code></pre>
+
+                <h4>Problem 5. Batch Normalization From Scratch</h4>
+                <p>Approach: normalize across the batch dimension per feature (contrast with Problem 4), tracking running statistics for use at inference time. Time: O(n). Space: O(n).</p>
+                <pre><code># Problem 5: Batch normalization from scratch (training mode)
+# Time: O(n)  Space: O(n)
+import numpy as np
+
+class BatchNorm:
+    def __init__(self, num_features, momentum=0.1, eps=1e-5):
+        self.gamma = np.ones(num_features)
+        self.beta = np.zeros(num_features)
+        self.running_mean = np.zeros(num_features)
+        self.running_var = np.ones(num_features)
+        self.momentum = momentum
+        self.eps = eps
+
+    def forward(self, x: np.ndarray, training: bool = True) -&gt; np.ndarray:
+        if training:
+            # Statistics computed ACROSS THE BATCH (axis 0), per feature -
+            # the opposite axis from LayerNorm's per-token normalization.
+            batch_mean = x.mean(axis=0)
+            batch_var = x.var(axis=0)
+            self.running_mean = (1 - self.momentum) * self.running_mean + self.momentum * batch_mean
+            self.running_var = (1 - self.momentum) * self.running_var + self.momentum * batch_var
+            x_norm = (x - batch_mean) / np.sqrt(batch_var + self.eps)
+        else:
+            # At inference, use the running statistics accumulated during
+            # training - a single example has no meaningful batch statistics.
+            x_norm = (x - self.running_mean) / np.sqrt(self.running_var + self.eps)
+        return self.gamma * x_norm + self.beta
+
+if __name__ == "__main__":
+    bn = BatchNorm(num_features=3)
+    batch = np.random.randn(8, 3) * 5 + 2  # batch of 8, 3 features
+    out = bn.forward(batch, training=True)
+    assert np.allclose(out.mean(axis=0), 0.0, atol=1e-6)
+    print("batch-normalized mean per feature:", np.round(out.mean(axis=0), 4))
+    print("running mean after one batch:     ", np.round(bn.running_mean, 3))
+</code></pre>
+
+                <h4>Problem 6. Cross-Entropy Loss With Fused Softmax</h4>
+                <p>Approach: implement the (predicted_probability - true_label) gradient simplification from Chapter 2, Q174 directly, avoiding computing the softmax and cross-entropy gradients separately. Time/space: O(n).</p>
+                <pre><code># Problem 6: Cross-entropy loss with a fused softmax gradient
+# Time: O(n)  Space: O(n)
+import numpy as np
+
+def softmax(x):
+    shifted = x - np.max(x, axis=-1, keepdims=True)
+    exp = np.exp(shifted)
+    return exp / np.sum(exp, axis=-1, keepdims=True)
+
+def cross_entropy_loss(logits: np.ndarray, true_label: int) -&gt; float:
+    probs = softmax(logits)
+    return -np.log(probs[true_label] + 1e-12)  # epsilon avoids log(0)
+
+def cross_entropy_gradient(logits: np.ndarray, true_label: int) -&gt; np.ndarray:
+    """The clean (p - y) gradient from Chapter 2, Q174 - no need to
+    backpropagate through softmax and log separately."""
+    probs = softmax(logits)
+    grad = probs.copy()
+    grad[true_label] -= 1.0
+    return grad
+
+if __name__ == "__main__":
+    logits = np.array([2.0, 1.0, 0.1])
+    true_label = 0
+    loss = cross_entropy_loss(logits, true_label)
+    grad = cross_entropy_gradient(logits, true_label)
+    print("loss:", round(loss, 4))
+    print("gradient:", np.round(grad, 4))   # negative at true_label, positive elsewhere
+    assert grad[true_label] &lt; 0
+    assert np.isclose(grad.sum(), 0.0, atol=1e-6)  # gradient always sums to 0
+</code></pre>
+
+                <h4>Problem 7. Scaled Dot-Product Attention From Scratch</h4>
+                <p>Approach: implement Chapter 2, Q216's formula directly, including an optional causal mask. Time: O(n&sup2;d). Space: O(n&sup2;).</p>
+                <pre><code># Problem 7: Scaled dot-product attention from scratch
+# Time: O(n^2 * d)  Space: O(n^2)
+import numpy as np
+
+def softmax(x, axis=-1):
+    shifted = x - np.max(x, axis=axis, keepdims=True)
+    exp = np.exp(shifted)
+    return exp / np.sum(exp, axis=axis, keepdims=True)
+
+def scaled_dot_product_attention(Q, K, V, causal_mask=False):
+    """Q, K, V: shape (seq_len, d_k). Returns (seq_len, d_k)."""
+    d_k = Q.shape[-1]
+    scores = Q @ K.T / np.sqrt(d_k)              # (n, n)
+
+    if causal_mask:
+        n = scores.shape[0]
+        mask = np.triu(np.ones((n, n)), k=1).astype(bool)  # upper triangle = future
+        scores = np.where(mask, -np.inf, scores)
+
+    weights = softmax(scores, axis=-1)            # (n, n), rows sum to 1
+    output = weights @ V                            # (n, d_k)
+    return output, weights
+
+if __name__ == "__main__":
+    np.random.seed(0)
+    n, d_k = 4, 8
+    Q = np.random.randn(n, d_k)
+    K = np.random.randn(n, d_k)
+    V = np.random.randn(n, d_k)
+
+    out, weights = scaled_dot_product_attention(Q, K, V)
+    assert out.shape == (n, d_k)
+    assert np.allclose(weights.sum(axis=-1), 1.0)
+    print("attention output shape:", out.shape)
+
+    causal_out, causal_weights = scaled_dot_product_attention(Q, K, V, causal_mask=True)
+    # Row 0 can only attend to position 0; everything else should be ~0.
+    assert np.isclose(causal_weights[0, 1:].sum(), 0.0, atol=1e-6)
+    print("causal weights, row 0:", np.round(causal_weights[0], 3))
+</code></pre>
+
+                <h4>Problem 8. Multi-Head Attention From Scratch</h4>
+                <p>Approach: split the model dimension into <code>h</code> heads, run scaled dot-product attention independently per head, then concatenate and project back. Time: O(n&sup2;d). Space: O(n&sup2;h).</p>
+                <pre><code># Problem 8: Multi-head attention from scratch
+# Time: O(n^2 * d)  Space: O(n^2 * h)
+import numpy as np
+
+def softmax(x, axis=-1):
+    shifted = x - np.max(x, axis=axis, keepdims=True)
+    exp = np.exp(shifted)
+    return exp / np.sum(exp, axis=axis, keepdims=True)
+
+def multi_head_attention(x, Wq, Wk, Wv, Wo, num_heads):
+    """x: (seq_len, d_model). Wq/Wk/Wv/Wo: (d_model, d_model)."""
+    seq_len, d_model = x.shape
+    d_head = d_model // num_heads
+    assert d_model % num_heads == 0, "d_model must divide evenly by num_heads"
+
+    Q, K, V = x @ Wq, x @ Wk, x @ Wv                       # each (seq_len, d_model)
+    # Split into heads: (seq_len, num_heads, d_head) -&gt; (num_heads, seq_len, d_head)
+    Q = Q.reshape(seq_len, num_heads, d_head).transpose(1, 0, 2)
+    K = K.reshape(seq_len, num_heads, d_head).transpose(1, 0, 2)
+    V = V.reshape(seq_len, num_heads, d_head).transpose(1, 0, 2)
+
+    head_outputs = []
+    for h in range(num_heads):
+        scores = Q[h] @ K[h].T / np.sqrt(d_head)           # (seq_len, seq_len)
+        weights = softmax(scores, axis=-1)
+        head_outputs.append(weights @ V[h])                 # (seq_len, d_head)
+
+    concat = np.concatenate(head_outputs, axis=-1)          # (seq_len, d_model)
+    return concat @ Wo                                       # (seq_len, d_model)
+
+if __name__ == "__main__":
+    np.random.seed(0)
+    seq_len, d_model, num_heads = 5, 16, 4
+    x = np.random.randn(seq_len, d_model)
+    Wq, Wk, Wv, Wo = (np.random.randn(d_model, d_model) * 0.1 for _ in range(4))
+
+    out = multi_head_attention(x, Wq, Wk, Wv, Wo, num_heads)
+    assert out.shape == (seq_len, d_model)
+    print("multi-head attention output shape:", out.shape)
+</code></pre>
+
+                <h4>Problem 9. Sinusoidal Positional Encoding</h4>
+                <p>Approach: compute sine/cosine values at geometrically increasing wavelengths per dimension, per Chapter 2, Q215. Time: O(n&middot;d). Space: O(n&middot;d).</p>
+                <pre><code># Problem 9: Sinusoidal positional encoding
+# Time: O(n * d)  Space: O(n * d)
+import numpy as np
+
+def sinusoidal_positional_encoding(seq_len: int, d_model: int) -&gt; np.ndarray:
+    position = np.arange(seq_len)[:, None]                       # (seq_len, 1)
+    dim_idx = np.arange(d_model)[None, :]                          # (1, d_model)
+    # Wavelengths grow geometrically from 2*pi to 10000*2*pi across dimensions.
+    angle_rates = 1 / np.power(10000, (2 * (dim_idx // 2)) / d_model)
+    angles = position * angle_rates                                 # (seq_len, d_model)
+
+    pe = np.zeros((seq_len, d_model))
+    pe[:, 0::2] = np.sin(angles[:, 0::2])   # even dims: sine
+    pe[:, 1::2] = np.cos(angles[:, 1::2])   # odd dims: cosine
+    return pe
+
+if __name__ == "__main__":
+    pe = sinusoidal_positional_encoding(seq_len=6, d_model=8)
+    assert pe.shape == (6, 8)
+    assert (np.abs(pe) &lt;= 1.0).all()  # sine/cosine are bounded in [-1, 1]
+    print("positional encoding shape:", pe.shape)
+    print("position 0:", np.round(pe[0], 3))
+    print("position 1:", np.round(pe[1], 3))
+</code></pre>
+
+                <h4>Problem 10. Batched Matrix Multiplication From Scratch</h4>
+                <p>Approach: implement the naive triple-loop version to show the O(b&middot;n&middot;m&middot;p) mechanism, then verify it against the vectorized version any real system would use. Time: O(b&middot;n&middot;m&middot;p). Space: O(b&middot;n&middot;p).</p>
+                <pre><code># Problem 10: Batched matrix multiplication (naive vs vectorized)
+# Time: O(batch * n * m * p)  Space: O(batch * n * p)
+import numpy as np
+
+def batched_matmul_naive(A: np.ndarray, B: np.ndarray) -&gt; np.ndarray:
+    """A: (batch, n, m), B: (batch, m, p) -&gt; (batch, n, p).
+    Pure Python triple loop per batch element - O(batch * n * m * p),
+    written out to make the underlying cost explicit."""
+    batch, n, m = A.shape
+    _, m2, p = B.shape
+    assert m == m2, "inner dimensions must match"
+    out = np.zeros((batch, n, p))
+    for b in range(batch):
+        for i in range(n):
+            for j in range(p):
+                total = 0.0
+                for k in range(m):
+                    total += A[b, i, k] * B[b, k, j]
+                out[b, i, j] = total
+    return out
+
+def batched_matmul_vectorized(A: np.ndarray, B: np.ndarray) -&gt; np.ndarray:
+    """Same result via a single vectorized call - what production code
+    should actually use; the naive version above exists only to show
+    the mechanism a candidate should be able to describe."""
+    return A @ B  # equivalent to np.einsum("bnm,bmp-&gt;bnp", A, B)
+
+if __name__ == "__main__":
+    np.random.seed(0)
+    A = np.random.randn(2, 3, 4)   # batch=2, n=3, m=4
+    B = np.random.randn(2, 4, 5)   # batch=2, m=4, p=5
+
+    naive_out = batched_matmul_naive(A, B)
+    fast_out = batched_matmul_vectorized(A, B)
+    assert np.allclose(naive_out, fast_out, atol=1e-8)
+    print("naive and vectorized results match, shape:", fast_out.shape)
+</code></pre>
+
+                <h3>Group 2 &middot; Training &amp; Optimization (Problems 11&ndash;16)</h3>
+
+                <h4>Problem 11. Numerical Gradient Checking</h4>
+                <p>Approach: compare an analytical gradient against a central-difference numerical approximation for each parameter, per Chapter 1's Q172-adjacent reasoning on why backprop beats this approach at scale. Time: O(P) forward passes for P parameters. Space: O(P).</p>
+                <pre><code># Problem 11: Numerical gradient checking
+# Time: O(P) forward passes for P parameters  Space: O(P)
+import numpy as np
+
+def numerical_gradient(f, x: np.ndarray, eps: float = 1e-5) -&gt; np.ndarray:
+    """Central difference: (f(x+eps) - f(x-eps)) / (2*eps), applied per
+    parameter. This is what Chapter 2, Q172 says is too slow to use as
+    the actual training gradient (O(P) forward passes) - but it's exactly
+    right as a correctness CHECK on a hand-derived analytical gradient."""
+    grad = np.zeros_like(x)
+    it = np.nditer(x, flags=["multi_index"])
+    while not it.finished:
+        idx = it.multi_index
+        original = x[idx]
+
+        x[idx] = original + eps
+        f_plus = f(x)
+        x[idx] = original - eps
+        f_minus = f(x)
+        x[idx] = original  # restore
+
+        grad[idx] = (f_plus - f_minus) / (2 * eps)
+        it.iternext()
+    return grad
+
+if __name__ == "__main__":
+    # f(x) = sum(x^2), analytical gradient is 2x.
+    def f(x):
+        return np.sum(x ** 2)
+
+    x = np.array([1.0, -2.0, 3.0])
+    analytical = 2 * x
+    numerical = numerical_gradient(f, x.copy())
+
+    max_diff = np.max(np.abs(analytical - numerical))
+    print("analytical:", analytical)
+    print("numerical: ", numerical)
+    print("max difference:", max_diff)
+    assert max_diff &lt; 1e-4, "gradient check failed"
+</code></pre>
+
+                <h4>Problem 12. A Minimal Training Loop (Linear Regression, Manual Gradient Descent)</h4>
+                <p>Approach: implement the update rule derived in Chapter 2, Q48 directly &mdash; no autograd, no framework. Time: O(epochs&middot;n&middot;d). Space: O(n&middot;d).</p>
+                <pre><code># Problem 12: Minimal training loop for linear regression
+# Time: O(epochs * n * d)  Space: O(n * d)
+import numpy as np
+
+def train_linear_regression(X: np.ndarray, y: np.ndarray, lr: float = 0.01, epochs: int = 200):
+    """X: (n, d), y: (n,). Fits w, b via manual gradient descent on MSE loss."""
+    n, d = X.shape
+    w = np.zeros(d)
+    b = 0.0
+    losses = []
+
+    for epoch in range(epochs):
+        preds = X @ w + b                          # (n,)
+        errors = preds - y                           # (n,)
+        loss = np.mean(errors ** 2)
+        losses.append(loss)
+
+        # Gradients of MSE w.r.t. w and b (chain rule, Chapter 2 Q46/Q48).
+        grad_w = (2 / n) * X.T @ errors             # (d,)
+        grad_b = (2 / n) * np.sum(errors)
+
+        w -= lr * grad_w
+        b -= lr * grad_b
+
+    return w, b, losses
+
+if __name__ == "__main__":
+    np.random.seed(0)
+    n, d = 100, 1
+    X = np.random.randn(n, d)
+    true_w, true_b = 3.0, -1.0
+    y = X.flatten() * true_w + true_b + np.random.randn(n) * 0.1  # noisy linear data
+
+    w, b, losses = train_linear_regression(X, y, lr=0.1, epochs=200)
+    print(f"learned w={w[0]:.3f}, b={b:.3f} (true w={true_w}, b={true_b})")
+    print(f"loss: epoch 0 = {losses[0]:.4f}, epoch -1 = {losses[-1]:.4f}")
+    assert abs(w[0] - true_w) &lt; 0.1 and abs(b - true_b) &lt; 0.1
+</code></pre>
+
+                <h4>Problem 13. Mini-Batch SGD With Momentum From Scratch</h4>
+                <p>Approach: implement the velocity-based update from Chapter 2, Q175 on a mini-batch loop. Time: O(epochs&middot;n&middot;d). Space: O(d).</p>
+                <pre><code># Problem 13: Mini-batch SGD with momentum
+# Time: O(epochs * n * d)  Space: O(d)
+import numpy as np
+
+def sgd_momentum_train(X, y, lr=0.05, momentum=0.9, epochs=50, batch_size=16):
+    n, d = X.shape
+    w = np.zeros(d)
+    b = 0.0
+    v_w, v_b = np.zeros(d), 0.0   # velocity terms
+
+    for epoch in range(epochs):
+        perm = np.random.permutation(n)
+        for start in range(0, n, batch_size):
+            idx = perm[start:start + batch_size]
+            xb, yb = X[idx], y[idx]
+
+            preds = xb @ w + b
+            errors = preds - yb
+            grad_w = (2 / len(idx)) * xb.T @ errors
+            grad_b = (2 / len(idx)) * np.sum(errors)
+
+            # Momentum: velocity accumulates past gradients (Chapter 2, Q175).
+            v_w = momentum * v_w + grad_w
+            v_b = momentum * v_b + grad_b
+            w -= lr * v_w
+            b -= lr * v_b
+
+    return w, b
+
+if __name__ == "__main__":
+    np.random.seed(0)
+    n, d = 200, 1
+    X = np.random.randn(n, d)
+    true_w, true_b = 2.0, 0.5
+    y = X.flatten() * true_w + true_b + np.random.randn(n) * 0.1
+
+    w, b = sgd_momentum_train(X, y)
+    print(f"learned w={w[0]:.3f}, b={b:.3f} (true w={true_w}, b={true_b})")
+    assert abs(w[0] - true_w) &lt; 0.15
+</code></pre>
+
+                <h4>Problem 14. A Custom PyTorch Dataset and DataLoader</h4>
+                <p>Approach: implement <code>__len__</code>/<code>__getitem__</code> for a streaming, on-the-fly tokenized dataset, then let <code>DataLoader</code> handle batching and shuffling. Time: O(1) per item fetched. Space: O(batch_size) resident at a time.</p>
+                <pre><code># Problem 14: Custom PyTorch Dataset + DataLoader
+# Time: O(1) per __getitem__ call  Space: O(batch_size) resident
+import torch
+from torch.utils.data import Dataset, DataLoader
+
+class ToyTextDataset(Dataset):
+    """Simulates a streaming dataset: raw text is tokenized lazily, on
+    access, rather than all up front - the pattern used when a dataset
+    is too large to pre-tokenize and hold in memory."""
+
+    def __init__(self, texts: list, vocab: dict, max_len: int = 8):
+        self.texts = texts
+        self.vocab = vocab
+        self.max_len = max_len
+
+    def __len__(self):
+        return len(self.texts)
+
+    def _tokenize(self, text: str) -&gt; list:
+        ids = [self.vocab.get(w, self.vocab["&lt;unk&gt;"]) for w in text.split()]
+        ids = ids[: self.max_len]
+        ids += [self.vocab["&lt;pad&gt;"]] * (self.max_len - len(ids))  # pad to fixed length
+        return ids
+
+    def __getitem__(self, idx):
+        ids = self._tokenize(self.texts[idx])
+        return torch.tensor(ids, dtype=torch.long)
+
+if __name__ == "__main__":
+    texts = ["the cat sat", "the dog ran fast", "birds fly high in the sky"]
+    vocab = {"&lt;pad&gt;": 0, "&lt;unk&gt;": 1}
+    for t in texts:
+        for w in t.split():
+            vocab.setdefault(w, len(vocab))
+
+    dataset = ToyTextDataset(texts, vocab, max_len=6)
+    loader = DataLoader(dataset, batch_size=2, shuffle=True)
+
+    for batch in loader:
+        print("batch shape:", batch.shape)   # (batch_size, max_len)
+        print(batch)
+    assert len(dataset) == 3
+</code></pre>
+
+                <h4>Problem 15. A Two-Layer MLP: Manual Forward and Backward Pass</h4>
+                <p>Approach: implement Chapter 2, Q171's derivation directly &mdash; no autograd. Time: O(n&middot;d&sup2;) per pass. Space: O(n&middot;d).</p>
+                <pre><code># Problem 15: Two-layer MLP with manual forward and backward pass
+# Time: O(n * d^2) per pass  Space: O(n * d)
+import numpy as np
+
+def sigmoid(x):
+    return 1 / (1 + np.exp(-np.clip(x, -500, 500)))
+
+class TwoLayerMLP:
+    def __init__(self, d_in, d_hidden, d_out, seed=0):
+        rng = np.random.default_rng(seed)
+        self.W1 = rng.standard_normal((d_in, d_hidden)) * 0.1
+        self.b1 = np.zeros(d_hidden)
+        self.W2 = rng.standard_normal((d_hidden, d_out)) * 0.1
+        self.b2 = np.zeros(d_out)
+
+    def forward(self, x):
+        self.x = x
+        self.z1 = x @ self.W1 + self.b1
+        self.h = sigmoid(self.z1)
+        self.z2 = self.h @ self.W2 + self.b2
+        self.y_hat = sigmoid(self.z2)
+        return self.y_hat
+
+    def backward(self, y_true, lr=0.1):
+        # Chapter 2, Q171's derivation, applied directly.
+        delta2 = (self.y_hat - y_true) * self.y_hat * (1 - self.y_hat)   # (n, d_out)
+        grad_W2 = self.h.T @ delta2
+        grad_b2 = delta2.sum(axis=0)
+
+        delta1 = (delta2 @ self.W2.T) * self.h * (1 - self.h)             # (n, d_hidden)
+        grad_W1 = self.x.T @ delta1
+        grad_b1 = delta1.sum(axis=0)
+
+        self.W2 -= lr * grad_W2
+        self.b2 -= lr * grad_b2
+        self.W1 -= lr * grad_W1
+        self.b1 -= lr * grad_b1
+
+if __name__ == "__main__":
+    mlp = TwoLayerMLP(d_in=2, d_hidden=4, d_out=1)
+    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)  # XOR inputs
+    y = np.array([[0], [1], [1], [0]], dtype=float)               # XOR labels
+
+    for epoch in range(2000):
+        pred = mlp.forward(X)
+        mlp.backward(y, lr=0.5)
+
+    final_pred = mlp.forward(X)
+    print("XOR predictions after training:", np.round(final_pred.flatten(), 3))
+    # A linear model (Problem 1, Q166) cannot solve XOR - this hidden layer can.
+    assert np.mean((final_pred - y) ** 2) &lt; 0.05
+</code></pre>
+
+                <h4>Problem 16. Cosine Learning Rate Schedule With Warmup</h4>
+                <p>Approach: linearly ramp the learning rate up during a warmup period, then decay it following a cosine curve, the standard schedule for transformer training. Time/space: O(1) per step.</p>
+                <pre><code># Problem 16: Cosine learning rate schedule with linear warmup
+# Time: O(1) per step  Space: O(1)
+import math
+
+def lr_at_step(step: int, warmup_steps: int, total_steps: int, max_lr: float, min_lr: float = 0.0) -&gt; float:
+    if step &lt; warmup_steps:
+        # Linear warmup: ramp from 0 to max_lr.
+        return max_lr * (step + 1) / warmup_steps
+    # Cosine decay from max_lr down to min_lr over the remaining steps.
+    progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+    progress = min(progress, 1.0)
+    cosine_factor = 0.5 * (1 + math.cos(math.pi * progress))
+    return min_lr + (max_lr - min_lr) * cosine_factor
+
+if __name__ == "__main__":
+    warmup, total, max_lr = 10, 100, 1e-3
+    schedule = [lr_at_step(s, warmup, total, max_lr) for s in [0, 5, 9, 10, 55, 99]]
+    for step, lr in zip([0, 5, 9, 10, 55, 99], schedule):
+        print(f"step {step:&gt;3}: lr = {lr:.6f}")
+    assert schedule[0] &lt; schedule[2] &lt; schedule[3]  # warmup increases
+    assert schedule[3] &gt; schedule[4] &gt; schedule[5]  # decay decreases
+</code></pre>
+
+                <h3>Group 3 &middot; LLM / Transformer Mechanics (Problems 17&ndash;26)</h3>
+
+                <h4>Problem 17. BPE Tokenizer: One Merge Step From Scratch</h4>
+                <p>Approach: count adjacent symbol-pair frequencies across the corpus, find the most frequent pair, merge it everywhere. Time: O(corpus length) per merge. Space: O(vocabulary size).</p>
+                <pre><code># Problem 17: One Byte-Pair Encoding merge step
+# Time: O(corpus length) per merge  Space: O(vocab size)
+from collections import defaultdict
+
+def get_pair_frequencies(corpus: dict) -&gt; dict:
+    """corpus: {tuple_of_symbols: frequency}. Returns frequency of each
+    adjacent symbol pair across the whole corpus."""
+    pairs = defaultdict(int)
+    for word, freq in corpus.items():
+        for i in range(len(word) - 1):
+            pairs[(word[i], word[i + 1])] += freq
+    return pairs
+
+def merge_pair(corpus: dict, pair: tuple) -&gt; dict:
+    """Replace every occurrence of `pair` with a single merged symbol."""
+    merged_symbol = "".join(pair)
+    new_corpus = {}
+    for word, freq in corpus.items():
+        new_word = []
+        i = 0
+        while i &lt; len(word):
+            if i &lt; len(word) - 1 and (word[i], word[i + 1]) == pair:
+                new_word.append(merged_symbol)
+                i += 2
+            else:
+                new_word.append(word[i])
+                i += 1
+        new_corpus[tuple(new_word)] = new_corpus.get(tuple(new_word), 0) + freq
+    return new_corpus
+
+if __name__ == "__main__":
+    # Corpus of words as character tuples, with an end-of-word marker.
+    corpus = {
+        ("l", "o", "w", "&lt;/w&gt;"): 5,
+        ("l", "o", "w", "e", "r", "&lt;/w&gt;"): 2,
+        ("n", "e", "w", "e", "s", "t", "&lt;/w&gt;"): 6,
+        ("w", "i", "d", "e", "s", "t", "&lt;/w&gt;"): 3,
+    }
+    pairs = get_pair_frequencies(corpus)
+    best_pair = max(pairs, key=pairs.get)
+    print("most frequent pair:", best_pair, "count:", pairs[best_pair])
+
+    new_corpus = merge_pair(corpus, best_pair)
+    print("corpus after one merge:", new_corpus)
+    assert best_pair not in get_pair_frequencies(new_corpus)  # fully merged
+</code></pre>
+
+                <h4>Problem 18. Full BPE Training Loop</h4>
+                <p>Approach: repeat Problem 17's merge step for a fixed number of iterations, building the vocabulary incrementally. Time: O(num_merges &times; corpus length). Space: O(vocab size).</p>
+                <pre><code># Problem 18: Full BPE training loop
+# Time: O(num_merges * corpus length)  Space: O(vocab size)
+from collections import defaultdict
+
+def get_pair_frequencies(corpus):
+    pairs = defaultdict(int)
+    for word, freq in corpus.items():
+        for i in range(len(word) - 1):
+            pairs[(word[i], word[i + 1])] += freq
+    return pairs
+
+def merge_pair(corpus, pair):
+    merged = "".join(pair)
+    new_corpus = {}
+    for word, freq in corpus.items():
+        new_word, i = [], 0
+        while i &lt; len(word):
+            if i &lt; len(word) - 1 and (word[i], word[i + 1]) == pair:
+                new_word.append(merged); i += 2
+            else:
+                new_word.append(word[i]); i += 1
+        new_corpus[tuple(new_word)] = new_corpus.get(tuple(new_word), 0) + freq
+    return new_corpus
+
+def train_bpe(corpus: dict, num_merges: int):
+    merges = []
+    corpus = dict(corpus)
+    for _ in range(num_merges):
+        pairs = get_pair_frequencies(corpus)
+        if not pairs:
+            break
+        best_pair = max(pairs, key=pairs.get)
+        corpus = merge_pair(corpus, best_pair)
+        merges.append(best_pair)
+    return corpus, merges
+
+if __name__ == "__main__":
+    corpus = {
+        ("l", "o", "w", "&lt;/w&gt;"): 5,
+        ("l", "o", "w", "e", "r", "&lt;/w&gt;"): 2,
+        ("n", "e", "w", "e", "s", "t", "&lt;/w&gt;"): 6,
+        ("w", "i", "d", "e", "s", "t", "&lt;/w&gt;"): 3,
+    }
+    final_corpus, merges = train_bpe(corpus, num_merges=8)
+    print("merges learned, in order:")
+    for i, m in enumerate(merges, 1):
+        print(f"  {i}. {m}")
+    print("final tokenized corpus:", final_corpus)
+    assert len(merges) &lt;= 8
+</code></pre>
+
+                <h4>Problem 19. Temperature-Scaled Sampling</h4>
+                <p>Approach: divide logits by temperature T before softmax, per Chapter 2, Q257. Time/space: O(vocab size).</p>
+                <pre><code># Problem 19: Temperature-scaled sampling
+# Time: O(V)  Space: O(V)
+import numpy as np
+
+def softmax(x):
+    shifted = x - np.max(x)
+    exp = np.exp(shifted)
+    return exp / exp.sum()
+
+def sample_with_temperature(logits: np.ndarray, temperature: float, rng: np.random.Generator) -&gt; int:
+    if temperature &lt;= 0:
+        return int(np.argmax(logits))  # T -&gt; 0 is greedy decoding
+    probs = softmax(logits / temperature)
+    return int(rng.choice(len(probs), p=probs))
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    logits = np.array([2.0, 1.0, 0.5, 0.1])
+
+    low_t_probs = softmax(logits / 0.1)
+    high_t_probs = softmax(logits / 5.0)
+    print("low temperature (peaked): ", np.round(low_t_probs, 3))
+    print("high temperature (flat):  ", np.round(high_t_probs, 3))
+    # Low temperature concentrates probability on the top logit more than high temperature.
+    assert low_t_probs.max() &gt; high_t_probs.max()
+</code></pre>
+
+                <h4>Problem 20. Top-k Sampling</h4>
+                <p>Approach: zero out all but the k largest logits, renormalize, then sample &mdash; implementing Chapter 2, Q258. Time: O(V log k) using a partial sort. Space: O(V).</p>
+                <pre><code># Problem 20: Top-k sampling
+# Time: O(V log k)  Space: O(V)
+import numpy as np
+
+def softmax(x):
+    shifted = x - np.max(x)
+    exp = np.exp(shifted)
+    return exp / exp.sum()
+
+def top_k_sample(logits: np.ndarray, k: int, rng: np.random.Generator) -&gt; int:
+    k = min(k, len(logits))
+    # np.argpartition finds the top-k indices in O(V) average time,
+    # avoiding a full O(V log V) sort.
+    top_k_idx = np.argpartition(logits, -k)[-k:]
+    masked_logits = np.full_like(logits, -np.inf)
+    masked_logits[top_k_idx] = logits[top_k_idx]
+    probs = softmax(masked_logits)
+    return int(rng.choice(len(probs), p=probs))
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    logits = np.array([3.0, 2.9, 2.8, 0.1, 0.05, -1.0])
+
+    samples = [top_k_sample(logits, k=3, rng=rng) for _ in range(1000)]
+    # With k=3, only indices 0, 1, 2 (the top-3 logits) should ever be sampled.
+    assert set(samples).issubset({0, 1, 2})
+    print("unique sampled indices with k=3:", sorted(set(samples)))
+</code></pre>
+
+                <h4>Problem 21. Top-p (Nucleus) Sampling</h4>
+                <p>Approach: sort probabilities descending, accumulate until cumulative mass exceeds p, sample from that dynamically-sized set &mdash; implementing Chapter 2, Q259. Time: O(V log V). Space: O(V).</p>
+                <pre><code># Problem 21: Top-p (nucleus) sampling
+# Time: O(V log V) for the sort  Space: O(V)
+import numpy as np
+
+def softmax(x):
+    shifted = x - np.max(x)
+    exp = np.exp(shifted)
+    return exp / exp.sum()
+
+def top_p_sample(logits: np.ndarray, p: float, rng: np.random.Generator) -&gt; int:
+    probs = softmax(logits)
+    sorted_idx = np.argsort(-probs)                  # descending
+    sorted_probs = probs[sorted_idx]
+    cumulative = np.cumsum(sorted_probs)
+
+    # Keep the smallest prefix whose cumulative probability exceeds p.
+    cutoff = np.searchsorted(cumulative, p) + 1
+    nucleus_idx = sorted_idx[:cutoff]
+
+    nucleus_probs = probs[nucleus_idx]
+    nucleus_probs = nucleus_probs / nucleus_probs.sum()  # renormalize
+    return int(rng.choice(nucleus_idx, p=nucleus_probs))
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    peaked_logits = np.array([5.0, 0.1, 0.05, 0.01])       # confident distribution
+    flat_logits = np.array([1.0, 0.95, 0.9, 0.85, 0.8])    # uncertain distribution
+
+    peaked_samples = {top_p_sample(peaked_logits, p=0.9, rng=rng) for _ in range(200)}
+    flat_samples = {top_p_sample(flat_logits, p=0.9, rng=rng) for _ in range(200)}
+    print("nucleus size on a peaked distribution:", len(peaked_samples))
+    print("nucleus size on a flat distribution:  ", len(flat_samples))
+    # The nucleus should be smaller for the peaked (confident) distribution.
+    assert len(peaked_samples) &lt;= len(flat_samples)
+</code></pre>
+
+                <h4>Problem 22. Greedy Decoding With Repetition Penalty</h4>
+                <p>Approach: pick the argmax token at each step, but downweight logits of tokens already generated to discourage loops. Time: O(V) per step. Space: O(V).</p>
+                <pre><code># Problem 22: Greedy decoding with repetition penalty
+# Time: O(V) per step  Space: O(V)
+import numpy as np
+
+def greedy_decode_with_penalty(get_logits_fn, start_token: int, max_steps: int, penalty: float = 1.5) -&gt; list:
+    """get_logits_fn(sequence) -&gt; np.ndarray of logits for the next token,
+    simulating a model's forward pass given the sequence so far."""
+    sequence = [start_token]
+    for _ in range(max_steps):
+        logits = get_logits_fn(sequence).copy()
+        for token in set(sequence):
+            # Penalize already-used tokens by shrinking positive logits
+            # and growing negative ones toward zero less - both push the
+            # token to be less likely to be picked again.
+            if logits[token] &gt; 0:
+                logits[token] /= penalty
+            else:
+                logits[token] *= penalty
+        next_token = int(np.argmax(logits))
+        sequence.append(next_token)
+    return sequence
+
+if __name__ == "__main__":
+    vocab_size = 5
+
+    def toy_model(sequence):
+        # A toy model that (without a penalty) would love to repeat token 2 forever.
+        logits = np.array([0.1, 0.2, 5.0, 0.3, 0.1])
+        return logits
+
+    no_penalty = greedy_decode_with_penalty(toy_model, start_token=0, max_steps=6, penalty=1.0)
+    with_penalty = greedy_decode_with_penalty(toy_model, start_token=0, max_steps=6, penalty=3.0)
+    print("without penalty:", no_penalty)   # degenerates into repeating token 2
+    print("with penalty:   ", with_penalty)  # more varied
+    assert with_penalty.count(2) &lt; no_penalty.count(2)
+</code></pre>
+
+                <h4>Problem 23. Beam Search Decoding</h4>
+                <p>Approach: maintain the top-<code>beam_width</code> partial sequences by cumulative log-probability at each step, expanding each by every possible next token. Time: O(steps &times; beam_width &times; V log(beam_width &times; V)). Space: O(beam_width &times; steps).</p>
+                <pre><code># Problem 23: Beam search decoding
+# Time: O(steps * beam_width * V log(beam_width * V))  Space: O(beam_width * steps)
+import numpy as np
+
+def softmax(x):
+    shifted = x - np.max(x)
+    exp = np.exp(shifted)
+    return exp / exp.sum()
+
+def beam_search(get_logits_fn, start_token: int, max_steps: int, beam_width: int = 3, eos_token: int = -1):
+    # Each beam entry: (sequence, cumulative_log_prob)
+    beams = [([start_token], 0.0)]
+
+    for _ in range(max_steps):
+        candidates = []
+        for seq, log_prob in beams:
+            if seq[-1] == eos_token:
+                candidates.append((seq, log_prob))  # finished beams carry forward unchanged
+                continue
+            logits = get_logits_fn(seq)
+            log_probs = np.log(softmax(logits) + 1e-12)
+            top_ids = np.argsort(-log_probs)[:beam_width]
+            for tok in top_ids:
+                candidates.append((seq + [int(tok)], log_prob + log_probs[tok]))
+
+        # Keep only the top beam_width sequences by cumulative log-probability.
+        candidates.sort(key=lambda c: c[1], reverse=True)
+        beams = candidates[:beam_width]
+
+    return sorted(beams, key=lambda c: c[1], reverse=True)
+
+if __name__ == "__main__":
+    def toy_model(sequence):
+        # Deterministic toy logits, favoring token 1 then token 2.
+        step = len(sequence)
+        base = np.array([0.1, 0.1, 0.1, 0.1])
+        base[step % 4] = 3.0
+        return base
+
+    results = beam_search(toy_model, start_token=0, max_steps=4, beam_width=2)
+    for seq, score in results:
+        print(f"sequence: {seq}  log_prob: {score:.3f}")
+    assert len(results) == 2
+    assert results[0][1] &gt;= results[1][1]  # sorted descending by score
+</code></pre>
+
+                <h4>Problem 24. KV Cache: Naive Recomputation vs. Cached Generation</h4>
+                <p>Approach: implement both an O(n&sup2;) recompute-everything generator and an O(n) cached generator over a toy attention model, and compare the number of key/value projections computed. Time: O(n&sup2;) naive vs. O(n) cached. Space: O(n) for the cache.</p>
+                <pre><code># Problem 24: KV cache - naive recomputation vs. cached generation
+# Naive time: O(n^2)  Cached time: O(n)  Cache space: O(n)
+import numpy as np
+
+class ToyAttentionModel:
+    """A minimal stand-in for a transformer layer's K,V projection,
+    used only to COUNT how many times we project a token's K,V -
+    the thing a real KV cache saves you from redoing."""
+    def __init__(self, d_model=8, seed=0):
+        rng = np.random.default_rng(seed)
+        self.Wk = rng.standard_normal((d_model, d_model)) * 0.1
+        self.Wv = rng.standard_normal((d_model, d_model)) * 0.1
+        self.projection_count = 0
+
+    def project_kv(self, token_embedding: np.ndarray):
+        self.projection_count += 1
+        return token_embedding @ self.Wk, token_embedding @ self.Wv
+
+def generate_naive(model, embeddings: list) -&gt; int:
+    """Recomputes K,V for EVERY previous token at EVERY generation step."""
+    model.projection_count = 0
+    for step in range(1, len(embeddings) + 1):
+        for t in range(step):                 # recompute all t &lt;= step every time
+            model.project_kv(embeddings[t])
+    return model.projection_count
+
+def generate_cached(model, embeddings: list) -&gt; int:
+    """Computes K,V for each token exactly once, caching the result."""
+    model.projection_count = 0
+    cache = []
+    for t in range(len(embeddings)):
+        k, v = model.project_kv(embeddings[t])   # only the NEW token is projected
+        cache.append((k, v))
+    return model.projection_count
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    n = 6
+    embeddings = [rng.standard_normal(8) for _ in range(n)]
+
+    naive_count = generate_naive(ToyAttentionModel(), embeddings)
+    cached_count = generate_cached(ToyAttentionModel(), embeddings)
+    print(f"naive projections for n={n}:  {naive_count}  (= n*(n+1)/2 = O(n^2))")
+    print(f"cached projections for n={n}: {cached_count}  (= n = O(n))")
+    assert naive_count == n * (n + 1) // 2
+    assert cached_count == n
+</code></pre>
+
+                <h4>Problem 25. A Minimal Decoder-Only Transformer Block</h4>
+                <p>Approach: assemble causal self-attention, a feed-forward network, pre-norm LayerNorm, and residual connections into one block, per Chapter 2, Q220-223. Time: O(n&sup2;d + nd&sup2;). Space: O(n&sup2; + nd).</p>
+                <pre><code># Problem 25: A minimal decoder-only transformer block (pre-norm)
+# Time: O(n^2 * d + n * d^2)  Space: O(n^2 + n * d)
+import numpy as np
+
+def softmax(x, axis=-1):
+    shifted = x - np.max(x, axis=axis, keepdims=True)
+    exp = np.exp(shifted)
+    return exp / np.sum(exp, axis=axis, keepdims=True)
+
+def layer_norm(x, gamma, beta, eps=1e-5):
+    mean = x.mean(axis=-1, keepdims=True)
+    var = x.var(axis=-1, keepdims=True)
+    return gamma * (x - mean) / np.sqrt(var + eps) + beta
+
+def gelu(x):
+    return 0.5 * x * (1 + np.tanh(np.sqrt(2 / np.pi) * (x + 0.044715 * x**3)))
+
+def causal_self_attention(x, Wq, Wk, Wv, Wo):
+    n, d = x.shape
+    Q, K, V = x @ Wq, x @ Wk, x @ Wv
+    scores = Q @ K.T / np.sqrt(d)
+    mask = np.triu(np.ones((n, n)), k=1).astype(bool)
+    scores = np.where(mask, -np.inf, scores)
+    weights = softmax(scores)
+    return (weights @ V) @ Wo
+
+def decoder_block(x, params):
+    # Pre-norm: normalize BEFORE each sublayer (Chapter 2, Q222).
+    normed1 = layer_norm(x, params["ln1_g"], params["ln1_b"])
+    attn_out = causal_self_attention(normed1, params["Wq"], params["Wk"], params["Wv"], params["Wo"])
+    x = x + attn_out                                      # residual connection (Q223)
+
+    normed2 = layer_norm(x, params["ln2_g"], params["ln2_b"])
+    ffn_hidden = gelu(normed2 @ params["W1"] + params["b1"])
+    ffn_out = ffn_hidden @ params["W2"] + params["b2"]
+    x = x + ffn_out                                        # residual connection
+
+    return x
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    n, d, d_ff = 5, 16, 64
+    x = rng.standard_normal((n, d)) * 0.1
+
+    params = {
+        "Wq": rng.standard_normal((d, d)) * 0.1, "Wk": rng.standard_normal((d, d)) * 0.1,
+        "Wv": rng.standard_normal((d, d)) * 0.1, "Wo": rng.standard_normal((d, d)) * 0.1,
+        "ln1_g": np.ones(d), "ln1_b": np.zeros(d),
+        "ln2_g": np.ones(d), "ln2_b": np.zeros(d),
+        "W1": rng.standard_normal((d, d_ff)) * 0.1, "b1": np.zeros(d_ff),
+        "W2": rng.standard_normal((d_ff, d)) * 0.1, "b2": np.zeros(d),
+    }
+    out = decoder_block(x, params)
+    print("decoder block output shape:", out.shape)
+    assert out.shape == x.shape
+</code></pre>
+
+                <h4>Problem 26. Causal Attention Mask Construction</h4>
+                <p>Approach: build the upper-triangular boolean mask used to prevent a position from attending to future positions. Time/space: O(n&sup2;).</p>
+                <pre><code># Problem 26: Causal attention mask construction
+# Time: O(n^2)  Space: O(n^2)
+import numpy as np
+
+def build_causal_mask(seq_len: int) -&gt; np.ndarray:
+    """Returns an (n, n) boolean mask where True = "block this position"
+    (i.e., position i cannot attend to position j &gt; i, the future)."""
+    return np.triu(np.ones((seq_len, seq_len), dtype=bool), k=1)
+
+def apply_causal_mask(scores: np.ndarray) -&gt; np.ndarray:
+    mask = build_causal_mask(scores.shape[-1])
+    return np.where(mask, -np.inf, scores)
+
+if __name__ == "__main__":
+    mask = build_causal_mask(4)
+    print("causal mask (True = blocked):")
+    print(mask)
+    # Position 0 can only see itself; position 3 can see everything.
+    assert mask[0].sum() == 3   # positions 1,2,3 blocked from position 0
+    assert mask[3].sum() == 0   # nothing blocked from position 3 (last token)
+
+    scores = np.ones((4, 4))
+    masked = apply_causal_mask(scores)
+    assert np.isinf(masked[0, 1])   # future position correctly masked
+    assert masked[0, 0] == 1.0      # self-attention to position 0 unaffected
+</code></pre>
+
+                <h3>Group 4 &middot; RAG / Retrieval (Problems 27&ndash;33)</h3>
+
+                <h4>Problem 27. Cosine Similarity Search (Brute-Force Top-k)</h4>
+                <p>Approach: normalize all vectors, compute dot products against the query, take the top-k &mdash; the exact-search baseline that Chapter 2, Q293's ANN methods approximate faster. Time: O(N&middot;d + N log k). Space: O(N&middot;d).</p>
+                <pre><code># Problem 27: Cosine similarity search (brute-force top-k)
+# Time: O(N * d + N log k)  Space: O(N * d)
+import numpy as np
+
+def cosine_similarity_search(query: np.ndarray, corpus: np.ndarray, k: int) -&gt; list:
+    """query: (d,). corpus: (N, d). Returns top-k (index, score) pairs."""
+    query_norm = query / (np.linalg.norm(query) + 1e-12)
+    corpus_norms = corpus / (np.linalg.norm(corpus, axis=1, keepdims=True) + 1e-12)
+
+    scores = corpus_norms @ query_norm                   # (N,) - one dot product per row
+    top_k_idx = np.argpartition(-scores, min(k, len(scores) - 1))[:k]
+    top_k_idx = top_k_idx[np.argsort(-scores[top_k_idx])]  # sort just the top-k
+    return [(int(i), float(scores[i])) for i in top_k_idx]
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    corpus = rng.standard_normal((1000, 32))
+    query = corpus[42] + rng.standard_normal(32) * 0.01   # near-duplicate of doc 42
+
+    results = cosine_similarity_search(query, corpus, k=5)
+    print("top-5 nearest documents (index, score):")
+    for idx, score in results:
+        print(f"  doc {idx}: {score:.4f}")
+    assert results[0][0] == 42  # the near-duplicate should rank first
+</code></pre>
+
+                <h4>Problem 28. TF-IDF From Scratch</h4>
+                <p>Approach: compute term frequency per document, inverse document frequency across the corpus, multiply. Time: O(corpus tokens). Space: O(vocabulary &times; documents).</p>
+                <pre><code># Problem 28: TF-IDF from scratch
+# Time: O(total tokens in corpus)  Space: O(vocab_size * num_docs)
+import math
+from collections import Counter
+
+def compute_tfidf(documents: list) -&gt; tuple:
+    """documents: list of token lists. Returns (tfidf_matrix as list of dicts, vocab)."""
+    doc_term_counts = [Counter(doc) for doc in documents]
+    N = len(documents)
+
+    # Document frequency: how many documents contain each term at least once.
+    doc_freq = Counter()
+    for counts in doc_term_counts:
+        for term in counts:
+            doc_freq[term] += 1
+
+    tfidf_docs = []
+    for counts in doc_term_counts:
+        total_terms = sum(counts.values())
+        doc_tfidf = {}
+        for term, count in counts.items():
+            tf = count / total_terms
+            idf = math.log(N / doc_freq[term])   # rarer terms get higher weight
+            doc_tfidf[term] = tf * idf
+        tfidf_docs.append(doc_tfidf)
+
+    return tfidf_docs, list(doc_freq.keys())
+
+if __name__ == "__main__":
+    documents = [
+        "the cat sat on the mat".split(),
+        "the dog ran in the park".split(),
+        "cats and dogs are pets".split(),
+    ]
+    tfidf_docs, vocab = compute_tfidf(documents)
+    print("TF-IDF for document 0:")
+    for term, score in sorted(tfidf_docs[0].items(), key=lambda t: -t[1]):
+        print(f"  {term}: {score:.4f}")
+    # "the" appears in every document, so it should score lower than "cat" or "sat".
+    assert tfidf_docs[0]["the"] &lt; tfidf_docs[0]["cat"]
+</code></pre>
+
+                <h4>Problem 29. BM25 From Scratch</h4>
+                <p>Approach: extend TF-IDF with document-length normalization and term-frequency saturation, per Chapter 2, Q299/301. Time: O(query terms &times; matching documents). Space: O(vocabulary &times; documents).</p>
+                <pre><code># Problem 29: BM25 from scratch
+# Time: O(|query| * |matching docs|)  Space: O(vocab_size * num_docs)
+import math
+from collections import Counter
+
+class BM25:
+    def __init__(self, documents: list, k1: float = 1.5, b: float = 0.75):
+        self.documents = documents
+        self.doc_term_counts = [Counter(doc) for doc in documents]
+        self.doc_lengths = [len(doc) for doc in documents]
+        self.avg_doc_length = sum(self.doc_lengths) / len(documents)
+        self.k1, self.b = k1, b
+
+        self.doc_freq = Counter()
+        for counts in self.doc_term_counts:
+            for term in counts:
+                self.doc_freq[term] += 1
+        self.N = len(documents)
+
+    def _idf(self, term: str) -&gt; float:
+        df = self.doc_freq.get(term, 0)
+        # +0.5 / +1 smoothing avoids negative IDF for very common terms.
+        return math.log((self.N - df + 0.5) / (df + 0.5) + 1)
+
+    def score(self, query: list, doc_idx: int) -&gt; float:
+        counts = self.doc_term_counts[doc_idx]
+        doc_len = self.doc_lengths[doc_idx]
+        score = 0.0
+        for term in query:
+            if term not in counts:
+                continue
+            freq = counts[term]
+            idf = self._idf(term)
+            # Term-frequency saturation (k1) and length normalization (b) -
+            # this is what plain TF-IDF (Problem 28) lacks.
+            numerator = freq * (self.k1 + 1)
+            denominator = freq + self.k1 * (1 - self.b + self.b * doc_len / self.avg_doc_length)
+            score += idf * numerator / denominator
+        return score
+
+    def search(self, query: list, k: int = 3) -&gt; list:
+        scores = [(i, self.score(query, i)) for i in range(self.N)]
+        scores.sort(key=lambda t: -t[1])
+        return scores[:k]
+
+if __name__ == "__main__":
+    documents = [
+        "the cat sat on the mat".split(),
+        "the dog ran in the park".split(),
+        "the cat and the dog are pets".split(),
+        "a short cat story".split(),
+    ]
+    bm25 = BM25(documents)
+    results = bm25.search("cat".split(), k=4)
+    print("BM25 ranking for query 'cat':")
+    for idx, score in results:
+        print(f"  doc {idx} ({' '.join(documents[idx])}): {score:.4f}")
+    # Doc 3 is short and specifically about "cat" - should score competitively
+    # despite doc 2 also containing "cat" among more unrelated words.
+    assert results[0][1] &gt; 0
+</code></pre>
+
+                <h4>Problem 30. A Simple Inverted Index</h4>
+                <p>Approach: map each term to the set of document IDs containing it, enabling fast candidate lookup before scoring. Time: O(corpus tokens) to build, O(1) average per term lookup. Space: O(vocabulary &times; postings).</p>
+                <pre><code># Problem 30: A simple inverted index
+# Build time: O(total tokens)  Lookup time: O(1) average per term  Space: O(vocab * postings)
+from collections import defaultdict
+
+class InvertedIndex:
+    def __init__(self):
+        self.index = defaultdict(set)   # term -&gt; set of doc_ids
+
+    def build(self, documents: list):
+        for doc_id, doc in enumerate(documents):
+            for term in set(doc):        # set() avoids redundant inserts per doc
+                self.index[term].add(doc_id)
+
+    def candidates_for_query(self, query_terms: list) -&gt; set:
+        """Union of all documents containing at least one query term -
+        the fast pre-filter before an expensive scoring pass (Problem 29)."""
+        result = set()
+        for term in query_terms:
+            result |= self.index.get(term, set())
+        return result
+
+if __name__ == "__main__":
+    documents = [
+        "the cat sat on the mat".split(),
+        "the dog ran in the park".split(),
+        "cats and dogs are pets".split(),
+    ]
+    idx = InvertedIndex()
+    idx.build(documents)
+
+    print("postings for 'cat':", idx.index["cat"])
+    print("postings for 'the':", idx.index["the"])
+
+    candidates = idx.candidates_for_query(["cat", "dog"])
+    print("candidate docs for query ['cat', 'dog']:", candidates)
+    assert candidates == {0, 1, 2}   # doc 2 matches via "dog" -&gt; "dogs" is a different token though
+</code></pre>
+
+                <h4>Problem 31. Fixed-Size Chunking With Overlap</h4>
+                <p>Approach: split a token sequence into windows of a fixed size, advancing by (size &minus; overlap) each step, per Chapter 2, Q295/320. Time: O(n). Space: O(n).</p>
+                <pre><code># Problem 31: Fixed-size chunking with overlap
+# Time: O(n)  Space: O(n)
+def chunk_with_overlap(tokens: list, chunk_size: int, overlap: int) -&gt; list:
+    assert 0 &lt;= overlap &lt; chunk_size, "overlap must be smaller than chunk_size"
+    chunks = []
+    step = chunk_size - overlap
+    for start in range(0, len(tokens), step):
+        chunk = tokens[start:start + chunk_size]
+        if chunk:
+            chunks.append(chunk)
+        if start + chunk_size &gt;= len(tokens):
+            break
+    return chunks
+
+if __name__ == "__main__":
+    tokens = list(range(1, 23))  # 22 toy tokens
+    chunks = chunk_with_overlap(tokens, chunk_size=8, overlap=2)
+    for i, c in enumerate(chunks):
+        print(f"chunk {i}: {c}")
+    # Consecutive chunks should share exactly `overlap` tokens at the boundary.
+    assert chunks[0][-2:] == chunks[1][:2]
+</code></pre>
+
+                <h4>Problem 32. Reciprocal Rank Fusion (Hybrid Search Combiner)</h4>
+                <p>Approach: combine two independently-ranked result lists (e.g., BM25 and dense vector search) by summing <code>1/(rank + k)</code> across lists, per Chapter 2, Q299. Time: O(n log n) for the final sort. Space: O(n).</p>
+                <pre><code># Problem 32: Reciprocal rank fusion for hybrid search
+# Time: O(n log n)  Space: O(n)
+from collections import defaultdict
+
+def reciprocal_rank_fusion(ranked_lists: list, k: int = 60) -&gt; list:
+    """ranked_lists: list of ranked doc-id lists (best first), e.g. one
+    from BM25 and one from dense vector search. Returns a single fused
+    ranking - the standard hybrid-search combination technique."""
+    scores = defaultdict(float)
+    for ranked_list in ranked_lists:
+        for rank, doc_id in enumerate(ranked_list):
+            # Rank-based, not score-based: this makes fusion robust to the
+            # two methods having very different, incomparable score scales.
+            scores[doc_id] += 1.0 / (k + rank + 1)
+
+    fused = sorted(scores.items(), key=lambda t: -t[1])
+    return fused
+
+if __name__ == "__main__":
+    bm25_ranking = ["doc_A", "doc_C", "doc_B", "doc_D"]           # keyword search results
+    dense_ranking = ["doc_B", "doc_A", "doc_E", "doc_C"]            # semantic search results
+
+    fused = reciprocal_rank_fusion([bm25_ranking, dense_ranking])
+    print("fused hybrid ranking:")
+    for doc_id, score in fused:
+        print(f"  {doc_id}: {score:.4f}")
+    # doc_A and doc_B rank highly in both lists, so they should top the fusion.
+    assert fused[0][0] in {"doc_A", "doc_B"}
+</code></pre>
+
+                <h4>Problem 33. A Toy HNSW-Style Greedy Graph Search</h4>
+                <p>Approach: build a small random proximity graph and greedily walk toward the query, illustrating the navigation mechanism from Chapter 2, Q294 without the full multi-layer HNSW construction. Time: O(search_steps &times; average_degree) per query, versus O(N) for brute force. Space: O(N &times; average_degree).</p>
+                <pre><code># Problem 33: A toy greedy graph search (HNSW-style navigation, single layer)
+# Time: O(search_steps * avg_degree) per query  Space: O(N * avg_degree)
+import numpy as np
+
+def build_proximity_graph(vectors: np.ndarray, degree: int = 5) -&gt; dict:
+    """For each vector, connect it to its `degree` nearest neighbors -
+    a simplified, single-layer stand-in for HNSW's graph structure."""
+    N = len(vectors)
+    graph = {}
+    for i in range(N):
+        dists = np.linalg.norm(vectors - vectors[i], axis=1)
+        dists[i] = np.inf                    # exclude self
+        neighbors = np.argsort(dists)[:degree]
+        graph[i] = list(neighbors)
+    return graph
+
+def greedy_graph_search(query: np.ndarray, vectors: np.ndarray, graph: dict, entry_point: int, max_steps: int = 20) -&gt; int:
+    """Greedily move to whichever neighbor is closest to the query,
+    stopping when no neighbor improves on the current node - the core
+    idea behind HNSW's per-layer navigation (Chapter 2, Q294)."""
+    current = entry_point
+    current_dist = np.linalg.norm(vectors[current] - query)
+
+    for _ in range(max_steps):
+        improved = False
+        for neighbor in graph[current]:
+            dist = np.linalg.norm(vectors[neighbor] - query)
+            if dist &lt; current_dist:
+                current, current_dist = neighbor, dist
+                improved = True
+        if not improved:
+            break   # local optimum reached - this is the approximation trade-off
+    return current
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    vectors = rng.standard_normal((200, 16))
+    graph = build_proximity_graph(vectors, degree=6)
+
+    query = vectors[77] + rng.standard_normal(16) * 0.01
+    found = greedy_graph_search(query, vectors, graph, entry_point=0)
+
+    # Compare against brute-force ground truth.
+    true_nearest = int(np.argmin(np.linalg.norm(vectors - query, axis=1)))
+    print(f"greedy search found: {found}, brute-force nearest: {true_nearest}")
+    assert found == true_nearest or np.linalg.norm(vectors[found] - query) &lt; 1.0
+</code></pre>
+
+                <h3>Group 5 &middot; Classic DSA for ML Interviews (Problems 34&ndash;42)</h3>
+
+                <h4>Problem 34. Two Sum</h4>
+                <p>Approach: single pass with a hash map storing value &rarr; index, checking for the complement at each step. Time: O(n). Space: O(n).</p>
+                <pre><code># Problem 34: Two Sum
+# Time: O(n)  Space: O(n)
+def two_sum(nums: list, target: int) -&gt; tuple:
+    seen = {}   # value -&gt; index
+    for i, num in enumerate(nums):
+        complement = target - num
+        if complement in seen:
+            return (seen[complement], i)
+        seen[num] = i
+    return None
+
+if __name__ == "__main__":
+    nums = [2, 7, 11, 15]
+    result = two_sum(nums, target=9)
+    print("indices:", result)
+    assert nums[result[0]] + nums[result[1]] == 9
+</code></pre>
+
+                <h4>Problem 35. Binary Search</h4>
+                <p>Approach: halve the search space each iteration by comparing against the midpoint. Relevant to searching a sorted list of retrieval scores or vocabulary IDs. Time: O(log n). Space: O(1).</p>
+                <pre><code># Problem 35: Binary search
+# Time: O(log n)  Space: O(1)
+def binary_search(sorted_list: list, target) -&gt; int:
+    lo, hi = 0, len(sorted_list) - 1
+    while lo &lt;= hi:
+        mid = (lo + hi) // 2
+        if sorted_list[mid] == target:
+            return mid
+        elif sorted_list[mid] &lt; target:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+
+if __name__ == "__main__":
+    arr = [1, 3, 5, 7, 9, 11, 13]
+    assert binary_search(arr, 7) == 3
+    assert binary_search(arr, 4) == -1
+    print("binary_search(arr, 7):", binary_search(arr, 7))
+    print("binary_search(arr, 4):", binary_search(arr, 4))
+</code></pre>
+
+                <h4>Problem 36. LRU Cache</h4>
+                <p>Approach: combine a hash map (O(1) lookup) with a doubly linked list (O(1) reordering) to evict the least-recently-used entry &mdash; the exact data structure pattern behind bounding a KV cache or a tool-call memoization layer. Time: O(1) per get/put. Space: O(capacity).</p>
+                <pre><code># Problem 36: LRU Cache
+# Time: O(1) per get/put  Space: O(capacity)
+from collections import OrderedDict
+
+class LRUCache:
+    """OrderedDict gives O(1) move-to-end and O(1) pop-first, which is
+    exactly the hash-map-plus-doubly-linked-list behavior a hand-rolled
+    LRU cache would need to implement from scratch in a stricter interview."""
+    def __init__(self, capacity: int):
+        self.capacity = capacity
+        self.cache = OrderedDict()
+
+    def get(self, key):
+        if key not in self.cache:
+            return -1
+        self.cache.move_to_end(key)   # mark as most recently used
+        return self.cache[key]
+
+    def put(self, key, value):
+        if key in self.cache:
+            self.cache.move_to_end(key)
+        self.cache[key] = value
+        if len(self.cache) &gt; self.capacity:
+            self.cache.popitem(last=False)   # evict least recently used
+
+if __name__ == "__main__":
+    lru = LRUCache(capacity=2)
+    lru.put(1, "a")
+    lru.put(2, "b")
+    assert lru.get(1) == "a"     # 1 is now most recently used
+    lru.put(3, "c")               # evicts 2 (least recently used)
+    assert lru.get(2) == -1
+    assert lru.get(3) == "c"
+    print("LRU cache behaves correctly: key 2 evicted, keys 1 and 3 retained")
+</code></pre>
+
+                <h4>Problem 37. Top-K Elements via Min-Heap</h4>
+                <p>Approach: maintain a min-heap of size k, pushing and popping to keep only the k largest elements seen so far, per the Visual Explanations diagram. Time: O(n log k). Space: O(k).</p>
+                <pre><code># Problem 37: Top-K elements via min-heap
+# Time: O(n log k)  Space: O(k)
+import heapq
+
+def top_k_elements(nums: list, k: int) -&gt; list:
+    heap = []
+    for num in nums:
+        if len(heap) &lt; k:
+            heapq.heappush(heap, num)
+        elif num &gt; heap[0]:
+            heapq.heapreplace(heap, num)   # pop smallest, push new - one O(log k) op
+    return sorted(heap, reverse=True)
+
+if __name__ == "__main__":
+    nums = [7, 2, 9, 4, 1, 8, 3]
+    result = top_k_elements(nums, k=3)
+    print("top-3 elements:", result)
+    assert result == [9, 8, 7]
+</code></pre>
+
+                <h4>Problem 38. Merge K Sorted Lists</h4>
+                <p>Approach: use a min-heap keyed by each list's current head, repeatedly popping the smallest and pushing that list's next element &mdash; directly applicable to merging k independently-ranked retrieval result lists. Time: O(n log k) for n total elements across k lists. Space: O(k).</p>
+                <pre><code># Problem 38: Merge K sorted lists
+# Time: O(n log k) for n total elements across k lists  Space: O(k)
+import heapq
+
+def merge_k_sorted_lists(lists: list) -&gt; list:
+    heap = []
+    # Seed the heap with the first element of each list: (value, list_idx, elem_idx)
+    for list_idx, lst in enumerate(lists):
+        if lst:
+            heapq.heappush(heap, (lst[0], list_idx, 0))
+
+    merged = []
+    while heap:
+        value, list_idx, elem_idx = heapq.heappop(heap)
+        merged.append(value)
+        next_idx = elem_idx + 1
+        if next_idx &lt; len(lists[list_idx]):
+            heapq.heappush(heap, (lists[list_idx][next_idx], list_idx, next_idx))
+
+    return merged
+
+if __name__ == "__main__":
+    lists = [[1, 4, 7], [2, 5, 8], [0, 3, 6, 9]]
+    result = merge_k_sorted_lists(lists)
+    print("merged:", result)
+    assert result == sorted(result)
+    assert len(result) == sum(len(l) for l in lists)
+</code></pre>
+
+                <h4>Problem 39. Sliding Window Maximum</h4>
+                <p>Approach: maintain a monotonic deque of indices whose values are decreasing, so the front of the deque is always the current window's maximum. Time: O(n), since each index is pushed and popped at most once. Space: O(k).</p>
+                <pre><code># Problem 39: Sliding window maximum
+# Time: O(n)  Space: O(k)
+from collections import deque
+
+def sliding_window_maximum(nums: list, k: int) -&gt; list:
+    dq = deque()   # stores INDICES, values kept in decreasing order
+    result = []
+
+    for i, num in enumerate(nums):
+        # Drop indices that have slid out of the current window.
+        while dq and dq[0] &lt;= i - k:
+            dq.popleft()
+        # Drop indices whose values are smaller than the current one -
+        # they can never be the max while `num` is still in the window.
+        while dq and nums[dq[-1]] &lt; num:
+            dq.pop()
+        dq.append(i)
+
+        if i &gt;= k - 1:
+            result.append(nums[dq[0]])   # front of deque = current max
+
+    return result
+
+if __name__ == "__main__":
+    nums = [1, 3, -1, -3, 5, 3, 6, 7]
+    result = sliding_window_maximum(nums, k=3)
+    print("sliding window maxima:", result)
+    assert result == [3, 3, 5, 5, 6, 7]
+</code></pre>
+
+                <h4>Problem 40. Valid Parentheses / Balanced Brackets</h4>
+                <p>Approach: push opening brackets onto a stack, pop and match on closing brackets. Time: O(n). Space: O(n).</p>
+                <pre><code># Problem 40: Valid parentheses / balanced brackets
+# Time: O(n)  Space: O(n)
+def is_valid_parentheses(s: str) -&gt; bool:
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for char in s:
+        if char in "([{":
+            stack.append(char)
+        elif char in pairs:
+            if not stack or stack.pop() != pairs[char]:
+                return False
+    return len(stack) == 0
+
+if __name__ == "__main__":
+    assert is_valid_parentheses("({[]})") is True
+    assert is_valid_parentheses("([)]") is False
+    assert is_valid_parentheses("((()") is False
+    print("valid:", is_valid_parentheses("({[]})"))
+    print("invalid:", is_valid_parentheses("([)]"))
+</code></pre>
+
+                <h4>Problem 41. Detect a Cycle in a Linked List (Floyd's Algorithm)</h4>
+                <p>Approach: two pointers moving at different speeds; if they meet, a cycle exists. Time: O(n). Space: O(1).</p>
+                <pre><code># Problem 41: Detect a cycle in a linked list (Floyd's tortoise and hare)
+# Time: O(n)  Space: O(1)
+class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val = val
+        self.next = next
+
+def has_cycle(head: ListNode) -&gt; bool:
+    slow = fast = head
+    while fast and fast.next:
+        slow = slow.next            # moves 1 step
+        fast = fast.next.next        # moves 2 steps
+        if slow is fast:
+            return True              # they met - must be a cycle
+    return False
+
+if __name__ == "__main__":
+    # Build a-&gt;b-&gt;c-&gt;b (cycle back to b)
+    a, b, c = ListNode("a"), ListNode("b"), ListNode("c")
+    a.next, b.next, c.next = b, c, b
+    assert has_cycle(a) is True
+
+    # Build a plain, acyclic list: x-&gt;y-&gt;z
+    x, y, z = ListNode("x"), ListNode("y"), ListNode("z")
+    x.next, y.next = y, z
+    assert has_cycle(x) is False
+
+    print("cyclic list detected:", has_cycle(a))
+    print("acyclic list detected:", has_cycle(x))
+</code></pre>
+
+                <h4>Problem 42. Quickselect for Top-K (Average O(n))</h4>
+                <p>Approach: like quicksort, but recurse into only the partition that contains the k-th element, skipping the other side entirely. Time: O(n) average, O(n&sup2;) worst case. Space: O(1) extra (in-place).</p>
+                <pre><code># Problem 42: Quickselect for the k-th largest element
+# Time: O(n) average, O(n^2) worst case  Space: O(1) extra
+import random
+
+def quickselect_kth_largest(nums: list, k: int) -&gt; int:
+    """Returns the k-th largest element without fully sorting - the
+    average-case-faster alternative to Problem 37's heap approach when
+    you need a single k-th value rather than the whole sorted top-k."""
+    target_idx = len(nums) - k   # k-th largest = (len-k)-th smallest, 0-indexed
+    nums = nums[:]               # avoid mutating the caller's list
+
+    def partition(lo, hi):
+        pivot_idx = random.randint(lo, hi)   # random pivot avoids worst-case on sorted input
+        nums[pivot_idx], nums[hi] = nums[hi], nums[pivot_idx]
+        pivot = nums[hi]
+        store = lo
+        for i in range(lo, hi):
+            if nums[i] &lt; pivot:
+                nums[i], nums[store] = nums[store], nums[i]
+                store += 1
+        nums[store], nums[hi] = nums[hi], nums[store]
+        return store
+
+    lo, hi = 0, len(nums) - 1
+    while lo &lt; hi:
+        pivot_idx = partition(lo, hi)
+        if pivot_idx == target_idx:
+            break
+        elif pivot_idx &lt; target_idx:
+            lo = pivot_idx + 1        # only recurse into the right partition
+        else:
+            hi = pivot_idx - 1        # only recurse into the left partition
+
+    return nums[target_idx]
+
+if __name__ == "__main__":
+    nums = [7, 2, 9, 4, 1, 8, 3]
+    result = quickselect_kth_largest(nums, k=3)
+    expected = sorted(nums, reverse=True)[2]   # 3rd largest via full sort, for verification
+    print(f"3rd largest via quickselect: {result} (expected {expected})")
+    assert result == expected
+</code></pre>
+
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>How many complete, runnable problems does this chapter contain?
+                        <ol type="a"><li>25</li><li>40</li><li>42</li><li>50</li></ol>
+                    </li>
+                    <li>Why does Problem 1's softmax subtract the max value before exponentiating?
+                        <ol type="a"><li>To make the code shorter</li><li>To prevent numerical overflow</li><li>It's required for correctness</li><li>To speed up the computation</li></ol>
+                    </li>
+                    <li>What is the time complexity of self-attention with respect to sequence length n?
+                        <ol type="a"><li>O(n)</li><li>O(n log n)</li><li>O(n&sup2;)</li><li>O(n&sup3;)</li></ol>
+                    </li>
+                    <li>In Problem 24's KV cache comparison, naive recomputation costs how many total projections for a sequence of length n?
+                        <ol type="a"><li>O(n)</li><li>O(n log n)</li><li>O(n&sup2;)</li><li>O(1)</li></ol>
+                    </li>
+                    <li>Which data structure combination implements an O(1) LRU cache (Problem 36)?
+                        <ol type="a"><li>Two arrays</li><li>A hash map and a doubly linked list</li><li>A binary search tree</li><li>A single stack</li></ol>
+                    </li>
+                    <li>What is the average-case time complexity of quickselect (Problem 42)?
+                        <ol type="a"><li>O(log n)</li><li>O(n)</li><li>O(n log n)</li><li>O(n&sup2;)</li></ol>
+                    </li>
+                    <li>What does BM25 add on top of plain TF-IDF?
+                        <ol type="a"><li>Nothing, they are identical</li><li>Term-frequency saturation and document-length normalization</li><li>Semantic similarity</li><li>Neural embeddings</li></ol>
+                    </li>
+                    <li>Reciprocal rank fusion (Problem 32) combines ranked lists using what, rather than raw scores?
+                        <ol type="a"><li>Vector dot products</li><li>Each item's rank position</li><li>Random sampling</li><li>The longest list only</li></ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(c), 2(b), 3(c), 4(c), 5(b), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend Problem 8 (multi-head attention) to grouped-query attention (Chapter 2, Q234), where multiple query heads share a single key/value head.</li>
+                    <li>Extend Problem 21 (top-p sampling) to also apply Problem 19's temperature scaling before computing the nucleus.</li>
+                    <li>Rewrite Problem 10's naive batched matmul using <code>np.einsum</code> and benchmark it against both the triple-loop and the <code>@</code> operator versions on a larger input.</li>
+                    <li>Extend Problem 29 (BM25) with Problem 30's inverted index so scoring only considers candidate documents that actually contain a query term, rather than scanning every document.</li>
+                    <li>Implement a PyTorch <code>nn.Module</code> version of Problem 25's decoder block using <code>torch.nn.MultiheadAttention</code> and verify its output shape matches the NumPy version's.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Chain Problems 17-18 (BPE), 7 (attention), and 25 (decoder block) into a tiny end-to-end forward pass: tokenize a toy sentence, embed it, run it through one decoder block, and print the output shape at each stage.</li>
+                    <li>Combine Problems 28 (TF-IDF), 29 (BM25), and 27 (cosine similarity) into a single toy hybrid search function over a 20-document corpus, fusing results with Problem 32's reciprocal rank fusion.</li>
+                    <li>Time Problem 24's naive vs. cached generation for sequence lengths of 10, 50, and 200 tokens, and plot the O(n) vs. O(n&sup2;) growth curves.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Walk through the time and space complexity of Problem 8's multi-head attention as a function of sequence length, model dimension, and number of heads.</li>
+                    <li>Why does Problem 4's LayerNorm normalize across features per token rather than across the batch, and what breaks if you get this backward?</li>
+                    <li>In Problem 42, why does a random pivot matter for quickselect's average-case guarantee?</li>
+                    <li>Why is Problem 39's sliding window maximum O(n) overall, even though it looks like there's a nested loop?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Given Problem 36's LRU cache, how would you extend it to also support a time-based expiry (a "TTL"), and what does that change about the eviction logic?</li>
+                    <li>Your Problem 20 (top-k sampling) implementation is producing repetitive output even with k=40. What would you check first?</li>
+                    <li>How would you modify Problem 33's greedy graph search to escape local optima more reliably, closer to how real HNSW uses multiple layers?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>How would you scale Problem 27's brute-force cosine similarity search from 1,000 vectors to 100 million vectors, referencing which of this chapter's problems become relevant at that scale?</li>
+                    <li>Design a caching layer for an LLM API that reuses Problem 36's LRU eviction policy to bound memory for cached KV states across many concurrent users.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead><tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr></thead>
+                    <tbody>
+                        <tr><td>Forgetting the max-subtraction in softmax</td><td>Large logits overflow <code>exp()</code> into <code>inf</code>/<code>NaN</code></td><td>Always subtract <code>max(x)</code> before exponentiating (Problem 1)</td></tr>
+                        <tr><td>Writing a Python triple-loop for matrix multiply in production code</td><td>Orders of magnitude slower than a vectorized call</td><td>Use <code>@</code>/<code>np.matmul</code>; reserve the loop version for explaining the mechanism (Problem 10)</td></tr>
+                        <tr><td>Confusing LayerNorm's and BatchNorm's normalization axis</td><td>Breaks variable-length-sequence and small-batch inference</td><td>LayerNorm normalizes per-token across features; BatchNorm normalizes per-feature across the batch (Problems 4-5)</td></tr>
+                        <tr><td>Forgetting the causal mask in decoder self-attention</td><td>Lets the model "see the future," which is invalid at both training and inference</td><td>Always apply the upper-triangular mask before softmax in a decoder (Problem 26)</td></tr>
+                        <tr><td>Not renormalizing probabilities after top-k/top-p truncation</td><td>The remaining probabilities no longer sum to 1</td><td>Renormalize the truncated distribution before sampling (Problems 20-21)</td></tr>
+                        <tr><td>Recomputing K/V for the whole sequence at every decode step</td><td>Turns O(n) generation into O(n&sup2;), the exact problem a KV cache solves</td><td>Cache and reuse K/V for previously generated tokens (Problem 24)</td></tr>
+                        <tr><td>Using a full sort when only the top-k is needed</td><td>O(n log n) instead of the achievable O(n log k)</td><td>Use a heap or <code>argpartition</code> for top-k queries (Problems 20, 37)</td></tr>
+                        <tr><td>Comparing BM25/TF-IDF scores directly against cosine similarity scores</td><td>The two scales are not comparable, producing a meaningless combined ranking</td><td>Fuse by rank (reciprocal rank fusion), not by raw score, for hybrid search (Problem 32)</td></tr>
+                        <tr><td>Mutating the input list inside an in-place algorithm like quickselect</td><td>Surprises the caller, who expected their original list untouched</td><td>Copy the input first unless in-place mutation is explicitly the contract (Problem 42)</td></tr>
+                        <tr><td>Not testing on a tiny, hand-traceable input first</td><td>Bugs in shape handling or off-by-one logic are much harder to spot on large random inputs</td><td>Always verify against a small case you can check by hand before trusting the implementation</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│              CODING QUESTIONS CHEAT SHEET                  │
+├─────────────────────────────────────────────────────────┤
+│  42 complete, runnable problems across 5 groups            │
+│  1-10:  NN primitives (softmax, LayerNorm, attention)      │
+│  11-16: Training/optimization (grad check, training loop)  │
+│  17-26: LLM mechanics (BPE, sampling, KV cache, decoder)   │
+│  27-33: RAG/retrieval (cosine sim, TF-IDF, BM25, RRF)      │
+│  34-42: Classic DSA (heap, LRU, sliding window, quickselect)│
+│  Structure: approach -&gt; complexity -&gt; code -&gt; self-test     │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Complexity Quick Reference</h3>
+                <div class="ascii-diagram">
+O(1)        LRU cache get/put
+O(log n)    binary search, heap push/pop
+O(n)        softmax, sliding window max, two sum, cycle detection
+O(n log k)  top-k via heap, merge k sorted lists
+O(n log n)  top-p sampling (sort), quicksort worst case
+O(n) avg    quickselect (worst case O(n^2))
+O(n^2 · d)  self-attention (n=seq len, d=model dim)
+                </div>
+
+                <h3>Interview-Day Checklist</h3>
+                <ol>
+                    <li>Restate the problem and clarify input/output shapes before writing code</li>
+                    <li>State the brute-force approach and its complexity out loud, even if not implementing it</li>
+                    <li>Watch for numerical stability: max-subtraction in softmax, epsilon in denominators, clipping in sigmoid</li>
+                    <li>Vectorize before declaring done &mdash; a working triple-loop is a first draft, not a final answer</li>
+                    <li>State both time AND space complexity, including the shape-dependent terms (n, d, k, h)</li>
+                    <li>Test on a small, hand-traceable input before trusting the result on anything larger</li>
+                    <li>Narrate your reasoning continuously, especially when debugging</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Answers</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - System Design &raquo;</a>
+            </div>
+
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 5: Modern GPT - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Modern GPT</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Modern GPT</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>Chapters 1-4 traced a clean lineage: one model, one name, one paper, each roughly an order of magnitude bigger than the last. From 2024 onward, the GPT family fans out into a <strong>portfolio of specialized variants</strong> rather than a single flagship succeeding the last. This chapter describes the engineering trends that define this "modern GPT" era, while being explicit that OpenAI has not published architecture-level technical reports for most of these models with the detail GPT-1-3 had — the same disclosure gap described in Chapter 4 continues and, if anything, widens.</p>
+
+                <h3>Three Trends That Define the Modern Era</h3>
+                <ul>
+                    <li><strong>Native multimodality:</strong> starting with GPT-4o ("omni," May 2024), the trend moves from bolting an image encoder onto a text model (Chapter 4) toward models trained from the start on interleaved text, image, and audio, with audio and image output as well as input — collapsing what used to be several separate pipelines (speech-to-text, LLM, text-to-speech) into one model.</li>
+                    <li><strong>Inference-time reasoning:</strong> starting with the o1 model (announced September 2024), OpenAI introduced a distinct line of "reasoning models" trained to produce an extended internal chain of thought before answering, using reinforcement learning on verifiable tasks (math, code) so that spending more compute <em>at inference time</em> — not just at training time — reliably improves answer quality. This is a genuinely new axis of scaling, distinct from the parameter/data/training-compute scaling of Chapters 1-3.</li>
+                    <li><strong>Portfolio sizing and unification:</strong> rather than one flagship, each generation ships as a family (e.g. full, mini, nano variants trading capability for cost and latency), and by GPT-5 (August 2025) OpenAI moved to a single named system that internally routes a given request to a faster or a deeper-reasoning internal model depending on the query, rather than requiring the developer or user to pick a specific model name for that tradeoff.</li>
+                </ul>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Everything through GPT-3 (and implicitly GPT-4) scaled capability by making <strong>training</strong> bigger: more parameters, more data, more training compute. The reasoning-model line adds a second, independent lever: making <strong>inference</strong> bigger — letting the model "think longer" for a harder problem, at the cost of higher per-answer latency and compute. Both levers are still just consequences of the same core decoder-only, autoregressive Transformer described in Part 7 and Chapters 1-4; nothing here replaces that foundation.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Two Different Ways to Spend Compute</h3>
+                <p>Imagine two ways to get a better answer from a person: hire someone smarter (more training, GPT-1 to GPT-4's story), or give the same person more time to think before answering (more inference-time compute, the o1/o3 story). Both help, and they are not mutually exclusive — a smarter person who also gets more time to think does best of all. Reasoning models exploit this second lever directly: instead of emitting the first plausible next tokens immediately, the model is trained (via reinforcement learning with a verifiable reward, such as "does this code pass its tests" or "is this the correct numeric answer") to generate a long internal deliberation — trying approaches, checking its own work, backtracking — before committing to a final answer.</p>
+
+                <h3>Why Routing Instead of One Model</h3>
+                <p>Not every request needs deep reasoning: "what's the capital of France" does not benefit from an extended chain of thought, and paying the extra latency and compute for it would be wasteful. A hard multi-step math or coding problem, on the other hand, benefits enormously. Rather than making every user choose between a fast model and a slow-but-deeper one, the GPT-5-era system design routes each request internally to the appropriate depth of computation, trying to give the fast answer when a fast answer suffices and the deep answer when the query needs it. This mirrors a general engineering principle familiar from Chapter 7 (Inference Pipeline): match the compute spent to the actual difficulty of the request, rather than treating every request identically.</p>
+
+                <div class="ascii-diagram">
+Training-time scaling (Ch 1-3):        Inference-time scaling (2024+):
+
+  more params ┐                          same trained model
+  more data   ├─► one forward pass       generates a LONGER
+  more compute┘   per token, fixed cost   internal chain of thought
+                                           before answering ─►
+                                           higher quality on hard
+                                           problems, higher latency
+                                           and cost per answer
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Date</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>November 2023</td><td>GPT-4 Turbo: 128K context, more recent knowledge cutoff, lower price than original GPT-4 (Chapter 4)</td></tr>
+                        <tr><td>May 2024</td><td>GPT-4o ("omni") launches: natively multimodal across text, audio, and vision, with real-time voice interaction and lower latency than routing through separate speech models</td></tr>
+                        <tr><td>July 2024</td><td>GPT-4o mini launches: a smaller, cheaper, faster distilled sibling of GPT-4o, aimed at high-volume, cost-sensitive use cases</td></tr>
+                        <tr><td>September 2024</td><td>o1-preview and o1-mini launch: the first broadly available "reasoning" models, trained to produce extended chain-of-thought reasoning before answering, showing large gains on math and coding benchmarks</td></tr>
+                        <tr><td>December 2024 - early 2025</td><td>o3 and o3-mini announced and rolled out, extending the reasoning-model line with adjustable "reasoning effort" settings</td></tr>
+                        <tr><td>February 2025</td><td>GPT-4.5 released as a research preview: a large, non-reasoning model emphasizing world knowledge and more natural conversation, later noted by OpenAI as expensive to serve relative to its measured gains</td></tr>
+                        <tr><td>April 2025</td><td>GPT-4.1 family launches (GPT-4.1, mini, nano) as API-focused models with a 1-million-token context window and improved coding performance; o4-mini reasoning model also released</td></tr>
+                        <tr><td>August 2025</td><td>GPT-5 launches as a unified system that internally routes between faster and deeper-reasoning components, shipped alongside GPT-5 mini and GPT-5 nano variants</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box warning">
+                    <h4>Knowledge Boundary</h4>
+                    <p>This handbook's authors have reliable knowledge through early 2026. Given today's date, further GPT-family releases or naming changes may exist beyond what is described here. Treat this table as accurate for the period it covers, and verify current model names and capabilities against OpenAI's own documentation before relying on specifics in production work.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Native Multimodality vs Bolted-On Multimodality</h3>
+                <p>Chapter 4 described GPT-4's original vision capability as an encoder that turns images into embeddings interleaved with text embeddings before a shared Transformer processes both. GPT-4o's "omni" design extends this idea further: rather than treating audio as a separate speech-to-text step feeding into a text-only model (with a further text-to-speech step on the way out — the older, higher-latency pipeline), audio is processed as another native modality the same core model reasons over directly, both as input and as output. OpenAI has not published full architectural details for GPT-4o, but the confirmed, publicly demonstrated result is substantially lower voice-conversation latency and tone/emotion sensitivity than the older cascaded pipeline allowed.</p>
+
+                <h3>Reasoning Models: Trained Differently, Not Just Prompted Differently</h3>
+                <p>It is a common misconception that "reasoning models" are just base models given a system prompt like "think step by step." The o1/o3 line is trained with reinforcement learning against verifiable rewards (Chapter 6 introduces RLHF broadly; reasoning-model training is a related but distinct application where the reward signal for math/code tasks can be checked automatically, e.g. by running the code or checking the final numeric answer, rather than only relying on a learned human-preference reward model). This training process shapes the model to generate longer, self-correcting internal reasoning traces as a learned behavior, not merely as a prompted style. The practical engineering consequence: reasoning models have meaningfully different latency and cost profiles, and expose a "reasoning effort" or similar control that lets the caller trade off answer quality against inference cost and time.</p>
+
+                <h3>Portfolio Sizing: Mini and Nano Tiers</h3>
+                <p>Every modern generation ships smaller distilled or otherwise-reduced siblings (mini, nano) alongside the flagship. These are not simply the flagship run with a lower compute budget at inference time — they are typically separate models trained (often via knowledge distillation from the larger model, and via smaller training runs) to be measurably cheaper and faster to serve while retaining as much of the flagship's capability as possible for common cases. This portfolio approach directly reflects the cost/latency engineering concerns developed fully in Chapters 7-9: not every production use case can or should pay flagship-model prices and latency.</p>
+
+                <h3>Context Length Growth</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Model</th><th scope="col">Confirmed context length</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>GPT-1</td><td>512 tokens</td></tr>
+                        <tr><td>GPT-2</td><td>1,024 tokens</td></tr>
+                        <tr><td>GPT-3</td><td>2,048 tokens</td></tr>
+                        <tr><td>GPT-4 (launch)</td><td>8,192 / 32,768 tokens (two variants)</td></tr>
+                        <tr><td>GPT-4 Turbo</td><td>128,000 tokens</td></tr>
+                        <tr><td>GPT-4.1</td><td>1,000,000 tokens</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Longer context windows are not free: the memory required to hold a KV cache (Chapter 9) grows linearly with context length, and even with efficient attention implementations, a 1-million-token context represents a genuinely different serving-engineering problem than an 8K-token one. This growth curve is one of the most consistently, publicly confirmed engineering trends across every GPT generation, even where parameter counts stopped being disclosed.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>A Second Scaling Axis: Test-Time Compute</h3>
+                <p>Chapter 3 introduced scaling laws relating loss to training compute <code>C_train</code>. Reasoning models motivate tracking a second, largely independent quantity: <strong>test-time compute</strong>, roughly proportional to the number of reasoning tokens generated internally before the final answer.</p>
+                <div class="math">
+Traditional framing (Ch 1-3):
+  Quality ≈ f(N, D, C_train)      -- fixed at deployment time
+
+Modern framing (reasoning models):
+  Quality ≈ f(N, D, C_train, C_test)
+
+  C_test ≈ (number of internal reasoning tokens generated)
+           × (inference FLOPs per token, ~2N for a dense model)
+
+  Crucially, C_test is a choice made PER REQUEST, at serving
+  time -- unlike C_train, which is fixed once training ends.
+                </div>
+                <p>Reported results for the o1/o3 line show accuracy on hard math and coding benchmarks improving smoothly as more test-time compute (longer reasoning traces) is allowed, similar in spirit to the training-compute scaling curves in Chapter 3, but observed within a single deployed model rather than across differently-sized models.</p>
+
+                <h3>Cost Implication of Routing</h3>
+                <p>A unified routing system's expected cost per request is a weighted average over the fraction of requests sent to the fast path versus the deep-reasoning path:</p>
+                <div class="math">
+E[cost] = p_fast · cost_fast + p_deep · cost_deep
+
+  p_fast + p_deep = 1
+  cost_deep &gt;&gt; cost_fast   (often by 10-100x, given longer
+                             reasoning traces and, potentially,
+                             a larger underlying model)
+
+Routing well (accurately estimating which queries actually
+NEED deep reasoning) directly controls E[cost] without
+sacrificing quality on the queries that need it.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. From One Lineage to a Portfolio</h3>
+                <div class="ascii-diagram">
+GPT-1 → GPT-2 → GPT-3 → GPT-4              (one flagship succeeds the last)
+
+                              ┌─► GPT-4o ──┬─► GPT-4o mini
+GPT-4 ──► GPT-4 Turbo ────────┤            │
+                              ├─► o1 ──────┼─► o1-mini
+                              ├─► o3 ──────┼─► o3-mini
+                              ├─► GPT-4.1 ─┼─► GPT-4.1 mini/nano
+                              └─► GPT-5 ───┴─► GPT-5 mini/nano
+                                   (internally routes fast vs deep)
+                </div>
+
+                <h3>2. Cascaded vs Native Multimodal Pipeline</h3>
+                <div class="ascii-diagram">
+OLDER, CASCADED PIPELINE (higher latency, lossy handoffs):
+
+  audio ──► [speech-to-text] ──► text ──► [text LLM] ──► text
+                                                            │
+                                            [text-to-speech] ◄┘
+                                                            │
+                                                          audio
+
+NATIVE MULTIMODAL (GPT-4o style):
+
+  audio/text/image ──► [shared model, trained end-to-end
+                          across modalities] ──► audio/text
+  (no lossy intermediate text-only bottleneck for voice tone,
+   pauses, non-verbal audio cues, etc.)
+                </div>
+
+                <h3>3. Test-Time Compute Scaling</h3>
+                <div class="ascii-diagram">
+Accuracy on a hard benchmark
+    │                                    ●───●───●  (more reasoning
+    │                            ●───●            tokens generated
+    │                     ●───●                    before answering)
+    │               ●───●
+    │         ●───●
+    │   ●───●
+    └──────────────────────────────────────────► test-time compute
+       (reasoning tokens generated per answer)
+
+Same trained model, same weights -- quality still climbs as
+more compute is spent PER ANSWER, at serving time.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Simple Factual Query</h3>
+                <p>"What year was the Eiffel Tower completed?" — a routing system should send this to the fast path: the answer requires no extended reasoning, and forcing a long chain-of-thought trace would add latency and cost with no accuracy benefit.</p>
+
+                <h3>Example 2: A Multi-Step Word Problem</h3>
+                <p>A math word problem requiring several dependent steps (compute an intermediate quantity, then use it in a second calculation, then check the result against a constraint) is exactly the kind of query where reasoning models trained via RL on verifiable math rewards show the largest measured gains over non-reasoning models of similar scale, per OpenAI's published o1/o3 evaluation results.</p>
+
+                <h3>Example 3: A Real-Time Voice Conversation</h3>
+                <p>A natural back-and-forth spoken conversation depends on low end-to-end latency and picking up on tone; this is the use case GPT-4o's native audio handling directly targets, in contrast to a cascaded speech-to-text-to-LLM-to-speech pipeline whose latency compounds across three separate models.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Hiring a Smarter Employee vs Giving Them More Time</h3>
+                <p>Training-time scaling (Chapters 1-3) is like hiring a more capable employee. Test-time / reasoning scaling is like giving the same employee more time on a hard problem before it is due — both improve the outcome, and the best results come from doing both. A routing system is like a manager who assigns quick questions to whoever is free right now and hard problems to the person who has time to think it through properly.</p>
+
+                <h3>2. A Product Line, Not a Single Car Model</h3>
+                <p>Modern GPT releases resemble a car manufacturer's product line — a flagship, a mid-range trim, and an economy model — rather than one car replaced entirely by its successor every few years. Each trim targets a different price/performance point for a different buyer, exactly as flagship, mini, and nano models target different cost/latency/capability points for different applications.</p>
+
+                <h3>3. A Live Interpreter vs a Relay of Note-Passers</h3>
+                <p>A cascaded voice pipeline (speech-to-text, then LLM, then text-to-speech) is like a message passed through three different translators in sequence, each one losing a little nuance and adding delay. A native multimodal model is like a single skilled live interpreter who hears the tone directly and responds in kind, without the relay.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: A Complexity-Based Router (Fast Path vs Deep-Reasoning Path)</h3>
+                <pre><code># Part 8, Chapter 5 - Modern GPT
+# A simplified illustration of the routing idea behind unified
+# systems like GPT-5: estimate a query's difficulty and route it
+# to a cheap fast path or an expensive deep-reasoning path.
+# This is a teaching sketch, not a production classifier.
+
+import re
+from dataclasses import dataclass
+
+@dataclass
+class RouteDecision:
+    path: str            # "fast" or "deep"
+    reason: str
+
+MATH_PATTERN = re.compile(r"\d+\s*[\+\-\*/\^]\s*\d+")
+MULTISTEP_KEYWORDS = ["step by step", "prove", "derive", "optimi",
+                       "algorithm", "multi-step", "counterexample"]
+
+def estimate_difficulty(query: str) -&gt; float:
+    """Toy heuristic difficulty score in [0, 1]. A real system uses
+    a trained classifier or a lightweight model call, not regexes --
+    this keeps the routing IDEA visible without extra machinery."""
+    score = 0.0
+    if len(query.split()) &gt; 40:
+        score += 0.3
+    if MATH_PATTERN.search(query):
+        score += 0.3
+    if any(k in query.lower() for k in MULTISTEP_KEYWORDS):
+        score += 0.4
+    return min(score, 1.0)
+
+def route(query: str, threshold: float = 0.4) -&gt; RouteDecision:
+    difficulty = estimate_difficulty(query)
+    if difficulty &gt;= threshold:
+        return RouteDecision("deep", f"difficulty={difficulty:.2f} &gt;= {threshold}")
+    return RouteDecision("fast", f"difficulty={difficulty:.2f} &lt; {threshold}")
+
+
+queries = [
+    "What year was the Eiffel Tower completed?",
+    "Prove that the square root of 2 is irrational, step by step.",
+    "A train leaves city A at 60 km/h, another leaves city B at "
+    "40 km/h toward A, 300 km apart. When do they meet, and derive "
+    "the formula you used.",
+    "Say hello in French.",
+]
+
+for q in queries:
+    decision = route(q)
+    print(f"[{decision.path.upper():4s}] ({decision.reason}) -&gt; {q[:60]}...")
+</code></pre>
+
+                <h3>Python: Modeling the Cost Tradeoff of Routing</h3>
+                <pre><code># Demonstrates the E[cost] = p_fast*cost_fast + p_deep*cost_deep
+# math from the Mathematics section, and how routing accuracy
+# affects expected cost and quality.
+
+def expected_cost(p_deep: float, cost_fast: float, cost_deep: float) -&gt; float:
+    p_fast = 1 - p_deep
+    return p_fast * cost_fast + p_deep * cost_deep
+
+def expected_quality(p_deep: float, quality_fast: float, quality_deep: float,
+                      deep_needed_fraction: float) -&gt; float:
+    """Simplified: quality suffers when a query that NEEDED deep
+    reasoning was routed fast, or vice versa wastes cost but not quality."""
+    p_fast = 1 - p_deep
+    # Assume deep-needed queries routed fast score `quality_fast`,
+    # and non-deep-needed queries routed deep still score `quality_deep`
+    # (deep reasoning never HURTS quality here, only costs more).
+    correctly_deep = min(p_deep, deep_needed_fraction)
+    return (quality_fast * p_fast) + (quality_deep * p_deep)
+
+COST_FAST, COST_DEEP = 1.0, 40.0          # illustrative relative units
+QUALITY_FAST, QUALITY_DEEP = 0.75, 0.95
+DEEP_NEEDED_FRACTION = 0.15                # 15% of traffic genuinely needs it
+
+for p_deep in [0.0, 0.15, 0.30, 0.50, 1.0]:
+    cost = expected_cost(p_deep, COST_FAST, COST_DEEP)
+    quality = expected_quality(p_deep, QUALITY_FAST, QUALITY_DEEP, DEEP_NEEDED_FRACTION)
+    print(f"p_deep={p_deep:.2f}  expected_cost={cost:5.2f}  "
+          f"expected_quality={quality:.3f}")
+
+# A well-calibrated router routes close to DEEP_NEEDED_FRACTION to the
+# deep path -- routing much more wastes cost, much less loses quality
+# on the queries that actually needed extended reasoning.
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What distinguishes native multimodality (GPT-4o) from GPT-4's original vision capability?
+                        <ol type="a">
+                            <li>Native multimodality removes image support entirely</li>
+                            <li>It processes modalities like audio end-to-end rather than through a cascaded pipeline of separate models</li>
+                            <li>It only works for text</li>
+                            <li>There is no meaningful difference</li>
+                        </ol>
+                    </li>
+                    <li>What is the key new capability introduced by the o1/o3 reasoning-model line?
+                        <ol type="a">
+                            <li>A larger vocabulary</li>
+                            <li>Generating an extended internal chain of thought at inference time, trained via RL on verifiable rewards</li>
+                            <li>Support for more languages</li>
+                            <li>A smaller context window for speed</li>
+                        </ol>
+                    </li>
+                    <li>What is "test-time compute" in the context of reasoning models?
+                        <ol type="a">
+                            <li>Compute spent during pre-training only</li>
+                            <li>Compute spent generating reasoning tokens per answer, at serving time</li>
+                            <li>The cost of unit testing model code</li>
+                            <li>GPU compute reserved for evaluation datasets</li>
+                        </ol>
+                    </li>
+                    <li>What is the purpose of a mini/nano model tier?
+                        <ol type="a">
+                            <li>To replace the flagship model entirely</li>
+                            <li>To offer a cheaper, faster, lower-latency option for cost-sensitive use cases</li>
+                            <li>To only be used for training, never deployment</li>
+                            <li>To increase context length</li>
+                        </ol>
+                    </li>
+                    <li>What does a unified routing system (as in GPT-5) do?
+                        <ol type="a">
+                            <li>Always uses the deepest reasoning path for every query</li>
+                            <li>Routes each request to a faster or deeper internal path based on estimated need</li>
+                            <li>Requires the user to manually pick a model every time</li>
+                            <li>Ignores query difficulty entirely</li>
+                        </ol>
+                    </li>
+                    <li>What context length does GPT-4.1 support?
+                        <ol type="a">
+                            <li>2,048 tokens</li>
+                            <li>32,000 tokens</li>
+                            <li>128,000 tokens</li>
+                            <li>1,000,000 tokens</li>
+                        </ol>
+                    </li>
+                    <li>How are reasoning models like o1/o3 primarily trained to reason well, as opposed to simply being prompted to do so?
+                        <ol type="a">
+                            <li>Only through a system prompt at inference time</li>
+                            <li>Via reinforcement learning against verifiable rewards on tasks like math and code</li>
+                            <li>By increasing the tokenizer vocabulary</li>
+                            <li>By training on image data only</li>
+                        </ol>
+                    </li>
+                    <li>Why does a longer context window have a serving-engineering cost, not just a training cost?
+                        <ol type="a">
+                            <li>It requires no additional resources at inference time</li>
+                            <li>The KV cache needed at inference grows with context length (Chapter 9)</li>
+                            <li>It only affects the tokenizer's vocabulary size</li>
+                            <li>Context length has no relationship to memory usage</li>
+                        </ol>
+                    </li>
+                    <li>What tradeoff does spending more test-time compute involve?
+                        <ol type="a">
+                            <li>Higher latency and cost per answer, in exchange for potentially higher quality</li>
+                            <li>No tradeoff; it is always free</li>
+                            <li>Lower quality but faster answers</li>
+                            <li>It only affects training data size</li>
+                        </ol>
+                    </li>
+                    <li>What should an engineer do about model names and capabilities not covered in this chapter's history table?
+                        <ol type="a">
+                            <li>Assume nothing has changed since this chapter was written</li>
+                            <li>Verify current model names and capabilities against the vendor's own documentation</li>
+                            <li>Ignore all future GPT releases</li>
+                            <li>Assume the described trends have reversed</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(d), 7(b), 8(b), 9(a), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the <code>estimate_difficulty</code> heuristic with at least two additional signals (e.g. presence of code blocks, number of sub-questions) and re-run it on 10 example queries of your own.</li>
+                    <li>Modify the cost/quality simulation to model a THIRD path ("medium" reasoning effort) and find the routing split that minimizes cost subject to a quality floor.</li>
+                    <li>Write a function that estimates KV-cache memory (using the formula developed in Chapter 9) at context lengths of 8K, 128K, and 1M tokens for a hypothetical model configuration, and compare the memory growth.</li>
+                    <li>Build a small logging wrapper that records, for each request, which path (fast/deep) was chosen and the measured latency, to evaluate router calibration over time.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Using any available reasoning-model API, compare answer quality and latency on 10 hard math/logic problems against a non-reasoning model of similar generation, and report the tradeoff you observe.</li>
+                    <li>Design (on paper) a routing system for a customer-support application that must balance cost, latency, and answer quality across a fast and a deep-reasoning model.</li>
+                    <li>Track the current state of the GPT model family from official documentation and write a short update summarizing what has changed since this chapter's history table.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is the difference between training-time scaling and test-time (inference-time) scaling, and how does the o1/o3 line exploit the latter?</li>
+                    <li>How does native multimodality (GPT-4o) differ architecturally, at a conceptual level, from a cascaded speech-to-text/LLM/text-to-speech pipeline?</li>
+                    <li>Why are reasoning models trained with reinforcement learning on verifiable rewards, rather than purely with a "think step by step" prompt on a non-reasoning model?</li>
+                    <li>What engineering purpose do mini and nano model tiers serve that the flagship model does not?</li>
+                    <li>Why does context-length growth (8K to 1M tokens) have real serving-cost implications, independent of parameter count?</li>
+                    <li>What tradeoff does a query router need to balance, and what happens if it routes too much or too little traffic to the deep-reasoning path?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your production system currently sends every request to a flagship reasoning model. Latency complaints are rising. What would you investigate and change first?</li>
+                    <li>A user reports that a simple factual question took unusually long to answer. How would you determine whether this is a routing problem or something else?</li>
+                    <li>You must choose between a smaller native-multimodal model and a larger text-only model plus separate speech models, for a voice assistant product. What factors drive the decision?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a request router for an internal AI platform serving both a fast/cheap model and a slow/expensive reasoning model, including how you would measure and improve routing accuracy over time.</li>
+                    <li>How would you design a cost dashboard that tracks the fraction of traffic routed to each model tier and its impact on total spend and observed quality?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Assuming "reasoning model" just means a different system prompt</td><td>o1/o3-class models are trained differently (RL on verifiable rewards), not just prompted differently</td><td>Distinguish trained reasoning behavior from prompted chain-of-thought on a base model</td></tr>
+                        <tr><td>Sending every request through the deepest, most expensive model</td><td>Wastes cost and latency on queries that do not benefit from extended reasoning</td><td>Route by estimated difficulty, matching compute to actual need</td></tr>
+                        <tr><td>Treating context-length growth as free</td><td>KV cache memory (Chapter 9) grows with context length regardless of parameter count</td><td>Budget serving memory explicitly for your target context length</td></tr>
+                        <tr><td>Citing unconfirmed architecture numbers for modern GPT models</td><td>The disclosure gap from GPT-4 onward (Chapter 4) continues for later models</td><td>Cite only what is officially confirmed; flag speculation clearly</td></tr>
+                        <tr><td>Assuming mini/nano models are simply the flagship run with a lower token budget</td><td>They are typically distinct, distilled or separately trained models</td><td>Evaluate mini/nano variants on their own merits, not as a truncated flagship</td></tr>
+                        <tr><td>Treating this chapter's history table as permanently current</td><td>The field moves quickly and this handbook has a knowledge boundary</td><td>Verify current model names/capabilities against vendor documentation before production use</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                 MODERN GPT CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────┤
+│  2024+: portfolio of variants, not one flagship lineage      │
+│  GPT-4o (May 2024): native multimodality (text/audio/image)   │
+│  o1 (Sep 2024), o3, o4-mini: reasoning models, RL-trained       │
+│    on verifiable rewards, extended chain-of-thought at          │
+│    INFERENCE time = a second scaling axis (test-time compute)    │
+│  GPT-4.1 (Apr 2025): 1M-token context, API-focused family         │
+│  GPT-5 (Aug 2025): unified system, routes fast vs deep internally  │
+│  Every generation ships flagship + mini + nano tiers                │
+│  Architecture disclosure gap from GPT-4 (Ch 4) continues              │
+│  Context length: 512 (GPT-1) → 1M (GPT-4.1); real serving cost         │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can explain the difference between training-time and test-time (inference-time) scaling</li>
+                    <li>Can describe native multimodality and contrast it with a cascaded pipeline</li>
+                    <li>Can explain how reasoning models are trained differently from prompted chain-of-thought</li>
+                    <li>Can explain why model portfolios (flagship/mini/nano) exist from an engineering standpoint</li>
+                    <li>Can describe unified routing and the cost/quality tradeoff it manages</li>
+                    <li>Aware of this chapter's knowledge boundary and how to verify current model facts</li>
+                    <li>Ready to move from model history into the shared engineering pipeline: training (Ch 6), inference (Ch 7), sampling (Ch 8), and KV caching (Ch 9)</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - GPT-4</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Training Pipeline &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 8: LangGraph - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 8: LangGraph</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html" class="active">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 8: LangGraph</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <div class="info-box warning">
+                    <h4>Pinned Versions</h4>
+                    <p>This chapter is written against <strong>LangGraph 1.2</strong> (Python package <code>langgraph</code> on PyPI, the 1.x line that shipped alongside LangChain 1.0's late-2025 stable release). The core graph API — <code>StateGraph</code>, <code>add_node</code>, <code>add_edge</code>, <code>add_conditional_edges</code>, <code>compile()</code> — is part of LangGraph's stable 1.x surface, but always confirm <code>pip show langgraph</code> against the version this chapter targets, especially for prebuilt helpers and checkpointer backends, which change more frequently than the core graph primitives.</p>
+                </div>
+
+                <h3>An Agent Is a Graph</h3>
+                <p>Chapter 7's <code>create_agent</code> hides a fact worth making explicit: every agent it builds is, underneath, a directed graph of nodes (units of work — usually "call the model" or "run a tool") connected by edges (which node runs next). LangGraph is the library that exposes this graph directly, rather than hiding it behind a single high-level function call. Where LangChain's <code>create_agent</code> trades explicitness for convenience, LangGraph trades some convenience for full control over the control flow — exactly the trade-off Chapter 4 discussed between ReAct (implicit, adaptive) and plan-and-execute (explicit, inspectable), applied to the agent's own execution engine rather than to its reasoning strategy.</p>
+
+                <h3>State, Nodes, and Edges</h3>
+                <ul>
+                    <li><strong>State</strong> is a typed structure (typically a <code>TypedDict</code>) that flows through the graph — the same role Chapter 1's <code>AgentState</code> and Chapter 3's memory objects played, now made an explicit, framework-managed data type.</li>
+                    <li><strong>Nodes</strong> are plain Python functions that take the current state and return an update to it — a node can be "call the model," "run a tool," "check a condition," or any other unit of work; nothing requires a node to involve an LLM at all.</li>
+                    <li><strong>Edges</strong> connect nodes. A normal edge always routes to the same next node. A <strong>conditional edge</strong> routes to different nodes based on the current state — this is where a graph expresses "if the model requested a tool, go to the tools node; otherwise, end," the same branching Chapter 1's loop expressed as an <code>if</code> statement.</li>
+                </ul>
+
+                <h3>Why Explicit Graphs Matter for Reliability</h3>
+                <p>A hand-rolled or <code>create_agent</code>-style loop's control flow lives inside a function body — to know what can happen next from any given point, you read code. A LangGraph graph's control flow is data — nodes and edges are declared, inspectable objects, which means the graph can be visualized, statically checked for unreachable nodes, and — critically for Chapter 4's plan-and-execute and Chapter 6's orchestrator/worker patterns — extended with new branches (a replanning path, a human-approval detour) without restructuring existing code, only by adding new nodes and edges.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>LangGraph does not add a new agent capability beyond what Chapters 1&ndash;6 describe. It gives the loop, the plan-and-execute structure, and the multi-agent topologies an <strong>explicit, declarative representation</strong> instead of an implicit one buried in control flow — which is precisely what makes it the natural implementation target for Chapter 4's plan-and-execute graphs and Chapter 6's orchestrator/worker graphs.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>A Flowchart You Can Actually Run</h3>
+                <p>If you have ever drawn a flowchart on a whiteboard to plan an agent's logic — boxes for actions, arrows for what happens next, a diamond for a decision point — LangGraph is close to a direct translation of that diagram into running code. The <code>StateGraph</code> object you build in Python <em>is</em> the flowchart; <code>compile()</code> turns the diagram into an executable.</p>
+
+                <h3>Why This Matters More as Agents Get Longer</h3>
+                <p>Chapter 4 established that long-horizon agents degrade through context drift, error propagation, and goal drift. An implicit control loop makes it hard to insert a checkpoint or a replanning branch without touching working code. A graph makes it a local, additive change: add a <code>verify_subtask</code> node, add a conditional edge from it back to a <code>replan</code> node on failure, leave everything else untouched. The more structure a long-running agent needs, the more the graph representation pays for itself over an implicit loop.</p>
+
+                <div class="ascii-diagram">
+Implicit loop (Chapter 1 style):
+  logic for "what happens next" is buried inside if/else statements
+  spread across a function body - hard to see the shape at a glance
+
+Explicit graph (LangGraph):
+  nodes = {"think", "act", "verify", "replan"}
+  edges = declared separately from node logic, inspectable as data
+  -&gt; the shape of the control flow IS the diagram
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2024 (Jan)</td><td>LangGraph launches as a lower-level, graph-based alternative to LangChain's <code>AgentExecutor</code>, aimed at developers who need explicit control over agent state and control flow</td></tr>
+                        <tr><td>2024</td><td>Prebuilt helpers, including a LangGraph-based <code>create_react_agent</code> in <code>langgraph.prebuilt</code>, offer a quick ReAct-style graph without hand-building nodes and edges</td></tr>
+                        <tr><td>2024</td><td>Checkpointers (state persistence across runs, human-in-the-loop interrupts, time travel/replay of past states) become core LangGraph features, distinguishing it from a plain graph-execution library</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>Multi-agent patterns (supervisor graphs, handoff edges between subgraphs) are formalized as standard LangGraph constructs, giving Chapter 6's orchestrator/worker and handoff topologies a direct implementation target</td></tr>
+                        <tr><td>2025 (Oct)</td><td>LangGraph reaches 1.0 alongside LangChain 1.0, becoming the shared, stable runtime underneath both <code>create_agent</code> and any custom graph a developer builds directly</td></tr>
+                        <tr><td>2025&ndash;2026</td><td>LangGraph's graph API documentation consolidates under <code>docs.langchain.com</code>, reflecting that LangChain and LangGraph are versioned and documented as one connected platform rather than two separate projects</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>LangGraph's "time travel" debugging feature — replaying a graph run from any earlier checkpoint with modified state — exists specifically because explicit graph state makes it possible to rewind execution in a way an implicit, in-memory loop generally cannot support without deliberate extra engineering.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Building a Graph: The Core API</h3>
+                <p>A LangGraph graph is built from four calls: define a state type (usually a <code>TypedDict</code>), instantiate <code>StateGraph(StateType)</code>, call <code>add_node(name, fn)</code> for each unit of work, and call <code>add_edge(from, to)</code> or <code>add_conditional_edges(from, routing_fn)</code> to wire them together, starting from the special <code>START</code> node and ending at <code>END</code>. <code>compile()</code> turns this declaration into a runnable object with <code>.invoke()</code> and <code>.stream()</code> methods.</p>
+
+                <h3>Conditional Edges Implement Chapter 1's Loop Directly</h3>
+                <p>A tool-calling agent's core branch — "if the model requested a tool, go run it; otherwise, stop" — is exactly one <code>add_conditional_edges</code> call whose routing function inspects the latest state and returns either the tools node's name or <code>END</code>. This is the graph-native expression of the same <code>if decision["type"] == "final_answer"</code> check Chapter 1's hand-rolled loop used.</p>
+
+                <h3>Checkpointers: Persistence, Interrupts, and Human Approval</h3>
+                <p>A LangGraph checkpointer serializes state after every node execution, keyed by a thread id — the same role Chapter 7's checkpointer plays, because Chapter 7's checkpointer <em>is</em> a LangGraph checkpointer used through LangChain's higher-level API. Used directly, checkpointers additionally enable <code>interrupt_before</code>/<code>interrupt_after</code> on specific nodes: the graph pauses execution right before or after a named node runs, returns control to your application code, and can be resumed later with a human decision folded in — this is the graph-native mechanism for Chapter 1's blast-radius approval gates on high-impact tool nodes.</p>
+
+                <h3>Subgraphs for Multi-Agent Topologies</h3>
+                <p>A compiled graph can itself be used as a node inside a larger graph — a <strong>subgraph</strong>. This maps directly onto Chapter 6's orchestrator/worker pattern: an orchestrator graph's node can be an entire compiled worker graph, each worker maintaining its own isolated state (Chapter 6's context-isolation benefit), with the orchestrator's own state only receiving the worker's final output, not its internal working state.</p>
+
+                <h3>When to Reach for LangGraph Instead of <code>create_agent</code></h3>
+                <p>Use LangGraph's graph API directly when the control flow is not a simple tool-calling loop — a plan-and-execute agent with an explicit replanning branch (Chapter 4), a multi-agent orchestrator with subgraphs (Chapter 6), or any workflow with conditional branches that <code>create_agent</code>'s single loop does not model. Use <code>create_agent</code> (Chapter 7) when the task genuinely is a straightforward tool-calling loop and the convenience is worth not hand-declaring nodes and edges for a shape the prebuilt loop already covers.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <p>A LangGraph graph is, formally, a directed graph <code>G = (V, E)</code> where <code>V</code> is the set of nodes and <code>E</code> the set of edges (including conditional edges, which are edges whose destination is a function of state rather than fixed). The reliability and cost formulas from Chapters 1, 4, and 6 map directly onto path length through this graph:</p>
+                <div class="math">
+For a run that traverses a path of n nodes before reaching END:
+
+  P(run succeeds) = p^n            (Chapter 1: per-node reliability compounds)
+
+For a graph with a replanning cycle (an edge back to an earlier
+node on failure), the EXPECTED path length grows with the failure
+rate at the checkpoint node:
+
+  E[nodes visited] = n_base + n_replan_cost * P(checkpoint fails)
+                        / (1 - P(checkpoint fails))
+
+Example: n_base = 10, n_replan_cost = 4, P(fail) = 0.2
+  E[nodes visited] = 10 + 4 * 0.2/0.8 = 10 + 1 = 11 nodes on average
+                </div>
+                <p>This is the same expected-cost reasoning from Chapters 1 and 4, expressed in terms of the graph's own structure — a cycle in the graph (a replanning edge) is mathematically identical to a retry loop, and should be budgeted the same way: with a hard cap on how many times the cycle can execute, enforced either by a node that counts visits in state, or by LangGraph's own recursion-limit configuration on <code>compile()</code>.</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. A Minimal Tool-Calling Graph</h3>
+                <div class="ascii-diagram">
+        ┌───────┐
+        │ START  │
+        └───┬───┘
+            │
+            ▼
+        ┌───────┐
+        │  model  │◄─────────────────┐
+        └───┬───┘                    │
+            │                         │
+   conditional edge:                  │
+   tool call requested? ──yes──► ┌────┴────┐
+            │                    │  tools   │
+            no                   └─────────┘
+            ▼
+        ┌───────┐
+        │  END   │
+        └───────┘
+                </div>
+
+                <h3>2. Plan-and-Execute as an Explicit Graph With a Replan Cycle</h3>
+                <div class="ascii-diagram">
+  START ──► [planner] ──► [executor: run next subtask]
+                                    │
+                                    ▼
+                             [verify subtask]
+                              │           │
+                          pass│           │fail
+                              ▼           ▼
+                    more subtasks?   [replanner]
+                       │      │            │
+                      yes    no            │ (cycle back)
+                       │      ▼            │
+                       │    END            │
+                       └──────────────────►┘
+                    (back to executor with the revised subtask)
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Rebuilding Chapter 1's Loop as a Graph</h3>
+                <p>Chapter 1's hand-rolled <code>run_agent</code> function becomes a two-node graph: a <code>model</code> node that calls the LLM, and a <code>tools</code> node that dispatches the requested tool (Chapter 2's validated dispatch logic lives inside this node). A conditional edge from <code>model</code> routes to <code>tools</code> if a tool was requested, or to <code>END</code> otherwise; a normal edge routes from <code>tools</code> back to <code>model</code>. This is a direct, one-to-one translation of Chapter 1's <code>for</code> loop into graph form.</p>
+
+                <h3>Example 2: A Human-Approval Interrupt on a High-Impact Node</h3>
+                <p>A graph with a <code>send_email</code> node is compiled with <code>interrupt_before=["send_email"]</code>. When the graph reaches that node, execution pauses and control returns to the calling application, which surfaces the drafted email to a human. Only after the application resumes the graph (via the checkpointer, using the same thread id) does <code>send_email</code> actually run — the graph-native version of Chapter 1's <code>approve_fn</code> gate, implemented as configuration rather than an in-loop check.</p>
+
+                <h3>Example 3: An Orchestrator Graph With Worker Subgraphs</h3>
+                <p>Chapter 6's orchestrator/worker code becomes a graph whose <code>dispatch_to_worker</code> node invokes a separately compiled worker graph (a subgraph) for each subtask, and whose <code>integrate</code> node runs once all dispatched workers have returned. Each worker subgraph's internal state (its own think-act loop, its own tool calls) never leaks into the orchestrator's state — the subgraph boundary enforces the context-isolation property Chapter 6 identified as one of the few genuine reasons to go multi-agent.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Subway Map vs. Spoken Directions</h3>
+                <p>Spoken turn-by-turn directions ("go straight, then at the second light turn left") are Chapter 1's implicit loop — correct, but you must follow them in order to understand the route, and inserting a detour means re-explaining from the point of the change. A subway map (LangGraph) shows every station and every connection at once — you can see alternate routes, dead ends, and loops without mentally simulating a walk through the directions.</p>
+
+                <h3>2. A Flowchart on a Whiteboard, Made Executable</h3>
+                <p>Engineers routinely sketch a process as boxes and arrows before writing code. LangGraph is close to that sketch becoming the actual running artifact — the boxes are nodes, the arrows are edges, and "compile" is quite literally turning the diagram into an executable, rather than a separate translation step introducing drift between the design and the implementation.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Minimal Tool-Calling Graph, Built From Nodes and Edges</h3>
+                <pre><code># Part 10, Chapter 8 - written against LangGraph 1.2 (langgraph
+# package on PyPI). Requires: pip install langgraph langchain-core
+# and a configured model provider.
+#
+# This is a direct graph translation of Chapter 1's hand-rolled loop:
+# a "model" node (Think), a "tools" node (Act), and a conditional
+# edge implementing the "final answer vs. keep looping" branch.
+
+from typing import TypedDict, Annotated
+from langgraph.graph import StateGraph, START, END
+from langgraph.graph.message import add_messages
+from langchain_core.messages import HumanMessage
+from langchain_core.tools import tool
+from langgraph.prebuilt import ToolNode
+
+
+class AgentState(TypedDict):
+    messages: Annotated[list, add_messages]   # auto-appends new messages
+
+
+@tool
+def get_weather(city: str) -&gt; str:
+    """Get the current weather for a city."""
+    return f"{city}: 18C, light rain" if city == "Tokyo" else f"No data for {city}"
+
+
+tools = [get_weather]
+tool_node = ToolNode(tools)                    # prebuilt "Act" node
+
+
+def call_model(state: AgentState) -&gt; dict:
+    """The 'Think' node: calls the LLM with the current message history."""
+    from langchain.chat_models import init_chat_model
+    model = init_chat_model("anthropic:claude-sonnet-4-6").bind_tools(tools)
+    response = model.invoke(state["messages"])
+    return {"messages": [response]}
+
+
+def should_continue(state: AgentState) -&gt; str:
+    """Conditional edge: route to 'tools' if the model requested one,
+    otherwise route to END. This is Chapter 1's if/else, as a graph edge."""
+    last_message = state["messages"][-1]
+    if getattr(last_message, "tool_calls", None):
+        return "tools"
+    return END
+
+
+builder = StateGraph(AgentState)
+builder.add_node("model", call_model)
+builder.add_node("tools", tool_node)
+builder.add_edge(START, "model")
+builder.add_conditional_edges("model", should_continue, {"tools": "tools", END: END})
+builder.add_edge("tools", "model")             # after acting, think again
+
+graph = builder.compile()
+
+if __name__ == "__main__":
+    result = graph.invoke({"messages": [HumanMessage("What's the weather in Tokyo?")]})
+    print(result["messages"][-1].content)
+</code></pre>
+
+                <h3>Adding a Checkpointer and a Human-Approval Interrupt</h3>
+                <pre><code># Extends the graph above with persistence (Chapter 3's short-term
+# memory role) and an interrupt before a hypothetical high-impact
+# node - the graph-native version of Chapter 1's blast-radius gate.
+
+from langgraph.checkpoint.memory import InMemorySaver
+
+# ... assume `builder` is the same StateGraph as above, with an
+# additional high-impact node registered:
+#   builder.add_node("send_email", send_email_node)
+#   builder.add_edge("tools", "send_email")   # example wiring
+
+checkpointer = InMemorySaver()
+graph = builder.compile(
+    checkpointer=checkpointer,
+    interrupt_before=["send_email"],   # pause right before this node runs
+)
+
+if __name__ == "__main__":
+    config = {"configurable": {"thread_id": "session-42"}}
+
+    # First call runs until it reaches send_email, then PAUSES there.
+    state = graph.invoke({"messages": [HumanMessage("Email the team the weather report.")]},
+                          config=config)
+    print("Paused before:", graph.get_state(config).next)   # -&gt; ('send_email',)
+
+    # A human reviews the pending action here. To approve and resume:
+    result = graph.invoke(None, config=config)   # None resumes from the checkpoint
+    print(result["messages"][-1].content)
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does a LangGraph "node" represent?
+                        <ol type="a">
+                            <li>A row in a database</li>
+                            <li>A unit of work - a function that takes state and returns a state update</li>
+                            <li>A single token in the model's vocabulary</li>
+                            <li>A network server</li>
+                        </ol>
+                    </li>
+                    <li>What distinguishes a conditional edge from a normal edge?
+                        <ol type="a">
+                            <li>Conditional edges are always slower</li>
+                            <li>A conditional edge routes to different next nodes based on the current state; a normal edge always goes to the same node</li>
+                            <li>Normal edges require a checkpointer, conditional edges do not</li>
+                            <li>There is no functional difference</li>
+                        </ol>
+                    </li>
+                    <li>What does compiling a graph with <code>interrupt_before=["send_email"]</code> achieve?
+                        <ol type="a">
+                            <li>It deletes the send_email node</li>
+                            <li>Execution pauses right before that node runs, allowing a human decision before it executes</li>
+                            <li>It runs send_email twice</li>
+                            <li>It disables checkpointing</li>
+                        </ol>
+                    </li>
+                    <li>A subgraph, used as a node inside a larger graph, primarily supports:
+                        <ol type="a">
+                            <li>Chapter 6's context-isolation benefit for multi-agent designs</li>
+                            <li>Deleting the parent graph's state</li>
+                            <li>Removing the need for any state at all</li>
+                            <li>Faster model inference at the hardware level</li>
+                        </ol>
+                    </li>
+                    <li>A cycle in a LangGraph graph (an edge back to an earlier node) is mathematically most similar to:
+                        <ol type="a">
+                            <li>A one-time, non-repeating operation</li>
+                            <li>A retry/replanning loop, and should be budgeted with the same reliability/cost formulas</li>
+                            <li>An error that always crashes the graph</li>
+                            <li>A feature unique to LangGraph with no equivalent in Chapters 1-6</li>
+                        </ol>
+                    </li>
+                    <li>When should you reach for LangGraph's graph API directly instead of LangChain's <code>create_agent</code>?
+                        <ol type="a">
+                            <li>Never - always use create_agent</li>
+                            <li>When the control flow is not a simple tool-calling loop, e.g. explicit plan-and-execute or multi-agent orchestration with subgraphs</li>
+                            <li>Only for single-tool agents</li>
+                            <li>Only when no state is needed</li>
+                        </ol>
+                    </li>
+                    <li>What role does a LangGraph checkpointer play?
+                        <ol type="a">
+                            <li>It validates JSON Schemas for tools</li>
+                            <li>It serializes state after node execution, enabling persistence, interrupts, and resumption</li>
+                            <li>It generates embeddings</li>
+                            <li>It replaces the need for a model provider</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(a), 5(b), 6(b), 7(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a second tool to the minimal graph example and confirm the conditional edge still correctly routes between <code>model</code> and <code>tools</code>.</li>
+                    <li>Add a <code>recursion_limit</code> to <code>graph.invoke()</code>'s config and confirm a deliberately looping graph is stopped, mirroring Chapter 1's max_steps guard.</li>
+                    <li>Add a second interrupt point to the checkpointed graph and confirm <code>graph.get_state(config).next</code> correctly reports which node is pending.</li>
+                    <li>Rebuild Chapter 4's plan-and-execute example as an explicit LangGraph graph with a <code>planner</code>, <code>executor</code>, <code>verify</code>, and <code>replanner</code> node.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Implement Chapter 6's orchestrator/worker example as a LangGraph graph where each worker is a compiled subgraph, and confirm worker state does not leak into the orchestrator's state.</li>
+                    <li>Add a database-backed checkpointer (instead of <code>InMemorySaver</code>) and verify a paused (interrupted) run can be resumed after a process restart.</li>
+                    <li>Build a small visualization of a compiled graph's nodes and edges (LangGraph exposes graph introspection) and compare it against the ASCII diagram you would draw by hand for the same agent.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the relationship between state, nodes, and edges in LangGraph, and how they map onto Chapter 1's observe-think-act loop.</li>
+                    <li>What is a conditional edge, and how does it implement the "tool call vs. final answer" branch from Chapter 1?</li>
+                    <li>What does a checkpointer add beyond simple state persistence, and how does that support Chapter 1's human-approval gating?</li>
+                    <li>Why is an explicit graph representation better suited to Chapter 4's plan-and-execute pattern than an implicit control loop?</li>
+                    <li>What is a subgraph, and what Chapter 6 benefit does it directly support?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A LangGraph agent is looping between two nodes indefinitely. What configuration and code would you check first?</li>
+                    <li>An interrupted graph run does not resume correctly after a human approval. What are the likely causes involving thread id or checkpointer configuration?</li>
+                    <li>You need to add a replanning branch to an existing tool-calling graph without breaking its current behavior. Walk through the specific nodes and edges you would add.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a LangGraph graph for a multi-step document approval workflow with two human-approval interrupts at different stages.</li>
+                    <li>How would you structure subgraphs for a multi-agent research system so that each worker's failure does not crash the orchestrator's overall run?</li>
+                    <li>Design a monitoring approach for a production LangGraph deployment that surfaces which node a stuck or slow run is currently in.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Reaching for a raw graph when <code>create_agent</code> already covers the shape needed</td><td>Adds unnecessary boilerplate for a plain tool-calling loop</td><td>Use LangGraph directly only when the control flow needs branches create_agent does not model</td></tr>
+                        <tr><td>No recursion/step limit on a graph with a cycle</td><td>A replanning or retry cycle can loop indefinitely, the same risk as Chapter 1's unbounded loop</td><td>Set a recursion limit and/or a state-tracked attempt counter</td></tr>
+                        <tr><td>Forgetting a checkpointer before using interrupts</td><td>Interrupts require persisted state to pause and later resume correctly</td><td>Always compile with a checkpointer when using interrupt_before/after</td></tr>
+                        <tr><td>Mixing normal and conditional edges from the same node</td><td>Produces ambiguous or unpredictable routing</td><td>Choose one routing mechanism per node, as the framework itself warns</td></tr>
+                        <tr><td>Letting subgraph internal state leak into the parent graph's state</td><td>Defeats the context-isolation benefit that justified using subgraphs in the first place</td><td>Only pass the worker's final output back to the orchestrator's state</td></tr>
+                        <tr><td>Treating the graph purely as an implementation detail, never inspecting it</td><td>Misses the main advantage over an implicit loop - visibility into the actual control flow</td><td>Use LangGraph's introspection/visualization to verify the graph matches your intended design</td></tr>
+                        <tr><td>Using the same thread_id across unrelated conversations</td><td>State from one conversation bleeds into another</td><td>Scope thread_id uniquely per conversation/session, as in Chapter 7</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                    LANGGRAPH CHEAT SHEET                       │
+├─────────────────────────────────────────────────────────────┤
+│  Written against LangGraph 1.2                                 │
+│  Agent = directed graph: State (TypedDict) + Nodes (functions) │
+│          + Edges (normal or conditional)                        │
+│  StateGraph -&gt; add_node -&gt; add_edge/add_conditional_edges       │
+│  -&gt; compile() -&gt; .invoke() / .stream()                          │
+│  Conditional edge = Chapter 1's if/else, expressed as data       │
+│  Checkpointer: persistence + interrupt_before/after for          │
+│    human approval (graph-native Chapter 1 blast-radius gate)     │
+│  Subgraph: a compiled graph used as one node - Chapter 6's       │
+│    context isolation for multi-agent orchestration                │
+│  Cycles = retry/replan loops; budget with the same math as        │
+│    Chapters 1, 4, and 6; always cap with a recursion limit         │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Confirmed installed <code>langgraph</code> version matches what this chapter targets</li>
+                    <li>Every cycle in the graph has a recursion limit or attempt counter</li>
+                    <li>Checkpointer configured before using any interrupt</li>
+                    <li>No node mixes normal and conditional outgoing edges</li>
+                    <li>Subgraph boundaries used to keep worker state isolated from the orchestrator</li>
+                    <li>thread_id scoped uniquely per conversation</li>
+                    <li>Graph structure inspected/visualized to confirm it matches the intended design</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter7.html" class="prev">&laquo; Previous: Chapter 7 - LangChain</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter9.html" class="next">Next: Chapter 9 - OpenAI Agents SDK &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

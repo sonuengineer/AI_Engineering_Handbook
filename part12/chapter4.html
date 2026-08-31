@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: LoRA - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part12">Part 12 &middot; Research Papers</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: LoRA</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 12: Research Papers</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Attention Is All You Need</a></li>
+                    <li><a href="chapter2.html">Chapter 2: BERT</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: LoRA</a></li>
+                    <li><a href="chapter5.html">Chapter 5: RLHF</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Chain of Thought</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Mixture of Experts</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: LoRA</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory Section -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>The Paper</h3>
+                <p>Hu, Shen, Wallis, Allen-Zhu, Li, Wang, Wang and Chen, <strong>"LoRA: Low-Rank Adaptation of Large Language Models"</strong>, Microsoft, arXiv:2106.09685, 2021 (later published at ICLR 2022). LoRA proposes a way to adapt a large pretrained model to a new task by training a tiny number of additional parameters, while leaving the original pretrained weights completely frozen and unmodified.</p>
+
+                <h3>The Problem It Attacked</h3>
+                <p>Full fine-tuning of a large pretrained model updates <em>every</em> parameter: for a model with <code>Φ</code> parameters, fine-tuning learns a full-rank update <code>ΔΦ</code> the same size as <code>Φ</code>. As pretrained models grew into the billions of parameters (the paper uses GPT-3 175B as its headline case), this became a serious practical problem on two fronts: <strong>storage</strong> — a separate full copy of the model's weights for every fine-tuned task or customer, at billions of parameters each, is enormous; and <strong>deployment/switching cost</strong> — swapping between task-specific fine-tuned models at inference time means loading an entirely different multi-hundred-gigabyte checkpoint.</p>
+                <p>Prior parameter-efficient approaches existed — adapter layers (Houlsby et al., 2019) insert small trainable modules between frozen layers, and prefix-tuning (Li &amp; Liang, 2021) prepends trainable "virtual tokens" to the input — but the paper identifies concrete drawbacks in both: adapter layers add extra sequential computation, introducing inference latency that does not vanish even at inference time (each request must pass through the extra adapter layers), which is especially costly for latency-sensitive, single-example online serving; prefix-tuning is reported as harder to optimize and reduces the usable sequence length, since some of the input budget is consumed by the prepended prefix.</p>
+                <p>LoRA's proposal: instead of learning a full update matrix <code>ΔW</code> for a weight matrix <code>W</code>, constrain the update to be <strong>low-rank</strong> — express <code>ΔW</code> as the product of two small matrices, and train only those. The key engineering payoff, unlike adapters, is that this low-rank update can be <strong>merged</strong> back into the original weight matrix by simple addition before inference, so a LoRA-adapted model has <em>identical</em> architecture and <em>identical</em> inference latency to the original — there is no added forward-pass cost at serving time once merged.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>The paper's central empirical hypothesis, borrowed from prior work on the "intrinsic dimensionality" of fine-tuning (Aghajanyan et al., 2020), is that the <em>change</em> in weights needed to adapt a large pretrained model to a new task has a low "intrinsic rank" — it lives, approximately, in a much lower-dimensional subspace than the full weight matrix. If that is true, you don't need to learn a full-rank update at all; a low-rank approximation captures nearly all the useful adaptation.</p>
+                </div>
+            </section>
+
+            <!-- Intuition Section -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Why a Low-Rank Update Might Be Enough</h3>
+                <p>A weight matrix <code>W ∈ R^(d × k)</code> can in principle be updated in any of <code>d·k</code> independent directions. But adapting a model that already knows language, facts, and reasoning to a <em>narrower</em> new task (say, following a particular instruction format, or writing in a particular style) intuitively shouldn't require rewriting the whole matrix — it should require a comparatively small, structured nudge. A rank-<code>r</code> matrix, for small <code>r</code> (the paper reports usable results with <code>r</code> as low as 1, 2, 4, or 8), can only represent nudges that live in an <code>r</code>-dimensional subspace of the possible directions — a strong constraint, but the paper's experiments suggest it's not a limiting one for many adaptation tasks.</p>
+
+                <h3>Why Not Just Train a Smaller Model?</h3>
+                <p>Full fine-tuning of a small model from scratch would forgo everything the large pretrained model already knows. LoRA instead keeps the entire pretrained model — all its "knowledge" — completely frozen, and adds only a small, learnable correction on top. The pretrained weights supply the general capability; the low-rank update supplies the task-specific specialization.</p>
+
+                <h3>Why the Update Can Be Merged for Free</h3>
+                <p>Because the LoRA update and the original weight enter the forward pass in exactly the same way — as a matrix that gets added to <code>W</code> and multiplied by the same input <code>x</code> — the low-rank product <code>BA</code> can simply be added to <code>W</code> once, offline, after training finishes. There is no architectural difference between "a model fine-tuned normally" and "a model with a merged LoRA update" at inference time — this is what distinguishes LoRA from adapter layers, which introduce a genuinely new computational path that cannot be folded away.</p>
+
+                <div class="ascii-diagram">
+Full fine-tuning:                  LoRA:
+
+  W (d x k, frozen NOTHING)          W (d x k, FROZEN, never updated)
+  gradient updates ALL d*k           +  B*A  (low-rank, d*r + r*k params)
+  entries directly                     only B and A are trained
+
+  Storage per task: full d*k          Storage per task: d*r + r*k
+  copy of the model                   (tiny, when r &lt;&lt; min(d,k))
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2019</td><td>Houlsby et al. introduce adapter layers — small trainable bottleneck modules inserted between frozen Transformer layers — as an early parameter-efficient fine-tuning method</td></tr>
+                        <tr><td>2020</td><td>Aghajanyan, Zettlemoyer &amp; Gupta study the "intrinsic dimensionality" of fine-tuning, providing empirical support for the idea that task adaptation lives in a low-dimensional subspace — a direct inspiration cited by the LoRA paper</td></tr>
+                        <tr><td>2021</td><td>Li &amp; Liang propose prefix-tuning, prepending trainable continuous vectors to the input as an alternative parameter-efficient method</td></tr>
+                        <tr><td>Jun 2021</td><td>"LoRA: Low-Rank Adaptation of Large Language Models" posted to arXiv (2106.09685) by Hu, Shen, Wallis, Allen-Zhu, Li, Wang, Wang, Chen at Microsoft</td></tr>
+                        <tr><td>2022</td><td>Paper published at ICLR 2022; LoRA becomes one of the most widely adopted parameter-efficient fine-tuning (PEFT) methods, with open-source implementations (e.g. the Hugging Face <code>peft</code> library) built around it</td></tr>
+                        <tr><td>2023</td><td>QLoRA (Dettmers et al.) combines LoRA with 4-bit quantization of the frozen base weights, substantially lowering the memory needed to fine-tune very large models on consumer-scale hardware</td></tr>
+                        <tr><td>2023 onward</td><td>LoRA becomes a standard tool for fine-tuning open-weight LLMs and diffusion image models alike; "a LoRA" becomes informal shorthand in the community for any small, swappable low-rank adapter file</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>LoRA's popularity outside pure NLP is notable: the same low-rank-update idea was adopted almost unchanged by the image-generation community (e.g. Stable Diffusion fine-tuning), where "a LoRA" now commonly refers to a small, downloadable style/character adapter file swapped in and out of a shared base model — an application the original paper never targeted.</p>
+                </div>
+            </section>
+
+            <!-- Engineering Section -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Where LoRA Is Applied</h3>
+                <p>The paper applies LoRA specifically to the <strong>attention weight matrices</strong> of the Transformer (the query and value projections, <code>W_q</code> and <code>W_v</code>, in the paper's main experiments), while freezing the feed-forward layers entirely for simplicity — the paper notes this is a design choice made to keep the study focused, not a claim that other weight matrices cannot benefit; later practice commonly applies LoRA to more or all of the linear layers in a Transformer block, including the feed-forward projections.</p>
+
+                <h3>Parameter Count Reduction — the Paper's Headline Numbers</h3>
+                <p>For GPT-3 175B, the paper reports that LoRA can reduce the number of trainable parameters by roughly 10,000x and the GPU memory requirement by roughly 3x relative to full fine-tuning, while matching or exceeding full fine-tuning's performance on the tasks studied (with a low rank such as <code>r=4</code> applied only to <code>W_q</code> and <code>W_v</code>). These specific multipliers are for that specific model and configuration — they scale with the base model size and chosen rank, not universal constants.</p>
+
+                <h3>No Additional Inference Latency</h3>
+                <p>Because <code>BA</code> is merged into <code>W</code> after training (<code>W' = W + BA</code>), a deployed LoRA-adapted model runs the exact same forward pass, with the exact same number of matrix multiplications, as the original dense model. This is the paper's explicit point of contrast with adapter layers, which the paper measures as adding measurable inference latency, particularly harmful for small-batch, single-sample online inference where there is no batching to amortize the extra sequential compute.</p>
+
+                <h3>Multi-Tenant Serving</h3>
+                <p>Because a LoRA adapter for one task is only <code>B</code> and <code>A</code> — a few megabytes rather than many gigabytes — the paper highlights that a single deployment can keep one frozen copy of the large base model in memory and cheaply swap in different, small adapter matrices per request or per customer, rather than hosting a full separate copy of the fine-tuned model for every task.</p>
+
+                <div class="ascii-diagram">
+Base model (frozen, one copy in memory, e.g. 175B params)
+        │
+        ├── + LoRA_task_A (B_A, A_A — a few MB)  --&gt; serve customer A
+        ├── + LoRA_task_B (B_B, A_B — a few MB)  --&gt; serve customer B
+        └── + LoRA_task_C (B_C, A_C — a few MB)  --&gt; serve customer C
+
+Swapping tasks = swapping a few MB of adapter weights,
+not reloading a full multi-GB/TB fine-tuned checkpoint.
+                </div>
+
+                <h3>Interaction With Other Efficiency Techniques</h3>
+                <p>Because LoRA touches only a small number of additional parameters and leaves the base model's forward-pass computation for <code>W_0 x</code> unchanged, it composes cleanly with other memory-saving techniques that operate on the frozen base weights independently — most notably quantization, where <code>W_0</code> is stored in a low-precision format (as low as 4-bit in QLoRA) while the small trainable <code>B</code> and <code>A</code> matrices are kept in higher precision for stable gradient updates. This composability, not just the parameter-count reduction on its own, is a major reason LoRA-style adapters became the default starting point for fine-tuning very large open-weight models on limited hardware.</p>
+            </section>
+
+            <!-- Mathematics Section -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>The Core Reparameterization</h3>
+                <p>For a pretrained weight matrix <code>W_0 ∈ R^(d × k)</code>, full fine-tuning would learn an update <code>ΔW ∈ R^(d × k)</code> (same shape, potentially full rank). LoRA instead constrains the update to a product of two much smaller matrices:</p>
+
+                <div class="math">
+h = W_0 x + ΔW x = W_0 x + B A x
+
+  W_0 ∈ R^(d × k)   — frozen, pretrained, NEVER updated during training
+  B   ∈ R^(d × r)   — trainable, initialized to ZERO
+  A   ∈ R^(r × k)   — trainable, initialized to a random Gaussian
+  r   ≪ min(d, k)   — the "rank" of the adaptation; a hyperparameter
+
+Trainable parameter count:  d·r + r·k   (vs d·k for full fine-tuning)
+
+Example: d = k = 4096, r = 8
+  Full fine-tuning:  4096 × 4096 ≈ 16.8M params for this ONE matrix
+  LoRA:              4096×8 + 8×4096 ≈ 65.5K params — about 256x fewer
+                </div>
+
+                <h3>Why B Is Initialized to Zero</h3>
+                <p>At the very start of training, the paper initializes <code>B = 0</code> (and <code>A</code> to a small random Gaussian), which makes <code>ΔW = BA = 0</code> at step zero. This means training starts from <em>exactly</em> the original pretrained model's behavior — <code>h = W_0 x</code> at initialization — and the adaptation is learned incrementally from there, rather than starting from a randomly perturbed model:</p>
+
+                <div class="math">
+At step 0:  B = 0  ⟹  ΔW = B·A = 0  ⟹  h = W_0 x + 0 = W_0 x
+
+This guarantees the LoRA-augmented model is IDENTICAL to the
+unmodified pretrained model before any training has happened —
+a safe, controlled starting point for optimization.
+                </div>
+
+                <h3>The Scaling Factor α/r</h3>
+                <p>The paper introduces a constant scaling factor <code>α</code> applied to the low-rank update, so the effective update is <code>(α/r)·BA</code> rather than raw <code>BA</code>:</p>
+
+                <div class="math">
+h = W_0 x + (α / r) · B A x
+
+  α = a constant, typically set once and left fixed while r is varied
+
+The paper notes this scaling reduces the need to re-tune the learning
+rate when r is changed — dividing by r keeps the magnitude of the
+update roughly comparable as the rank (and hence the raw magnitude of
+B·A, which grows with r) changes, so α acts similarly to how a
+learning rate is tuned in ordinary optimization.
+                </div>
+
+                <h3>Merging at Inference Time</h3>
+                <div class="math">
+W' = W_0 + (α / r) · B A
+
+At inference, only W' is needed — a single matrix of the SAME
+shape as W_0. No separate B, A matrices, no extra matrix
+multiplication in the forward pass, no added latency.
+Un-merging (to recover W_0 or to swap in a different adapter)
+is just as cheap: W_0 = W' - (α/r)·BA.
+                </div>
+
+                <h3>Rank of the Product BA</h3>
+                <p>A basic linear-algebra fact underlies the whole method: the rank of a matrix product is bounded by the smaller of its factors' ranks. Since <code>B ∈ R^(d×r)</code> and <code>A ∈ R^(r×k)</code>, the product <code>BA ∈ R^(d×k)</code> has rank at most <code>r</code>, regardless of how large <code>d</code> and <code>k</code> are:</p>
+
+                <div class="math">
+rank(B A) ≤ min(rank(B), rank(A)) ≤ r
+
+This is WHY choosing r directly controls the "degrees of freedom"
+available to the update, no matter how large the underlying weight
+matrix W_0 is. A rank-r update can express any correction that
+lies within an r-dimensional subspace of the full d x k space of
+possible matrix changes -- and nothing outside it, which is
+precisely the constraint the "low intrinsic rank" hypothesis
+claims is not a binding limitation for most fine-tuning tasks.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations (ASCII Diagrams)</h2>
+
+                <h3>1. The LoRA-Augmented Linear Layer</h3>
+                <div class="ascii-diagram">
+                x  (input, dimension k)
+                │
+       ┌────────┼─────────────┐
+       │                       │
+       ▼                       ▼
+ ┌───────────┐         ┌─────────────┐
+ │  W_0 (frozen)│       │  A (r x k)  │  trainable, random init
+ │  d x k       │       └──────┬──────┘
+ └──────┬──────┘                │
+        │                       ▼
+        │                ┌─────────────┐
+        │                │  B (d x r)  │  trainable, ZERO init
+        │                └──────┬──────┘
+        │                       │  x (alpha/r)
+        │                       │
+        ▼                       ▼
+      W_0 x    +   (alpha/r) · B A x
+        └──────────┬──────────────┘
+                    ▼
+                 output h  (dimension d)
+                </div>
+
+                <h3>2. Rank Constrains the Update's "Degrees of Freedom"</h3>
+                <div class="ascii-diagram">
+Full-rank update ΔW (d x k):        Rank-r update ΔW = BA:
+
+  can move in d*k independent        can only move within an
+  directions — the full space of      r-dimensional subspace of
+  possible matrix changes             that space (r &lt;&lt; d, k)
+
+  ┌───────────────┐                  ┌───────────────┐
+  │ ░░░░░░░░░░░░░░ │  every entry     │ ▓▓░░░░░░░░░░░░ │  constrained:
+  │ ░░░░░░░░░░░░░░ │  free to move    │ ▓▓░░░░░░░░░░░░ │  low-rank
+  │ ░░░░░░░░░░░░░░ │  independently   │ ▓▓░░░░░░░░░░░░ │  structure
+  └───────────────┘                  └───────────────┘
+                </div>
+
+                <h3>3. Merge and Swap Workflow</h3>
+                <div class="ascii-diagram">
+Training:     W_0 (frozen) + B,A (trained via backprop, only B,A get grads)
+
+Deployment:   W' = W_0 + (alpha/r)*B*A     -- one-time merge, offline
+
+Serving:      forward pass uses W' exactly like any ordinary weight
+              matrix -- zero extra latency, zero architecture change
+
+Switching:    unmerge W_0 = W' - (alpha/r)*B*A, then merge a
+              DIFFERENT task's B2,A2 -- swap cost is tiny (a few MB)
+                </div>
+
+                <h3>4. Rank Bounds the Update's Expressiveness</h3>
+                <div class="ascii-diagram">
+d x k weight matrix, d=k=6, for illustration:
+
+Full-rank update (rank up to 6):      Rank-2 update (B: 6x2, A: 2x6):
+
+ [ correction can point in any of      [ correction is a combination of
+   36 independent directions ]           only 2 independent "modes" --
+                                          every row/column of the
+                                          correction is built from just
+                                          those 2 shared directions ]
+
+As r grows toward min(d,k), a LoRA update can represent an
+increasingly arbitrary correction; at r = min(d,k) it can express
+ANY possible update, recovering full fine-tuning's expressiveness
+(though rarely at a rank that low in practice).
+                </div>
+            </section>
+
+            <!-- Examples Section -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: The Paper's GPT-3 175B Headline Result</h3>
+                <p>The paper reports that applying LoRA to GPT-3 175B (with low rank, on the query and value projection matrices) matches or exceeds full fine-tuning's performance on several benchmarks the paper studies, while training roughly four orders of magnitude fewer parameters. This is the paper's central piece of evidence that the low intrinsic-rank hypothesis holds even at the very largest scale tested.</p>
+
+                <h3>Example 2: Rank Sensitivity — Diminishing but Not Absent Returns</h3>
+                <p>The paper's ablations vary <code>r</code> across a range of small values (as low as 1) and find performance is often surprisingly insensitive to further increasing <code>r</code> beyond a small value — evidence for the low intrinsic-rank hypothesis rather than an artifact of any one task. The paper is explicit this does not mean higher rank never helps; it means, for the tasks and models studied, a small rank already captures most of the useful adaptation signal.</p>
+
+                <h3>Example 3: Which Matrices to Adapt</h3>
+                <p>An ablation in the paper compares applying a fixed total parameter budget to different subsets of the attention projection matrices (e.g. only <code>W_q</code>, only <code>W_v</code>, or both <code>W_q</code> and <code>W_v</code> at a smaller rank each). The paper reports that adapting more matrix types with a smaller rank per matrix tends to outperform concentrating the same total parameter budget into a higher rank on fewer matrix types — suggesting breadth of adaptation across matrix types is at least as valuable as depth of adaptation on any single one.</p>
+
+                <h3>Example 4: QLoRA's Extension</h3>
+                <p>QLoRA (Dettmers et al., 2023) reports fine-tuning a 65B-parameter model on a single consumer-class GPU by combining LoRA with 4-bit quantization of the frozen base weights and a handful of additional memory-saving techniques (including a specialized 4-bit data type and paged optimizer states). The reported downstream task quality is close to full 16-bit fine-tuning on the benchmarks studied — a concrete illustration of how LoRA's parameter efficiency composes with quantization's memory efficiency to make fine-tuning very large models tractable outside a large GPU cluster.</p>
+            </section>
+
+            <!-- Analogies Section -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Sticky Note on a Textbook Analogy</h3>
+                <p>Full fine-tuning is like reprinting an entire textbook to update it for a new course. LoRA is like leaving the original textbook completely untouched and adding a thin stack of sticky notes with corrections and additions — cheap to produce, cheap to swap out for a different course's notes, and when you're done reading you can lift them off (or, at print time, glue them permanently onto a fresh copy — the "merge" step) without altering the underlying book.</p>
+
+                <h3>2. The Tailor's Alteration Analogy</h3>
+                <p>Full fine-tuning is sewing an entirely new suit for every customer. LoRA is taking one well-made, mass-produced suit (the frozen pretrained weights) and having a tailor make a small number of targeted alterations (a low-rank adjustment) — take in the waist, shorten the sleeves — rather than remaking the whole garment from cloth.</p>
+
+                <h3>3. The Music EQ Analogy</h3>
+                <p>Full fine-tuning is remixing an entire song from the individual studio tracks. LoRA is applying a small equalizer adjustment (a handful of frequency-band knobs — the low-rank parameters) on top of the finished, unmodified mix. The knobs are cheap to store, cheap to swap for a different room's acoustics, and they never touch the original recording.</p>
+
+                <h3>4. The Rental Car with an Aftermarket Accessory Analogy</h3>
+                <p>The frozen base model is a rental car — you are not allowed to modify the engine or chassis. LoRA is a small, bolt-on accessory (a phone mount, a seat cushion) that changes your experience of driving it without touching a single factory part. Return the car, and the accessory unclips cleanly; hand the same base car to the next renter with a completely different accessory clipped on, and it drives like a different car for them, at zero cost to the manufacturer.</p>
+            </section>
+
+            <!-- Code Section -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A LoRA Adapter Layer From Scratch</h3>
+                <pre><code># Part 12, Chapter 4 - LoRA
+# A faithful, minimal reimplementation of Section 4.1's reparameterization:
+#   h = W_0 x + (alpha / r) * B A x
+# with W_0 frozen, B zero-initialized, A randomly initialized.
+
+import torch
+import torch.nn as nn
+import math
+
+class LoRALinear(nn.Module):
+    """Wraps a frozen nn.Linear with a trainable low-rank update."""
+    def __init__(self, base_linear: nn.Linear, r: int, alpha: int):
+        super().__init__()
+        self.base = base_linear
+        for p in self.base.parameters():
+            p.requires_grad = False          # freeze W_0 (and its bias)
+
+        d_out, d_in = base_linear.weight.shape   # W_0: (d_out, d_in)
+        self.r = r
+        self.scaling = alpha / r
+
+        # A: (r, d_in) random init; B: (d_out, r) ZERO init (Section 4.1)
+        self.A = nn.Parameter(torch.randn(r, d_in) * (1.0 / math.sqrt(d_in)))
+        self.B = nn.Parameter(torch.zeros(d_out, r))
+
+    def forward(self, x):
+        base_out = self.base(x)                          # W_0 x (+ bias)
+        lora_out = (x @ self.A.T) @ self.B.T              # x -&gt; r-dim -&gt; d_out-dim
+        return base_out + self.scaling * lora_out
+
+    @torch.no_grad()
+    def merge(self):
+        """Fold the low-rank update into W_0 for zero-latency inference."""
+        delta_w = self.scaling * (self.B @ self.A)         # (d_out, d_in)
+        self.base.weight += delta_w
+        return self.base   # a plain nn.Linear, identical shape to original
+
+
+# --- demo ---
+torch.manual_seed(0)
+d_in, d_out, r, alpha = 512, 512, 8, 16
+
+base = nn.Linear(d_in, d_out)
+for p in base.parameters():
+    p.requires_grad = False
+
+lora_layer = LoRALinear(base, r=r, alpha=alpha)
+
+trainable = sum(p.numel() for p in lora_layer.parameters() if p.requires_grad)
+frozen = sum(p.numel() for p in lora_layer.parameters() if not p.requires_grad)
+print(f"trainable (LoRA) params: {trainable:,}")
+print(f"frozen (base) params:    {frozen:,}")
+print(f"reduction: {frozen / trainable:.1f}x fewer trainable params")
+
+x = torch.randn(4, d_in)
+out_before = lora_layer(x)
+
+# At init, B=0 so LoRA output must equal the frozen base layer's output
+with torch.no_grad():
+    assert torch.allclose(out_before, base(x)), "must match at init (B=0)"
+print("confirmed: output == base model output before any training (B=0)")
+
+# --- one training step to move B, A away from zero ---
+opt = torch.optim.Adam([lora_layer.A, lora_layer.B], lr=1e-2)
+target = torch.randn(4, d_out)
+loss = nn.functional.mse_loss(lora_layer(x), target)
+loss.backward()
+opt.step()
+print("after one training step, loss:", loss.item())
+
+# --- merge for deployment: zero added inference latency ---
+merged = lora_layer.merge()
+out_after_merge = merged(x)
+out_unmerged = lora_layer(x)
+assert torch.allclose(out_after_merge, out_unmerged, atol=1e-5)
+print("confirmed: merged layer output matches unmerged forward pass")
+print("merged layer type:", type(merged).__name__, "- an ordinary nn.Linear")
+</code></pre>
+
+                <h3>Applying LoRA to a Transformer's Attention Projections</h3>
+                <pre><code># Part 12, Chapter 4 - Applying LoRA to W_q and W_v only, as in the
+# paper's main experiments, while leaving W_k and the feed-forward
+# layers fully frozen.
+
+import torch
+import torch.nn as nn
+
+class LoRAAttentionProjections(nn.Module):
+    """Illustrates the paper's headline configuration: LoRA on W_q, W_v;
+    W_k and everything else stays a plain frozen nn.Linear."""
+    def __init__(self, d_model, r=4, alpha=8):
+        super().__init__()
+        W_q = nn.Linear(d_model, d_model, bias=False)
+        W_k = nn.Linear(d_model, d_model, bias=False)
+        W_v = nn.Linear(d_model, d_model, bias=False)
+        for layer in (W_q, W_k, W_v):
+            for p in layer.parameters():
+                p.requires_grad = False
+
+        self.W_q = LoRALinear(W_q, r=r, alpha=alpha)   # adapted
+        self.W_k = W_k                                  # frozen, untouched
+        self.W_v = LoRALinear(W_v, r=r, alpha=alpha)   # adapted
+
+    def forward(self, x):
+        return self.W_q(x), self.W_k(x), self.W_v(x)
+
+
+torch.manual_seed(0)
+d_model = 768   # GPT-3-style hidden size
+proj = LoRAAttentionProjections(d_model, r=4, alpha=8)
+
+total = sum(p.numel() for p in proj.parameters())
+trainable = sum(p.numel() for p in proj.parameters() if p.requires_grad)
+print(f"total params: {total:,}")
+print(f"trainable (LoRA on W_q, W_v only): {trainable:,}")
+print(f"fraction trainable: {trainable/total:.4%}")
+
+x = torch.randn(2, 16, d_model)
+q, k, v = proj(x)
+print("q, k, v shapes:", q.shape, k.shape, v.shape)
+</code></pre>
+
+                <h3>Measuring the Rank Constraint Directly</h3>
+                <pre><code># Part 12, Chapter 4 - a direct numerical check of the "rank(BA) &lt;= r"
+# claim from the Mathematics section, and a comparison of how many
+# independent directions a rank-r update can vs cannot express.
+
+import torch
+
+torch.manual_seed(0)
+d, k = 64, 64
+
+for r in [1, 4, 16, 64]:
+    B = torch.randn(d, r)
+    A = torch.randn(r, k)
+    delta_w = B @ A                       # (d, k)
+    rank = torch.linalg.matrix_rank(delta_w).item()
+    print(f"r={r:3d}  --&gt;  rank(B @ A) = {rank:3d}  "
+          f"(theoretical max: {min(r, d, k)})")
+
+# At r = min(d, k), a LoRA update can in principle express ANY
+# possible full-rank correction -- confirming the paper's framing
+# that rank is a tunable dial between "full fine-tuning" (r = min(d,k))
+# and "highly constrained, cheap adaptation" (small r).
+print()
+print("As r --&gt; min(d, k), LoRA's expressiveness approaches full")
+print("fine-tuning's -- the low intrinsic-rank hypothesis is exactly")
+print("the claim that useful task adaptations need much less than that.")
+</code></pre>
+            </section>
+
+            <!-- Exercises Section -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does LoRA keep frozen during training?
+                        <ol type="a">
+                            <li>The B and A matrices</li>
+                            <li>The original pretrained weight matrix W_0</li>
+                            <li>The learning rate</li>
+                            <li>Nothing is frozen</li>
+                        </ol>
+                    </li>
+                    <li>Why is B initialized to zero?
+                        <ol type="a">
+                            <li>To save memory</li>
+                            <li>So the model is identical to the pretrained model at the start of training</li>
+                            <li>Because A must also be zero</li>
+                            <li>It is not — A is initialized to zero</li>
+                        </ol>
+                    </li>
+                    <li>What is the trainable parameter count of a LoRA update for a d x k matrix at rank r?
+                        <ol type="a">
+                            <li>d x k</li>
+                            <li>d x r + r x k</li>
+                            <li>r x r</li>
+                            <li>d + k</li>
+                        </ol>
+                    </li>
+                    <li>What is the key advantage of LoRA over adapter layers, per the paper?
+                        <ol type="a">
+                            <li>LoRA uses more parameters</li>
+                            <li>LoRA can be merged into W_0, adding zero inference latency; adapters add a permanent extra computation path</li>
+                            <li>LoRA does not require a pretrained model</li>
+                            <li>Adapters cannot be used for language models</li>
+                        </ol>
+                    </li>
+                    <li>In the paper's main experiments, which weight matrices are adapted?
+                        <ol type="a">
+                            <li>Only the feed-forward layers</li>
+                            <li>The query and value attention projections (W_q, W_v)</li>
+                            <li>The embedding layer only</li>
+                            <li>Every parameter in the model</li>
+                        </ol>
+                    </li>
+                    <li>What does the scaling factor alpha/r do?
+                        <ol type="a">
+                            <li>Determines the rank r</li>
+                            <li>Rescales the low-rank update's magnitude, reducing the need to retune learning rate when r changes</li>
+                            <li>Freezes W_0</li>
+                            <li>Has no practical effect</li>
+                        </ol>
+                    </li>
+                    <li>What hypothesis motivates constraining the update to low rank?
+                        <ol type="a">
+                            <li>Low-rank matrices train faster on any task regardless of pretraining</li>
+                            <li>The change needed to adapt a pretrained model to a new task has low intrinsic dimensionality</li>
+                            <li>Full-rank updates are mathematically impossible</li>
+                            <li>GPUs cannot multiply full-rank matrices</li>
+                        </ol>
+                    </li>
+                    <li>What happens to inference latency after merging a LoRA adapter into W_0?
+                        <ol type="a">
+                            <li>It increases proportionally to r</li>
+                            <li>It is unchanged from the original unmodified model</li>
+                            <li>It decreases below the original model's latency</li>
+                            <li>Merging is not possible</li>
+                        </ol>
+                    </li>
+                    <li>What does QLoRA add on top of the original LoRA idea?
+                        <ol type="a">
+                            <li>Multiple attention heads</li>
+                            <li>4-bit quantization of the frozen base weights to reduce fine-tuning memory</li>
+                            <li>A larger rank by default</li>
+                            <li>Removal of the frozen base model entirely</li>
+                        </ol>
+                    </li>
+                    <li>How does LoRA support multi-tenant serving of many fine-tuned tasks?
+                        <ol type="a">
+                            <li>By storing a full separate model copy per task</li>
+                            <li>By keeping one frozen base model in memory and swapping small (B, A) adapter matrices per task</li>
+                            <li>It does not support this use case</li>
+                            <li>By retraining the base model per request</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>LoRALinear</code> to support an <code>unmerge()</code> method that recovers <code>W_0</code> from a merged layer, and verify it exactly reproduces the pre-merge weights.</li>
+                    <li>Modify the demo to compare training convergence at r=1, r=4, r=16, and r=64 on a toy regression task, and report where returns diminish.</li>
+                    <li>Implement LoRA for the feed-forward layers of a small Transformer block (not just attention projections) and measure the additional trainable-parameter overhead.</li>
+                    <li>Write a function that loads two different (B, A) adapter pairs for the same base layer and swaps between them without ever modifying the frozen base weights in place (i.e. using the unmerged forward pass).</li>
+                    <li>Empirically test the effect of removing the alpha/r scaling factor (using raw BA) on training stability across different values of r.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Fine-tune a small pretrained language model with full fine-tuning and with LoRA (via a library) on the same instruction-following dataset; compare final task accuracy, trainable parameter count, and peak GPU memory.</li>
+                    <li>Build a small multi-tenant serving demo: one frozen base model with two swappable LoRA adapters, and measure the latency of switching tasks versus loading two full separate checkpoints.</li>
+                    <li>Reproduce a scaled-down version of the paper's rank ablation on a toy task and plot task performance against r.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions Section -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Derive the trainable parameter count for LoRA on a d x k matrix at rank r, and give a concrete numeric example showing the reduction versus full fine-tuning.</li>
+                    <li>Why is B initialized to zero rather than randomly, and what would go wrong (or just differ) if both A and B were randomly initialized?</li>
+                    <li>Explain why LoRA adds zero inference latency once merged, and contrast this with adapter layers.</li>
+                    <li>What is the "low intrinsic rank" hypothesis, and what evidence does the paper offer for it?</li>
+                    <li>What is the role of the alpha/r scaling factor, and why does it reduce the need to retune the learning rate when r changes?</li>
+                    <li>Why does the paper choose to adapt only W_q and W_v (not W_k or the feed-forward layers) in its main experiments, and what does the paper's own ablation say about spreading a fixed parameter budget across more matrix types?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>You fine-tune with LoRA at r=1 and get poor task performance. What would you try next, and why, based on the paper's ablations?</li>
+                    <li>A colleague wants to serve 500 different fine-tuned "personalities" of the same base model at low cost. How would LoRA's merge/swap properties inform that design, versus full fine-tuning per personality?</li>
+                    <li>After merging a LoRA adapter into a model, you discover you need to update the adapter with new training data without losing the original base weights. What would you do?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a multi-tenant LLM serving system that hosts one frozen base model in GPU memory and serves many customers' LoRA adapters, including how you would handle adapters trained at different ranks.</li>
+                    <li>How would you decide the rank r for a new fine-tuning task in production, balancing task performance against training/storage cost, given the paper's reported diminishing returns at higher r?</li>
+                    <li>Explain how QLoRA's addition of quantization changes the memory profile of the training pipeline you'd design, relative to full-precision LoRA.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes Section -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Initializing both A and B randomly</td><td>Breaks the guarantee that the model matches the pretrained model at step 0</td><td>Initialize B to zero, A to a small random Gaussian, as the paper specifies</td></tr>
+                        <tr><td>Forgetting to freeze W_0's requires_grad</td><td>Defeats the entire purpose — full fine-tuning happens accidentally alongside the LoRA update</td><td>Explicitly set requires_grad=False on every base parameter</td></tr>
+                        <tr><td>Assuming LoRA always matches full fine-tuning quality</td><td>The paper reports strong results on the tasks/models it studies, not a universal guarantee across every task</td><td>Validate on your specific task; increase r or the set of adapted matrices if quality falls short</td></tr>
+                        <tr><td>Believing LoRA adds inference latency like adapter layers</td><td>This is precisely the distinction the paper draws — LoRA merges away to zero extra cost, adapters do not</td><td>Merge before deployment for zero-latency serving; keep unmerged only if you need to swap tasks per request</td></tr>
+                        <tr><td>Treating alpha and r as independent, unrelated hyperparameters</td><td>The paper scales the update by alpha/r specifically so effective magnitude stays comparable as r changes</td><td>Tune alpha relative to r, not r in isolation</td></tr>
+                        <tr><td>Applying LoRA only to the attention layers by reflex, on every project</td><td>The paper's own ablation shows spreading a parameter budget more broadly (more matrix types, lower rank each) can outperform concentrating it</td><td>Consider adapting feed-forward layers too, especially for tasks needing more capacity</td></tr>
+                        <tr><td>Citing the "10,000x fewer parameters" figure as a universal LoRA constant</td><td>That figure is specific to the paper's GPT-3 175B, low-rank, W_q/W_v-only configuration</td><td>Recompute the ratio for your own model size and configuration rather than quoting the paper's number out of context</td></tr>
+                        <tr><td>Confusing "a LoRA" (community shorthand for an adapter file, especially in image generation) with the method itself</td><td>The paper describes a training/reparameterization technique, not a file format</td><td>Distinguish the LoRA method from the informally named adapter artifacts built with it</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes Section -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                      LoRA — CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────────┤
+│  Hu et al., Microsoft, ICLR 2022, arXiv:2106.09685              │
+│  h = W_0 x + (alpha/r) * B A x                                  │
+│    W_0: frozen, pretrained, untouched                          │
+│    B (d x r): trainable, ZERO init                              │
+│    A (r x k): trainable, random init                            │
+│  Trainable params: d*r + r*k  &lt;&lt;  d*k (full fine-tuning)      │
+│  B=0 at init -&gt; model == pretrained model before any training  │
+│  Merge for deployment: W' = W_0 + (alpha/r)*BA -&gt; ZERO extra   │
+│    inference latency (unlike adapter layers)                   │
+│  Main experiments: LoRA applied to W_q, W_v attention           │
+│    projections; W_k and FFN left frozen in the paper's setup   │
+│  Headline result (GPT-3 175B): ~10,000x fewer trainable params,│
+│    ~3x less GPU memory, matching/exceeding full fine-tuning    │
+│  Enables cheap multi-tenant serving: 1 base model + many small │
+│    swappable adapters                                          │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can write the reparameterization h = W_0 x + (alpha/r) BA x from memory</li>
+                    <li>Can explain why B is zero-initialized and A is not</li>
+                    <li>Can compute the trainable parameter count for a given d, k, r</li>
+                    <li>Can explain precisely why merging eliminates inference latency, unlike adapters</li>
+                    <li>Knows which matrices the paper's main experiments adapt (W_q, W_v)</li>
+                    <li>Can state the low intrinsic-rank hypothesis and that it is empirically supported, not proven</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - GPT</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - RLHF &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 2: GPT-2 - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 2: GPT-2</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html" class="active">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 2: GPT-2</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>GPT-2, published by OpenAI in February 2019 as "Language Models are Unsupervised Multitask Learners" (Radford, Wu, Child, Luan, Amodei, Sutskever), keeps GPT-1's decoder-only architecture and next-token-prediction objective (Chapter 1) but changes two things that turned out to matter enormously: it removes the supervised fine-tuning stage as the primary way to use the model, and it scales the data and parameter count by roughly an order of magnitude. The paper's central claim is in its title — a sufficiently large language model trained only on next-token prediction over diverse text becomes a <strong>multitask learner</strong> without ever seeing a single labeled example for those tasks.</p>
+
+                <h3>Zero-Shot Task Transfer</h3>
+                <p>Where GPT-1 needed a fine-tuning stage with a new linear head per task, GPT-2 performs tasks directly from its pre-trained weights by conditioning on a natural-language description of the task inside the prompt itself — no gradient updates, no new parameters. Translation is elicited with a prompt like <code>"translate English to French: {text} =&gt;"</code>; summarization with <code>"{article} TL;DR:"</code>; question answering with a document followed by a question and answer prompt. This is <strong>zero-shot</strong> in the strict sense used throughout this part: the model has never seen a labeled example of that specific task's input/output format during training, yet performs above chance, and on some tasks competitively with dedicated supervised systems of the time.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>GPT-2's central bet is that <strong>task supervision can be implicit in the data itself</strong>. A large enough and diverse enough text corpus already contains countless naturally occurring demonstrations of tasks — question/answer pairs on forums, translations juxtaposed in bilingual pages, summaries followed by "TL;DR". A model trained hard enough on next-token prediction over that data learns to perform those tasks as a side effect, without anyone building a labeled dataset for them.</p>
+                </div>
+
+                <h3>The Multitask Learning Framing</h3>
+                <p>Traditional multitask learning trains one model on several labeled datasets simultaneously, with a shared body and per-task heads, hoping tasks reinforce each other. GPT-2 reframes multitask learning entirely: instead of curating several labeled datasets, treat naturally occurring text as an enormous, implicit collection of demonstrations for arbitrarily many tasks, and let a single unsupervised objective (next-token prediction) absorb all of them at once. The "multitask" in the paper's title is not achieved through explicit multi-task training — it emerges from the sheer diversity of a large enough single corpus.</p>
+
+                <h3>Architecture Changes From GPT-1</h3>
+                <p>GPT-2's per-block architecture is nearly identical to GPT-1's, with two changes that matter for training deep, wide Transformers reliably:</p>
+                <ul>
+                    <li><strong>Pre-norm instead of post-norm:</strong> LayerNorm is moved to the input of each sub-layer (attention and feed-forward), rather than after the residual addition. An additional final LayerNorm is added after the last block, before the output projection.</li>
+                    <li><strong>Residual-path initialization scaling:</strong> weights on residual layers are initialized with an extra factor of <code>1/sqrt(N)</code>, where <code>N</code> is the number of residual layers, to keep the variance of activations from growing uncontrollably as depth increases.</li>
+                </ul>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Prompting as Programming Without Code</h3>
+                <p>GPT-1's fine-tuning required writing training code, collecting labels, and running gradient descent to adapt the model to a new task. GPT-2 showed that, at sufficient scale, you can instead "program" the model by writing the task description in plain English as part of the input — the model reads the instruction and the data together and produces the desired output, purely by pattern-completing what it learned during pre-training. This is the direct ancestor of the prompt engineering practices central to Part 9 and every modern LLM application.</p>
+
+                <h3>Why Bigger and More Diverse Data Was the Unlock</h3>
+                <p>Zero-shot transfer is not free: it only emerges once the model and its training data are large and diverse enough that task-like patterns appear often enough, and the model has enough capacity to generalize the pattern rather than memorize surface statistics. GPT-1's BooksCorpus (4.5 GB, single-genre-ish) did not contain enough naturally occurring task demonstrations at the scale GPT-1 was trained. GPT-2's WebText (40 GB, filtered from millions of outbound Reddit links) is broad enough that translation pairs, summaries, Q&amp;A threads, and countless other implicit task formats appear often enough for the pattern to be learnable.</p>
+
+                <div class="ascii-diagram">
+GPT-1: pre-train small corpus  ──►  fine-tune per task (labels, gradients)
+GPT-2: pre-train large, diverse corpus  ──►  prompt at inference (no gradients)
+
+                the SAME underlying skill:
+        "predict the next token given context"
+                     unlocks different capabilities
+                     depending on scale and data diversity
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Date</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>February 2019</td><td>OpenAI publishes the GPT-2 paper and releases only the smallest 124M-parameter model, citing concerns about malicious use (e.g. generating misleading news articles at scale)</td></tr>
+                        <tr><td>May 2019</td><td>355M-parameter model released</td></tr>
+                        <tr><td>August 2019</td><td>774M-parameter model released</td></tr>
+                        <tr><td>November 2019</td><td>Full 1.5B-parameter model released, alongside a research report on the staged-release approach and observed misuse potential</td></tr>
+                        <tr><td>2019-2020</td><td>GPT-2 becomes a widely used open-weight baseline for text generation research and became the base for many fine-tuned community models</td></tr>
+                        <tr><td>May 2020</td><td>GPT-3 succeeds GPT-2 with another order-of-magnitude scale-up (Chapter 3)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>GPT-2's staged release — publishing the paper months before releasing the largest model's weights — was, at the time, a novel and debated approach to AI safety disclosure. It set a precedent that recurs in later chapters: as GPT models scale, how and whether their weights are released becomes a deliberate policy decision, not just an engineering one.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>The Four GPT-2 Sizes</h3>
+                <p>Unlike GPT-1, which shipped as a single configuration, GPT-2 was released as a family of four models sharing the same architecture and training recipe but scaled in width and depth. This family structure — one recipe, several sizes — becomes standard practice for every later GPT generation.</p>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Name</th><th scope="col">Layers</th><th scope="col"><code>d_model</code></th><th scope="col">Heads</th><th scope="col">Parameters</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>GPT-2 Small</td><td>12</td><td>768</td><td>12</td><td>124M</td></tr>
+                        <tr><td>GPT-2 Medium</td><td>24</td><td>1024</td><td>16</td><td>355M</td></tr>
+                        <tr><td>GPT-2 Large</td><td>36</td><td>1280</td><td>20</td><td>774M</td></tr>
+                        <tr><td>GPT-2 XL ("GPT-2")</td><td>48</td><td>1600</td><td>25</td><td>1.5B</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <p>Note that GPT-2 Small has the same layer count and width as GPT-1 (12 layers, 768 dim) but is not identical — it uses the new pre-norm placement, a larger vocabulary, and a longer context window, and was trained on WebText rather than BooksCorpus. Comparing GPT-1 and GPT-2 Small in isolation isolates the effect of the architectural and data changes from the effect of raw scale.</p>
+
+                <h3>Data and Tokenizer</h3>
+                <ul>
+                    <li><strong>WebText:</strong> roughly 40 GB of text from about 8 million documents, built by scraping outbound links from Reddit posts with at least 3 karma (used as a crude human-curated quality filter), then deduplicating and cleaning.</li>
+                    <li><strong>Byte-level BPE:</strong> GPT-2 introduced a byte-level byte-pair-encoding vocabulary of 50,257 tokens. Operating on raw UTF-8 bytes rather than Unicode code points guarantees the tokenizer can represent <em>any</em> string, including unseen languages, emoji, or malformed text, without ever needing an <code>&lt;unk&gt;</code> token. This becomes the standard tokenization approach referenced throughout Part 7.</li>
+                    <li><strong>Context length:</strong> 1024 tokens, double GPT-1's 512.</li>
+                </ul>
+
+                <h3>Removing Fine-tuning Changes What "Deployment" Means</h3>
+                <p>Because GPT-2 is used zero-shot via prompting, deploying it for a new task requires no training infrastructure at all — only prompt design and a working inference pipeline (Chapter 7). This shift from "train a head per task" to "write a prompt per task" is one of the most consequential engineering changes in this part: it moves the bottleneck for adopting a language model from a machine-learning problem to a software-engineering and prompt-design problem.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Pre-Norm vs Post-Norm, Formally</h3>
+                <p>Let <code>Sublayer(x)</code> denote either the self-attention or feed-forward function. GPT-1's post-norm block computes:</p>
+                <div class="math">
+Post-norm (GPT-1):
+  x' = LayerNorm(x + Sublayer(x))
+                </div>
+                <p>GPT-2's pre-norm block computes:</p>
+                <div class="math">
+Pre-norm (GPT-2 onward):
+  x' = x + Sublayer(LayerNorm(x))
+                </div>
+                <p>The difference looks small but has a large effect on gradient flow. In the pre-norm form, the residual stream <code>x</code> is passed through unchanged by an identity path all the way from the input embedding to the final layer; each sub-layer only ever adds a (normalized-input) correction to it. This keeps the scale of gradients flowing backward through the residual stream roughly constant regardless of depth, which is why very deep pre-norm Transformers train stably without the careful learning-rate warmup tuning that post-norm networks require at depth.</p>
+
+                <h3>Residual Initialization Scaling</h3>
+                <p>GPT-2 scales the initialization of the weights on the residual-adding projections (the attention output projection and the second feed-forward linear layer) by an extra factor:</p>
+                <div class="math">
+w ~ N(0, 0.02 / sqrt(2 · n_layers))
+
+  n_layers = number of decoder blocks
+
+Rationale: each block adds a contribution to the residual
+stream. Without this scaling, the variance of the residual
+stream's activations grows roughly linearly with depth,
+which can destabilize training in very deep networks
+(GPT-2 XL has 48 blocks, versus GPT-1's 12).
+                </div>
+
+                <h3>Zero-Shot Scaling Trend</h3>
+                <p>The GPT-2 paper reports zero-shot performance across its four model sizes on multiple benchmarks (e.g. LAMBADA, a long-range word-prediction task), and finds a consistent, roughly log-linear improvement with parameter count — smoothly connecting to the more rigorously quantified scaling laws formalized shortly after (and used heavily in Chapter 3):</p>
+                <div class="math">
+Performance(N) ≈ a - b · log(N)     (schematically)
+
+  N = parameter count
+  Larger N (log-scale) → lower loss / higher zero-shot accuracy,
+  with no sign of saturation within GPT-2's parameter range.
+  This trend is the direct motivation for training GPT-3
+  two orders of magnitude larger (Chapter 3).
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Post-Norm vs Pre-Norm Block</h3>
+                <div class="ascii-diagram">
+GPT-1 (post-norm)              GPT-2+ (pre-norm)
+
+     x                              x ────────────┐
+     │                              │              │
+     ├───────┐                      ▼              │
+     ▼       │                 LayerNorm           │
+  Sublayer   │                      │               │
+     │       │                 Sublayer             │
+     ▼       │                      │               │
+     + ◄─────┘                      + ◄─────────────┘
+     │                              │
+  LayerNorm                         x'  (identity path preserved
+     │                                   from input to output)
+     ▼
+     x'
+                </div>
+
+                <h3>2. Zero-Shot Prompting vs GPT-1 Fine-tuning</h3>
+                <div class="ascii-diagram">
+GPT-1 (fine-tune per task):
+  labeled data → gradient updates → new head → task-specific model
+
+GPT-2 (zero-shot via prompt):
+  "Translate English to French: cheese =&gt;"
+        │
+        ▼
+  frozen pre-trained model, no gradient updates
+        │
+        ▼
+  "fromage"          (task performed purely by conditioning
+                       on the instruction text)
+                </div>
+
+                <h3>3. The Four-Model Family</h3>
+                <div class="ascii-diagram">
+        124M          355M          774M          1.5B
+  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌───────────┐
+  │ 12 layers │ │ 24 layers │ │ 36 layers │ │ 48 layers │
+  │  d=768    │ │  d=1024   │ │  d=1280   │ │  d=1600   │
+  └───────────┘ └───────────┘ └───────────┘ └───────────┘
+     Small          Medium         Large          XL
+  same architecture, same data, same objective — only WIDTH
+  and DEPTH change. Zero-shot accuracy climbs left to right.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Zero-Shot Summarization</h3>
+                <p>Prompt: an article's text followed by <code>"TL;DR:"</code>. GPT-2 continues the prompt by generating a plausible summary, because that pattern (article followed by a human-written "too long; didn't read" summary) occurs naturally, thousands of times, throughout WebText's forum and blog content.</p>
+
+                <h3>Example 2: Zero-Shot Translation</h3>
+                <p>Prompt: <code>"The cat sat on the mat. = Le chat était assis sur le tapis. The dog ran fast. ="</code>. Given one or two such examples inside the prompt itself (not gradient updates — this is <strong>in-context</strong> demonstration, more fully developed as "few-shot learning" in Chapter 3), GPT-2 completes the pattern with a translation of the next sentence.</p>
+
+                <h3>Example 3: LAMBADA Long-Range Prediction</h3>
+                <p>LAMBADA tests whether a model can predict a passage's final word when that word requires understanding the entire preceding paragraph (a purely local n-gram model fails). GPT-2 XL's zero-shot LAMBADA accuracy substantially exceeds GPT-1's and GPT-2 Small's, illustrating the scaling trend described in the Mathematics section.</p>
+
+                <h3>Example 4: Open-Ended Generation</h3>
+                <p>GPT-2 is best known publicly for open-ended text continuation: given a short prompt (a sentence, a headline, a story opening), GPT-2 XL generates several coherent paragraphs that maintain topic, tone, and rough factual consistency far better than earlier RNN- or n-gram-based generators of comparable era. This is the same generation mechanism used for every zero-shot task above — a summary or translation is just a continuation that happens to look like the desired output, because that is the pattern the prompt sets up.</p>
+
+                <h3>Example 5: Where Zero-Shot Fails</h3>
+                <p>The paper is explicit that GPT-2's zero-shot performance, while surprising, still lags well behind supervised state-of-the-art systems on most benchmarks of the time (e.g. GPT-2's zero-shot summarization is measured to be crude, often just copying sentences rather than truly abstracting). This gap — zero-shot works, but a dedicated supervised or fine-tuned system usually still wins — is exactly the gap that scale (Chapter 3) and then instruction tuning and RLHF (Chapter 6) are built to close.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Widely-Read Person Who Never Took a Class</h3>
+                <p>GPT-1 is like someone who reads broadly, then takes a short course for each new skill. GPT-2 is like someone who has read so broadly and so much that, when asked to translate a sentence or summarize an article, they can simply do it from experience — they recognize the pattern of "articles followed by summaries" from having seen thousands of them, without ever taking a dedicated course.</p>
+
+                <h3>2. Post-Norm vs Pre-Norm as a Relay Race</h3>
+                <p>Post-norm is like each runner in a relay handing off a baton that gets re-measured and adjusted at every handoff — small distortions can compound over many legs. Pre-norm is like the baton itself passing through untouched, with each runner only adding a small note attached to it — the baton's core signal survives cleanly across many more legs (i.e. many more layers).</p>
+
+                <h3>3. A Task Description as a Universal Remote</h3>
+                <p>A universal remote does not require rebuilding your TV for every brand; you just point it and press a labeled button. A zero-shot prompt is the labeled button: the model (the TV) does not change, only the instruction you give it does.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: GPT-2-Style Pre-Norm Block With Residual Scaling</h3>
+                <pre><code># Part 8, Chapter 2 - GPT-2
+# Builds on the GPT-1 block from Chapter 1, changing only the
+# normalization placement (pre-norm) and adding the residual-path
+# initialization scaling described in the GPT-2 paper.
+
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, d_model, n_heads, dropout=0.1):
+        super().__init__()
+        self.n_heads = n_heads
+        self.head_dim = d_model // n_heads
+        self.qkv = nn.Linear(d_model, 3 * d_model)
+        self.out_proj = nn.Linear(d_model, d_model)
+        self.attn_dropout = nn.Dropout(dropout)
+        self.resid_dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        B, T, D = x.shape
+        q, k, v = self.qkv(x).split(D, dim=2)
+        q = q.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+        k = k.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+        v = v.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        mask = torch.triu(torch.ones(T, T, device=x.device), diagonal=1).bool()
+        scores = scores.masked_fill(mask, float("-inf"))
+        attn = self.attn_dropout(F.softmax(scores, dim=-1))
+
+        out = (attn @ v).transpose(1, 2).contiguous().view(B, T, D)
+        return self.resid_dropout(self.out_proj(out))
+
+
+class FeedForward(nn.Module):
+    def __init__(self, d_model, d_ff, dropout=0.1):
+        super().__init__()
+        self.fc1 = nn.Linear(d_model, d_ff)
+        self.fc2 = nn.Linear(d_ff, d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        return self.dropout(self.fc2(F.gelu(self.fc1(x))))
+
+
+class GPT2Block(nn.Module):
+    """Pre-norm decoder block: LayerNorm is applied to the INPUT of
+    each sub-layer, and the sub-layer's output is added to the
+    UN-normalized residual stream. This preserves a clean identity
+    path from input to output across arbitrarily many layers."""
+    def __init__(self, d_model, n_heads, d_ff, dropout=0.1):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(d_model)
+        self.attn = CausalSelfAttention(d_model, n_heads, dropout)
+        self.ln2 = nn.LayerNorm(d_model)
+        self.ff = FeedForward(d_model, d_ff, dropout)
+
+    def forward(self, x):
+        x = x + self.attn(self.ln1(x))     # pre-norm: normalize, THEN sublayer
+        x = x + self.ff(self.ln2(x))
+        return x
+
+
+class GPT2(nn.Module):
+    def __init__(self, vocab_size=50_257, ctx_len=1024, d_model=768,
+                 n_heads=12, d_ff=None, n_layers=12, dropout=0.1):
+        super().__init__()
+        d_ff = d_ff or 4 * d_model
+        self.tok_emb = nn.Embedding(vocab_size, d_model)
+        self.pos_emb = nn.Embedding(ctx_len, d_model)
+        self.drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList(
+            [GPT2Block(d_model, n_heads, d_ff, dropout) for _ in range(n_layers)]
+        )
+        self.ln_f = nn.LayerNorm(d_model)          # GPT-2's EXTRA final LayerNorm
+        self.head = nn.Linear(d_model, vocab_size, bias=False)
+        self.head.weight = self.tok_emb.weight      # weight tying (Part 7, Ch 3)
+
+        self.n_layers = n_layers
+        self.apply(self._init_weights)
+        self._scale_residual_projections()
+
+    def _init_weights(self, module):
+        if isinstance(module, (nn.Linear, nn.Embedding)):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+    def _scale_residual_projections(self):
+        # GPT-2 paper: scale weights on residual-adding projections
+        # by 1/sqrt(2 * n_layers) to control activation variance growth.
+        scale = 1.0 / math.sqrt(2 * self.n_layers)
+        for block in self.blocks:
+            nn.init.normal_(block.attn.out_proj.weight, mean=0.0, std=0.02 * scale)
+            nn.init.normal_(block.ff.fc2.weight, mean=0.0, std=0.02 * scale)
+
+    def forward(self, ids):
+        B, T = ids.shape
+        pos = torch.arange(T, device=ids.device).unsqueeze(0)
+        x = self.drop(self.tok_emb(ids) + self.pos_emb(pos))
+        for block in self.blocks:
+            x = block(x)
+        x = self.ln_f(x)                             # final norm before the head
+        return self.head(x)
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    for name, cfg in [
+        ("small",  dict(n_layers=12, d_model=768,  n_heads=12)),
+        ("medium", dict(n_layers=24, d_model=1024, n_heads=16)),
+    ]:
+        model = GPT2(**cfg)
+        n_params = sum(p.numel() for p in model.parameters())
+        print(f"GPT-2 {name}: {n_params:,} parameters")
+</code></pre>
+
+                <h3>Python: Zero-Shot Prompt Templates</h3>
+                <pre><code># A tiny, illustrative harness showing how zero-shot task transfer
+# is implemented purely as string formatting around a frozen model's
+# `generate` method (a full generate loop is built in Chapter 7).
+
+TEMPLATES = {
+    "summarize": "{text}\n\nTL;DR:",
+    "translate_en_fr": "English: {text}\nFrench:",
+    "qa": "Context: {context}\nQuestion: {question}\nAnswer:",
+}
+
+def build_prompt(task: str, **kwargs) -&gt; str:
+    """Render a zero-shot prompt. No gradients, no new parameters --
+    this string IS the entire 'adaptation' to the task."""
+    if task not in TEMPLATES:
+        raise ValueError(f"unknown task: {task}")
+    return TEMPLATES[task].format(**kwargs)
+
+# Example usage (model.generate is defined in Chapter 7):
+prompt = build_prompt("summarize", text="Long article body goes here...")
+print(prompt)
+
+prompt = build_prompt("qa", context="Paris is the capital of France.",
+                       question="What is the capital of France?")
+print(prompt)
+# output = model.generate(tokenizer.encode(prompt), max_new_tokens=20)
+</code></pre>
+
+                <h3>Python: Reproducing the Four-Size Parameter Table</h3>
+                <pre><code># Verifies the parameter counts quoted in the Engineering section
+# by instantiating the GPT2 class (from the previous listing) at
+# all four published configurations.
+
+configs = {
+    "small":  dict(n_layers=12, d_model=768,  n_heads=12),
+    "medium": dict(n_layers=24, d_model=1024, n_heads=16),
+    "large":  dict(n_layers=36, d_model=1280, n_heads=20),
+    "xl":     dict(n_layers=48, d_model=1600, n_heads=25),
+}
+
+def count_params(vocab_size, ctx_len, d_model, n_heads, n_layers):
+    """Closed-form parameter count for a GPT-2-style model with
+    weight tying (so the embedding table is not double-counted)."""
+    d_ff = 4 * d_model
+    embed = vocab_size * d_model              # tied with output head
+    pos = ctx_len * d_model
+    per_block = (
+        4 * d_model * d_model                  # QKVO projections
+        + 2 * d_model * d_ff                    # feed-forward up + down
+        + 4 * d_model                            # 2 LayerNorms (weight+bias)
+    )
+    final_ln = 2 * d_model
+    return embed + pos + n_layers * per_block + final_ln
+
+VOCAB, CTX = 50_257, 1024
+for name, cfg in configs.items():
+    n = count_params(VOCAB, CTX, **cfg)
+    print(f"GPT-2 {name:6s}: {n:&gt;13,} parameters   (config: {cfg})")
+
+# Expected approximate order of magnitude, matching the paper:
+# small ~124M, medium ~355M, large ~774M, xl ~1.5B
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the primary usage shift GPT-2 introduced compared to GPT-1?
+                        <ol type="a">
+                            <li>Encoder-decoder architecture</li>
+                            <li>Zero-shot task transfer via prompting, instead of per-task fine-tuning</li>
+                            <li>Reinforcement learning from human feedback</li>
+                            <li>Sparse attention</li>
+                        </ol>
+                    </li>
+                    <li>How many model sizes did GPT-2 ship as?
+                        <ol type="a">
+                            <li>One</li>
+                            <li>Two</li>
+                            <li>Four</li>
+                            <li>Eight</li>
+                        </ol>
+                    </li>
+                    <li>What is the parameter count of the largest GPT-2 model (XL)?
+                        <ol type="a">
+                            <li>124 million</li>
+                            <li>355 million</li>
+                            <li>774 million</li>
+                            <li>1.5 billion</li>
+                        </ol>
+                    </li>
+                    <li>What normalization placement does GPT-2 use?
+                        <ol type="a">
+                            <li>Post-norm, same as GPT-1</li>
+                            <li>Pre-norm, with an extra final LayerNorm</li>
+                            <li>No normalization</li>
+                            <li>BatchNorm</li>
+                        </ol>
+                    </li>
+                    <li>What tokenizer approach does GPT-2 introduce?
+                        <ol type="a">
+                            <li>Word-level tokenization</li>
+                            <li>Character-level tokenization</li>
+                            <li>Byte-level BPE</li>
+                            <li>WordPiece</li>
+                        </ol>
+                    </li>
+                    <li>What was GPT-2's training corpus?
+                        <ol type="a">
+                            <li>BooksCorpus</li>
+                            <li>WebText</li>
+                            <li>Common Crawl (unfiltered)</li>
+                            <li>Wikipedia</li>
+                        </ol>
+                    </li>
+                    <li>What was GPT-2's context length?
+                        <ol type="a">
+                            <li>512</li>
+                            <li>1024</li>
+                            <li>2048</li>
+                            <li>4096</li>
+                        </ol>
+                    </li>
+                    <li>Why does pre-norm help train deeper Transformers than post-norm?
+                        <ol type="a">
+                            <li>It uses fewer parameters</li>
+                            <li>It preserves a clean identity path through the residual stream, stabilizing gradients at depth</li>
+                            <li>It removes the need for attention</li>
+                            <li>It doubles the learning rate automatically</li>
+                        </ol>
+                    </li>
+                    <li>Why was GPT-2's full model release staged over several months?
+                        <ol type="a">
+                            <li>Hardware limitations</li>
+                            <li>Concerns about potential misuse of a strong text generator</li>
+                            <li>Legal requirements</li>
+                            <li>The paper was not finished</li>
+                        </ol>
+                    </li>
+                    <li>What does the residual-projection initialization scaling (<code>1/sqrt(2·n_layers)</code>) address?
+                        <ol type="a">
+                            <li>Vocabulary size mismatch</li>
+                            <li>Activation variance growing with depth</li>
+                            <li>Tokenizer errors</li>
+                            <li>Overfitting on WebText</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(c), 3(d), 4(b), 5(c), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Implement both the <code>GPT1Block</code> (post-norm, Chapter 1) and <code>GPT2Block</code> (pre-norm) and train each for 500 steps at 24 layers on random data; compare loss stability.</li>
+                    <li>Write a function that counts parameters for any <code>(n_layers, d_model, n_heads, vocab_size, ctx_len)</code> configuration and reproduce the four GPT-2 sizes' parameter counts.</li>
+                    <li>Implement a small set of zero-shot prompt templates (as in the Code section) for 3 tasks of your choice.</li>
+                    <li>Verify weight tying is active in the <code>GPT2</code> class by checking that <code>model.head.weight.data_ptr() == model.tok_emb.weight.data_ptr()</code>.</li>
+                    <li>Measure how activation variance at the output of block 12 changes with and without the residual scaling, on a 24-layer model.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Download a pretrained GPT-2 checkpoint (e.g. via the <code>transformers</code> library) and test zero-shot summarization and translation prompts on your own text.</li>
+                    <li>Reproduce a small-scale version of the LAMBADA-style long-range prediction test and compare a 2-layer vs 12-layer toy model's accuracy.</li>
+                    <li>Write a short report on the tradeoffs of staged model releases, using GPT-2's 2019 release as a case study.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What is zero-shot task transfer, and how does GPT-2 achieve it without any task-specific fine-tuning?</li>
+                    <li>Explain the difference between pre-norm and post-norm Transformer blocks and why GPT-2 switched.</li>
+                    <li>Why does byte-level BPE guarantee that a tokenizer never needs an out-of-vocabulary token?</li>
+                    <li>What is the purpose of the residual-projection initialization scaling introduced in GPT-2?</li>
+                    <li>How does WebText's construction (Reddit karma &ge; 3 filter) act as an implicit data-quality filter, and what are its limitations?</li>
+                    <li>What does it mean that GPT-2 shows "a smoothly improving trend with scale," and how does that motivate GPT-3?</li>
+                    <li>Why does the GPT-2 paper describe its approach as "multitask learning" even though no explicit multi-task training loop or per-task labeled dataset is used?</li>
+                    <li>Where does GPT-2's zero-shot performance still fall short of dedicated supervised systems, and what does that gap motivate in later chapters?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A zero-shot prompt for summarization works well on news articles but poorly on scientific papers. How would you diagnose and improve this without fine-tuning?</li>
+                    <li>You need to compare GPT-1 fine-tuning and GPT-2 zero-shot prompting on the same task with a fixed compute budget. How would you design that comparison fairly?</li>
+                    <li>Your 48-layer GPT-2-style model training loss spikes intermittently. What architectural or initialization factors would you check first?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a prompt-template management system for serving a single frozen GPT-2-class model across a dozen different zero-shot tasks in production.</li>
+                    <li>How would you decide, for a new model release, whether to stage the release (as OpenAI did with GPT-2) versus releasing all sizes at once?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Calling any single checkpoint "GPT-2"</td><td>GPT-2 is a family of four sizes with different capabilities</td><td>Always specify Small / Medium / Large / XL</td></tr>
+                        <tr><td>Assuming GPT-2 cannot be fine-tuned</td><td>Zero-shot was the paper's headline result, not the model's only capability</td><td>GPT-2 can still be fine-tuned; zero-shot is what is new and notable</td></tr>
+                        <tr><td>Confusing zero-shot with few-shot in-context learning</td><td>GPT-2's paper primarily demonstrates true zero-shot (no examples in the prompt at all)</td><td>Reserve "few-shot" for prompts containing demonstration examples (Chapter 3)</td></tr>
+                        <tr><td>Mixing up pre-norm and post-norm in an implementation</td><td>Silently swapping them changes training stability without an obvious error</td><td>Always verify block structure against the paper/spec you are reproducing</td></tr>
+                        <tr><td>Skipping the residual initialization scaling at large depth</td><td>Very deep models can diverge or train unstably without it</td><td>Scale residual-projection init by <code>1/sqrt(2·n_layers)</code> as depth grows</td></tr>
+                        <tr><td>Assuming WebText is unfiltered internet text</td><td>It was curated via an outbound-link karma threshold, not randomly scraped</td><td>Document your own data's provenance and filtering explicitly</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                    GPT-2 CHEAT SHEET                       │
+├─────────────────────────────────────────────────────────┤
+│  Feb 2019, OpenAI, decoder-only, 4 sizes (124M-1.5B)        │
+│  Headline result: ZERO-SHOT task transfer via prompting      │
+│  No fine-tuning needed to perform many tasks                 │
+│  Norm placement: PRE-norm + extra final LayerNorm             │
+│  Residual-projection init scaled by 1/sqrt(2·n_layers)        │
+│  Tokenizer: byte-level BPE, 50,257 tokens (no &lt;unk&gt; needed) │
+│  Data: WebText, ~40GB, Reddit-karma-filtered outbound links    │
+│  Context length: 1024 tokens                                  │
+│  Staged release over 2019 due to misuse concerns               │
+│  Trend: accuracy improves smoothly with scale → motivates GPT-3│
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can explain zero-shot task transfer and contrast it with GPT-1 fine-tuning</li>
+                    <li>Can derive the pre-norm block equation and explain why it stabilizes deep networks</li>
+                    <li>Can list all four GPT-2 sizes and their layer/width configurations</li>
+                    <li>Can explain byte-level BPE and why it eliminates out-of-vocabulary tokens</li>
+                    <li>Can describe WebText's construction and its limitations as a data source</li>
+                    <li>Can explain why OpenAI staged GPT-2's release</li>
+                    <li>Ready to see this scaling trend taken to its extreme in Chapter 3 (GPT-3)</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter1.html" class="prev">&laquo; Previous: Chapter 1 - GPT-1</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter3.html" class="next">Next: Chapter 3 - GPT-3 &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

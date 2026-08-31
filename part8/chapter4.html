@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: GPT-4 - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: GPT-4</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: GPT-4</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>GPT-4, released by OpenAI in March 2023, is where this part's numbers stop being fully public. The GPT-4 Technical Report is explicit about this: OpenAI states that, given the competitive landscape and safety implications of large-scale models, the report "contains no further details about the architecture (including model size), hardware, training compute, dataset construction, [or] training method." This is a deliberate break from the GPT-1/2/3 pattern, where each paper disclosed layer counts, dimensions, and training data mixtures in enough detail to reproduce a close approximation of the model. This chapter treats that opacity as a fact to be understood, not a gap to be filled with invented numbers.</p>
+
+                <h3>What Is Publicly Confirmed</h3>
+                <p>Despite the architectural silence, OpenAI's technical report and subsequent product documentation do confirm several concrete facts:</p>
+                <ul>
+                    <li>GPT-4 is <strong>multimodal at the input</strong>: it accepts both text and images as input and produces text output (image generation is a separate, different system).</li>
+                    <li>It remains fundamentally a <strong>Transformer-based, autoregressive, next-token-prediction model</strong>, "pre-trained to predict the next token in a document," then aligned using post-training techniques including RLHF (Chapter 6).</li>
+                    <li>Context length shipped at <strong>8,192 and 32,768 tokens</strong> at launch (two separate model variants), later extended substantially by GPT-4 Turbo (128K tokens, November 2023).</li>
+                    <li>OpenAI reports having developed infrastructure and optimization methods that "behave very predictably across multiple scales," allowing them to accurately forecast some aspects of GPT-4's performance from much smaller models trained with 1,000&times;-10,000&times; less compute — without disclosing GPT-4's own compute figure.</li>
+                </ul>
+
+                <div class="info-box warning">
+                    <h4>What This Chapter Will Not Do</h4>
+                    <p>You will see, in various secondary sources, specific claimed numbers for GPT-4's parameter count, layer count, or whether it uses a mixture-of-experts design. None of these have been confirmed by OpenAI. This chapter states plainly what is officially known and what is not, rather than repeating unverified figures as fact.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>From "Bigger Is Better, and We'll Tell You How Much Bigger" to "Bigger Is Better, But We Won't Say How Much"</h3>
+                <p>GPT-1 through GPT-3 form a clean, publicly documented scaling story: each paper states its parameter count, its data mixture, its context length, and lets you compute training compute with the 6ND rule from Chapters 1 and 3. GPT-4 is where that story becomes an inference problem rather than a reading exercise. You can still observe GPT-4's <em>behavior</em> — its benchmark scores, its context length, its multimodal capability — but you cannot read its architecture off a table the way you could for its three predecessors. This is itself an important lesson for an AI engineer: production-grade capability claims are not always accompanied by reproducible technical detail, and part of technical literacy is knowing the difference between a documented fact and an industry rumor.</p>
+
+                <h3>Why Withhold the Details?</h3>
+                <p>OpenAI's stated reasons are twofold: <strong>competitive dynamics</strong> (architecture and training details are valuable intellectual property in a market where several organizations are racing to build the most capable model) and <strong>safety considerations</strong> (detailed disclosure could make it easier for bad actors to replicate highly capable systems without matching safety investment). Whether or not one agrees with this reasoning, it marks a structural shift: the GPT lineage moves from an open-research publication norm to a product-safety-and-competition norm precisely at the point where the underlying models became commercially central and broadly capable.</p>
+
+                <div class="ascii-diagram">
+GPT-1 paper: architecture ✓  params ✓  data ✓  training details ✓
+GPT-2 paper: architecture ✓  params ✓  data ✓  training details ✓
+GPT-3 paper: architecture ✓  params ✓  data ✓  training details ✓
+GPT-4 report: architecture ✗  params ✗  data ✗  training details ✗
+              (only behavior, evaluation results, and safety
+               work are disclosed in comparable depth)
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Date</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>November 2022</td><td>ChatGPT launches on a GPT-3.5-class model, driving a surge of public and enterprise interest in conversational LLMs</td></tr>
+                        <tr><td>March 14, 2023</td><td>GPT-4 is announced with the technical report "GPT-4 Technical Report"; initially available via ChatGPT Plus and a waitlisted API, with 8K and 32K context variants</td></tr>
+                        <tr><td>March 2023</td><td>OpenAI reports GPT-4 scoring around the 90th percentile on a simulated bar exam and shows strong results across a broad suite of professional and academic benchmarks, alongside standard NLP benchmarks</td></tr>
+                        <tr><td>September 2023</td><td>Vision input ("GPT-4V") rolls out broadly, letting users submit images alongside text</td></tr>
+                        <tr><td>November 2023</td><td>GPT-4 Turbo launches with a 128K-token context window, more recent knowledge, and lower API pricing than the original GPT-4</td></tr>
+                        <tr><td>2024 onward</td><td>The lineage continues with GPT-4o and later generations (Chapter 5), which further blur the line between "one GPT-4-era model" and a family of variants optimized for different latency/cost/capability tradeoffs</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The GPT-4 Technical Report is, by page count, dominated by evaluation results, safety methodology, and "predictable scaling" case studies rather than architecture description — a striking contrast with the GPT-1/2/3 papers, which spent much of their length on exactly the details GPT-4's report withholds.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>What Changed From an Engineering Standpoint (Publicly Known)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Property</th><th scope="col">GPT-4 (public information)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Modality</td><td>Text + image input, text output (multimodal input, unimodal output)</td></tr>
+                        <tr><td>Context length</td><td>8K and 32K at launch; 128K with GPT-4 Turbo (Nov 2023)</td></tr>
+                        <tr><td>Parameter count</td><td>Not disclosed by OpenAI</td></tr>
+                        <tr><td>Layer count / <code>d_model</code> / head count</td><td>Not disclosed</td></tr>
+                        <tr><td>Whether it uses a dense or mixture-of-experts (MoE) architecture</td><td>Not disclosed</td></tr>
+                        <tr><td>Training data composition and size</td><td>Not disclosed in detail</td></tr>
+                        <tr><td>Training compute (FLOPs)</td><td>Not disclosed</td></tr>
+                        <tr><td>Post-training alignment method</td><td>Confirmed to include RLHF (Chapter 6) and additional safety-focused fine-tuning</td></tr>
+                        <tr><td>"Predictable scaling" infrastructure</td><td>OpenAI reports being able to predict some GPT-4 metrics from models trained with far less compute, without disclosing the compute ratio's absolute values</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Engineering Implications of Multimodal Input</h3>
+                <p>Accepting images as input requires a mechanism to turn pixel data into something a Transformer's token stream can consume — conceptually, an image encoder produces a sequence of embeddings (analogous to token embeddings from Part 7) that are interleaved with or prepended to the text token embeddings before the shared Transformer body processes everything jointly with the same causal self-attention machinery. OpenAI has not disclosed GPT-4's specific vision encoder architecture, but this general pattern — encode non-text modalities into the same embedding space the language model already operates in — is the mainstream engineering approach used across the industry for multimodal LLMs, and is developed further for the modern GPT generation in Chapter 5.</p>
+
+                <h3>Rate Limits, Cost, and Serving at This Scale</h3>
+                <p>A publicly observable engineering fact, even absent architecture details, is GPT-4's inference cost and latency relative to GPT-3.5: at launch, GPT-4 API pricing per token was substantially higher than GPT-3.5, and generation latency was noticeably slower, both broadly consistent with (though not proof of) a larger or more expensive-to-run model. Chapters 6-9 develop the general engineering principles — training pipelines, inference pipelines, sampling, and KV caching — that govern why a more capable model tends to cost more per token to serve, independent of GPT-4's specific undisclosed configuration.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Reasoning About an Undisclosed Model From Its Behavior</h3>
+                <p>Without architecture numbers, an engineer can still reason quantitatively about observable quantities: context length, price per token, and latency. These do not reveal parameter count, but they bound what is operationally true regardless of internals.</p>
+
+                <div class="math">
+Observable, not internal, quantities:
+
+  Context window:  C  (tokens)                  → publicly stated
+  Price per input/output token: p_in, p_out      → publicly stated
+  Latency per output token: t_tok                → measurable empirically
+
+Cost of a single request:
+  cost = p_in · n_input_tokens + p_out · n_output_tokens
+
+Generation wall-clock time (roughly, ignoring prefill,
+developed fully in Chapter 7):
+  time ≈ n_output_tokens · t_tok
+
+None of these require knowing N (parameter count) directly —
+but a larger N generally correlates with larger t_tok and
+higher p_in/p_out, all else equal, because more parameters
+means more FLOPs per forward pass (Chapters 1 and 3's 6ND rule
+still applies to INFERENCE compute per token, roughly 2N FLOPs
+per token for a dense model, developed further in Chapter 7).
+                </div>
+
+                <h3>Why "Predictable Scaling" Is Mathematically Interesting</h3>
+                <p>OpenAI's report describes fitting scaling-law-style curves (of the form introduced in Chapter 3) on models trained with far less compute than GPT-4, and using the fitted curve to predict specific GPT-4 metrics (such as final pre-training loss) in advance of the full run completing. This is a direct engineering application of the scaling laws: if loss follows a power law in compute reliably enough, a small-scale curve fit can forecast a large-scale outcome before spending the full budget, which is valuable for catching problems (data issues, instability) before committing the majority of the training compute.</p>
+                <div class="math">
+L(C) ≈ (C_c / C)^α_C
+
+Fit α_C, C_c on a family of SMALL models (cheap to train)
+Extrapolate along the same curve to predict L at GPT-4's
+(undisclosed) compute C_GPT-4, BEFORE the full run finishes.
+
+This only works if the power-law relationship continues to
+hold at the new scale -- which is itself an empirical bet,
+not a guarantee.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Disclosure Across Generations</h3>
+                <div class="ascii-diagram">
+                     Architecture   Params   Data mixture   Compute
+GPT-1 (2018)             ✓            ✓            ✓            ✓
+GPT-2 (2019)              ✓            ✓            ✓            ✓
+GPT-3 (2020)               ✓            ✓            ✓            ✓
+GPT-4 (2023)                ✗            ✗            ✗            ✗
+                                    ---------------------------
+                                    ✓  benchmark results
+                                    ✓  safety evaluation methodology
+                                    ✓  "predictable scaling" case studies
+                </div>
+
+                <h3>2. Multimodal Input, Text-Only Output</h3>
+                <div class="ascii-diagram">
+   Text tokens          Image  ──► [vision encoder] ──► image embeddings
+        │                                                      │
+        └──────────────────────┬───────────────────────────────┘
+                                ▼
+                 interleaved embedding sequence
+                                │
+                                ▼
+              shared Transformer body (causal self-attention,
+              same mechanism as Part 7, operating over a mixed
+              text+image embedding sequence)
+                                │
+                                ▼
+                        text tokens out
+                (GPT-4 does not generate images itself)
+                </div>
+
+                <h3>3. Context Length Growth Across GPT-4 Variants</h3>
+                <div class="ascii-diagram">
+GPT-4 (Mar 2023)        [========] 8K tokens
+GPT-4-32K (Mar 2023)    [================================] 32K tokens
+GPT-4 Turbo (Nov 2023)  [================================================
+                          ================================================
+                          ================================] 128K tokens
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Professional Exam Performance</h3>
+                <p>OpenAI's technical report describes evaluating GPT-4 on a range of professional and academic exams originally designed for humans (including a simulated bar exam), reporting scores in a high percentile range relative to human test-takers on several of them, and notably higher than GPT-3.5 on the same exams. This is used throughout the report as a behavioral signal of capability, in place of architecture disclosure.</p>
+
+                <h3>Example 2: Reasoning About an Image</h3>
+                <p>Given an image containing, for example, a hand-drawn diagram of a physical setup along with a text question about it, GPT-4 with vision input can describe the diagram's content and reason about the question in text — the interleaved embedding mechanism from the Visual Explanations section lets the same Transformer body that processes text also condition its generation on visual content.</p>
+
+                <h3>Example 3: A Sober Estimate, Not a Claimed Fact</h3>
+                <p>Various third-party analyses and industry reporting have speculated about GPT-4's parameter count and architecture (including claims of a mixture-of-experts design with a very large total but smaller active parameter count per token). This chapter deliberately does not repeat specific numbers from such sources as fact, because they are not confirmed by OpenAI; an AI engineer should be able to cite what a primary source actually states, and clearly flag secondary speculation as such.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. The Recipe Behind a Restaurant's Signature Dish</h3>
+                <p>GPT-1 through GPT-3's papers are like a cookbook that lists every ingredient and quantity. GPT-4's report is like a restaurant that tells you the dish is delicious, shows you reviews and a nutrition summary, but keeps the exact recipe as a trade secret. You can still evaluate the dish by tasting it (benchmarking behavior) even though you cannot reproduce it exactly at home.</p>
+
+                <h3>2. A Sealed Engine, Open Dashboard</h3>
+                <p>Think of GPT-4 as a car with a sealed engine compartment: you cannot see the engine's specifications, but the dashboard (context length, pricing, latency, benchmark scores) still gives you real, measurable information to reason about how the car performs and how to use it well.</p>
+
+                <h3>3. Detective Work vs. Documentation</h3>
+                <p>Studying GPT-1-3 is reading a technical manual. Studying GPT-4 is closer to detective work: you gather observable clues (behavior, pricing, latency, officially confirmed facts) and draw only the conclusions those clues actually support, resisting the temptation to fill gaps with confident-sounding but unverified numbers.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Python: An Evidence-Based Model Fact Sheet</h3>
+                <pre><code># Part 8, Chapter 4 - GPT-4
+# Rather than inventing architecture numbers, this utility keeps a
+# clean separation between CONFIRMED facts (with a source) and
+# UNCONFIRMED claims -- a habit worth building as an AI engineer
+# whenever you document a closed model you did not train yourself.
+
+from dataclasses import dataclass, field
+
+@dataclass
+class Fact:
+    value: str
+    confirmed: bool
+    source: str
+
+@dataclass
+class ModelFactSheet:
+    name: str
+    facts: dict = field(default_factory=dict)
+
+    def add(self, key: str, value: str, confirmed: bool, source: str):
+        self.facts[key] = Fact(value, confirmed, source)
+
+    def report(self):
+        print(f"Fact sheet: {self.name}")
+        for key, fact in self.facts.items():
+            tag = "CONFIRMED" if fact.confirmed else "UNCONFIRMED"
+            print(f"  [{tag:12s}] {key}: {fact.value}  (source: {fact.source})")
+
+
+gpt4 = ModelFactSheet("GPT-4")
+gpt4.add("modality", "text + image input, text output",
+         confirmed=True, source="GPT-4 Technical Report, 2023")
+gpt4.add("context_length_launch", "8K and 32K token variants",
+         confirmed=True, source="GPT-4 Technical Report, 2023")
+gpt4.add("context_length_turbo", "128K tokens",
+         confirmed=True, source="OpenAI DevDay, Nov 2023")
+gpt4.add("post_training", "RLHF + additional safety fine-tuning",
+         confirmed=True, source="GPT-4 Technical Report, 2023")
+gpt4.add("parameter_count", "not disclosed",
+         confirmed=False, source="no official source")
+gpt4.add("architecture_details", "not disclosed (dense vs MoE unknown)",
+         confirmed=False, source="no official source")
+gpt4.add("training_compute", "not disclosed",
+         confirmed=False, source="no official source")
+
+gpt4.report()
+</code></pre>
+
+                <h3>Python: Estimating Request Cost Without Knowing the Architecture</h3>
+                <pre><code># Demonstrates the "observable quantities" math from the
+# Mathematics section: you can reason about cost and latency
+# using published pricing and measured behavior, without any
+# knowledge of parameter count or architecture.
+
+def estimate_request_cost(n_input_tokens: int, n_output_tokens: int,
+                           price_per_1k_input: float, price_per_1k_output: float) -&gt; float:
+    """All four inputs are OBSERVABLE (from pricing pages or your own
+    token counts) -- no architecture knowledge required."""
+    cost = (n_input_tokens / 1000) * price_per_1k_input
+    cost += (n_output_tokens / 1000) * price_per_1k_output
+    return cost
+
+def estimate_latency(n_output_tokens: int, measured_tokens_per_second: float) -&gt; float:
+    """measured_tokens_per_second should come from your OWN
+    empirical timing against the API, not a guess."""
+    return n_output_tokens / measured_tokens_per_second
+
+# Example: illustrative pricing figures (always check current
+# published rates -- these change over time and are not fixed
+# facts about the model's architecture).
+cost = estimate_request_cost(
+    n_input_tokens=1200, n_output_tokens=400,
+    price_per_1k_input=0.03, price_per_1k_output=0.06,
+)
+latency = estimate_latency(n_output_tokens=400, measured_tokens_per_second=25.0)
+
+print(f"estimated cost: ${cost:.4f}")
+print(f"estimated latency: {latency:.1f} seconds")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does the GPT-4 Technical Report explicitly decline to disclose?
+                        <ol type="a">
+                            <li>Benchmark results</li>
+                            <li>Architecture, model size, hardware, and training compute</li>
+                            <li>The existence of a safety evaluation</li>
+                            <li>The release date</li>
+                        </ol>
+                    </li>
+                    <li>What modalities does GPT-4 officially accept as input?
+                        <ol type="a">
+                            <li>Text only</li>
+                            <li>Text and image</li>
+                            <li>Text, image, and audio</li>
+                            <li>Image only</li>
+                        </ol>
+                    </li>
+                    <li>What context lengths did GPT-4 launch with in March 2023?
+                        <ol type="a">
+                            <li>512 and 1024 tokens</li>
+                            <li>2048 tokens only</li>
+                            <li>8K and 32K tokens</li>
+                            <li>1 million tokens</li>
+                        </ol>
+                    </li>
+                    <li>What context length did GPT-4 Turbo introduce in November 2023?
+                        <ol type="a">
+                            <li>16K tokens</li>
+                            <li>64K tokens</li>
+                            <li>128K tokens</li>
+                            <li>1M tokens</li>
+                        </ol>
+                    </li>
+                    <li>Which post-training technique is confirmed to be part of GPT-4's development?
+                        <ol type="a">
+                            <li>RLHF</li>
+                            <li>Word2vec pretraining</li>
+                            <li>k-means clustering</li>
+                            <li>None; GPT-4 uses only pre-training</li>
+                        </ol>
+                    </li>
+                    <li>What is GPT-4's officially confirmed parameter count?
+                        <ol type="a">
+                            <li>175 billion</li>
+                            <li>1.7 trillion</li>
+                            <li>Not officially disclosed</li>
+                            <li>117 million</li>
+                        </ol>
+                    </li>
+                    <li>What are the two stated reasons OpenAI gives for withholding GPT-4's technical details?
+                        <ol type="a">
+                            <li>Cost and marketing</li>
+                            <li>Competitive dynamics and safety considerations</li>
+                            <li>Lack of documentation</li>
+                            <li>Legal requirements from regulators</li>
+                        </ol>
+                    </li>
+                    <li>What is "predictable scaling," as described in the GPT-4 report?
+                        <ol type="a">
+                            <li>A guarantee that larger models always cost less</li>
+                            <li>Forecasting a large model's metrics using scaling-law curves fit on much smaller, cheaper models</li>
+                            <li>A hardware scheduling algorithm</li>
+                            <li>A tokenizer compression technique</li>
+                        </ol>
+                    </li>
+                    <li>How does an image get incorporated into GPT-4's shared Transformer body?
+                        <ol type="a">
+                            <li>It is converted to text via OCR only</li>
+                            <li>An image encoder produces embeddings that are interleaved with text token embeddings</li>
+                            <li>Images are ignored during generation</li>
+                            <li>A completely separate model runs in parallel with no shared attention</li>
+                        </ol>
+                    </li>
+                    <li>What should an AI engineer do when a secondary source claims a specific unconfirmed parameter count for GPT-4?
+                        <ol type="a">
+                            <li>Repeat it as fact since it is widely cited</li>
+                            <li>Cite it clearly as unconfirmed speculation, distinct from primary-source facts</li>
+                            <li>Ignore all discussion of the topic entirely</li>
+                            <li>Assume it is definitely wrong</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(c), 4(c), 5(a), 6(c), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the <code>ModelFactSheet</code> class to load facts from a JSON file with a required <code>source</code> field, and reject any entry missing one.</li>
+                    <li>Write a function that, given historical (compute, loss) pairs for small models, fits a power-law curve <code>L(C) = (C_c/C)^a</code> and extrapolates a loss prediction at a much larger compute value.</li>
+                    <li>Extend the cost-estimation code to compare GPT-3.5-class vs GPT-4-class pricing for the same workload and report the ratio.</li>
+                    <li>Write a small script that measures your own empirical tokens-per-second against a real API for a fixed prompt, logging results across 10 runs and reporting mean/variance.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a small internal-documentation habit: for any closed model your team uses, maintain a fact sheet distinguishing confirmed vendor claims from community speculation, with sources and dates.</li>
+                    <li>Read the publicly available GPT-4 Technical Report and summarize, in your own words and citing sections, exactly what it does and does not disclose about architecture.</li>
+                    <li>Design an evaluation suite that could compare two closed models' capabilities purely from API behavior, with no architecture access, and discuss its limitations.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>What information does the GPT-4 Technical Report explicitly withhold, and what two reasons does OpenAI give?</li>
+                    <li>How does GPT-4 differ from GPT-3 in terms of input modality?</li>
+                    <li>What is "predictable scaling" and how does it relate to the scaling laws introduced in Chapter 3?</li>
+                    <li>Why can you still reason quantitatively about cost and latency for a model whose architecture is undisclosed?</li>
+                    <li>Describe, at a conceptual level, how an image is incorporated into a Transformer's token stream for multimodal input.</li>
+                    <li>What professional/academic benchmarks does the GPT-4 report use, and why are benchmark results a meaningful substitute for architecture disclosure (and where do they fall short)?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A colleague cites a specific parameter count for GPT-4 as fact in a design document. How do you respond, and what would you ask them to change?</li>
+                    <li>You need to decide between GPT-4 and GPT-4 Turbo for a long-document summarization task. What observable factors (not architecture) would drive your decision?</li>
+                    <li>Your team wants to estimate whether a task is "big enough" to justify GPT-4-level cost versus a cheaper model. What would you measure to make that decision empirically?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a routing layer that sends requests to GPT-3.5-class or GPT-4-class models based on task complexity, using only observable signals (not internal architecture knowledge).</li>
+                    <li>How would you design a monitoring system to track a vendor model's behavior over time (latency, output quality, cost) given that you have no visibility into whether the underlying model was updated?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Stating a specific GPT-4 parameter count as confirmed fact</td><td>OpenAI has not officially disclosed this number</td><td>Say "not publicly disclosed" and cite the technical report</td></tr>
+                        <tr><td>Assuming GPT-4 must use the exact same layer/head structure as GPT-3</td><td>No public evidence supports or refutes this</td><td>Treat architecture internals as unknown, not "probably the same"</td></tr>
+                        <tr><td>Treating third-party leaks or rumors as primary sources</td><td>Unverified claims can be wrong and are not attributable to OpenAI</td><td>Clearly separate confirmed vendor statements from speculation</td></tr>
+                        <tr><td>Assuming GPT-4 can generate images</td><td>GPT-4's confirmed capability is multimodal INPUT with text-only output</td><td>Distinguish input modality from output modality explicitly</td></tr>
+                        <tr><td>Ignoring context-length variants (8K/32K/128K) as if "GPT-4" is one fixed configuration</td><td>Multiple context-length variants were released over time with different tradeoffs</td><td>Always specify which GPT-4 variant a claim applies to</td></tr>
+                        <tr><td>Confusing benchmark performance with architectural transparency</td><td>Strong benchmark results are behavioral evidence, not architectural disclosure</td><td>Keep "what it can do" and "how it is built" as separate questions</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                    GPT-4 CHEAT SHEET                       │
+├─────────────────────────────────────────────────────────┤
+│  March 2023, OpenAI, decoder-only Transformer lineage        │
+│  Architecture, param count, training compute: NOT DISCLOSED   │
+│  Confirmed: multimodal input (text + image), text-only output │
+│  Confirmed: RLHF + safety fine-tuning post-training             │
+│  Context: 8K/32K at launch, 128K with GPT-4 Turbo (Nov 2023)     │
+│  Strong results on professional/academic exam benchmarks         │
+│  "Predictable scaling": forecasts metrics from smaller models     │
+│  Reasons for opacity: competitive dynamics + safety considerations│
+│  Rule: cite confirmed facts with sources; flag speculation clearly│
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can state exactly what the GPT-4 Technical Report discloses and withholds</li>
+                    <li>Can explain why OpenAI gives competitive and safety reasons for withholding details</li>
+                    <li>Can describe GPT-4's confirmed multimodal input / text-only output design</li>
+                    <li>Can list GPT-4's confirmed context-length variants and their release dates</li>
+                    <li>Can explain "predictable scaling" using the scaling-law framework from Chapter 3</li>
+                    <li>Can reason about cost/latency using observable quantities without architecture knowledge</li>
+                    <li>Practiced distinguishing confirmed vendor facts from unconfirmed third-party speculation</li>
+                    <li>Ready to see how the GPT lineage evolves further in Chapter 5 (Modern GPT)</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - GPT-3</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Modern GPT &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 9: KV Cache &amp; Streaming - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part8">Part 8 &middot; GPT Models</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 9: KV Cache &amp; Streaming</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 8: GPT Models</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: GPT-1</a></li>
+                    <li><a href="chapter2.html">Chapter 2: GPT-2</a></li>
+                    <li><a href="chapter3.html">Chapter 3: GPT-3</a></li>
+                    <li><a href="chapter4.html">Chapter 4: GPT-4</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Modern GPT</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Training Pipeline</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Inference Pipeline</a></li>
+                    <li><a href="chapter8.html">Chapter 8: Sampling, Temperature, Top-k, Top-p</a></li>
+                    <li><a href="chapter9.html" class="active">Chapter 9: KV Cache &amp; Streaming</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 9: KV Cache &amp; Streaming</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <p>Chapter 7 built the naive autoregressive generate loop and flagged its central inefficiency: at every decode step, a full forward pass re-processes every token generated so far, even though causal masking (Part 7) guarantees that a token's key and value projections, once computed, never change on later steps. The <strong>KV cache</strong> is the fix: store each layer's key (<code>K</code>) and value (<code>V</code>) tensors for every token position the first time they are computed, and on every subsequent decode step, compute keys/values only for the single new token, reusing the cached keys/values for every earlier position. This chapter derives the memory cost of doing so precisely, and builds a complete, from-scratch KV-cached generate loop.</p>
+
+                <h3>What Gets Cached, and Why Only K and V</h3>
+                <p>Recall self-attention (Part 7, Chapters 5-6): each position computes a query <code>q</code>, key <code>k</code>, and value <code>v</code> vector, and attends over all earlier positions' keys and values using its own query. When generating token <code>t+1</code>, its query is brand new and must be computed fresh — but the keys and values for positions <code>1..t</code> are exactly the same vectors that were computed when those tokens were first processed (causal masking means nothing that happens later can change an earlier position's key/value, since earlier positions never attend to later ones). Caching <code>K</code> and <code>V</code>, but not <code>Q</code> (which is always freshly computed per step for the current position only), is therefore both correct and sufficient.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A KV cache trades <strong>memory</strong> for <strong>compute</strong>: it stores growing per-layer, per-head key/value tensors (memory cost, scaling with context length) in exchange for making each decode step process exactly one new token's worth of query/key/value computation, rather than the entire sequence so far. This turns the naive loop's roughly quadratic total generation cost (Chapter 7's Mathematics section) into a roughly linear one — the single most important inference-serving optimization for autoregressive Transformers.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Same Output, Far Less Work</h3>
+                <p>It is essential to be clear that a KV cache does not change the model's output in any way — it is a pure computational optimization. The mathematical function being computed (attention over all earlier positions, exactly as derived in Part 7) is identical with or without a cache; the cache only avoids redundantly recomputing values that causal masking guarantees will not change. A correctly implemented KV-cached generate loop must produce token-for-token identical output (given the same sampling seed) to the naive loop from Chapter 7.</p>
+
+                <h3>Why the Cache Grows, and Why That Matters</h3>
+                <p>Every new token adds one more key/value pair per layer, per attention head, that must be stored for the rest of the generation (and, in a multi-turn chat application, potentially for the rest of the conversation). This is why context length (Chapter 5's growth from 512 to over 1 million tokens across GPT generations) is not just a "how much text can I paste in" number — it directly determines how much GPU memory a single request's KV cache will consume, which in turn limits how many concurrent requests a server can batch together (Chapter 7's continuous batching) at a given context length.</p>
+
+                <div class="ascii-diagram">
+WITHOUT a KV cache:                   WITH a KV cache:
+
+step 1: compute K,V for [t1]          step 1: compute K,V for [t1]
+                                                 → STORE in cache
+step 2: compute K,V for [t1,t2]        step 2: compute K,V for [t2] ONLY
+        (t1 recomputed!)                        → reuse cached K,V for t1
+                                                 → APPEND t2's K,V to cache
+step 3: compute K,V for [t1,t2,t3]      step 3: compute K,V for [t3] ONLY
+        (t1,t2 recomputed!)                     → reuse cached K,V for t1,t2
+                                                 → APPEND t3's K,V to cache
+
+  work grows ~quadratically              work grows ~linearly
+  in the number of generated tokens      in the number of generated tokens
+  (memory: cache grows linearly too, in BOTH cases -- the memory
+   tradeoff is what buys the compute savings)
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Period</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2018-2019</td><td>Autoregressive Transformer decoders (GPT-1/GPT-2 era) begin adopting key/value caching as a standard inference optimization, inherited conceptually from cached-state ideas in earlier sequence models (e.g. RNN hidden-state reuse)</td></tr>
+                        <tr><td>2020-2021</td><td>As GPT-3-scale models make naive full recomputation prohibitively expensive, KV caching becomes essentially mandatory for any production serving system, not merely an optional speedup</td></tr>
+                        <tr><td>2022</td><td>Multi-Query Attention (MQA) is proposed: share a single key/value head across all query heads, sharply cutting KV cache memory at some cost to model quality/capacity</td></tr>
+                        <tr><td>2023</td><td>Grouped-Query Attention (GQA) generalizes MQA, sharing key/value heads across small GROUPS of query heads rather than either one shared head (MQA) or a fully separate head per query (standard multi-head attention) — used in several widely deployed open-weight and closed models as a middle ground</td></tr>
+                        <tr><td>2023</td><td>PagedAttention (the vLLM serving system) applies an operating-system-style paged memory management scheme to KV caches, letting a server pack many requests' caches into GPU memory far more efficiently, directly enabling the continuous batching described in Chapter 7</td></tr>
+                        <tr><td>2024+</td><td>KV-cache compression, quantization (storing cached keys/values in lower precision), and cache-eviction strategies for very long contexts (Chapter 5's growth toward 1M+ tokens) become active areas of inference-systems engineering</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>For a large model serving many concurrent long-context requests, the KV cache — not the model's own weights — can be the single largest consumer of GPU memory. This is precisely why memory-efficient attention variants (MQA, GQA) and memory-management systems (PagedAttention) have become as central to modern LLM-serving engineering as the model architecture itself.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Cache Shape</h3>
+                <p>For a Transformer with <code>n_layers</code> layers, <code>n_heads</code> attention heads per layer, and head dimension <code>d_head</code>, the KV cache for a single sequence at position <code>T</code> holds, per layer, a key tensor and a value tensor of shape <code>(n_heads, T, d_head)</code> (batched across requests, this becomes <code>(B, n_heads, T, d_head)</code>). The cache is updated by concatenating the newly computed single-position key/value onto the existing cached tensor along the sequence-length dimension at every decode step.</p>
+
+                <h3>Multi-Head, Multi-Query, and Grouped-Query Attention Tradeoffs</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Variant</th><th scope="col">KV heads</th><th scope="col">Cache size (relative)</th><th scope="col">Notes</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Multi-Head Attention (MHA)</td><td>Equal to the number of query heads</td><td>1&times; (baseline)</td><td>Standard Part 7 attention; highest quality, highest cache memory</td></tr>
+                        <tr><td>Multi-Query Attention (MQA)</td><td>1 (shared across all query heads)</td><td>&asymp; 1/n_heads&times;</td><td>Large memory savings; can measurably reduce model quality</td></tr>
+                        <tr><td>Grouped-Query Attention (GQA)</td><td>A small number of groups (e.g. 8), each shared by several query heads</td><td>Between MHA and MQA</td><td>Common middle ground in widely deployed models</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Prefill With Caching</h3>
+                <p>The prefill phase (Chapter 7) still processes the whole prompt in one forward pass, but now also <strong>populates</strong> the KV cache for every prompt position in that same pass, so the subsequent decode steps have a complete cache to build on from the very first generated token. This means the cache's initial size after prefill equals the prompt length, and it grows by exactly one position per decode step thereafter.</p>
+
+                <h3>Streaming Output</h3>
+                <p>Because a KV-cached decode step produces exactly one new token at a time, it is natural to <strong>stream</strong> that token to the caller immediately, rather than waiting for the entire generation to finish before returning anything. This is what powers the token-by-token "typing" effect in chat interfaces, and is typically implemented as a server-sent-events (SSE) or chunked HTTP response, or as a Python generator/iterator in a local library — each decode step's sampled token is detokenized (Part 7) and yielded/sent immediately, dramatically improving perceived latency (the user sees the first token almost as soon as prefill finishes, per Chapter 7's time-to-first-token) even though total generation time is unchanged.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>KV Cache Memory Formula</h3>
+                <p>The total memory required to store the KV cache for one sequence, across all layers:</p>
+                <div class="math">
+KV cache memory (bytes) =
+    2 · n_layers · n_kv_heads · d_head · T · batch_size · dtype_bytes
+
+  2            = one tensor for K, one for V
+  n_layers     = number of Transformer blocks
+  n_kv_heads   = number of KV heads (= n_heads for MHA, smaller for GQA/MQA)
+  d_head       = dimension per head (d_model / n_heads)
+  T            = current sequence length (prompt + generated so far)
+  batch_size   = number of concurrent sequences using this cache
+  dtype_bytes  = bytes per stored value (4 for fp32, 2 for fp16/bf16,
+                 1 for int8 quantized caches)
+                </div>
+
+                <h3>Worked Example: A GPT-2-XL-Sized Model</h3>
+                <p>Using GPT-2 XL's published configuration (Chapter 2: 48 layers, <code>d_model</code> = 1600, 25 heads &rarr; <code>d_head</code> = 64) at a context length of 1024 tokens, batch size 1, fp16:</p>
+                <div class="math">
+n_layers = 48, n_kv_heads = 25, d_head = 64, T = 1024, batch = 1, dtype_bytes = 2
+
+KV cache memory = 2 × 48 × 25 × 64 × 1024 × 1 × 2 bytes
+                 = 2 × 48 × 25 × 64 × 1024 × 2
+                 = 314,572,800 bytes
+                 ≈ 300 MB   (for ONE sequence at full 1024-token context)
+
+For 16 concurrent sequences at this same context length:
+  ≈ 300 MB × 16 ≈ 4.8 GB just for KV cache -- comparable to or
+  larger than the ~3 GB (fp16) the model's OWN weights occupy
+  (1.5B params × 2 bytes ≈ 3 GB), illustrating why cache memory
+  is a first-class serving-capacity constraint, not an afterthought.
+                </div>
+
+                <h3>Compute: Naive vs Cached, Revisited</h3>
+                <p>Chapter 7 derived the naive loop's roughly quadratic total compute. With a KV cache, each decode step only computes attention for ONE new query against the (growing) cached keys/values, and only computes the feed-forward/projection layers for that one new position:</p>
+                <div class="math">
+C_cached ≈ Σ_{t=1}^{N_gen} 2 · N · 1     (each step processes exactly 1 new token)
+         ≈ 2 · N · N_gen
+
+Compare to Chapter 7's naive result:
+  C_naive ≈ 2 · N · N_gen · N_prompt + N · N_gen²
+
+For long generations (large N_gen), C_naive grows QUADRATICALLY
+while C_cached grows LINEARLY in N_gen -- the gap widens the
+longer the generation runs, which is exactly why KV caching
+matters most for long-form generation and long conversations.
+                </div>
+
+                <h3>Attention Cost Is Not Entirely Free, Even Cached</h3>
+                <p>One subtlety: the <em>attention score computation itself</em> (each new query dotted against every cached key) still scales with <code>T</code> at each step, because the new token must attend over the entire growing cache. What the KV cache eliminates is redundant recomputation of the <em>projections</em> (<code>K</code> and <code>V</code> for old positions) and the feed-forward layers for old positions — not the fundamental cost of attending over a longer and longer history, which is why very long contexts still carry a real, growing per-step cost even with a perfect cache (an active area of research referenced in Chapter 5's discussion of 1M-token context windows).</p>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Cache Growth Across Decode Steps</h3>
+                <div class="ascii-diagram">
+After prefill (prompt = 5 tokens):
+  cache K: [k1 k2 k3 k4 k5]     cache V: [v1 v2 v3 v4 v5]
+
+Decode step 1 (generate token 6):
+  new q6 attends over [k1..k5, k6]     cache grows to length 6
+  cache K: [k1 k2 k3 k4 k5 k6]
+
+Decode step 2 (generate token 7):
+  new q7 attends over [k1..k6, k7]     cache grows to length 7
+  cache K: [k1 k2 k3 k4 k5 k6 k7]
+
+  ... only ONE new (k,v) pair computed per step, ever.
+                </div>
+
+                <h3>2. Memory vs Compute Tradeoff</h3>
+                <div class="ascii-diagram">
+                    Compute per decode step      Memory (cache size)
+Naive (no cache):    grows with T (recompute)     none stored
+KV-cached:           O(1) new computation          grows with T
+                     + O(T) attention over cache    (stored explicitly)
+
+              Same TOTAL attention cost per step either way --
+              the cache eliminates redundant PROJECTION and
+              feed-forward recomputation, trading it for storage.
+                </div>
+
+                <h3>3. Streaming Output to the Caller</h3>
+                <div class="ascii-diagram">
+prefill ──► token1 ──► token2 ──► token3 ──► ... ──► tokenN ──► [EOS]
+   │           │          │          │                  │
+   ▼           ▼          ▼          ▼                  ▼
+(nothing    yield/send  yield/send yield/send        yield/send
+ sent yet)  "Paris"     " is"      " the"             "."
+
+  caller sees tokens arrive incrementally, starting almost
+  immediately after prefill finishes -- NOT all at once at the end
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Long Chat History</h3>
+                <p>A chat application that keeps the full conversation in context across many turns is, from the model's perspective, just one long growing sequence — its KV cache keeps growing turn over turn (or, with prompt caching across requests, the previous turns' cache can be reused directly rather than reprocessed), which is why very long-running conversations eventually become slower and more memory-intensive per request, independent of any change in the model itself.</p>
+
+                <h3>Example 2: Why Doubling Context Length Doubles (Roughly) Peak Cache Memory</h3>
+                <p>From the memory formula, cache size is linear in <code>T</code>: moving from a 4K-token conversation to an 8K-token conversation roughly doubles the KV cache memory required for that request, holding all other configuration fixed — a direct, quantifiable consequence of Chapter 5's context-length growth trend.</p>
+
+                <h3>Example 3: Streaming Improves Perceived, Not Total, Latency</h3>
+                <p>Generating a 500-token response takes the same total wall-clock time whether streamed or not. But a streaming response shows the user the first word within roughly one prefill's worth of latency, while a non-streaming response makes the user wait for the entire 500-token generation before showing anything — the same underlying compute, a very different experienced latency.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Taking Notes Instead of Re-Reading From the Start</h3>
+                <p>The naive loop is like re-reading an entire book from page one every time you want to write the next sentence of your own commentary on it. A KV cache is like keeping a running set of notes on everything you have already read, so you only need to read the newest page and consult your notes for everything before it.</p>
+
+                <h3>2. A Growing Filing Cabinet</h3>
+                <p>The KV cache is like a filing cabinet that gains one new folder per generated token — cheap to add a folder, but the cabinet itself takes up more and more physical space (memory) the longer the conversation runs, which is why a room (GPU) can only hold so many active filing cabinets (concurrent requests) at once.</p>
+
+                <h3>3. Live Subtitles vs a Finished Transcript</h3>
+                <p>Streaming output is like live subtitles appearing as someone speaks, versus waiting for a finished transcript to be handed to you after they stop talking entirely — the total information delivered is the same, but live subtitles feel far more responsive.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>PyTorch: A Complete GPT Model With KV-Cached Attention</h3>
+                <pre><code># Part 8, Chapter 9 - KV Cache &amp; Streaming
+# A from-scratch, complete, runnable GPT-style model whose attention
+# layer supports an explicit KV cache. This directly extends the
+# CausalSelfAttention pattern from Chapters 1-2 with cache support.
+
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class KVCache:
+    """Holds per-layer (K, V) tensors of shape (B, n_heads, T, d_head),
+    growing along the T dimension as generation proceeds."""
+    def __init__(self, n_layers: int):
+        self.k = [None] * n_layers
+        self.v = [None] * n_layers
+
+    def update(self, layer_idx: int, new_k: torch.Tensor, new_v: torch.Tensor):
+        """new_k, new_v: (B, n_heads, T_new, d_head). Appends to any
+        existing cache for this layer and returns the FULL cache so far."""
+        if self.k[layer_idx] is None:
+            self.k[layer_idx] = new_k
+            self.v[layer_idx] = new_v
+        else:
+            self.k[layer_idx] = torch.cat([self.k[layer_idx], new_k], dim=2)
+            self.v[layer_idx] = torch.cat([self.v[layer_idx], new_v], dim=2)
+        return self.k[layer_idx], self.v[layer_idx]
+
+    def seq_len(self, layer_idx: int) -&gt; int:
+        return 0 if self.k[layer_idx] is None else self.k[layer_idx].size(2)
+
+
+class CachedCausalSelfAttention(nn.Module):
+    def __init__(self, d_model, n_heads):
+        super().__init__()
+        assert d_model % n_heads == 0
+        self.n_heads = n_heads
+        self.head_dim = d_model // n_heads
+        self.qkv = nn.Linear(d_model, 3 * d_model)
+        self.out_proj = nn.Linear(d_model, d_model)
+
+    def forward(self, x, layer_idx: int, cache: "KVCache | None" = None):
+        """x: (B, T_new, D). T_new is the WHOLE prompt during prefill,
+        or exactly 1 token during a cached decode step."""
+        B, T_new, D = x.shape
+        q, k, v = self.qkv(x).split(D, dim=2)
+        q = q.view(B, T_new, self.n_heads, self.head_dim).transpose(1, 2)   # (B,H,T_new,d)
+        k = k.view(B, T_new, self.n_heads, self.head_dim).transpose(1, 2)
+        v = v.view(B, T_new, self.n_heads, self.head_dim).transpose(1, 2)
+
+        if cache is not None:
+            k, v = cache.update(layer_idx, k, v)      # k,v now cover the FULL sequence
+
+        T_total = k.size(2)
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)  # (B,H,T_new,T_total)
+
+        if T_new &gt; 1:
+            # Prefill (or any multi-token pass): standard causal mask.
+            causal_mask = torch.triu(torch.ones(T_new, T_total, device=x.device), diagonal=T_total - T_new + 1).bool()
+            scores = scores.masked_fill(causal_mask, float("-inf"))
+        # else: T_new == 1 (a single decode step) -- the new query is always
+        # allowed to attend to EVERY cached position (all of them are causally
+        # earlier or equal to it), so no masking is needed at all.
+
+        attn = F.softmax(scores, dim=-1)
+        out = (attn @ v).transpose(1, 2).contiguous().view(B, T_new, D)
+        return self.out_proj(out)
+
+
+class CachedFeedForward(nn.Module):
+    def __init__(self, d_model, d_ff):
+        super().__init__()
+        self.fc1 = nn.Linear(d_model, d_ff)
+        self.fc2 = nn.Linear(d_ff, d_model)
+
+    def forward(self, x):
+        return self.fc2(F.gelu(self.fc1(x)))
+
+
+class CachedGPTBlock(nn.Module):
+    def __init__(self, d_model, n_heads, d_ff):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(d_model)
+        self.attn = CachedCausalSelfAttention(d_model, n_heads)
+        self.ln2 = nn.LayerNorm(d_model)
+        self.ff = CachedFeedForward(d_model, d_ff)
+
+    def forward(self, x, layer_idx, cache=None):
+        x = x + self.attn(self.ln1(x), layer_idx, cache)     # pre-norm (Chapter 2)
+        x = x + self.ff(self.ln2(x))
+        return x
+
+
+class CachedGPT(nn.Module):
+    def __init__(self, vocab_size, ctx_len, d_model, n_heads, n_layers, d_ff=None):
+        super().__init__()
+        d_ff = d_ff or 4 * d_model
+        self.tok_emb = nn.Embedding(vocab_size, d_model)
+        self.pos_emb = nn.Embedding(ctx_len, d_model)
+        self.blocks = nn.ModuleList(
+            [CachedGPTBlock(d_model, n_heads, d_ff) for _ in range(n_layers)]
+        )
+        self.ln_f = nn.LayerNorm(d_model)
+        self.head = nn.Linear(d_model, vocab_size, bias=False)
+        self.head.weight = self.tok_emb.weight        # weight tying (Part 7, Ch 3)
+        self.n_layers = n_layers
+
+    def forward(self, ids, cache: "KVCache | None" = None, position_offset: int = 0):
+        """ids: (B, T_new). `position_offset` is where these tokens sit
+        in the full sequence (0 during prefill, current cache length
+        during each subsequent decode step) -- needed so positional
+        embeddings are correct even though we only pass NEW tokens in."""
+        B, T_new = ids.shape
+        positions = torch.arange(position_offset, position_offset + T_new, device=ids.device).unsqueeze(0)
+        x = self.tok_emb(ids) + self.pos_emb(positions)
+
+        for layer_idx, block in enumerate(self.blocks):
+            x = block(x, layer_idx, cache)
+
+        x = self.ln_f(x)
+        return self.head(x)                              # (B, T_new, vocab_size)
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    VOCAB, CTX, D, HEADS, LAYERS = 100, 128, 64, 4, 3
+    model = CachedGPT(VOCAB, CTX, D, HEADS, LAYERS)
+
+    prompt = torch.randint(2, VOCAB, (1, 6))
+    cache = KVCache(LAYERS)
+
+    # Prefill: process the whole prompt, populate the cache.
+    logits = model(prompt, cache=cache, position_offset=0)
+    print("after prefill, cache seq_len per layer:",
+          [cache.seq_len(i) for i in range(LAYERS)])
+    print("prefill logits shape:", logits.shape)          # (1, 6, VOCAB)
+
+    # Decode step: process ONLY the newly sampled token.
+    next_token = torch.argmax(logits[:, -1, :], dim=-1, keepdim=True)
+    logits2 = model(next_token, cache=cache, position_offset=prompt.size(1))
+    print("after 1 decode step, cache seq_len per layer:",
+          [cache.seq_len(i) for i in range(LAYERS)])
+    print("decode-step logits shape:", logits2.shape)      # (1, 1, VOCAB)
+</code></pre>
+
+                <h3>PyTorch: The Full KV-Cached Generate Loop (With Streaming)</h3>
+                <pre><code># Combines the CachedGPT model above with Chapter 8's sampling
+# pipeline into a complete, streaming, KV-cached generate function.
+# This is the efficient counterpart to Chapter 7's naive loop --
+# same final output distribution, far less compute for long generations.
+
+import torch
+import torch.nn.functional as F
+from typing import Iterator
+
+def sample_from_logits(logits: torch.Tensor, temperature: float = 1.0,
+                        top_k: int = 0) -&gt; int:
+    """Simplified sampler (temperature + top-k) reusing Chapter 8's ideas,
+    kept compact here to keep this listing focused on the CACHE mechanics."""
+    logits = logits / max(temperature, 1e-6)
+    if top_k &gt; 0:
+        values, _ = torch.topk(logits, min(top_k, logits.size(-1)))
+        threshold = values[..., -1]
+        logits = torch.where(logits &lt; threshold, torch.full_like(logits, float("-inf")), logits)
+    probs = F.softmax(logits, dim=-1)
+    return torch.multinomial(probs, num_samples=1).item()
+
+
+@torch.no_grad()
+def generate_streaming(model: "CachedGPT", prompt_ids: torch.Tensor,
+                        max_new_tokens: int, eos_id: int = 1,
+                        temperature: float = 1.0, top_k: int = 0) -&gt; Iterator[int]:
+    """
+    prompt_ids: (1, T) -- batch size 1 for clarity.
+    Yields ONE newly generated token id at a time, as soon as it is
+    sampled -- this generator IS the streaming interface a server
+    would iterate over to send tokens to a client incrementally.
+    """
+    model.eval()
+    cache = KVCache(model.n_layers)
+
+    # --- PREFILL: one pass over the whole prompt, populates the cache ---
+    logits = model(prompt_ids, cache=cache, position_offset=0)
+    next_id = sample_from_logits(logits[0, -1, :], temperature, top_k)
+    yield next_id
+    if next_id == eos_id:
+        return
+
+    position = prompt_ids.size(1)
+    next_input = torch.tensor([[next_id]])
+
+    # --- DECODE: one pass per new token, reusing the growing cache ---
+    for _ in range(max_new_tokens - 1):
+        logits = model(next_input, cache=cache, position_offset=position)
+        next_id = sample_from_logits(logits[0, -1, :], temperature, top_k)
+        yield next_id
+        if next_id == eos_id:
+            return
+        next_input = torch.tensor([[next_id]])
+        position += 1
+
+
+def kv_cache_memory_bytes(n_layers, n_kv_heads, d_head, seq_len,
+                           batch_size=1, dtype_bytes=2) -&gt; int:
+    """Direct implementation of the Mathematics section's formula."""
+    return 2 * n_layers * n_kv_heads * d_head * seq_len * batch_size * dtype_bytes
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    VOCAB, CTX, D, HEADS, LAYERS = 100, 128, 64, 4, 3
+    model = CachedGPT(VOCAB, CTX, D, HEADS, LAYERS)
+    prompt = torch.randint(2, VOCAB, (1, 6))
+
+    print("streaming generation:")
+    generated = []
+    for token_id in generate_streaming(model, prompt, max_new_tokens=15,
+                                        temperature=0.8, top_k=10):
+        generated.append(token_id)
+        print(f"  yielded token: {token_id}")     # a server would send this to the client NOW
+
+    print("full generated sequence:", generated)
+
+    # Memory check using the GPT-2-XL-sized worked example from Mathematics:
+    mem = kv_cache_memory_bytes(n_layers=48, n_kv_heads=25, d_head=64,
+                                 seq_len=1024, batch_size=1, dtype_bytes=2)
+    print(f"GPT-2-XL-sized KV cache @ 1024 tokens, fp16: {mem / 1e6:.1f} MB")
+
+    mem_16_users = kv_cache_memory_bytes(n_layers=48, n_kv_heads=25, d_head=64,
+                                          seq_len=1024, batch_size=16, dtype_bytes=2)
+    print(f"same config, 16 concurrent sequences: {mem_16_users / 1e9:.2f} GB")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does a KV cache store?
+                        <ol type="a">
+                            <li>The query vectors for every position</li>
+                            <li>The key and value vectors for every already-processed position, per layer</li>
+                            <li>The final logits for every position</li>
+                            <li>The model's optimizer state</li>
+                        </ol>
+                    </li>
+                    <li>Why is it correct to cache K and V but not Q?
+                        <ol type="a">
+                            <li>Q vectors are never used</li>
+                            <li>Causal masking guarantees K/V for a position never change once computed, while Q is only ever needed fresh for the current position</li>
+                            <li>Q vectors are too large to store</li>
+                            <li>There is no meaningful difference; Q could be cached too with no issue</li>
+                        </ol>
+                    </li>
+                    <li>How does KV caching change the total compute complexity of generating N tokens?
+                        <ol type="a">
+                            <li>From linear to quadratic</li>
+                            <li>From roughly quadratic to roughly linear in the number of generated tokens</li>
+                            <li>No change in complexity, only in constant factors</li>
+                            <li>It makes generation exponential</li>
+                        </ol>
+                    </li>
+                    <li>What does the KV cache memory formula scale linearly with?
+                        <ol type="a">
+                            <li>Only the vocabulary size</li>
+                            <li>Sequence length, number of layers, number of KV heads, head dimension, batch size, and dtype size</li>
+                            <li>Only the batch size</li>
+                            <li>The learning rate</li>
+                        </ol>
+                    </li>
+                    <li>What does Grouped-Query Attention (GQA) do?
+                        <ol type="a">
+                            <li>Removes attention entirely</li>
+                            <li>Shares KV heads across small groups of query heads, reducing cache memory versus standard multi-head attention</li>
+                            <li>Increases the number of KV heads beyond the number of query heads</li>
+                            <li>Only applies during training, never inference</li>
+                        </ol>
+                    </li>
+                    <li>What does PagedAttention primarily address?
+                        <ol type="a">
+                            <li>Tokenizer vocabulary size</li>
+                            <li>Efficient GPU memory management of KV caches across many concurrent requests</li>
+                            <li>Gradient computation during backpropagation</li>
+                            <li>Loss masking during SFT</li>
+                        </ol>
+                    </li>
+                    <li>Why does a KV cache NOT eliminate all per-step attention cost, even though it removes redundant recomputation?
+                        <ol type="a">
+                            <li>It does eliminate all cost; attention becomes free</li>
+                            <li>Each new query must still attend over the entire growing cache, which scales with sequence length</li>
+                            <li>The cache always resets every step</li>
+                            <li>KV caches are only used during training</li>
+                        </ol>
+                    </li>
+                    <li>What does streaming output improve?
+                        <ol type="a">
+                            <li>Total generation compute</li>
+                            <li>Perceived latency, by sending each token to the caller as soon as it is sampled</li>
+                            <li>Model accuracy</li>
+                            <li>The vocabulary size</li>
+                        </ol>
+                    </li>
+                    <li>During prefill with a KV cache, what happens?
+                        <ol type="a">
+                            <li>Nothing is cached; caching starts only after the first decode step</li>
+                            <li>The whole prompt is processed in one pass, populating the cache for every prompt position</li>
+                            <li>Only the last prompt token's K/V is cached</li>
+                            <li>The cache is cleared after prefill</li>
+                        </ol>
+                    </li>
+                    <li>Why can the KV cache become the dominant consumer of GPU memory in production serving?
+                        <ol type="a">
+                            <li>It never grows beyond a fixed small size</li>
+                            <li>Many concurrent long-context requests each hold a growing cache, which can rival or exceed the model weights' own memory footprint</li>
+                            <li>The cache is stored on disk, not GPU memory</li>
+                            <li>Model weights always use more memory than any KV cache configuration</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>KVCache</code> and <code>CachedGPT</code> to support batch size &gt; 1 with independent per-sequence stopping (combine with Chapter 7's batched-generation exercise).</li>
+                    <li>Implement Multi-Query Attention (a single shared KV head) as a variant of <code>CachedCausalSelfAttention</code> and compare its cache memory formula's output against standard multi-head attention at the same configuration.</li>
+                    <li>Write a test that runs the same prompt through both the naive loop (Chapter 7) and <code>generate_streaming</code> with greedy decoding (temperature near 0, top_k=1) and asserts the generated token sequences are identical.</li>
+                    <li>Extend <code>kv_cache_memory_bytes</code> to accept a dtype string ("fp32", "fp16", "int8") and use the correct byte count automatically.</li>
+                    <li>Modify <code>generate_streaming</code> to also yield the running total elapsed wall-clock time alongside each token, and use it to measure your own decode-step latency empirically.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Benchmark wall-clock time for generating 200 tokens with the naive loop (Chapter 7) versus the KV-cached loop in this chapter, on the same tiny model, and report the speedup as generation length grows.</li>
+                    <li>Build a minimal local HTTP server that streams generated tokens to a browser using server-sent events, backed by <code>generate_streaming</code>.</li>
+                    <li>Research and summarize, in your own words, how PagedAttention's block-based memory allocation reduces KV-cache fragmentation compared to naive contiguous allocation, citing the relevant systems paper.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain what a KV cache stores and why it is safe to cache K/V but not Q, in terms of causal masking.</li>
+                    <li>Derive the KV cache memory formula and compute it for a concrete model configuration.</li>
+                    <li>Why does KV caching change the total generation compute from roughly quadratic to roughly linear in the number of generated tokens?</li>
+                    <li>Compare Multi-Head, Multi-Query, and Grouped-Query Attention in terms of KV cache memory and model quality tradeoffs.</li>
+                    <li>Why does attention cost still grow with sequence length even with a perfect KV cache?</li>
+                    <li>Explain how streaming works on top of a KV-cached generate loop, and why it improves perceived but not total latency.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>Your serving system runs out of GPU memory only when many long-context conversations are active simultaneously, even though the model itself fits comfortably. What is the most likely cause, and what would you investigate?</li>
+                    <li>A colleague proposes switching from standard multi-head attention to grouped-query attention to reduce serving costs. What tradeoff would you flag before agreeing?</li>
+                    <li>Users complain that a chat interface feels slow to start responding, even though total response time is acceptable. What change would you propose?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a memory-management scheme for KV caches serving many concurrent, variable-length requests on a fixed GPU memory budget.</li>
+                    <li>How would you design a system that reuses a shared conversation prefix's KV cache across multiple requests (e.g. a long system prompt shared by many users) instead of recomputing it for every request?</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Forgetting to pass the correct position offset for cached decode steps</td><td>Positional embeddings would be wrong, corrupting the model's understanding of token order</td><td>Always track and pass the true position in the full sequence, not just within the current chunk</td></tr>
+                        <tr><td>Re-applying a causal mask to a single-token decode step against the full cache</td><td>A new single query is always causally allowed to attend to every cached (earlier) position; masking it incorrectly can silently break attention</td><td>Only apply a triangular causal mask during multi-token passes (prefill); no masking is needed for a single-token decode step</td></tr>
+                        <tr><td>Assuming KV caching changes the model's output</td><td>It is purely a compute optimization; correct implementations must match the naive loop's output exactly (given the same sampling seed)</td><td>Test cached vs. naive generation for exact equivalence under greedy decoding</td></tr>
+                        <tr><td>Ignoring KV cache memory when sizing a server's max concurrent requests</td><td>Cache memory can rival or exceed model weight memory at long context lengths and high concurrency</td><td>Explicitly budget KV cache memory using the formula in this chapter, not just model weight memory</td></tr>
+                        <tr><td>Treating streaming as a way to speed up total generation</td><td>Streaming only changes when tokens are delivered, not how fast they are computed</td><td>Present streaming as a perceived-latency (UX) improvement, and address total latency separately (batching, caching, hardware)</td></tr>
+                        <tr><td>Not considering KV cache reuse across requests sharing a long common prefix (e.g. a system prompt)</td><td>Recomputing an identical prefix's cache for every request wastes significant compute</td><td>Implement prefix/prompt caching where the serving system supports it</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────┐
+│                KV CACHE &amp; STREAMING CHEAT SHEET               │
+├─────────────────────────────────────────────────────────┤
+│  Cache K,V per layer/head/position; Q always fresh per step   │
+│  Correctness: identical output to naive loop, pure speed-up     │
+│  Compute: naive ~quadratic in N_gen → cached ~linear in N_gen     │
+│  Memory = 2·n_layers·n_kv_heads·d_head·T·batch·dtype_bytes           │
+│    (2 = one tensor each for K and V)                                    │
+│  MQA: 1 shared KV head (max memory savings, quality risk)                  │
+│  GQA: small groups of shared KV heads (common middle ground)                 │
+│  PagedAttention: OS-style paged memory mgmt for many concurrent caches         │
+│  Streaming: yield each token as sampled -- improves PERCEIVED,                   │
+│    not total, latency                                                              │
+└─────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Can explain why K/V are cached but Q is not, using causal masking</li>
+                    <li>Can derive and compute the KV cache memory formula for a given configuration</li>
+                    <li>Can explain why cached generation is linear rather than quadratic in generated length</li>
+                    <li>Can compare MHA, MQA, and GQA on cache memory and quality tradeoffs</li>
+                    <li>Can explain what PagedAttention addresses at a conceptual level</li>
+                    <li>Can explain streaming and why it improves perceived, not total, latency</li>
+                    <li>Implemented a complete, from-scratch KV-cached GPT model and streaming generate loop</li>
+                    <li>Completed Part 8: can now trace the full arc from GPT-1's architecture (Chapter 1) through modern reasoning models (Chapter 5) to the concrete engineering that trains (Chapter 6) and serves (Chapters 7-9) them</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter8.html" class="prev">&laquo; Previous: Chapter 8 - Sampling, Temperature, Top-k, Top-p</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part9/chapter1.html" class="next">Next: Part 9 - RAG &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

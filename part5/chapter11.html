@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 11: GRU - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 5: Deep Learning</h3>
                 <ul>
@@ -92,10 +95,10 @@
                 <table>
                     <thead>
                         <tr>
-                            <th>Architecture</th>
-                            <th>Gates</th>
-                            <th>State vectors</th>
-                            <th>Parameters (per layer, roughly)</th>
+                            <th scope="col">Architecture</th>
+                            <th scope="col">Gates</th>
+                            <th scope="col">State vectors</th>
+                            <th scope="col">Parameters (per layer, roughly)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -190,8 +193,8 @@ h&#8348; = (1 - z&#8348;) &#8857; h&#8348;&#8331;&#8321; + z&#8348; &#8857; h&#7
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Milestone</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -246,9 +249,9 @@ h&#8348; = (1 - z&#8348;) &#8857; h&#8348;&#8331;&#8321; + z&#8348; &#8857; h&#7
                 <table>
                     <thead>
                         <tr>
-                            <th>Aspect</th>
-                            <th>GRU</th>
-                            <th>LSTM</th>
+                            <th scope="col">Aspect</th>
+                            <th scope="col">GRU</th>
+                            <th scope="col">LSTM</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -693,7 +696,7 @@ class GRUCellFromScratch(nn.Module):
         self.x2h = nn.Linear(input_size, hidden_size)
         self.h2h = nn.Linear(hidden_size, hidden_size, bias=False)
 
-    def forward(self, x_t: torch.Tensor, h_prev: torch.Tensor) -> torch.Tensor:
+    def forward(self, x_t: torch.Tensor, h_prev: torch.Tensor) -&gt; torch.Tensor:
         z_t = torch.sigmoid(self.x2z(x_t) + self.h2z(h_prev))
         r_t = torch.sigmoid(self.x2r(x_t) + self.h2r(h_prev))
         h_candidate = torch.tanh(self.x2h(x_t) + self.h2h(r_t * h_prev))
@@ -760,7 +763,7 @@ class GRUSentimentClassifier(nn.Module):
         self.dropout = nn.Dropout(0.3)
         self.fc = nn.Linear(hidden_size, num_classes)
 
-    def forward(self, token_ids: torch.Tensor, lengths: torch.Tensor) -> torch.Tensor:
+    def forward(self, token_ids: torch.Tensor, lengths: torch.Tensor) -&gt; torch.Tensor:
         # token_ids: (batch, seq_len), lengths: (batch,) true lengths before padding
         embedded = self.embedding(token_ids)                     # (batch, seq_len, embed_dim)
 
@@ -832,7 +835,7 @@ class BiGRUTagger(nn.Module):
         # bidirectional doubles the effective output width
         self.fc = nn.Linear(hidden_size * 2, tagset_size)
 
-    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
+    def forward(self, token_ids: torch.Tensor) -&gt; torch.Tensor:
         embedded = self.embedding(token_ids)          # (batch, seq_len, embed_dim)
         output, _ = self.gru(embedded)                 # (batch, seq_len, 2*hidden_size)
         tag_logits = self.fc(output)                    # (batch, seq_len, tagset_size)
@@ -850,7 +853,7 @@ print("Tag logits shape:", tag_logits.shape)  # (4, 25, 17)
 import torch
 import torch.nn as nn
 
-def count_params(module: nn.Module) -> int:
+def count_params(module: nn.Module) -&gt; int:
     return sum(p.numel() for p in module.parameters())
 
 input_size, hidden_size, num_layers = 128, 256, 1
@@ -883,11 +886,11 @@ class GRUForecaster(nn.Module):
         super().__init__()
         self.gru = nn.GRU(
             n_features, hidden_size, num_layers,
-            batch_first=True, dropout=0.1 if num_layers > 1 else 0.0
+            batch_first=True, dropout=0.1 if num_layers &gt; 1 else 0.0
         )
         self.fc = nn.Linear(hidden_size, 1)   # predict next single value
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor) -&gt; torch.Tensor:
         # x: (batch, window_len, n_features)
         _, h_n = self.gru(x)
         last_layer_hidden = h_n[-1]           # (batch, hidden_size)
@@ -895,7 +898,7 @@ class GRUForecaster(nn.Module):
 
 
 def sliding_windows(series: torch.Tensor, window: int):
-    """series: 1D tensor of length N -> (X, y) for next-step forecasting."""
+    """series: 1D tensor of length N -&gt; (X, y) for next-step forecasting."""
     X, y = [], []
     for i in range(len(series) - window):
         X.append(series[i:i + window])
@@ -1101,9 +1104,9 @@ output, h_n = gru(x, h0)</code></pre>
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1243,6 +1246,7 @@ toward zero over many steps.
             <div class="nav-links">
                 <a href="chapter10.html" class="prev">&laquo; Previous: Chapter 10 - LSTM</a>
                 <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part6/chapter1.html" class="next">Next: Part 6 - Why ImageNet changed AI &raquo;</a>
             </div>
         </main>
     </div>

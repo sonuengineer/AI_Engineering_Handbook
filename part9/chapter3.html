@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 3: Embeddings - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 3: Embeddings</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html" class="active">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 3: Embeddings</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <div class="info-box">
+                    <h4>Not the Same "Embeddings" as Part 7</h4>
+                    <p>Part 7, Chapter 3 covered the transformer's <strong>token embedding layer</strong> — a lookup table trained end-to-end inside a single model, mapping each token ID to a vector so the network has something to compute with. This chapter is about a completely different artifact: a <strong>dedicated encoder model</strong> that maps an entire piece of text — a sentence, a paragraph, a whole document — to <em>one</em> fixed-size vector, trained specifically so that semantically similar texts end up with similar vectors. The two are related by lineage (both are learned mappings from discrete text to continuous vectors) but serve entirely different purposes: token embeddings are an internal component of a generative model; retrieval embeddings are a standalone tool for search and comparison. Confusing the two is a common source of confusion when reading papers or documentation — always ask "one vector per token, or one vector per document?"</p>
+                </div>
+
+                <h3>What a Retrieval Embedding Model Does</h3>
+                <p>A retrieval (or "sentence"/"text") embedding model is a function <code>E: text &rarr; R^d</code> that takes a string of arbitrary length and returns a single dense vector of fixed dimension <code>d</code>, trained so that:</p>
+                <div class="math">
+sim( E(query), E(relevant_passage) )   is HIGH
+sim( E(query), E(irrelevant_passage) ) is LOW
+
+where sim is typically cosine similarity or dot product
+(see Mathematics, below)
+                </div>
+                <p>This single property — relevant things end up close together, irrelevant things end up far apart — is the entire foundation of every vector search system in this part of the book. Chapter 1's RAG pipeline, Chapter 2's ANN index, and Chapter 5's retrieval pipeline all depend on the embedding model actually having this property for your data and your notion of "relevant."</p>
+
+                <h3>Bi-Encoders vs. Cross-Encoders</h3>
+                <p>There are two architecturally different ways to score how relevant a document is to a query, and the distinction is central to everything else in this part of the book:</p>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col"></th><th scope="col">Bi-encoder</th><th scope="col">Cross-encoder</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Architecture</td><td>Query and document are encoded <strong>separately</strong>, each into its own vector</td><td>Query and document are concatenated and passed through the model <strong>together</strong>, attending to each other</td></tr>
+                        <tr><td>Score</td><td>Similarity (cosine/dot) between two independently produced vectors</td><td>A single relevance score output directly by the model, e.g. via a classification head</td></tr>
+                        <tr><td>Can pre-compute document vectors?</td><td>Yes — this is exactly why vector databases work</td><td>No — the score depends on the specific query/document pair, must run at query time</td></tr>
+                        <tr><td>Cost to score N documents against a query</td><td>O(1) per document if pre-computed — just a dot product</td><td>O(N) full forward passes through the model — expensive</td></tr>
+                        <tr><td>Accuracy</td><td>Good, but query and document never directly attend to each other</td><td>Higher — the model can compare query and document token-by-token</td></tr>
+                        <tr><td>Typical role</td><td>First-stage retrieval over millions of documents (this chapter, Ch. 5)</td><td>Re-ranking a small shortlist (Chapter 6)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>This is why the standard production pattern is <strong>bi-encoder retrieval followed by cross-encoder re-ranking</strong> (Chapter 6): use the cheap, pre-computable bi-encoder to narrow millions of documents down to a shortlist of a few dozen, then spend the cross-encoder's expensive but accurate scoring only on that shortlist.</p>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Two People Describing Themselves vs. a Face-to-Face Interview</h3>
+                <p>A bi-encoder is like two people separately writing a one-page summary of themselves, then comparing the summaries afterward to see how compatible they are. It is fast and scalable (you can pre-write a million summaries once and compare against them instantly), but some compatibility signals are lost because the two people never actually talked to each other while writing. A cross-encoder is a real interview: the two people talk directly, and the interviewer's judgment of compatibility is based on the actual interaction, not two independently written summaries — more accurate, but you cannot pre-compute an interview, and it does not scale to a million pairs.</p>
+
+                <h3>Why Pooling Is Needed at All</h3>
+                <p>A transformer encoder, by default, produces one vector <em>per token</em> — exactly the token-level output discussed in Part 7. A retrieval embedding needs exactly <em>one</em> vector for the whole input. <strong>Pooling</strong> is the step that reduces a sequence of per-token vectors into one, and how you pool measurably changes retrieval quality — it is not a minor implementation detail.</p>
+
+                <div class="ascii-diagram">
+Input: "refunds take five to seven days"
+
+Token vectors (one per token, from the encoder):
+  [refunds] [take] [five] [to] [seven] [days]
+     e1        e2     e3    e4    e5      e6
+
+              │ POOLING (mean / CLS / last-token) │
+                          ▼
+              one fixed-size vector: e_doc
+
+This e_doc is what gets stored in the vector database
+and compared against a query's own pooled vector.
+                </div>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2013-2014</td><td>word2vec, GloVe — per-word embeddings; sentence vectors were commonly just the average of word vectors, a weak baseline</td></tr>
+                        <tr><td>2017</td><td>InferSent (Facebook) — trains sentence embeddings via supervised natural language inference, a big jump over averaged word vectors</td></tr>
+                        <tr><td>2018</td><td>Universal Sentence Encoder (Google) — a general-purpose sentence embedding model usable off the shelf</td></tr>
+                        <tr><td>2019</td><td>Sentence-BERT / SBERT (Reimers &amp; Gurevych) — fine-tunes BERT with a siamese (bi-encoder) architecture specifically to produce good sentence embeddings via cosine similarity; becomes the template for nearly all future retrieval embedding models</td></tr>
+                        <tr><td>2020</td><td>Dense Passage Retrieval (DPR) — bi-encoders trained specifically for passage retrieval in open-domain QA, showing dense retrieval can beat BM25</td></tr>
+                        <tr><td>2021</td><td>SimCSE — contrastive learning with simple dropout-based augmentation produces strong sentence embeddings with minimal labeled data</td></tr>
+                        <tr><td>2022</td><td>MTEB (Massive Text Embedding Benchmark) published — standardizes evaluation of embedding models across retrieval, clustering, classification and more, enabling apples-to-apples comparison</td></tr>
+                        <tr><td>2022</td><td>OpenAI, Cohere and others ship hosted embedding APIs; E5 and GTR (open models) close the gap with proprietary ones</td></tr>
+                        <tr><td>2022-2023</td><td>Matryoshka Representation Learning — trains embeddings so that a <em>truncated prefix</em> of the vector is still a valid, usable embedding, letting one model serve multiple dimensionality/cost trade-offs</td></tr>
+                        <tr><td>2023-2025</td><td>BGE, GTE, E5-large, Voyage, and similar open and commercial embedding models dominate MTEB leaderboards; embedding model choice becomes a standard RAG-tuning decision, not an afterthought</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>SBERT's original 2019 paper reported that averaging BERT's token vectors directly — without any fine-tuning for the task — often performed <em>worse</em> than simple GloVe word-vector averaging for sentence similarity. A model can be excellent at language modeling and still produce poor off-the-shelf sentence embeddings; embedding quality has to be trained for specifically, which is exactly why retrieval embedding models are a distinct model family.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Pooling Strategies</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Strategy</th><th scope="col">How it works</th><th scope="col">Notes</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Mean pooling</td><td>Average all token vectors (masking out padding tokens)</td><td>Most common default for sentence-embedding models; robust, simple</td></tr>
+                        <tr><td>CLS token</td><td>Use the vector of a special <code>[CLS]</code> token prepended to the input</td><td>Only meaningful if the model was <em>trained</em> for the CLS vector to summarize the input (as BERT-style classification training does) — using it from a model not trained this way performs poorly</td></tr>
+                        <tr><td>Last-token pooling</td><td>Use the final token's vector</td><td>Common for decoder-only (GPT-style) embedding models, where the last token has attended to the entire sequence causally</td></tr>
+                        <tr><td>Max pooling</td><td>Take the element-wise maximum across token vectors</td><td>Rare for text; more common in vision embeddings</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>The pooling strategy is not something you choose freely at inference time — it must match how the model was <em>trained</em>. Swapping mean pooling for CLS pooling on a model trained with mean pooling will silently degrade retrieval quality without throwing any error, because nothing in the code prevents you from doing it.</p>
+
+                <h3>Normalization and Similarity Choice</h3>
+                <p>Whether to L2-normalize embeddings and whether to use cosine similarity or raw dot product are two separate decisions that are frequently conflated:</p>
+                <ul>
+                    <li>Cosine similarity is <strong>always</strong> equivalent to dot product <strong>after</strong> L2-normalization (proved in Mathematics, below) — so "use cosine similarity" and "normalize, then use dot product" describe the same computation.</li>
+                    <li>Some models are trained with unnormalized dot product as the training objective (dot product also captures vector <em>magnitude</em>, which some models learn to correlate with document informativeness/length). Forcing normalization on such a model changes its behavior — check the model card.</li>
+                    <li>Most ANN indexes (Chapter 2) are optimized for one metric internally; storing normalized vectors and using dot-product search is the standard, portable choice compatible with nearly every vector database.</li>
+                </ul>
+
+                <h3>Choosing an Embedding Dimension</h3>
+                <p>Higher dimensionality generally captures more nuance but costs more: memory (Chapter 2's sizing math scales linearly with <code>d</code>), storage, and ANN search time. Matryoshka-trained models let you truncate a 1024-dimension vector down to, say, 256 dimensions and keep most of the retrieval quality — a genuinely useful lever for cost-sensitive deployments, worth checking whether your chosen model supports before assuming you must use its full dimensionality.</p>
+
+                <h3>Evaluating and Choosing an Embedding Model</h3>
+                <p>Do not choose an embedding model by name recognition or a single leaderboard score. A defensible process:</p>
+                <ol>
+                    <li><strong>Start from MTEB</strong> (or a similar current benchmark) filtered to the <em>retrieval</em> subtask specifically — a model that excels at classification or clustering is not necessarily good at retrieval, these are measured separately.</li>
+                    <li><strong>Check the training domain.</strong> A model trained mostly on web/Wikipedia text may underperform on legal, medical, or code text without domain adaptation.</li>
+                    <li><strong>Check the max input length.</strong> Many embedding models silently truncate input beyond a token limit (commonly 512 tokens) — anything past that is not represented in the vector at all.</li>
+                    <li><strong>Benchmark on your own labeled query/document pairs</strong> using the metrics in Chapter 5 (recall@k, MRR, nDCG) — public benchmark rankings do not always transfer to your specific domain and query style.</li>
+                    <li><strong>Factor in cost and latency</strong> — a hosted API charges per token and adds network latency; a self-hosted open model has fixed infrastructure cost but requires you to run and maintain it.</li>
+                </ol>
+
+                <h3>Multi-Vector Embeddings: a Middle Ground</h3>
+                <p>Bi-encoders compress a whole document to one vector; cross-encoders compare every token pair but can't be pre-computed. <strong>Multi-vector</strong> (or "late interaction") models such as ColBERT sit between the two: they keep <em>one vector per token</em> for both query and document (pre-computable for the document side, like a bi-encoder), but score a pair by comparing token vectors against each other at query time — a lightweight, pre-computation-friendly approximation of cross-attention:</p>
+                <div class="math">
+Late-interaction (ColBERT-style) score:
+
+score(q, d) = Σ_{i in query tokens}  max_{j in doc tokens}  sim(q_i, d_j)
+
+For each query token, find its BEST-matching document token,
+then sum those best matches. Document token vectors are
+pre-computed and stored (more storage than a bi-encoder's
+single vector, far less compute than a cross-encoder).
+                </div>
+                <p>This buys some of the cross-encoder's token-level precision while keeping most of the bi-encoder's ability to pre-compute the expensive side of the comparison — at the cost of storing many vectors per document instead of one, which is a real storage and indexing trade-off (Chapter 2). It is a genuine third option worth knowing exists, not just "bi-encoder vs. cross-encoder."</p>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Mean Pooling With an Attention Mask</h3>
+                <p>Padded batches contain positions that are not real tokens; naive averaging would let padding dilute the vector. Correct mean pooling masks them out:</p>
+                <div class="math">
+Let H ∈ R^(T &times; d)  = per-token hidden states (T tokens, dim d)
+Let m ∈ {0,1}^T         = attention mask (1 = real token, 0 = padding)
+
+mean_pool(H, m) = ( Σ_t  m_t &middot; H_t )  /  ( Σ_t  m_t )
+
+                  sum of REAL token vectors
+                = ─────────────────────────
+                    count of REAL tokens
+
+Padding tokens contribute zero to the numerator AND
+are excluded from the denominator - they must not
+silently shrink the average toward zero.
+                </div>
+
+                <h3>Cosine Similarity, Dot Product, and Why Normalization Unifies Them</h3>
+                <div class="math">
+cos_sim(a, b) = (a &middot; b) / (||a|| &middot; ||b||)
+
+If a' = a / ||a||  and  b' = b / ||b||   (L2-normalized):
+
+  ||a'|| = 1  and  ||b'|| = 1
+
+  cos_sim(a, b) = (a &middot; b) / (||a|| ||b||)
+                = (||a||a' &middot; ||b||b') / (||a|| ||b||)
+                = a' &middot; b'
+                = dot(a', b')
+
+∴ cosine similarity of raw vectors
+  = dot product of their normalized versions
+
+Ranking by dot(a', b') over normalized vectors gives
+IDENTICAL top-k ordering to ranking by cos_sim(a, b)
+over raw vectors — this is why Chapter 2's ANN indexes
+can support "cosine similarity search" by simply
+normalizing at index time and using a dot-product index.
+                </div>
+
+                <h3>Why Dot Product Alone (No Normalization) Is Different</h3>
+                <div class="math">
+dot(a, b) = ||a|| &middot; ||b|| &middot; cos_sim(a, b)
+
+Unnormalized dot product depends on BOTH:
+  1. the angle between a and b (semantic direction), AND
+  2. the magnitudes ||a|| and ||b||
+
+If a model's training correlates vector magnitude with
+something meaningful (e.g. passage informativeness),
+dot product search surfaces different results than cosine
+similarity search on the SAME embeddings. This is a real,
+documented difference between models — check whether a
+model card recommends cosine or dot product.
+                </div>
+
+                <h3>The Contrastive Training Objective (InfoNCE)</h3>
+                <p>Bi-encoders like SBERT are typically trained with a contrastive loss: given a query and its true positive passage, plus a batch of negative (irrelevant) passages, the model is pushed to score the true positive higher than every negative:</p>
+                <div class="math">
+InfoNCE loss for one (query, positive) pair, with negatives
+{d_1, ..., d_N} from the batch:
+
+L = -log(  exp(sim(q, d+) / τ)  /  Σ_i exp(sim(q, d_i) / τ)  )
+
+  sim(q, d)  = cosine similarity or dot product
+  τ (tau)    = temperature; lower τ sharpens the distribution,
+               pushing the model to separate positives from
+               negatives more aggressively
+
+This is a softmax over similarity scores, trained to put
+maximum probability mass on the true positive - the same
+softmax-over-scores idea used elsewhere in this handbook
+(Part 2, Probability), applied here to similarity rather
+than classification logits.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Bi-Encoder vs. Cross-Encoder Architecture</h3>
+                <div class="ascii-diagram">
+BI-ENCODER (two independent towers, same weights typically shared)
+
+  query ──▶ [Encoder] ──▶ pool ──▶ e_query ─┐
+                                             ├──▶ sim(e_query, e_doc)
+  doc   ──▶ [Encoder] ──▶ pool ──▶ e_doc   ─┘
+
+  e_doc can be computed ONCE, offline, and reused for every query.
+
+
+CROSS-ENCODER (single tower, joint input)
+
+  [CLS] query [SEP] doc [SEP] ──▶ [Encoder, full self-attention
+                                    between query AND doc tokens]
+                                             │
+                                             ▼
+                                    classification head
+                                             │
+                                             ▼
+                                     relevance score
+
+  Must run the FULL encoder for every (query, doc) pair -
+  cannot be pre-computed, because the doc's representation
+  depends on which query it's being compared to.
+                </div>
+
+                <h3>2. Pooling Strategies Compared</h3>
+                <div class="ascii-diagram">
+Token vectors:  [t0]  [t1]  [t2]  [t3]  [PAD] [PAD]
+mask:             1     1     1     1     0     0
+
+MEAN POOLING:
+   e = (t0 + t1 + t2 + t3) / 4        (PAD excluded)
+
+CLS POOLING (only valid if trained for it):
+   e = t0                             (first token only)
+
+LAST-TOKEN POOLING (decoder-style, causal attention):
+   e = t3                             (last REAL token,
+                                        not the padding)
+                </div>
+
+                <h3>3. Cosine Similarity Geometrically</h3>
+                <div class="ascii-diagram">
+                    e_query
+                       ↗
+                     θ  (small angle = high similarity)
+                   ↗
+                 e_doc_A   (relevant: small θ, cos_sim ≈ 1)
+
+
+                    e_query
+                       ↗
+                      │
+                      │   θ ≈ 90°
+                      │
+                 e_doc_B   (irrelevant: cos_sim ≈ 0)
+
+cos_sim only cares about the ANGLE between vectors,
+never their length - two vectors pointing the same
+direction have cos_sim = 1 regardless of magnitude.
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Same Meaning, Different Words</h3>
+                <p>Query: "how do I get my money back." Document: "our refund process typically completes within a week." No words overlap between the two strings at all, yet a well-trained retrieval embedding places them close together because both express the same underlying concept. This is precisely the case where lexical search (BM25, Chapter 7) fails and dense embeddings succeed — and precisely why hybrid search (Chapter 7) combines both rather than picking one.</p>
+
+                <h3>Example 2: When Embeddings Fail — Rare Identifiers</h3>
+                <p>Query: "error code E4021." A retrieval embedding model, trained on general text, has likely never seen this exact identifier during training and has no strong reason to place it near documents that discuss it — embeddings are good at <em>meaning</em>, not at memorizing exact rare tokens. A keyword/lexical search would find an exact string match instantly. This asymmetry is the central justification for hybrid search in Chapter 7.</p>
+
+                <h3>Example 3: Truncation You Didn't Notice</h3>
+                <p>A team embeds 2,000-word legal documents with a model whose max input length is 512 tokens (roughly 380-400 words). Everything past that limit is silently truncated by the tokenizer before it ever reaches the model — the embedding represents only the first fifth of the document. Retrieval for a query about a clause near the end of the document will fail, and nothing in the pipeline raises an error, because truncation is silent by default in most libraries. This is why Chapter 4 (Chunking) exists: chunks must respect the embedding model's real input limit.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Compass, Not a Ruler</h3>
+                <p>Cosine similarity measures direction, not distance — it is a compass bearing, not a ruler. Two vectors pointing the same way have maximal cosine similarity regardless of how "long" they are, just as two hikers walking due north are aligned in direction even if one has walked twice as far as the other.</p>
+
+                <h3>2. Résumé Screening vs. Live Interview</h3>
+                <p>A bi-encoder is a résumé-matching algorithm: résumés (documents) are indexed once, and a job description (query) is compared against all of them instantly using pre-extracted features. A cross-encoder is the live interview: the specific candidate and the specific role are discussed together, producing a judgment that's more accurate but only possible one pair at a time — exactly why interviews (cross-encoders) happen only after résumé screening (bi-encoder retrieval) has narrowed the field.</p>
+
+                <h3>3. A Book's Back-Cover Summary</h3>
+                <p>Pooling is like reducing an entire book (the token vectors) to the sentence on its back cover (one vector). Different summarization strategies (mean pooling = "an average of every chapter's themes," CLS pooling = "whatever the author decided to write as the summary," last-token pooling = "the final impression after reading straight through") produce genuinely different back-cover blurbs — and a blurb written with a different method than the one the reader expects will mislead them.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>1. Pooling and Normalization From Scratch</h3>
+                <p>To make the mechanism concrete, the following operates on toy per-token vectors (as if they came out of an encoder) and implements the three pooling strategies plus normalization by hand, with no ML library beyond numpy.</p>
+                <pre><code># Part 9, Chapter 3 - Pooling strategies implemented from scratch.
+
+import numpy as np
+
+def mean_pool(token_vectors: np.ndarray, mask: np.ndarray) -&gt; np.ndarray:
+    """token_vectors: (T, d), mask: (T,) of 1/0. Masked mean pooling."""
+    mask = mask.astype(np.float64).reshape(-1, 1)     # (T, 1)
+    summed = (token_vectors * mask).sum(axis=0)        # (d,)
+    count = mask.sum()
+    count = max(count, 1.0)                             # avoid div-by-zero
+    return summed / count
+
+def cls_pool(token_vectors: np.ndarray) -&gt; np.ndarray:
+    """Only valid if the model was trained with a CLS objective."""
+    return token_vectors[0]
+
+def last_token_pool(token_vectors: np.ndarray, mask: np.ndarray) -&gt; np.ndarray:
+    """Use the last REAL (non-padding) token - common for decoder-style
+    embedding models with causal attention."""
+    real_positions = np.nonzero(mask)[0]
+    last_real = real_positions[-1]
+    return token_vectors[last_real]
+
+def l2_normalize(vec: np.ndarray) -&gt; np.ndarray:
+    norm = np.linalg.norm(vec)
+    return vec / norm if norm &gt; 0 else vec
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    T, d = 6, 8                       # 6 tokens, 8-dim toy vectors
+    token_vecs = rng.normal(size=(T, d))
+    mask = np.array([1, 1, 1, 1, 0, 0])   # last 2 positions are padding
+
+    mean_e = l2_normalize(mean_pool(token_vecs, mask))
+    cls_e = l2_normalize(cls_pool(token_vecs))
+    last_e = l2_normalize(last_token_pool(token_vecs, mask))
+
+    print("mean-pooled  :", np.round(mean_e, 3))
+    print("CLS-pooled   :", np.round(cls_e, 3))
+    print("last-token   :", np.round(last_e, 3))
+
+    # Confirm these are three DIFFERENT vectors - pooling choice matters
+    print("mean vs CLS cosine sim:", round(float(mean_e @ cls_e), 3))
+    print("mean vs last cosine sim:", round(float(mean_e @ last_e), 3))
+</code></pre>
+
+                <h3>2. Cosine vs. Dot Product Ranking — When They Agree and When They Don't</h3>
+                <pre><code># Part 9, Chapter 3 - Demonstrates that cosine similarity and dot
+# product give identical rankings on NORMALIZED vectors, but can
+# diverge on unnormalized ones (see Mathematics, above).
+
+import numpy as np
+
+def cosine_sim(a, b):
+    return float(a @ b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12)
+
+def dot(a, b):
+    return float(a @ b)
+
+rng = np.random.default_rng(0)
+query = rng.normal(size=8)
+
+# Three candidate documents with DIFFERENT magnitudes but designed
+# so doc_B points in a "more similar" direction than doc_A, while
+# having a much larger magnitude.
+doc_a = query + rng.normal(scale=0.3, size=8)          # similar direction
+doc_b = (query + rng.normal(scale=0.1, size=8)) * 5.0  # even more similar
+                                                          # direction, scaled up
+doc_c = rng.normal(size=8) * 5.0                        # unrelated, large magnitude
+
+docs = {"doc_a": doc_a, "doc_b": doc_b, "doc_c": doc_c}
+
+print("Raw dot product ranking:")
+for name, vec in sorted(docs.items(), key=lambda kv: -dot(query, kv[1])):
+    print(f"  {name}: dot={dot(query, vec):.3f}")
+
+print("\nCosine similarity ranking:")
+for name, vec in sorted(docs.items(), key=lambda kv: -cosine_sim(query, kv[1])):
+    print(f"  {name}: cos={cosine_sim(query, vec):.3f}")
+
+print("\nDot product AFTER normalizing both sides (should match cosine order):")
+def normed(v):
+    return v / np.linalg.norm(v)
+q_n = normed(query)
+for name, vec in sorted(docs.items(), key=lambda kv: -dot(q_n, normed(kv[1]))):
+    print(f"  {name}: normalized dot={dot(q_n, normed(vec)):.3f}")
+</code></pre>
+
+                <h3>3. A Minimal Contrastive Training Loop (Toy Bi-Encoder)</h3>
+                <p>This trains a tiny embedding layer with the InfoNCE-style objective from the Mathematics section, on synthetic query/passage pairs, to make the training mechanism concrete rather than abstract.</p>
+                <pre><code># Part 9, Chapter 3 - A minimal contrastive (InfoNCE-style) training
+# loop for a toy bi-encoder. Illustrative scale only.
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+
+VOCAB = 200          # toy vocabulary of token ids
+D_MODEL = 32         # embedding dimension
+TAU = 0.05           # temperature
+
+class ToyBiEncoder(nn.Module):
+    """A drastically simplified encoder: embed tokens, mean-pool,
+    project. Real bi-encoders use a full transformer; the training
+    OBJECTIVE below is the part that matters for this chapter."""
+    def __init__(self, vocab_size, d_model):
+        super().__init__()
+        self.embed = nn.Embedding(vocab_size, d_model)
+        self.proj = nn.Linear(d_model, d_model)
+
+    def forward(self, token_ids):                  # (B, T)
+        x = self.embed(token_ids)                   # (B, T, d)
+        pooled = x.mean(dim=1)                       # mean pooling
+        out = self.proj(pooled)                      # (B, d)
+        return F.normalize(out, dim=-1)               # L2-normalize
+
+model = ToyBiEncoder(VOCAB, D_MODEL)
+opt = torch.optim.Adam(model.parameters(), lr=1e-2)
+
+def random_batch(batch_size, seq_len):
+    return torch.randint(0, VOCAB, (batch_size, seq_len))
+
+for step in range(200):
+    opt.zero_grad()
+    # Synthetic positives: a query and its "positive" document share
+    # a few overlapping token ids; everything else in the batch acts
+    # as in-batch negatives (standard contrastive training trick).
+    shared = torch.randint(0, VOCAB, (16, 3))
+    queries = torch.cat([shared, random_batch(16, 5)], dim=1)
+    positives = torch.cat([shared, random_batch(16, 5)], dim=1)
+
+    q_emb = model(queries)          # (16, d)
+    d_emb = model(positives)        # (16, d)
+
+    # similarity matrix: row i = query i vs every doc in the batch
+    sims = q_emb @ d_emb.T / TAU    # (16, 16)
+    labels = torch.arange(16)       # doc i is the positive for query i
+    loss = F.cross_entropy(sims, labels)   # this IS the InfoNCE loss
+
+    loss.backward()
+    opt.step()
+    if step % 50 == 0:
+        with torch.no_grad():
+            preds = sims.argmax(dim=1)
+            acc = (preds == labels).float().mean().item()
+        print(f"step {step:3d}  loss {loss.item():.3f}  in-batch acc {acc:.2f}")
+</code></pre>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>How does this chapter's "embedding" differ from Part 7's token embedding layer?
+                        <ol type="a">
+                            <li>They are exactly the same thing</li>
+                            <li>This chapter covers a dedicated encoder producing one vector per whole text, for retrieval; Part 7 covers a per-token lookup table inside a transformer</li>
+                            <li>Part 7's embeddings are only used for images</li>
+                            <li>This chapter's embeddings do not use vectors</li>
+                        </ol>
+                    </li>
+                    <li>Which architecture can pre-compute document vectors offline?
+                        <ol type="a">
+                            <li>Cross-encoder only</li>
+                            <li>Bi-encoder</li>
+                            <li>Neither</li>
+                            <li>Both equally well</li>
+                        </ol>
+                    </li>
+                    <li>Why can't cross-encoder scores be pre-computed per document?
+                        <ol type="a">
+                            <li>Cross-encoders don't use neural networks</li>
+                            <li>The score depends jointly on the specific query/document pair via shared attention</li>
+                            <li>Cross-encoders only work on images</li>
+                            <li>They can be pre-computed just like bi-encoders</li>
+                        </ol>
+                    </li>
+                    <li>On L2-normalized vectors, dot product and cosine similarity:
+                        <ol type="a">
+                            <li>Give different rankings</li>
+                            <li>Are mathematically identical</li>
+                            <li>Cannot both be computed</li>
+                            <li>Only match in 2 dimensions</li>
+                        </ol>
+                    </li>
+                    <li>Mean pooling with an attention mask is necessary because:
+                        <ol type="a">
+                            <li>It makes training faster</li>
+                            <li>Padding tokens must not dilute the average of real token vectors</li>
+                            <li>It is required by PyTorch syntax</li>
+                            <li>It has no real purpose</li>
+                        </ol>
+                    </li>
+                    <li>What does Matryoshka representation learning enable?
+                        <ol type="a">
+                            <li>Training without any labeled data</li>
+                            <li>Truncating an embedding vector to a smaller dimension while keeping it usable</li>
+                            <li>Combining two different models into one</li>
+                            <li>Removing the need for pooling</li>
+                        </ol>
+                    </li>
+                    <li>Why should embedding model choice be validated on your own labeled query/document pairs, not just a public leaderboard?
+                        <ol type="a">
+                            <li>Public benchmarks are always wrong</li>
+                            <li>Leaderboard rankings do not always transfer to a specific domain and query style</li>
+                            <li>It is legally required</li>
+                            <li>Leaderboards do not exist for embeddings</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend the pooling code to implement max pooling, and compare its output cosine similarity against mean pooling on the same toy tokens.</li>
+                    <li>Modify the cosine-vs-dot-product example so that <code>doc_c</code> (unrelated, large magnitude) sometimes outranks a genuinely relevant document under raw dot product but never under cosine similarity — verify this happens and explain why using the Mathematics section's derivation.</li>
+                    <li>In the contrastive training loop, increase and decrease <code>TAU</code> and observe the effect on how quickly in-batch accuracy converges — relate this to the "temperature sharpens the distribution" explanation in the Mathematics section.</li>
+                    <li>Write a function that truncates input text to a maximum token count (using simple whitespace tokenization as a stand-in) before pooling, to simulate the silent-truncation failure mode from Example 3, and add a warning when truncation occurs.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Pick two open-source embedding models with different pooling strategies (check their model cards). Embed the same 20 sentences with both and compare which pairs of "obviously similar" sentences each model ranks as most similar.</li>
+                    <li>Build a small evaluation set of 30 query/passage pairs from a domain you know well (e.g. your own notes or a codebase's docstrings). Compare two embedding models' recall on this set — you will need Chapter 5's recall@k metric to make this precise.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>What is the difference between a bi-encoder and a cross-encoder, and when would you use each?</strong><br>A bi-encoder encodes query and document independently, allowing document vectors to be pre-computed and searched at scale — used for first-stage retrieval. A cross-encoder jointly encodes the pair with full cross-attention for higher accuracy, but cannot be pre-computed, so it is used to re-rank a small shortlist, not to search a full corpus.</li>
+                    <li><strong>Explain why pooling strategy must match how the model was trained.</strong><br>Pooling is part of the training objective, not a free post-hoc choice — e.g. CLS pooling only carries a meaningful summary if the model was trained with a CLS-based objective. Using a different pooling method at inference than at training silently degrades quality with no error raised.</li>
+                    <li><strong>When are cosine similarity and dot product equivalent, and when do they diverge?</strong><br>They are equivalent exactly when both vectors are L2-normalized (proven by factoring out the magnitudes). They diverge on unnormalized vectors whenever vector magnitude carries independent signal, since raw dot product is influenced by both angle and magnitude.</li>
+                    <li><strong>What does this chapter's "embedding model" have in common with, and how does it differ from, Part 7's token embedding layer?</strong><br>Both are learned mappings from text to dense vectors. They differ in granularity and purpose: token embeddings are one vector per token, trained end-to-end as an internal component of a generative model; retrieval embeddings are one vector per whole text, trained as a standalone artifact specifically so semantically similar texts land near each other for search.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>A team swapped their embedding model but forgot to change the pooling code from CLS to mean pooling as the new model requires. What symptoms would you expect, and how would you diagnose it?</strong><br>Retrieval quality would degrade broadly and non-obviously — no errors, just consistently mediocre similarity scores across the board. Diagnose by checking the model card's recommended pooling method against the code, and by testing on a small set of obviously-similar sentence pairs to see if their similarity is unexpectedly low.</li>
+                    <li><strong>Retrieval quality is poor specifically for long documents but fine for short ones. What would you check first?</strong><br>Whether the embedding model's max input length is being exceeded and the tail of long documents is being silently truncated before embedding — check the tokenizer's actual token count against the model's documented limit.</li>
+                    <li><strong>Two embedding models score similarly on a public retrieval benchmark, but one performs noticeably worse on your production traffic. What would you investigate?</strong><br>Domain mismatch — the benchmark's text domain (often web/Wikipedia-style) may not match your actual data (e.g. legal, code, or highly technical text); build and evaluate against a labeled set drawn from your own domain rather than trusting the public benchmark alone.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design an evaluation pipeline for choosing an embedding model for a new RAG product before launch.</strong><br>Assemble a labeled set of realistic query/relevant-document pairs from the target domain, compute recall@k/MRR/nDCG (Chapter 5) for each candidate model, measure latency and cost per embedding call, and check max input length against your actual document sizes — then pick based on the accuracy/cost/latency trade-off for your specific traffic, not a generic leaderboard rank.</li>
+                    <li><strong>How would you support switching embedding models in production without downtime?</strong><br>Embeddings from different models are not comparable — you cannot mix old and new vectors in one index. Build the new index fully with the new model in parallel (shadow indexing), validate it against the evaluation pipeline, then cut traffic over atomically once ready, rather than incrementally re-embedding in place.</li>
+                    <li><strong>How would you decide between a hosted embedding API and a self-hosted open-source embedding model at scale?</strong><br>Compare cost per million tokens embedded (API pricing vs. GPU/CPU infrastructure cost), latency and network dependency, data privacy constraints (does your data leave your infrastructure), and how often you need to re-embed the corpus (favoring self-hosted if re-embedding is frequent and API cost would compound).</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Confusing retrieval embeddings with a transformer's token embedding layer</td><td>Different granularity and purpose (Part 7 Ch. 3 vs. this chapter)</td><td>Ask "one vector per token, or per document?" to disambiguate</td></tr>
+                        <tr><td>Using CLS pooling on a model trained with mean pooling (or vice versa)</td><td>Pooling is part of the training objective; mismatched pooling degrades quality silently</td><td>Check the model card and match its documented pooling method exactly</td></tr>
+                        <tr><td>Assuming cosine similarity and dot product always agree</td><td>They only agree on L2-normalized vectors</td><td>Normalize consistently, or confirm the model's recommended metric</td></tr>
+                        <tr><td>Not checking the model's max input length</td><td>Long documents are silently truncated with no error</td><td>Check token count against the documented limit; chunk accordingly (Ch. 4)</td></tr>
+                        <tr><td>Comparing vectors from two different embedding models</td><td>Different models' vector spaces are not aligned; comparisons are meaningless</td><td>Never mix vectors from different models in one index</td></tr>
+                        <tr><td>Picking an embedding model purely by leaderboard rank</td><td>Public benchmarks may not reflect your domain or query style</td><td>Validate on your own labeled query/document pairs before committing</td></tr>
+                        <tr><td>Using a cross-encoder to search millions of documents directly</td><td>Cross-encoders cannot be pre-computed; cost scales with corpus size per query</td><td>Use a bi-encoder for first-stage retrieval, cross-encoder only to re-rank a shortlist (Ch. 6)</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                  EMBEDDINGS (RETRIEVAL) CHEAT SHEET           │
+├─────────────────────────────────────────────────────────────┤
+│  NOT Part 7's token embedding layer. One vector PER TEXT,    │
+│  trained so relevant texts land close together.               │
+│                                                                │
+│  BI-ENCODER:   encode query &amp; doc separately -&gt; pre-computable│
+│                -&gt; first-stage retrieval, scales to millions   │
+│  CROSS-ENCODER: encode query+doc jointly -&gt; accurate but      │
+│                O(N) per query -&gt; re-ranking a shortlist only  │
+│                                                                │
+│  Pooling: mean / CLS / last-token - MUST match training       │
+│  Normalize (L2) -&gt; cosine similarity == dot product            │
+│  Unnormalized dot product also encodes magnitude               │
+│                                                                │
+│  Choose a model: MTEB retrieval score, domain match, max      │
+│  input length, cost/latency, THEN validate on your own data   │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Pooling strategy matches the model's documented training method</li>
+                    <li>Normalization and similarity metric match the model's recommendation</li>
+                    <li>Max input length checked against actual document/chunk sizes</li>
+                    <li>Embedding model validated on your own labeled query/document pairs, not just a public leaderboard</li>
+                    <li>Vectors from different embedding models are never mixed in the same index</li>
+                    <li>Bi-encoder used for retrieval at scale; cross-encoder reserved for re-ranking a shortlist</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter2.html" class="prev">&laquo; Previous: Chapter 2 - Vector Database</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter4.html" class="next">Next: Chapter 4 - Chunking &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: Planning - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: Planning</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: Planning</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Planning Is Deciding the Shape of the Loop Before Running It</h3>
+                <p>Chapter 1's agent loop picks one action per step, purely reactively: observe, think, act, repeat, with no commitment to what comes after the current step. That works for short tasks. For anything requiring more than a handful of steps, purely reactive decision-making tends to wander — the model re-derives "what should I do next" from scratch every turn, with no record of the overall approach it is supposedly following. <strong>Planning</strong> is the family of techniques that make the agent commit, explicitly, to some structure over multiple steps before or while executing them.</p>
+
+                <h3>Two Planning Philosophies</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Approach</th><th scope="col">Idea</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>ReAct</strong> (reason + act, interleaved)</td><td>No separate planning phase. On every step, the model writes a short "Thought" explaining its reasoning, then an "Action." Planning is implicit and re-derived at every step, informed by the latest observation.</td></tr>
+                        <tr><td><strong>Plan-and-execute</strong></td><td>The model first produces an explicit, ordered list of subtasks for the whole goal, then a (possibly separate) executor works through that list one item at a time, only replanning if something invalidates the original plan.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>ReAct is cheap, adaptive, and recovers well from surprises, because it never over-commits to a plan that reality invalidates — but it can lose track of the overall goal on long tasks. Plan-and-execute gives the agent (and a human reviewer) a legible, checkable structure up front — but a plan made before execution starts can go stale the moment reality diverges from the assumptions it was built on. Most production systems combine them: plan-and-execute for the outer structure, ReAct-style reasoning within each subtask.</p>
+
+                <h3>Task Decomposition</h3>
+                <p>Both philosophies rely on <strong>task decomposition</strong>: breaking a large, vague goal into smaller, well-specified subtasks that are each closer to something a single tool call, or a short ReAct loop, can complete reliably. Good decomposition has two properties: subtasks are <em>independently verifiable</em> (you can check subtask 2 succeeded without needing subtask 5 to be done), and subtasks are <em>appropriately sized</em> — too coarse and you are back to one giant unreliable step; too fine and planning overhead dominates actual work.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Planning does not make the model more capable at any single step. What it buys is <strong>structure</strong>: a smaller, more reliable step size, an explicit record of intent that both the agent and a human can check against, and a natural point to insert verification (Chapter 5) between subtasks instead of only at the very end.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Driving With vs. Without a Route</h3>
+                <p>ReAct without planning is like driving by choosing, at every intersection, whichever direction looks most promising right now — no wrong turn is permanent, you can always correct at the next intersection, but you might circle a block twice before noticing. Plan-and-execute is committing to a route before setting off — you drive with intent and can tell exactly when you have gone off course, but a closed road (an assumption the plan made that turned out false) forces an explicit reroute rather than an automatic one.</p>
+
+                <h3>Why Long Horizons Degrade</h3>
+                <p>Chapter 1 introduced <code>P(success) = p^n</code> for <code>n</code> independent sequential steps. Planning does not repeal that formula — it changes what <code>n</code> counts. Without decomposition, a vague 40-step task is 40 rolls of the dice with no checkpoints. With decomposition into 5 verifiable subtasks of ~8 steps each, a failure inside subtask 3 is caught by subtask 3's own verification before it silently corrupts subtasks 4 and 5 — the compounding failure is contained to a smaller blast radius instead of accumulating invisibly across the whole run. Planning does not increase per-step reliability; it stops errors from compounding unchecked.</p>
+
+                <div class="ascii-diagram">
+No decomposition, no checkpoints:
+  step1 -&gt; step2 -&gt; ... -&gt; step40 -&gt; (finally check output) -&gt; FAIL
+  Which of the 40 steps caused it? Unknown without re-reading everything.
+
+Decomposed into verified subtasks:
+  [subtask A: steps 1-8, verify] -&gt; OK
+  [subtask B: steps 9-16, verify] -&gt; OK
+  [subtask C: steps 17-24, verify] -&gt; FAIL, caught here
+  -&gt; replan only subtask C; A and B's work is not thrown away
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1971</td><td>STRIPS formalizes classical AI planning: symbolic preconditions/effects, search over a fixed action space — no natural language, no LLM</td></tr>
+                        <tr><td>2022 (Oct)</td><td>ReAct (Yao et al.) shows interleaved "Thought/Action/Observation" traces substantially improve tool-use task success over action-only prompting</td></tr>
+                        <tr><td>2023 (Mar)</td><td>Chain-of-Thought and least-to-most prompting establish that asking a model to break a problem into subproblems before solving improves accuracy even with zero tools</td></tr>
+                        <tr><td>2023 (Mar&ndash;Apr)</td><td>AutoGPT/BabyAGI popularize explicit, self-maintained task lists that the agent updates as it works — an early, largely unconstrained plan-and-execute pattern that also became the clearest public demonstration of long-horizon degradation</td></tr>
+                        <tr><td>2023</td><td>"Plan-and-Solve" prompting formalizes a two-phase pattern: devise a plan, then carry it out, as a distinct prompting strategy from ReAct</td></tr>
+                        <tr><td>2023 (May)</td><td>Tree of Thoughts extends single-path reasoning to explore and backtrack across multiple candidate reasoning paths — planning as search, not just sequencing</td></tr>
+                        <tr><td>2024</td><td>LangGraph formalizes plan-and-execute as an explicit graph with a planner node and an executor node with conditional re-planning edges (Chapter 8)</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>Coding agents (Claude Code, Devin-style systems) converge on a visible "todo list" plan artifact the user can see and edit mid-run — planning becomes a user-facing feature, not just an internal prompt trick</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The original ReAct paper's name is a compound of "Reason" and "Act" — the interleaving is the entire contribution. It intentionally does not include a separate planning phase, which is why plan-and-execute is usually credited as a distinct, later pattern rather than a variant of ReAct.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Implementing Plan-and-Execute</h3>
+                <p>A minimal plan-and-execute agent has three components: a <strong>planner</strong> (an LLM call that turns a goal into an ordered list of subtasks), an <strong>executor</strong> (a Chapter 1-style loop that works through one subtask at a time, with tools), and a <strong>replanner</strong> (an LLM call, triggered when a subtask fails verification or produces a surprising result, that revises the remaining plan given what actually happened). The replanner is what keeps plan-and-execute from inheriting the brittleness of a rigid, unchangeable script — the plan is a working hypothesis, not a contract.</p>
+
+                <h3>Sizing Subtasks</h3>
+                <p>There is no formula for the "right" subtask size, but two practical heuristics hold up well: a subtask should be small enough that its own success or failure can be checked by a cheap, automatable test (does the file exist, does the API call return 200, does the number match an expected range) — vague subtasks like "improve performance" cannot be verified and should be split further. And a subtask should be large enough that the planning overhead (one extra LLM round trip per subtask boundary) is worth it — decomposing "add two numbers" into "read number one, read number two, add them" wastes calls on a step trivial enough to do in one shot.</p>
+
+                <h3>Detecting When to Replan</h3>
+                <p>A plan-and-execute agent needs an explicit trigger for abandoning the current plan rather than blindly executing every subtask in order:</p>
+                <ul>
+                    <li><strong>Verification failure</strong> — a subtask's output does not pass its own check (Chapter 5 covers verification in depth).</li>
+                    <li><strong>Unexpected tool result</strong> — an assumption the plan was built on turns out false (a file the plan expected does not exist; an API the plan expected to be available returns "deprecated").</li>
+                    <li><strong>Budget pressure</strong> — the guard rails from Chapter 1 (step/cost/time ceilings) are close to exhausted and the remaining plan will not fit; better to replan a shorter path than to run out mid-subtask.</li>
+                </ul>
+
+                <h3>Planning as Search: Beyond a Single Linear Plan</h3>
+                <p>Both ReAct and plan-and-execute, as described so far, commit to one path at a time — even plan-and-execute's replanning discards the old plan rather than keeping it as an alternative to compare against. A third family, exemplified by <strong>Tree of Thoughts</strong>, treats planning as search over multiple candidate paths: the agent generates several possible next steps (or several possible whole plans), evaluates each with a scoring step, expands the most promising ones, and can backtrack to an earlier branch if a path dead-ends. This costs proportionally more LLM calls (you are evaluating several candidates, not committing to one), and is reserved for tasks where the cost of a wrong early commitment is high and cannot be cheaply corrected later — puzzle-like problems, or planning phases for expensive/irreversible downstream actions — rather than used as a default replacement for linear planning.</p>
+
+                <h3>Why Long-Horizon Agents Still Degrade Even With Planning</h3>
+                <p>Planning reduces, but does not eliminate, long-horizon degradation, for three structural reasons that no amount of decomposition removes: <strong>context drift</strong> (by subtask 10, the plan itself, written before any execution happened, may be based on stale assumptions the agent has since disproven); <strong>error propagation across subtask boundaries</strong> (a subtly wrong result that passes its own weak verification poisons every subtask downstream that depends on it); and <strong>goal drift</strong> (across enough replanning cycles, the working plan can slowly diverge from the user's original intent, especially if the original goal statement itself scrolled out of the retained context — Chapter 3's insistence on always keeping the original goal verbatim exists specifically to guard against this).</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Blast Radius of a Failure With and Without Checkpoints</h3>
+                <p>Let a task have <code>n</code> total steps with per-step success probability <code>p</code>. Without any intermediate checkpoint, the expected number of steps <em>wasted</em> by a failure is proportional to how late the failure is discovered — potentially all <code>n</code> steps, since nothing is checked until the very end. With checkpoints every <code>k</code> steps (subtask boundaries), a failure is caught within at most <code>k</code> steps of occurring:</p>
+                <div class="math">
+No checkpoints: expected wasted work on failure ≈ n/2 steps
+  (failure could occur anywhere in the run; on average discovered
+  only at the final check, having silently continued for the rest)
+
+With checkpoints every k steps: expected wasted work ≈ k/2 steps
+  (the earliest checkpoint after the failure catches it)
+
+Example: n = 40, k = 8 (5 subtasks of 8 steps each)
+  No checkpoints: ~20 steps of wasted work on average per failure
+  With checkpoints: ~4 steps of wasted work on average per failure
+  -&gt; 5x less wasted work per failure, independent of p
+                </div>
+
+                <h3>End-to-End Reliability With Replanning</h3>
+                <p>If each subtask independently succeeds with probability <code>q</code> on a given attempt, and a failed subtask is retried with a fresh replan up to <code>r</code> times, the probability a single subtask eventually succeeds is <code>1 - (1-q)^r</code> (same geometric form as Chapter 2's retry math). For <code>m</code> subtasks that must all eventually succeed:</p>
+                <div class="math">
+P(whole plan succeeds) = [1 - (1-q)^r]^m
+
+Example: q = 0.8 per subtask attempt, r = 2 retries, m = 5 subtasks
+
+  Single attempt only (r=1): 0.8^5 ≈ 0.328  (33%)
+  With replanning (r=2):     [1-(0.2)^2]^5 = 0.96^5 ≈ 0.815  (82%)
+
+Replanning at the subtask level recovers far more end-to-end
+reliability per retry than retrying the entire 40-step task from
+scratch, because failed subtasks are retried in isolation.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. ReAct vs. Plan-and-Execute Control Flow</h3>
+                <div class="ascii-diagram">
+ReAct (no separate plan):
+  [Thought] -&gt; [Action] -&gt; [Observation] -&gt; [Thought] -&gt; [Action] -&gt; ...
+   re-derives "what next" from scratch, informed only by history so far
+
+Plan-and-Execute (explicit structure):
+  goal -&gt; [PLANNER] -&gt; [subtask1, subtask2, subtask3, ...]
+                              │
+                              ▼
+                    [EXECUTOR runs subtask1 (its own ReAct loop)]
+                              │
+                       verify subtask1 ──fail──► [REPLANNER] ──► revised plan
+                              │ pass
+                              ▼
+                    [EXECUTOR runs subtask2] -&gt; verify -&gt; ...
+                </div>
+
+                <h3>2. Where Degradation Enters a Long-Horizon Run</h3>
+                <div class="ascii-diagram">
+step:        1    5    10   15   20   25   30   35   40
+reliability  ████ ███░ ███░ ██░░ ██░░ █░░░ █░░░ ░░░░ ░░░░
+             ^ plan made here, assumptions accurate
+                       ^ context drift begins (Ch 3: compaction losing detail)
+                                 ^ an unverified error starts propagating
+                                            ^ goal drift: original intent
+                                              is no longer prominent in context
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: ReAct Solving a Short, Well-Defined Task</h3>
+                <p>Goal: "What's 15% of the current price of item SKU-2291?" A single ReAct loop — look up the price, compute 15% — completes in two steps with no benefit from a separate planning phase. Planning overhead here would be pure waste; this is exactly the case where reactive, un-planned execution is the right default (Engineering's subtask-sizing heuristic).</p>
+
+                <h3>Example 2: Plan-and-Execute for a Multi-Part Report</h3>
+                <p>Goal: "Produce a competitor analysis covering pricing, feature set, and recent news for three competitors." The planner emits nine subtasks (three competitors x three aspects). Each runs as its own short ReAct loop with its own verification (does the pricing subtask actually contain a number, does the news subtask cite a date within the last year). One competitor's news search returns nothing recent; that single subtask is replanned to broaden the search window, without touching the other eight already-completed subtasks.</p>
+
+                <h3>Example 3: A Plan Invalidated Mid-Run</h3>
+                <p>A plan assumes a specific internal API is available for subtask 4. When the executor reaches subtask 4, the API returns "deprecated, use v2 instead." This is exactly the unexpected-tool-result trigger from Engineering: the executor does not silently improvise around the deprecation notice inside the subtask; it halts, hands the surprising result to the replanner, and receives a revised remaining plan that substitutes the v2 endpoint for every subtask that depended on the old one, not just subtask 4.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Sat-Nav That Reroutes</h3>
+                <p>A GPS navigator plans a full route up front (plan-and-execute), but it constantly re-evaluates against your actual position and reroutes the moment you miss a turn or hit a closed road — it never blindly reads out the original directions regardless of reality. A ReAct agent, by contrast, is more like navigating by always choosing the next-best-looking street with no committed destination route at all — workable for a short trip, exhausting for a cross-country drive.</p>
+
+                <h3>2. A Building Project With Milestones</h3>
+                <p>A construction project is not managed as "lay one brick, decide what to do next, lay another brick." It is decomposed into inspectable phases — foundation, framing, plumbing, electrical, finishing — each with its own inspection (verification) before the next phase begins. A failed plumbing inspection stops that phase for rework; it does not require tearing out the foundation, because the plan decomposed the work into independently checkable units.</p>
+
+                <h3>3. An Outline Before an Essay</h3>
+                <p>Writing an essay by producing one sentence at a time with no outline (ReAct) can work for a short paragraph, but tends to wander in a five-page essay. Writing from an outline (plan-and-execute) keeps the whole structure legible — and a good writer still revises the outline when a section, once drafted, reveals the original structure did not fit (replanning).</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>ReAct: Interleaved Reasoning and Action, From Scratch</h3>
+                <pre><code># Part 10, Chapter 4 - ReAct pattern: every step produces an
+# explicit Thought before an Action. The "model" is faked with
+# simple rules so the ReAct trace structure is fully visible.
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Step:
+    thought: str
+    action: str | None    # None means "final answer"
+    action_input: str | None
+    observation: str | None = None
+
+
+def fake_react_model(goal: str, trace: list[Step]) -&gt; Step:
+    """Stand-in for an LLM call that returns one Thought + Action."""
+    done_lookup = any(s.action == "lookup_price" for s in trace)
+    done_math = any(s.action == "compute_discount" for s in trace)
+
+    if not done_lookup:
+        return Step(
+            thought="I need the current price before I can compute a discount.",
+            action="lookup_price", action_input="SKU-2291",
+        )
+    if not done_math:
+        price = next(s.observation for s in trace if s.action == "lookup_price")
+        return Step(
+            thought=f"I have the price ({price}); now compute 15% of it.",
+            action="compute_discount", action_input=price,
+        )
+    result = next(s.observation for s in trace if s.action == "compute_discount")
+    return Step(thought=f"I have the final number ({result}); ready to answer.",
+                action=None, action_input=None)
+
+
+TOOLS = {
+    "lookup_price": lambda arg: "42.00",
+    "compute_discount": lambda arg: str(round(float(arg) * 0.15, 2)),
+}
+
+
+def run_react(goal: str, max_steps: int = 6) -&gt; str:
+    trace: list[Step] = []
+    for _ in range(max_steps):
+        step = fake_react_model(goal, trace)
+        if step.action is None:
+            return step.thought
+        step.observation = TOOLS[step.action](step.action_input)
+        trace.append(step)
+        print(f"Thought: {step.thought}")
+        print(f"Action: {step.action}({step.action_input}) -&gt; Observation: {step.observation}\n")
+    return "Stopped: max_steps exceeded."
+
+
+if __name__ == "__main__":
+    print("Final:", run_react("What's 15% of the price of SKU-2291?"))
+</code></pre>
+
+                <h3>Plan-and-Execute With Verification and Replanning</h3>
+                <pre><code># A minimal plan-and-execute agent: PLANNER produces subtasks,
+# EXECUTOR runs each with a tiny ReAct-style loop, a verify_fn
+# checks the result, and a REPLANNER revises the remaining plan
+# on any verification failure - implementing this chapter's
+# "detecting when to replan" guidance as runnable code.
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Subtask:
+    description: str
+    tool: str
+    arg: str
+
+
+def planner(goal: str) -&gt; list[Subtask]:
+    """Stand-in for an LLM planning call."""
+    return [
+        Subtask("Fetch pricing for CompetitorA", "fetch_pricing", "CompetitorA"),
+        Subtask("Fetch pricing for CompetitorB", "fetch_pricing", "CompetitorB"),
+        Subtask("Fetch recent news for CompetitorB", "fetch_news", "CompetitorB"),
+    ]
+
+
+def replanner(goal: str, failed: Subtask, reason: str) -&gt; Subtask:
+    """Stand-in for an LLM replanning call: revises ONE subtask,
+    leaving the rest of the plan untouched."""
+    if failed.tool == "fetch_news":
+        return Subtask(f"Retry news for {failed.arg} with a wider date range",
+                        "fetch_news_wide", failed.arg)
+    return failed   # no revision strategy needed for this failure
+
+
+def fetch_pricing(company: str) -&gt; str:
+    return f"{company}: $19/mo" if company != "CompetitorC" else ""   # simulate a gap
+
+
+def fetch_news(company: str) -&gt; str:
+    return "" if company == "CompetitorB" else f"{company}: raised prices last month"
+
+
+def fetch_news_wide(company: str) -&gt; str:
+    return f"{company}: no major news in the last 12 months (widened search)"
+
+
+TOOLS = {"fetch_pricing": fetch_pricing, "fetch_news": fetch_news, "fetch_news_wide": fetch_news_wide}
+
+
+def verify(subtask: Subtask, result: str) -&gt; bool:
+    """A subtask 'passes' if it returned something non-empty. Real
+    verification would be far stricter (Chapter 5)."""
+    return bool(result.strip())
+
+
+def run_plan_and_execute(goal: str, max_replans_per_subtask: int = 2) -&gt; dict[str, str]:
+    plan = planner(goal)
+    results: dict[str, str] = {}
+
+    i = 0
+    while i &lt; len(plan):
+        subtask = plan[i]
+        attempts = 0
+        while True:
+            result = TOOLS[subtask.tool](subtask.arg)
+            if verify(subtask, result):
+                results[subtask.description] = result
+                break
+            attempts += 1
+            if attempts &gt; max_replans_per_subtask:
+                results[subtask.description] = "FAILED after replanning attempts"
+                break
+            subtask = replanner(goal, subtask, reason="empty result")
+            plan[i] = subtask   # swap in the revised subtask
+        i += 1
+
+    return results
+
+
+if __name__ == "__main__":
+    for description, result in run_plan_and_execute("Competitor analysis for A and B").items():
+        print(f"{description}: {result}")
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does ReAct interleave on every step?
+                        <ol type="a">
+                            <li>Two separate model weights</li>
+                            <li>An explicit reasoning "Thought" and an "Action"</li>
+                            <li>Two users' requests</li>
+                            <li>A plan and a budget</li>
+                        </ol>
+                    </li>
+                    <li>Plan-and-execute differs from pure ReAct mainly by:
+                        <ol type="a">
+                            <li>Never using tools</li>
+                            <li>Producing an explicit ordered subtask list before execution begins</li>
+                            <li>Requiring a bigger model</li>
+                            <li>Removing the need for verification</li>
+                        </ol>
+                    </li>
+                    <li>A good subtask, per this chapter's sizing heuristic, should be:
+                        <ol type="a">
+                            <li>As large as possible, ideally the whole goal</li>
+                            <li>Small enough to verify cheaply, large enough that planning overhead is worthwhile</li>
+                            <li>Exactly one tool call, always</li>
+                            <li>Undefined in scope, for flexibility</li>
+                        </ol>
+                    </li>
+                    <li>Which of these should trigger a replan?
+                        <ol type="a">
+                            <li>A subtask completing successfully on the first try</li>
+                            <li>An unexpected tool result invalidating an assumption the plan relied on</li>
+                            <li>The user saying "thank you"</li>
+                            <li>The agent finishing ahead of schedule</li>
+                        </ol>
+                    </li>
+                    <li>With checkpoints every k steps instead of none, expected wasted work on a failure changes from about n/2 to about:
+                        <ol type="a">
+                            <li>n</li>
+                            <li>k/2</li>
+                            <li>0</li>
+                            <li>n*k</li>
+                        </ol>
+                    </li>
+                    <li>If q = 0.8 per-subtask success and r = 2 replanning retries are allowed, the probability a single subtask eventually succeeds is:
+                        <ol type="a">
+                            <li>0.80</li>
+                            <li>0.96</li>
+                            <li>0.64</li>
+                            <li>1.00</li>
+                        </ol>
+                    </li>
+                    <li>"Goal drift" in a long-horizon agent refers to:
+                        <ol type="a">
+                            <li>The model's temperature changing over time</li>
+                            <li>The working plan slowly diverging from the user's original intent across replanning cycles</li>
+                            <li>A network timeout</li>
+                            <li>A change in the tool schema</li>
+                        </ol>
+                    </li>
+                    <li>Why is planning not a fix for the P(success) = p^n compounding problem from Chapter 1?
+                        <ol type="a">
+                            <li>Planning increases n further</li>
+                            <li>Planning does not raise per-step reliability p; it limits how far an undetected failure propagates</li>
+                            <li>Planning removes the need for any steps at all</li>
+                            <li>Planning is unrelated to reliability</li>
+                        </ol>
+                    </li>
+                    <li>Task decomposition subtasks should ideally be:
+                        <ol type="a">
+                            <li>Dependent on every other subtask succeeding first, always</li>
+                            <li>Independently verifiable, so one subtask's check does not require others to finish first</li>
+                            <li>Unverifiable by design</li>
+                            <li>Executed in random order</li>
+                        </ol>
+                    </li>
+                    <li>What best explains why long-horizon agents degrade even with a good plan?
+                        <ol type="a">
+                            <li>Plans are always wrong from the start</li>
+                            <li>Context drift, error propagation across subtasks, and goal drift are structural risks planning reduces but does not eliminate</li>
+                            <li>Longer plans always run out of tokens immediately</li>
+                            <li>LLMs cannot follow any plan longer than 3 steps</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>fake_react_model</code> with a third tool and step so the trace demonstrates a 3-step ReAct chain.</li>
+                    <li>Add a <code>max_replans_per_subtask</code> parameter test that verifies <code>run_plan_and_execute</code> correctly marks a subtask "FAILED after replanning attempts" instead of looping forever.</li>
+                    <li>Modify <code>verify</code> to check a subtask-specific condition (e.g. pricing results must contain a "$" sign) instead of just "non-empty."</li>
+                    <li>Add a subtask-dependency graph so subtask 3 only runs after subtasks 1 and 2 both pass verification, instead of running strictly in list order.</li>
+                    <li>Instrument <code>run_plan_and_execute</code> to print the full replanning history for a subtask that needed two attempts.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Replace <code>planner</code> and <code>replanner</code> with real LLM calls that return JSON subtask lists, and validate the output against a schema (Chapter 2) before using it.</li>
+                    <li>Build a small visualization (text-based is fine) of a plan-and-execute run showing which subtasks passed on the first attempt vs. required a replan.</li>
+                    <li>Take the guarded agent loop from Chapter 1 and wrap it as the "executor" for one subtask, so budget/step ceilings apply per-subtask rather than to the whole plan at once.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Compare ReAct and plan-and-execute: what does each optimize for, and what does each sacrifice?</li>
+                    <li>What makes a subtask "well-decomposed"? Give an example of a poorly decomposed subtask and how you would split it.</li>
+                    <li>Explain, using the checkpoint math from this chapter, why intermediate verification reduces wasted work on failure even when it does not change per-step accuracy.</li>
+                    <li>What triggers should cause an agent to abandon its current plan and replan, rather than pushing through?</li>
+                    <li>Why do long-horizon agents degrade even when the plan itself was reasonable at the start?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A plan-and-execute agent keeps replanning the same subtask repeatedly without making progress. How would you detect and break this loop?</li>
+                    <li>You notice an agent's final output is subtly wrong even though every individual subtask "passed" its verification. What does this suggest about the verification design?</li>
+                    <li>A user complains a long-running agent "changed what it was trying to do" partway through. Walk through how you would investigate whether this is context drift, goal drift, or a legitimate replan.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a plan-and-execute system for a data-migration agent that must process thousands of records, where individual record failures should not abort the whole job.</li>
+                    <li>How would you expose a running agent's plan to a human operator so they can edit or approve subtasks mid-execution without restarting the whole run?</li>
+                    <li>Design the boundary between "replan automatically" and "escalate to a human" for a customer-facing agent, considering both cost and risk.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Using plan-and-execute for trivial, short tasks</td><td>Planning overhead exceeds the task's own cost</td><td>Reserve explicit planning for tasks that genuinely need multi-step structure</td></tr>
+                        <tr><td>Treating a generated plan as immutable</td><td>Reality diverges from planning-time assumptions on any nontrivial task</td><td>Build a replanning trigger and path from the start, not as an afterthought</td></tr>
+                        <tr><td>Decomposing into subtasks with no verification</td><td>Failures inside a subtask propagate silently to everything downstream</td><td>Give every subtask a cheap, concrete pass/fail check</td></tr>
+                        <tr><td>Subtasks too fine-grained</td><td>Planning/replanning overhead dominates actual work</td><td>Size subtasks so each is worth its own round trip</td></tr>
+                        <tr><td>Subtasks too coarse-grained</td><td>Reintroduces the same long, unverifiable step the plan was meant to avoid</td><td>Split any subtask that cannot be checked with a concrete test</td></tr>
+                        <tr><td>Letting the original goal scroll out of context during a long plan</td><td>Causes goal drift across many replanning cycles</td><td>Always retain the verbatim original goal (Chapter 3) alongside the current plan</td></tr>
+                        <tr><td>Retrying the entire plan from scratch on any failure</td><td>Wastes all correctly-completed subtasks' work</td><td>Replan only the failed subtask; keep completed results</td></tr>
+                        <tr><td>No cap on replanning attempts</td><td>A subtask that cannot succeed under any revision will loop forever</td><td>Cap replans per subtask and escalate to a human after the cap</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                    PLANNING CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────────┤
+│  ReAct: Thought + Action every step, no separate plan phase    │
+│  Plan-and-execute: PLANNER -&gt; subtasks -&gt; EXECUTOR -&gt; verify   │
+│                     -&gt; REPLANNER on failure                     │
+│  Task decomposition: subtasks independently verifiable and      │
+│  appropriately sized (not too fine, not too coarse)             │
+│  Checkpoints cut expected wasted work from ~n/2 to ~k/2          │
+│  Replanning at subtask level recovers reliability far better    │
+│  than retrying the whole task from scratch                       │
+│  Long horizons still degrade: context drift, error propagation, │
+│  goal drift - planning limits, does not eliminate, these         │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Chose ReAct vs. plan-and-execute deliberately based on task length/structure</li>
+                    <li>Every subtask has a concrete, cheap verification check</li>
+                    <li>Replanning trigger defined: verification failure, unexpected result, budget pressure</li>
+                    <li>Replanning revises only the failed subtask, not the whole plan</li>
+                    <li>Replans per subtask are capped, with human escalation after the cap</li>
+                    <li>Original goal retained verbatim throughout, to guard against goal drift</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Memory</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Reflection &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 9: OpenAI Agents SDK - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 9: OpenAI Agents SDK</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html" class="active">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 9: OpenAI Agents SDK</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <div class="info-box warning">
+                    <h4>Pinned Versions</h4>
+                    <p>This chapter is written against the <strong>OpenAI Agents SDK</strong>, Python package <code>openai-agents</code> on PyPI, version <strong>0.14.0 or later</strong> (the version OpenAI's own April 2026 capability announcements required as a minimum). The SDK is provider-agnostic — it supports OpenAI's Responses and Chat Completions APIs as well as 100+ other model providers through an adapter layer — but this chapter's examples assume an OpenAI model and an <code>OPENAI_API_KEY</code> environment variable. Always check <code>pip show openai-agents</code> against the version this chapter targets; the SDK has shipped frequent minor releases.</p>
+                </div>
+
+                <h3>A Thin, Primitive-First SDK</h3>
+                <p>Where LangChain (Chapter 7) wraps the agent loop behind <code>create_agent</code> and LangGraph (Chapter 8) exposes the loop as an explicit graph, the OpenAI Agents SDK takes a third position: a small number of Python primitives — <code>Agent</code>, <code>Runner</code>, <code>function_tool</code>, <code>handoff</code>, and guardrail decorators — with minimal ceremony around them. An <code>Agent</code> is a plain object bundling a name, instructions (the system prompt), and a list of tools; a <code>Runner</code> executes the observe-think-act loop from Chapter 1 against that agent until it produces a final output, switching to a different agent mid-run if a handoff occurs.</p>
+
+                <h3>The Core Primitives</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Primitive</th><th scope="col">Role</th><th scope="col">Maps onto</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>Agent</code></td><td>Name, instructions, tools, optional handoffs and guardrails, bundled as one object</td><td>Chapter 1's system prompt + tool registry</td></tr>
+                        <tr><td><code>Runner</code></td><td>Executes the loop: calls the model, dispatches tool calls, handles handoffs, stops at a final output</td><td>Chapter 1's <code>run_agent</code> loop</td></tr>
+                        <tr><td><code>@function_tool</code></td><td>Decorator turning a typed Python function into a tool with an auto-generated schema</td><td>Chapter 2's schema generation and dispatch</td></tr>
+                        <tr><td><code>handoff</code></td><td>Explicitly transfers the running conversation to a different named <code>Agent</code></td><td>Chapter 6's handoff topology</td></tr>
+                        <tr><td><code>@input_guardrail</code> / <code>@output_guardrail</code></td><td>Checks that run before the first agent processes input, or after the final agent produces output, and can halt the run</td><td>Chapter 5's verification/reflection, applied at the run boundary</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>The OpenAI Agents SDK is deliberately close to the metal: an <code>Agent</code> is barely more than the data Chapter 1's loop needs, and <code>Runner.run</code> is barely more than that loop's implementation. Learning this SDK after building Chapters 1&ndash;2 from scratch should feel like recognizing your own code with better names and battle-tested edge-case handling, not like learning a new mental model.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Agents as Data, Not as Classes You Subclass</h3>
+                <p>Many earlier agent frameworks asked you to subclass a base <code>Agent</code> class and override methods. The OpenAI Agents SDK instead treats an agent as a configuration object — a name, instructions, and a list of tools/handoffs/guardrails — passed to a <code>Runner</code> that does the actual work. This mirrors the shift, across software generally, from inheritance-heavy designs toward composition: an agent is not a kind of thing with custom behavior, it is a bundle of configuration that a shared, uniform loop interprets.</p>
+
+                <h3>Handoffs Are Not Tool Calls, Even Though They Look Like One</h3>
+                <p>Mechanically, a handoff is exposed to the model as a tool the model can call (named <code>transfer_to_&lt;agent_name&gt;</code> by default) — but semantically it is different from an ordinary tool call: invoking it does not return a result to the current agent for further reasoning, it <strong>replaces</strong> the current agent for the rest of the run. This distinction matters because it changes where input/output guardrails apply: an input guardrail runs only on the very first agent in a run, and an output guardrail runs only on whichever agent ultimately produces the final output — not on every agent a handoff passes through.</p>
+
+                <div class="ascii-diagram">
+Ordinary tool call:                    Handoff:
+  Agent A calls tool                     Agent A calls handoff(Agent B)
+       │                                        │
+  tool returns a result                  control TRANSFERS to Agent B
+       │                                        │
+  Agent A keeps reasoning                Agent B now owns the rest
+  with that result                       of the run; A does not resume
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2023 (Nov)</td><td>OpenAI's Assistants API offers a hosted, stateful agent abstraction (threads, runs, built-in tools) as an early managed alternative to hand-rolled agent loops</td></tr>
+                        <tr><td>2024</td><td>Community frameworks (LangChain's <code>AgentExecutor</code>, early multi-agent libraries) remain the dominant way to build tool-using agents against the OpenAI API, with no first-party lightweight SDK dedicated to agent orchestration</td></tr>
+                        <tr><td>2025 (Mar)</td><td>OpenAI ships the <strong>Agents SDK</strong> as a lightweight, open-source, provider-agnostic successor to an earlier experimental "Swarm" project, formalizing <code>Agent</code>, <code>Runner</code>, handoffs, and guardrails as first-party primitives</td></tr>
+                        <tr><td>2025&ndash;2026</td><td>The SDK adds sessions (built-in short-term memory across runs), tracing/observability integration, and broader multi-provider model support beyond OpenAI's own models</td></tr>
+                        <tr><td>2026 (Apr)</td><td>OpenAI announces expanded agentic capabilities — sandboxed file/code/command execution for long-horizon tasks — requiring <code>openai-agents</code> 0.14.0 or later, reflecting the SDK's continued rapid iteration on top of the same core primitives</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>The Agents SDK's predecessor, "Swarm," was released as an explicitly experimental, educational project — its README described it as not intended for production use. Much of its handoff-based design carried over directly into the production-grade Agents SDK, a rare case of an "educational" prototype becoming the direct ancestor of a first-party production framework within about a year.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3><code>Runner.run</code> vs. <code>Runner.run_sync</code></h3>
+                <p><code>Runner.run</code> is an async coroutine, the SDK's primary interface, suited to production services already running an event loop. <code>Runner.run_sync</code> wraps it for synchronous contexts (scripts, notebooks, simple examples). Both execute the identical loop; the choice is purely about your surrounding code's concurrency model, not a behavioral difference in the agent.</p>
+
+                <h3>Guardrails Run at the Run Boundary, Not Per Step</h3>
+                <p>An <code>@input_guardrail</code>-decorated function receives the run's original input before the first agent processes it, and returns a <code>GuardrailFunctionOutput</code> whose <code>tripwire_triggered</code> flag, if true, halts the run immediately (raising <code>InputGuardrailTripwireTriggered</code>) before any model call or tool executes — this is a cheap, fast rejection path for clearly out-of-scope requests, distinct from Chapter 5's per-subtask reflection, which checks intermediate outputs mid-run rather than gating entry to the run at all. Output guardrails play the mirror role at the end. Guardrails commonly delegate their check to a separate, smaller "guardrail agent" run internally — precisely the verifier-model pattern from Chapter 5, wired directly into the SDK's run lifecycle.</p>
+
+                <h3>Handoffs and Scoped Ownership</h3>
+                <p>Passing agent instances directly in an <code>Agent</code>'s <code>handoffs=[...]</code> list is the fast path; wrapping a target agent in <code>handoff(agent, ...)</code> unlocks customization — overriding the tool name/description the model sees, running a callback when the handoff occurs, or filtering what conversation history the receiving agent inherits (via <code>input_filter</code>, useful for Chapter 3's memory discipline: a receiving agent often should not inherit the full internal tool-call history of the agent that handed off, only the parts relevant to its own scope).</p>
+
+                <h3>Sandboxed Execution for Long-Horizon Tasks</h3>
+                <p>The SDK's 2026 capability expansion added support for agents that inspect files, run shell commands, and edit code inside a controlled sandbox environment across many steps — a first-party implementation of exactly the sandboxing discipline Chapter 2 argued for by hand (process isolation, filesystem scoping, resource limits) for any tool that executes code. Using the SDK's sandbox primitive is preferable to hand-rolling one for anything beyond a learning exercise, precisely because sandbox escapes are a security-critical detail worth a maintained, audited implementation rather than a bespoke one.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <p>No new mathematics is introduced by this SDK beyond what Chapters 1&ndash;6 already establish — a <code>Runner.run</code> call still incurs <code>P(success) = p^n</code> compounding risk across <code>n</code> tool calls (Chapter 1), and a chain of handoffs still incurs <code>h^m</code> compounding risk across <code>m</code> agent transfers (Chapter 6), because a handoff-based multi-agent run built with this SDK is mechanically the same chain-of-agents structure Chapter 6 analyzed, just with the SDK's <code>Runner</code> executing the transfers instead of hand-written dispatch code.</p>
+                <div class="math">
+Guardrail cost accounting (Engineering: guardrails run once per run,
+not once per step):
+
+  cost(run) = cost(input_guardrail) + cost(main_agent_steps)
+            + cost(output_guardrail)
+
+Compare to per-step reflection (Chapter 5):
+  cost(run) = cost(main_agent_steps) + n_reflected_steps * cost(check)
+
+Run-boundary guardrails are cheaper per run when most requests are
+in-scope (the guardrail's fixed cost is paid once, not once per
+step) - but they cannot catch a problem that only appears midway
+through a long run, which per-step reflection can.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Where Each Primitive Sits in a Run</h3>
+                <div class="ascii-diagram">
+  input ──► [input_guardrail] ──pass──► Runner executes Agent A's loop
+                  │                              │
+               tripwire                   tool calls (function_tool)
+              triggered?                         │
+                  │                        handoff(Agent B)?
+                 halt                             │
+                                            Agent B now owns the run
+                                                   │
+                                             ... more steps ...
+                                                   │
+                                             final output
+                                                   │
+                                          [output_guardrail] ──pass──► return
+                                                   │
+                                                tripwire
+                                               triggered?
+                                                   │
+                                                 halt
+                </div>
+
+                <h3>2. Handoff Chain Compounding Risk</h3>
+                <div class="ascii-diagram">
+  Triage Agent ──handoff──► Billing Agent ──handoff──► Escalation Agent
+       h=0.95                    h=0.95
+
+  P(user's request correctly reaches the right final agent)
+    = 0.95 * 0.95 ≈ 0.90
+
+  Same compounding math as Chapter 6 - each additional handoff in
+  the chain is one more multiplication by h, not a free operation.
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: A Single Agent With One Tool</h3>
+                <p>A haiku-writing agent with no tools at all: <code>Agent(name="Poet", instructions="Write haikus.")</code>, run via <code>Runner.run_sync(agent, "Write one about recursion.")</code>. No tool calls occur; the loop from Chapter 1 completes in a single think step, immediately returning a final answer.</p>
+
+                <h3>Example 2: Triage-to-Billing Handoff</h3>
+                <p>A <code>triage_agent</code> with <code>handoffs=[billing_agent, technical_agent]</code> receives "I was charged twice this month." The model, seeing both handoff options exposed as callable tools, invokes <code>transfer_to_billing_agent</code>; the <code>Runner</code> switches execution to <code>billing_agent</code>, which has its own distinct instructions and tools (e.g. <code>look_up_charge</code>) and produces the final answer — the triage agent never resumes, matching this chapter's "handoffs replace, not return" distinction.</p>
+
+                <h3>Example 3: An Input Guardrail Rejecting an Out-of-Scope Request</h3>
+                <p>A customer-support agent has an <code>@input_guardrail</code> that runs a small classifier agent to check whether the incoming message is math homework rather than a support question (mirroring the SDK's own documented example). A user asks the support agent to solve a calculus problem; the guardrail's classifier flags <code>is_math_homework=True</code>, <code>tripwire_triggered</code> is set, and the run halts before the main support agent — with its real tools and its cost — ever executes, cleanly separating "reject cheaply at the door" from "process and then discover it was out of scope."</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. A Front-Desk Transfer, Not a Consultation</h3>
+                <p>Calling a colleague for advice and then continuing your own work is a tool call — you keep ownership, you just gained information. Transferring a caller to a different department, after which the original desk has nothing further to do with the call, is a handoff — ownership genuinely moves. This is exactly the distinction the SDK's <code>handoff</code> primitive encodes.</p>
+
+                <h3>2. A Bouncer at the Door vs. an Usher Inside</h3>
+                <p>An input guardrail is a bouncer at the door — a fast, fixed check applied once, before anyone gets inside, rejecting clearly wrong arrivals cheaply. Chapter 5's per-step reflection is closer to an usher checking tickets throughout the venue — more thorough, but paid repeatedly rather than once. Good designs use both where warranted, exactly as a well-run venue does.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Minimal Agent With a Tool</h3>
+                <pre><code># Part 10, Chapter 9 - written against openai-agents &gt;= 0.14.0.
+# Requires: pip install openai-agents ; export OPENAI_API_KEY=...
+
+from agents import Agent, Runner, function_tool
+
+
+@function_tool
+def get_ticket_status(ticket_id: str) -&gt; str:
+    """Look up the current status of a support ticket by its ID."""
+    fake_db = {"T-1001": "open, awaiting customer reply", "T-1002": "resolved"}
+    return fake_db.get(ticket_id, f"No ticket found with id {ticket_id}")
+
+
+agent = Agent(
+    name="Support Agent",
+    instructions="You are a support assistant. Use the tool to answer ticket status questions.",
+    tools=[get_ticket_status],
+)
+
+if __name__ == "__main__":
+    result = Runner.run_sync(agent, "What's the status of ticket T-1001?")
+    print(result.final_output)
+</code></pre>
+
+                <h3>Triage With Handoffs Between Scoped Agents</h3>
+                <pre><code># Implements Chapter 6's handoff topology: a triage agent routes to
+# exactly one of two scoped specialist agents. Each specialist owns
+# the rest of the run once handed off - it does not return to triage.
+
+from agents import Agent, Runner, function_tool
+
+
+@function_tool
+def look_up_charge(month: str) -&gt; str:
+    """Look up a billing charge for a given month."""
+    return f"One charge of $19.99 found for {month}."
+
+
+@function_tool
+def check_account_lock(account_id: str) -&gt; str:
+    """Check whether an account is locked."""
+    return f"Account {account_id} is not locked."
+
+
+billing_agent = Agent(
+    name="Billing Agent",
+    instructions="You resolve billing and charge disputes. Use look_up_charge.",
+    tools=[look_up_charge],
+)
+
+technical_agent = Agent(
+    name="Technical Agent",
+    instructions="You resolve login and account-access issues. Use check_account_lock.",
+    tools=[check_account_lock],
+)
+
+triage_agent = Agent(
+    name="Triage Agent",
+    instructions=(
+        "Route the user to the correct specialist: billing questions go to the "
+        "Billing Agent, login/account-access questions go to the Technical Agent."
+    ),
+    handoffs=[billing_agent, technical_agent],
+)
+
+if __name__ == "__main__":
+    result = Runner.run_sync(triage_agent, "I was charged twice in March, can you check?")
+    print(result.final_output)
+    # The Runner switches from triage_agent to billing_agent internally;
+    # result.final_output comes from whichever agent finished the run.
+</code></pre>
+
+                <h3>Input Guardrail: Rejecting Out-of-Scope Requests Before the Main Agent Runs</h3>
+                <pre><code># Implements the "bouncer at the door" pattern from Analogies: a
+# small guardrail agent classifies the input BEFORE the real support
+# agent (with its real tools and cost) ever executes.
+
+from pydantic import BaseModel
+from agents import (
+    Agent, Runner, GuardrailFunctionOutput, InputGuardrailTripwireTriggered,
+    RunContextWrapper, TResponseInputItem,
+)
+from agents.decorators import input_guardrail
+
+
+class ScopeCheck(BaseModel):
+    is_math_homework: bool
+    reasoning: str
+
+
+guardrail_agent = Agent(
+    name="Scope Guardrail",
+    instructions="Determine if the user is asking you to solve math homework.",
+    output_type=ScopeCheck,
+)
+
+
+@input_guardrail
+async def math_homework_guardrail(
+    ctx: RunContextWrapper[None], agent: Agent, user_input: str | list[TResponseInputItem]
+) -&gt; GuardrailFunctionOutput:
+    result = await Runner.run(guardrail_agent, user_input, context=ctx.context)
+    return GuardrailFunctionOutput(
+        output_info=result.final_output,
+        tripwire_triggered=result.final_output.is_math_homework,
+    )
+
+
+support_agent = Agent(
+    name="Support Agent",
+    instructions="You are a customer support agent. Do not solve math problems.",
+    input_guardrails=[math_homework_guardrail],
+)
+
+
+async def main():
+    try:
+        result = await Runner.run(support_agent, "Can you solve 3x + 5 = 20 for me?")
+        print(result.final_output)
+    except InputGuardrailTripwireTriggered:
+        print("Rejected at the door: this looks like math homework, not a support request.")
+
+
+if __name__ == "__main__":
+    import asyncio
+    asyncio.run(main())
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What does an <code>Agent</code> object bundle together in the OpenAI Agents SDK?
+                        <ol type="a">
+                            <li>Only a model name</li>
+                            <li>A name, instructions, and its tools/handoffs/guardrails as configuration</li>
+                            <li>A compiled neural network</li>
+                            <li>A database connection</li>
+                        </ol>
+                    </li>
+                    <li>What is the difference between <code>Runner.run</code> and <code>Runner.run_sync</code>?
+                        <ol type="a">
+                            <li>They execute fundamentally different loops</li>
+                            <li>run is async, run_sync wraps it for synchronous contexts; both run the same loop</li>
+                            <li>run_sync does not support tools</li>
+                            <li>run is deprecated</li>
+                        </ol>
+                    </li>
+                    <li>Why is a handoff different from an ordinary tool call, even though it is exposed to the model as one?
+                        <ol type="a">
+                            <li>There is no real difference</li>
+                            <li>A handoff transfers ownership of the rest of the run to another agent rather than returning a result for further reasoning</li>
+                            <li>Handoffs never use tools internally</li>
+                            <li>Handoffs always terminate the run immediately with no output</li>
+                        </ol>
+                    </li>
+                    <li>An input guardrail applies to:
+                        <ol type="a">
+                            <li>Every agent in a handoff chain, individually</li>
+                            <li>Only the first agent in the run, checking the original input before it is processed</li>
+                            <li>Only tool calls, never the user's message</li>
+                            <li>Nothing - guardrails are output-only</li>
+                        </ol>
+                    </li>
+                    <li>What does <code>tripwire_triggered=True</code> on a <code>GuardrailFunctionOutput</code> cause?
+                        <ol type="a">
+                            <li>The run continues normally with a warning logged</li>
+                            <li>The run halts, raising a tripwire-triggered exception</li>
+                            <li>The agent retries with a different model</li>
+                            <li>Nothing observable happens</li>
+                        </ol>
+                    </li>
+                    <li>Guardrail agents, as used in this chapter's example, are an instance of which Chapter 5 pattern?
+                        <ol type="a">
+                            <li>Self-critique</li>
+                            <li>Verifier model</li>
+                            <li>Debate</li>
+                            <li>Planning</li>
+                        </ol>
+                    </li>
+                    <li>Why do run-boundary guardrails cost less per run, in the common case, than per-step reflection?
+                        <ol type="a">
+                            <li>They are always free</li>
+                            <li>Their fixed cost is paid once per run rather than once per step, though they cannot catch problems appearing mid-run</li>
+                            <li>Per-step reflection is never used in practice</li>
+                            <li>Guardrails do not use any LLM calls</li>
+                        </ol>
+                    </li>
+                    <li>A chain of handoffs, mathematically, compounds risk the same way as:
+                        <ol type="a">
+                            <li>A single, isolated tool call</li>
+                            <li>Chapter 6's sequential agent-handoff reliability formula, h^m</li>
+                            <li>It does not compound at all</li>
+                            <li>Only the final agent's own error rate, ignoring all prior transfers</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(b), 4(b), 5(b), 6(b), 7(b), 8(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a third specialist agent (e.g. "Account Agent") to the triage example and confirm the triage agent routes correctly for an account-related request.</li>
+                    <li>Add an <code>@output_guardrail</code> that checks the support agent's final answer does not contain a raw account number, and confirm it halts the run when triggered.</li>
+                    <li>Use <code>handoff(billing_agent, input_filter=...)</code> to strip internal tool-call history before the billing agent receives a handoff, and confirm the billing agent's context is smaller than the full pre-handoff history.</li>
+                    <li>Add a simple cost/step counter around <code>Runner.run</code> to confirm the guardrail agent's own call is counted separately from the main agent's steps.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Build a three-agent triage system (billing, technical, account) with both an input guardrail and an output guardrail, and log every handoff event with sender and receiver names.</li>
+                    <li>Compare the same task built with the OpenAI Agents SDK, LangChain's <code>create_agent</code> (Chapter 7), and a hand-rolled Chapter 1-2 loop; note differences in code volume, debuggability, and default behaviors.</li>
+                    <li>Implement a sandboxed code-execution tool using the SDK's sandbox support and verify a deliberately infinite-looping script is terminated by the sandbox's resource limits.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Describe the core primitives of the OpenAI Agents SDK and how each maps onto a concept from Chapters 1-6.</li>
+                    <li>Explain why a handoff is semantically different from a tool call despite being exposed to the model as one.</li>
+                    <li>What is the scope of an input guardrail vs. an output guardrail in a run involving multiple handoffs?</li>
+                    <li>Why might a team choose run-boundary guardrails, per-step reflection (Chapter 5), or both, for a given agent?</li>
+                    <li>How does the SDK's sandboxed execution support relate to the sandboxing discipline argued for in Chapter 2?</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>A handoff-based triage system routes some requests to the wrong specialist agent. How would you diagnose whether the issue is in the triage agent's instructions or the handoff configuration itself?</li>
+                    <li>An input guardrail is adding noticeable latency to every request, even clearly in-scope ones. What would you investigate?</li>
+                    <li>A user reports losing context after being transferred between agents. What SDK feature would you check first?</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a multi-agent customer support system using this SDK's handoff primitive, including where you would place input and output guardrails.</li>
+                    <li>How would you decide, for a new agent project, between the OpenAI Agents SDK, LangChain, and a hand-rolled loop?</li>
+                    <li>Design a tracing/observability setup for a production deployment of a multi-agent, multi-handoff system built with this SDK.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Treating a handoff like a tool call that "returns" to the caller</td><td>A handoff transfers ownership permanently for the rest of the run</td><td>Design agent scopes assuming a handed-off agent does not return control</td></tr>
+                        <tr><td>Assuming input guardrails run on every agent in a handoff chain</td><td>They only run once, on the first agent, at the start of the run</td><td>Use output guardrails or per-step checks for concerns that must apply after a handoff</td></tr>
+                        <tr><td>No guardrail at all on a customer-facing agent</td><td>Out-of-scope or adversarial requests reach the full agent, tools included</td><td>Add an input guardrail for cheap, fast rejection of clearly out-of-scope requests</td></tr>
+                        <tr><td>Letting a receiving agent inherit the full internal tool-call history on handoff</td><td>Bloats context and can leak internal reasoning not meant for the new agent's scope</td><td>Use handoff's input_filter to scope what context transfers</td></tr>
+                        <tr><td>Rolling a custom sandbox instead of the SDK's maintained one</td><td>Sandbox escapes are security-critical; a bespoke implementation is a real risk</td><td>Prefer the SDK's audited sandbox primitive for code-execution tools</td></tr>
+                        <tr><td>Ignoring the compounding risk of long handoff chains</td><td>Each additional handoff multiplies end-to-end failure probability, per Chapter 6's math</td><td>Keep handoff chains short and measure per-hop reliability</td></tr>
+                        <tr><td>Mixing async and sync Runner calls inconsistently in one codebase</td><td>Leads to blocking event loops or awkward wrapper code</td><td>Pick one calling convention per service and use it consistently</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│              OPENAI AGENTS SDK CHEAT SHEET                     │
+├─────────────────────────────────────────────────────────────┤
+│  Written against openai-agents &gt;= 0.14.0                       │
+│  Agent(name, instructions, tools, handoffs, guardrails)         │
+│    = data, not a subclassed loop                                │
+│  Runner.run / Runner.run_sync = Chapter 1's loop, executed       │
+│  @function_tool = Chapter 2's schema generation + dispatch       │
+│  handoff(agent) = Chapter 6's handoff topology - TRANSFERS       │
+│    ownership, does not return like a tool call                  │
+│  @input_guardrail / @output_guardrail = run-boundary checks,      │
+│    often delegating to a verifier agent (Chapter 5 pattern)       │
+│  Same Ch.1 and Ch.6 compounding-reliability math applies          │
+│    to tool-call chains and handoff chains alike                   │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Confirmed installed <code>openai-agents</code> version matches what this chapter targets</li>
+                    <li>Handoff scopes designed knowing control does not return to the handing-off agent</li>
+                    <li>Input guardrail present for customer-facing agents to reject out-of-scope requests cheaply</li>
+                    <li>Output guardrail present where the final answer has real-world consequences</li>
+                    <li>Handoff context scoped with input_filter rather than passing full internal history by default</li>
+                    <li>Code-execution tools use the SDK's sandbox rather than a hand-rolled one</li>
+                    <li>Handoff chain length and per-hop reliability considered explicitly, not assumed reliable</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter8.html" class="prev">&laquo; Previous: Chapter 8 - LangGraph</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="../part11/chapter1.html" class="next">Next: Part 11 - FastAPI &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

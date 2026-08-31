@@ -1,0 +1,584 @@
+/* ==========================================================================
+   AI Engineering Handbook — Reader (Kindle-style reading layer)
+   Adds: 4 page themes, type controls, focus mode, progress, resume, contents.
+   Loaded after styles.css. This does not change the authoring contract in
+   RULES.md — chapter pages need no new markup, the reader builds its own UI.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Reader variables
+   -------------------------------------------------------------------------- */
+:root {
+    --reader-scale:   1;        /* type size multiplier */
+    --reader-lh:      1.7;      /* prose line-height    */
+    --reader-measure: 1200px;   /* shell width          */
+    --reader-align:   left;     /* left | justify       */
+
+    --font-serif: "Literata", Georgia, "Iowan Old Style", "Times New Roman", serif;
+
+    --reader-ui:      #111726;
+    --reader-ui-text: #E6EAF2;
+}
+
+/* Applied once the reader boots, so a no-JS page keeps the original scale. */
+html[data-reader-ready] {
+    --fs-md:      calc(1rem      * var(--reader-scale));
+    --fs-lg:      calc(1.0625rem * var(--reader-scale));
+    --fs-xl:      calc(1.25rem   * var(--reader-scale));
+    --fs-2xl:     calc(1.5rem    * var(--reader-scale));
+    --fs-3xl:     calc(1.875rem  * var(--reader-scale));
+    --fs-4xl:     calc(2.25rem   * var(--reader-scale));
+    --lh-body:    var(--reader-lh);
+    --reading-shell: var(--reader-measure);
+}
+
+html[data-reader-ready] .main-content p,
+html[data-reader-ready] .main-content li {
+    text-align: var(--reader-align);
+    text-wrap: pretty;
+}
+html[data-reader-align="justify"] .main-content p { hyphens: auto; }
+
+/* --------------------------------------------------------------------------
+   2. Reading typeface
+   -------------------------------------------------------------------------- */
+html[data-reader-font="serif"] .main-content,
+html[data-reader-font="serif"] .chapter-toc { font-family: var(--font-serif); }
+
+html[data-reader-font="serif"] .main-content h1,
+html[data-reader-font="serif"] .main-content h2,
+html[data-reader-font="serif"] .main-content h3 { letter-spacing: -0.01em; }
+
+/* Code, ASCII art and formulas stay monospace in every reading font. */
+html[data-reader-font="serif"] .main-content pre,
+html[data-reader-font="serif"] .main-content code,
+html[data-reader-font="serif"] .ascii-diagram,
+html[data-reader-font="serif"] .math { font-family: var(--font-mono); }
+
+/* --------------------------------------------------------------------------
+   3. Page themes — token overrides only
+   -------------------------------------------------------------------------- */
+
+/* Paper — daylight reading */
+html[data-reader-theme="paper"] {
+    --bg:            #FBFAF8;
+    --surface:       #FFFFFF;
+    --surface-2:     #F4F2EE;
+    --surface-3:     #EBE8E1;
+    --surface-code:  #F4F2ED;
+    --border:        #E3DFD7;
+    --border-strong: #CDC7BB;
+    --text:          #16181D;
+    --text-muted:    #33383F;
+    --text-subtle:   #5A6069;
+    --accent:        #33509E;
+    --accent-hover:  #233C80;
+    --accent-soft:   rgba(51, 80, 158, 0.08);
+    --accent-line:   rgba(51, 80, 158, 0.35);
+    --info:          #1B6488;
+    --info-soft:     rgba(27, 100, 136, 0.08);
+    --success:       #17693F;
+    --success-soft:  rgba(23, 105, 63, 0.08);
+    --warn:          #7C5600;
+    --warn-soft:     rgba(124, 86, 0, 0.09);
+    --danger:        #A62B30;
+    --danger-soft:   rgba(166, 43, 48, 0.08);
+    --shadow-sm: 0 1px 2px rgba(20, 22, 28, 0.06);
+    --shadow-md: 0 4px 16px rgba(20, 22, 28, 0.08);
+    --shadow-lg: 0 12px 32px rgba(20, 22, 28, 0.12);
+    --text-code:    #1F2740;
+    --text-diagram: #37405A;
+    --bar-bg:       rgba(251, 250, 248, 0.88);
+    --mark-bg:      rgba(51, 80, 158, 0.18);
+    --select-bg:    rgba(51, 80, 158, 0.22);
+    --select-fg:    #16181D;
+    --on-accent:    #FFFFFF;
+    --reader-ui:      #FFFFFF;
+    --reader-ui-text: #16181D;
+}
+
+/* Sepia — long-session warmth */
+html[data-reader-theme="sepia"] {
+    --bg:            #F1E4CF;
+    --surface:       #F8EFDD;
+    --surface-2:     #EFE2C9;
+    --surface-3:     #E6D6B9;
+    --surface-code:  #EFE3CD;
+    --border:        #DDCAA9;
+    --border-strong: #C6B08B;
+    --text:          #33271A;
+    --text-muted:    #4B3B27;
+    --text-subtle:   #6B5942;
+    --accent:        #3F4F97;
+    --accent-hover:  #2C3A78;
+    --accent-soft:   rgba(63, 79, 151, 0.09);
+    --accent-line:   rgba(63, 79, 151, 0.35);
+    --info:          #1D5F80;
+    --info-soft:     rgba(29, 95, 128, 0.09);
+    --success:       #1A6339;
+    --success-soft:  rgba(26, 99, 57, 0.09);
+    --warn:          #7A5205;
+    --warn-soft:     rgba(122, 82, 5, 0.10);
+    --danger:        #9E2A2E;
+    --danger-soft:   rgba(158, 42, 46, 0.09);
+    --shadow-sm: 0 1px 2px rgba(60, 44, 24, 0.08);
+    --shadow-md: 0 4px 16px rgba(60, 44, 24, 0.10);
+    --shadow-lg: 0 12px 32px rgba(60, 44, 24, 0.14);
+    --text-code:    #2F2617;
+    --text-diagram: #4A3D28;
+    --bar-bg:       rgba(241, 228, 207, 0.88);
+    --mark-bg:      rgba(63, 79, 151, 0.18);
+    --select-bg:    rgba(63, 79, 151, 0.22);
+    --select-fg:    #33271A;
+    --on-accent:    #F8EFDD;
+    --reader-ui:      #F8EFDD;
+    --reader-ui-text: #33271A;
+}
+
+/* Night — true black, dimmed ink */
+html[data-reader-theme="night"] {
+    --bg:            #000000;
+    --surface:       #08080B;
+    --surface-2:     #0E0E12;
+    --surface-3:     #16161B;
+    --surface-code:  #050507;
+    --border:        #1C1C22;
+    --border-strong: #2B2B33;
+    --text:          #D6D7DD;
+    --text-muted:    #9FA1AA;
+    --text-subtle:   #7B7D86;
+    --accent:        #7B93F0;
+    --accent-hover:  #94A8F7;
+    --accent-soft:   rgba(123, 147, 240, 0.10);
+    --accent-line:   rgba(123, 147, 240, 0.35);
+    --text-code:    #C0C8DC;
+    --text-diagram: #A6AEC2;
+    --bar-bg:       rgba(0, 0, 0, 0.88);
+    --mark-bg:      rgba(123, 147, 240, 0.22);
+    --select-bg:    rgba(123, 147, 240, 0.28);
+    --select-fg:    #FFFFFF;
+    --on-accent:    #000000;
+    --reader-ui:      #0E0E12;
+    --reader-ui-text: #D6D7DD;
+}
+
+/* --------------------------------------------------------------------------
+   4. Focus mode — the page becomes a book page
+   -------------------------------------------------------------------------- */
+html[data-reader-focus="on"] .chapter-topbar,
+html[data-reader-focus="on"] .chapter-container > .sidebar,
+html[data-reader-focus="on"] .chapter-toc { display: none; }
+
+html[data-reader-focus="on"] .chapter-container {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: calc(var(--reader-measure) - 264px);
+    padding-top: var(--sp-12);
+}
+
+html[data-reader-focus="on"] .chapter-container .main-content {
+    background: transparent;
+    border-color: transparent;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* --------------------------------------------------------------------------
+   5. Progress bar
+   -------------------------------------------------------------------------- */
+.reader-progress {
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 3px;
+    z-index: 60;
+    background: transparent;
+    pointer-events: none;
+}
+.reader-progress-fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    transition: width 90ms linear;
+}
+
+/* --------------------------------------------------------------------------
+   6. Chapter meta strip (reading time / position)
+   -------------------------------------------------------------------------- */
+.reader-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-4);
+    margin: calc(-1 * var(--sp-3)) 0 var(--sp-6);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    color: var(--text-subtle);
+}
+.reader-meta span { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.reader-meta span::before {
+    content: "";
+    width: 4px;
+    height: 4px;
+    border-radius: var(--r-full);
+    background: var(--border-strong);
+}
+.reader-meta span:first-child { gap: 0; }
+.reader-meta span:first-child::before { display: none; }
+
+/* --------------------------------------------------------------------------
+   7. Floating toolbar
+   -------------------------------------------------------------------------- */
+.reader-bar {
+    position: fixed;
+    right: var(--sp-5);
+    bottom: var(--sp-5);
+    z-index: 55;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-1);
+    background: var(--reader-ui);
+    border: 1px solid var(--border);
+    border-radius: var(--r-full);
+    box-shadow: var(--shadow-md);
+}
+
+.reader-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    min-width: 36px;
+    height: 36px;
+    padding: 0 var(--sp-3);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast),
+                border-color var(--t-fast);
+}
+.reader-btn:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-3);
+}
+.reader-btn[aria-expanded="true"],
+.reader-btn.is-on {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+}
+.reader-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.reader-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
+.reader-aa { font-size: var(--fs-md); font-weight: 600; letter-spacing: -0.02em; }
+
+/* --------------------------------------------------------------------------
+   8. Settings panel
+   -------------------------------------------------------------------------- */
+.reader-panel {
+    position: fixed;
+    right: var(--sp-5);
+    bottom: calc(var(--sp-5) + 46px);
+    z-index: 56;
+    width: 306px;
+    max-width: calc(100vw - var(--sp-8));
+    max-height: min(560px, calc(100vh - 120px));
+    overflow-y: auto;
+    padding: var(--sp-4);
+    background: var(--reader-ui);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-lg);
+}
+
+.reader-row + .reader-row { margin-top: var(--sp-5); }
+
+.reader-row-label {
+    display: block;
+    margin-bottom: var(--sp-2);
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-subtle);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.reader-seg {
+    display: flex;
+    gap: var(--sp-1);
+    padding: 3px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+}
+.reader-seg button {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 var(--sp-2);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color var(--t-fast), color var(--t-fast),
+                border-color var(--t-fast);
+}
+.reader-seg button:hover { color: var(--text); background: var(--surface-3); }
+.reader-seg button[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border-strong);
+}
+
+/* Theme swatches */
+.reader-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
+.reader-theme {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
+    color: var(--text-subtle);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast),
+                border-color var(--t-fast);
+}
+.reader-theme:hover { color: var(--text); background: var(--surface-3); }
+.reader-theme[aria-pressed="true"] {
+    color: var(--text);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+}
+.reader-swatch {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--r-full);
+    border: 1px solid var(--border-strong);
+}
+.reader-swatch-dark  { background: #0B0F19; }
+.reader-swatch-paper { background: #FBFAF8; }
+.reader-swatch-sepia { background: #F1E4CF; }
+.reader-swatch-night { background: #000000; }
+
+.reader-hint {
+    margin-top: var(--sp-4);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
+    line-height: 1.9;
+    color: var(--text-subtle);
+}
+.reader-hint kbd {
+    display: inline-block;
+    min-width: 17px;
+    padding: 1px 5px;
+    margin: 0 1px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: var(--r-sm);
+}
+
+/* --------------------------------------------------------------------------
+   9. Contents overlay
+   -------------------------------------------------------------------------- */
+.reader-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: var(--sp-10) var(--sp-4);
+    background: rgba(0, 0, 0, 0.55);
+    overflow-y: auto;
+}
+
+.reader-sheet-inner {
+    width: 100%;
+    max-width: 640px;
+    padding: var(--sp-6);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-lg);
+}
+.reader-sheet-inner h2 {
+    margin-bottom: var(--sp-4);
+    font-family: var(--font-sans);
+    font-size: var(--fs-xl);
+    font-weight: 650;
+    color: var(--text);
+}
+.reader-sheet-inner h3 {
+    margin: var(--sp-5) 0 var(--sp-2);
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-subtle);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+.reader-sheet-close {
+    float: right;
+    width: 30px;
+    height: 30px;
+    font-family: var(--font-sans);
+    font-size: var(--fs-md);
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    cursor: pointer;
+}
+.reader-sheet-close:hover { color: var(--text); background: var(--surface-3); }
+
+.reader-list { list-style: none; margin: 0; padding: 0; }
+.reader-list li { margin: 0; }
+.reader-list a {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    font-family: var(--font-sans);
+    font-size: var(--fs-base);
+    color: var(--text-muted);
+    text-decoration: none;
+    border-radius: var(--r-sm);
+    border-left: 2px solid transparent;
+    transition: background-color var(--t-fast), color var(--t-fast),
+                border-color var(--t-fast);
+}
+.reader-list a:hover { color: var(--text); background: var(--surface-3); }
+.reader-list a.active {
+    color: var(--text);
+    font-weight: 600;
+    background: var(--accent-soft);
+    border-left-color: var(--accent);
+}
+.reader-tick {
+    margin-left: auto;
+    font-size: var(--fs-xs);
+    color: var(--success);
+}
+
+/* --------------------------------------------------------------------------
+   10. Resume toast
+   -------------------------------------------------------------------------- */
+.reader-toast {
+    position: fixed;
+    left: 50%;
+    bottom: var(--sp-6);
+    z-index: 58;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    color: var(--text);
+    background: var(--reader-ui);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-full);
+    box-shadow: var(--shadow-lg);
+}
+.reader-toast button {
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--accent);
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+.reader-toast button:hover { color: var(--accent-hover); }
+
+/* --------------------------------------------------------------------------
+   11. Library shelf (index page): continue reading + read ticks
+   -------------------------------------------------------------------------- */
+.reader-continue {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+    margin-bottom: var(--sp-6);
+    padding: var(--sp-4) var(--sp-5);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--r-lg);
+}
+.reader-continue-label {
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-subtle);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+.reader-continue-title {
+    font-family: var(--font-sans);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text);
+}
+.reader-continue a {
+    margin-left: auto;
+    padding: var(--sp-2) var(--sp-4);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--accent);
+    text-decoration: none;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--r-full);
+    transition: background-color var(--t-fast), color var(--t-fast);
+}
+.reader-continue a:hover { color: var(--accent-hover); background: var(--surface-3); }
+
+.chapter-item.is-read::after {
+    content: "read";
+    margin-left: auto;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--success);
+    letter-spacing: 0.04em;
+}
+
+/* --------------------------------------------------------------------------
+   12. Small screens and print
+   -------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+    .reader-bar { right: 50%; transform: translateX(50%); bottom: var(--sp-4); }
+    .reader-panel { right: var(--sp-4); left: var(--sp-4); width: auto; bottom: calc(var(--sp-4) + 46px); }
+    .reader-btn-label { display: none; }
+}
+
+@media print {
+    .reader-bar, .reader-panel, .reader-sheet, .reader-toast,
+    .reader-progress, .reader-continue { display: none !important; }
+}

@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 9: RNN - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 5: Deep Learning</h3>
                 <ul>
@@ -114,10 +117,10 @@ where:
                 <table>
                     <thead>
                         <tr>
-                            <th>Shape</th>
-                            <th>Input</th>
-                            <th>Output</th>
-                            <th>Example Task</th>
+                            <th scope="col">Shape</th>
+                            <th scope="col">Input</th>
+                            <th scope="col">Output</th>
+                            <th scope="col">Example Task</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -176,8 +179,8 @@ Rolled (compact) view:                Unrolled (per-timestep) view:
 
         ,----.                        x_1        x_2        x_3        x_4
         v    |                         |          |          |          |
-   x -->[ h ]                          v          v          v          v
-        |                         h_0->[h_1]-->[h_2]-->[h_3]-->[h_4]--> ...
+   x --&gt;[ h ]                          v          v          v          v
+        |                         h_0-&gt;[h_1]--&gt;[h_2]--&gt;[h_3]--&gt;[h_4]--&gt; ...
         v                               |          |          |          |
         y                               v          v          v          v
                                         y_1        y_2        y_3        y_4
@@ -200,8 +203,8 @@ Rolled (compact) view:                Unrolled (per-timestep) view:
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Milestone</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -316,10 +319,10 @@ recomputed and their gradient history is not retained.
                 <table>
                     <thead>
                         <tr>
-                            <th>Aspect</th>
-                            <th>Vanilla RNN</th>
-                            <th>LSTM / GRU</th>
-                            <th>Transformer</th>
+                            <th scope="col">Aspect</th>
+                            <th scope="col">Vanilla RNN</th>
+                            <th scope="col">LSTM / GRU</th>
+                            <th scope="col">Transformer</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -441,10 +444,10 @@ Taking norms and using the submultiplicative property:
 where &#947;_max is the maximum value tanh'(a) can take (= 1,
 at a = 0, and typically much less once units saturate).
 
-If ||W_hh|| &middot; &#947;_max < 1:  the product shrinks GEOMETRICALLY as
-                            k grows  ->  VANISHING gradient
-If ||W_hh|| &middot; &#947;_max > 1:  the product grows GEOMETRICALLY as
-                            k grows  ->  EXPLODING gradient
+If ||W_hh|| &middot; &#947;_max &lt; 1:  the product shrinks GEOMETRICALLY as
+                            k grows  -&gt;  VANISHING gradient
+If ||W_hh|| &middot; &#947;_max &gt; 1:  the product grows GEOMETRICALLY as
+                            k grows  -&gt;  EXPLODING gradient
                 </div>
                 <p>Because <code>tanh'(a) = 1 - tanh&sup2;(a)</code> is at most 1 and rapidly approaches 0 once a unit saturates (large positive or negative pre-activation), the "safe" regime where <code>||W_hh|| &middot; &#947;_max ≈ 1</code> is a narrow needle to thread. In practice, vanilla RNNs almost always end up on one side or the other, which is precisely why gradients from time steps more than a few dozen positions in the past contribute almost nothing to the weight update — the network effectively cannot learn dependencies that span long gaps.</p>
 
@@ -453,7 +456,7 @@ If ||W_hh|| &middot; &#947;_max > 1:  the product grows GEOMETRICALLY as
 g = &#8706;L/&#8706;&#952;                         (full gradient vector,
                                     all parameters concatenated)
 
-if ||g|| > threshold:
+if ||g|| &gt; threshold:
     g := g &middot; (threshold / ||g||)   (rescale direction preserved,
                                     magnitude capped)
 
@@ -487,7 +490,7 @@ Total = 512 &times; (300 + 512 + 1) = 512 &times; 813 = 416,256 parameters
                  h_(t-1)
                     |
                     v
-   x_t ---->[ W_xh ]---+
+   x_t ----&gt;[ W_xh ]---+
                         |
                         v
                     ( sum + b_h )
@@ -496,7 +499,7 @@ Total = 512 &times; (300 + 512 + 1) = 512 &times; 813 = 416,256 parameters
                     [ tanh ]
                         |
                         v
-                      h_t ----+----> [ W_hy ] ----> y_t
+                      h_t ----+----&gt; [ W_hy ] ----&gt; y_t
                                |
                                v
                           (to next step,
@@ -507,14 +510,14 @@ Total = 512 &times; (300 + 512 + 1) = 512 &times; 813 = 416,256 parameters
                 <div class="ascii-diagram">
 FORWARD  (left to right, computes h_1 ... h_T)
 
-h_0 --> [RNN] --> h_1 --> [RNN] --> h_2 --> [RNN] --> h_3
+h_0 --&gt; [RNN] --&gt; h_1 --&gt; [RNN] --&gt; h_2 --&gt; [RNN] --&gt; h_3
           ^                 ^                 ^
           |                 |                 |
          x_1               x_2               x_3
 
 BACKWARD (right to left, accumulates dL/dW_hh, dL/dW_xh, dL/db_h)
 
-dL/dh_0 <-- [RNN] <-- dL/dh_1 <-- [RNN] <-- dL/dh_2 <-- [RNN] <-- dL/dh_3
+dL/dh_0 &lt;-- [RNN] &lt;-- dL/dh_1 &lt;-- [RNN] &lt;-- dL/dh_2 &lt;-- [RNN] &lt;-- dL/dh_3
                                                                      ^
                                                               dL/dh_3 seeded
                                                               from the loss
@@ -538,7 +541,7 @@ gradient contribution to a running total shared across all steps.
     |         ***
 0.2 |            *****
     |                  **********
-0.0 +----------------------------------> k (steps back)
+0.0 +----------------------------------&gt; k (steps back)
     0    5    10   15   20   25   30
 
 After ~15-20 steps the gradient signal from later timesteps
@@ -550,7 +553,7 @@ based on errors made many steps in the future.
                 <div class="ascii-diagram">
 MANY-TO-ONE (e.g. sentiment classification)
 
-x_1 -> h_1 -> h_2 -> h_3 -> h_4
+x_1 -&gt; h_1 -&gt; h_2 -&gt; h_3 -&gt; h_4
                             |
                             v
                         [classifier]
@@ -563,7 +566,7 @@ MANY-TO-MANY, aligned (e.g. POS tagging)
 x_1    x_2    x_3    x_4
  |      |      |      |
  v      v      v      v
-h_1 -> h_2 -> h_3 -> h_4
+h_1 -&gt; h_2 -&gt; h_3 -&gt; h_4
  |      |      |      |
  v      v      v      v
 y_1    y_2    y_3    y_4
@@ -571,11 +574,11 @@ y_1    y_2    y_3    y_4
 
                 <h3>Bidirectional RNN</h3>
                 <div class="ascii-diagram">
-Forward pass  (t = 1 -> T):
-h_1^fwd -> h_2^fwd -> h_3^fwd -> h_4^fwd
+Forward pass  (t = 1 -&gt; T):
+h_1^fwd -&gt; h_2^fwd -&gt; h_3^fwd -&gt; h_4^fwd
 
-Backward pass (t = T -> 1):
-h_1^bwd <- h_2^bwd <- h_3^bwd <- h_4^bwd
+Backward pass (t = T -&gt; 1):
+h_1^bwd &lt;- h_2^bwd &lt;- h_3^bwd &lt;- h_4^bwd
 
 Output at each step = concat(h_t^fwd, h_t^bwd)
 
@@ -1108,9 +1111,9 @@ def train_tbptt(model, long_sequence, chunk_len, optimizer, criterion, device="c
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1182,9 +1185,9 @@ RECURRENCE:
   y_t = W_hy h_t + b_y
 
 TASK SHAPES:
-  many-to-one   -> classify/rate a whole sequence (use h_T)
-  many-to-many  -> tag every position (use y_t at every t)
-  encoder-decoder -> unaligned seq-to-seq (translation, etc.)
+  many-to-one   -&gt; classify/rate a whole sequence (use h_T)
+  many-to-many  -&gt; tag every position (use y_t at every t)
+  encoder-decoder -&gt; unaligned seq-to-seq (translation, etc.)
 
 BPTT GRADIENT (per shared weight):
   dL/dW_hh = sum_t [ (dL/dh_t . (1 - h_t^2)) . h_(t-1)^T ]
@@ -1192,12 +1195,12 @@ BPTT GRADIENT (per shared weight):
 
 VANISHING/EXPLODING:
   ||dh_(t+k)/dh_t|| ~ (||W_hh|| * gamma_max)^k
-  < 1 -> vanishes exponentially in k
-  > 1 -> explodes exponentially in k
+  &lt; 1 -&gt; vanishes exponentially in k
+  &gt; 1 -&gt; explodes exponentially in k
 
 FIXES:
-  exploding  -> gradient clipping (clip_grad_norm_)
-  vanishing  -> architectural: LSTM / GRU (Ch. 10, 11), attention
+  exploding  -&gt; gradient clipping (clip_grad_norm_)
+  vanishing  -&gt; architectural: LSTM / GRU (Ch. 10, 11), attention
 
 TRAINING TRICKS:
   - clip gradients (norm-based, typical threshold 1-10)

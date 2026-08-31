@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 5: Backpropagation - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 5: Deep Learning</h3>
                 <ul>
@@ -91,10 +94,10 @@
                 <table>
                     <thead>
                         <tr>
-                            <th>Method</th>
-                            <th>How It Works</th>
-                            <th>Cost for n Parameters</th>
-                            <th>Exactness</th>
+                            <th scope="col">Method</th>
+                            <th scope="col">How It Works</th>
+                            <th scope="col">Cost for n Parameters</th>
+                            <th scope="col">Exactness</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -184,8 +187,8 @@ gradient by its own local derivative.
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Milestone</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -261,10 +264,10 @@ gradient by its own local derivative.
                 <table>
                     <thead>
                         <tr>
-                            <th>Approach</th>
-                            <th>How the Graph Is Built</th>
-                            <th>Example Frameworks</th>
-                            <th>Trade-off</th>
+                            <th scope="col">Approach</th>
+                            <th scope="col">How the Graph Is Built</th>
+                            <th scope="col">Example Frameworks</th>
+                            <th scope="col">Trade-off</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -290,15 +293,15 @@ gradient by its own local derivative.
                 <div class="ascii-diagram">
 Memory during training, per layer:
 ┌────────────────────────────────────────────┐
-│ Forward pass:  activations computed & KEPT  │
+│ Forward pass:  activations computed &amp; KEPT  │
 │                (needed later for backward)  │
 ├────────────────────────────────────────────┤
 │ Backward pass: gradients computed layer by  │
 │                layer, cached activations    │
 │                consumed and freed as used   │
 └────────────────────────────────────────────┘
-Inference only needs the forward pass -> no
-activation caching -> far lower memory footprint.
+Inference only needs the forward pass -&gt; no
+activation caching -&gt; far lower memory footprint.
                 </div>
 
                 <h3>Gradient Checkpointing</h3>
@@ -357,7 +360,7 @@ mechanically, layer by layer, to a neural network's graph.
      = (&#8706;L/&#8706;&#375;) &middot; f&#7712;&prime;(z&#7712;)      [element-wise product for vector layers]
 
 Concrete case -- MSE loss with linear output (f&#7712; = identity):
-L = (1/2)(&#375; - y)&sup2;   =>   &#8706;L/&#8706;&#375; = (&#375; - y)   =>   &#948;&#7712; = (&#375; - y)
+L = (1/2)(&#375; - y)&sup2;   =&gt;   &#8706;L/&#8706;&#375; = (&#375; - y)   =&gt;   &#948;&#7712; = (&#375; - y)
 
 Concrete case -- softmax output with cross-entropy loss:
 This combination simplifies beautifully (the softmax
@@ -373,7 +376,7 @@ Jacobian and the log-loss derivative cancel):
                 <h3>Step 3: The Backward Recursion Through Hidden Layers</h3>
                 <p>This is the heart of backpropagation — expressing &delta;&#7515; for a hidden layer in terms of &delta;&#7515;&#8314;&#185; from the layer downstream, so gradients can be computed one layer at a time, moving backward:</p>
                 <div class="math">
-z&#7515;&#8314;&#185; = W&#7515;&#8314;&#185; a&#7515; + b&#7515;&#8314;&#185;   =>   a&#7515; = f&#7515;(z&#7515;) depends on z&#7515;
+z&#7515;&#8314;&#185; = W&#7515;&#8314;&#185; a&#7515; + b&#7515;&#8314;&#185;   =&gt;   a&#7515; = f&#7515;(z&#7515;) depends on z&#7515;
                         which affects z&#7515;&#8314;&#185; through W&#7515;&#8314;&#185;
 
 &#948;&#7515; = &#8706;L/&#8706;z&#7515;
@@ -432,13 +435,13 @@ Roughly, the magnitude of &#948;&#185; scales with the PRODUCT of
 ||&#948;&#185;|| &#8776; ||&#948;&#7712;|| &middot; &#8719;(l=2 to L) ||W&#7515;|| &middot; |f&#7515;&prime;(z&#7515;)|
 
 If sigmoid is used: max(&#963;&prime;) = 0.25, and typically |f&#7515;&prime;(z&#7515;)| &lt; 0.25
-   =>  each factor is often well below 1
-   =>  the product shrinks EXPONENTIALLY with depth L
-   =>  early layers receive a near-zero gradient: VANISHING GRADIENTS
+   =&gt;  each factor is often well below 1
+   =&gt;  the product shrinks EXPONENTIALLY with depth L
+   =&gt;  early layers receive a near-zero gradient: VANISHING GRADIENTS
 
 If weights are large / activation derivatives are &gt; 1:
-   =>  the product grows EXPONENTIALLY with depth L
-   =>  early layers receive an enormous, unstable gradient: EXPLODING GRADIENTS
+   =&gt;  the product grows EXPONENTIALLY with depth L
+   =&gt;  early layers receive an enormous, unstable gradient: EXPLODING GRADIENTS
                 </div>
 
                 <h3>Gradient Clipping (the Direct Fix for Exploding Gradients)</h3>
@@ -473,13 +476,13 @@ that does not depend on the product of many sub-unity terms.
 
                 <h3>A Two-Layer Network: Forward and Backward Side by Side</h3>
                 <div class="ascii-diagram">
-FORWARD PASS (data flows left -> right)          BACKWARD PASS (gradients flow right -> left)
+FORWARD PASS (data flows left -&gt; right)          BACKWARD PASS (gradients flow right -&gt; left)
 
-  x --> [W1,b1] --> z1 --> [f1] --> a1            dL/dx &lt;-- [W1^T] &lt;-- d1 &lt;-- [f1'] &lt;-- dL/da1
+  x --&gt; [W1,b1] --&gt; z1 --&gt; [f1] --&gt; a1            dL/dx &lt;-- [W1^T] &lt;-- d1 &lt;-- [f1'] &lt;-- dL/da1
                                        \                                                    ^
-                                        --> [W2,b2] --> z2 --> [f2] --> y_hat --> [Loss]    |
+                                        --&gt; [W2,b2] --&gt; z2 --&gt; [f2] --&gt; y_hat --&gt; [Loss]    |
                                                                              \               |
-                                                                              -----> dL/dy_hat = d2 upstream
+                                                                              -----&gt; dL/dy_hat = d2 upstream
 
 Cached during forward:  x, z1, a1, z2       Consumed during backward:  same cache, in reverse order
                 </div>
@@ -493,8 +496,8 @@ Cached during forward:  x, z1, a1, z2       Consumed during backward:  same cach
 0.5 |  *                               0.5 |
     |   *.                                 |
 0.1 |     *..                          0.1 |
-    |        *...                         0 +------------------------> layer
-  0 +--............---> layer               1  2  3  4  5  6  7  8
+    |        *...                         0 +------------------------&gt; layer
+  0 +--............---&gt; layer               1  2  3  4  5  6  7  8
       1  2  3  4  5  6  7  8
    VANISHING: sigmoid/tanh, no             HEALTHY: ReLU + He init +
    normalization, deep plain stack         BatchNorm + residual connections
@@ -513,7 +516,7 @@ loss
   |    *     *
   |  *     *
   |*     *
-  +-----------------------------------------> training step
+  +-----------------------------------------&gt; training step
   Loss decreases normally, then suddenly
   spikes / oscillates wildly / becomes NaN
   -- classic exploding-gradient signature.
@@ -1061,9 +1064,9 @@ def init_weights_xavier(module):
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>

@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 5: Reflection - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part10">Part 10 &middot; AI Agents</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 5: Reflection</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 10: AI Agents</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: Agent Fundamentals</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Tool Calling</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Memory</a></li>
+                    <li><a href="chapter4.html">Chapter 4: Planning</a></li>
+                    <li><a href="chapter5.html" class="active">Chapter 5: Reflection</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Multi-Agent Systems</a></li>
+                    <li><a href="chapter7.html">Chapter 7: LangChain</a></li>
+                    <li><a href="chapter8.html">Chapter 8: LangGraph</a></li>
+                    <li><a href="chapter9.html">Chapter 9: OpenAI Agents SDK</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 5: Reflection</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Generation and Verification Are Different Skills</h3>
+                <p>A model asked to produce an answer and a model asked "is this answer correct?" are performing different tasks, even though the same weights can do both. Producing a first draft under a deadline and reviewing someone else's draft with fresh eyes are recognizably different modes of work for humans too — the second benefits from not having to also solve the problem from nothing. <strong>Reflection</strong> is the family of techniques that exploits this gap: after an agent produces an output (a plan, an answer, a tool call, a subtask result), a separate step evaluates that output against some standard, and — if it falls short — triggers a revision, before the output is treated as final.</p>
+
+                <h3>Three Reflection Patterns</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Pattern</th><th scope="col">Who checks the output</th><th scope="col">Typical use</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>Self-critique</strong></td><td>The same model, prompted to review its own prior output in a fresh turn</td><td>Cheap, no extra infrastructure; catches a meaningful fraction of surface-level errors</td></tr>
+                        <tr><td><strong>Verifier model</strong></td><td>A separate, often smaller/specialized model or deterministic checker, trained or prompted only to judge, not to generate</td><td>More reliable than self-critique for narrow, checkable properties (does this code compile, does this SQL query parse, does this number match a computed value)</td></tr>
+                        <tr><td><strong>LLM-as-judge</strong></td><td>A capable general-purpose model, given explicit criteria and asked to score or compare outputs</td><td>Open-ended quality judgments (is this response helpful, is this summary faithful) where no deterministic check exists</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>These are not mutually exclusive — a production pipeline might run a deterministic verifier first (fast, cheap, catches clear-cut failures), then LLM-as-judge only on outputs the deterministic check could not resolve, then fall back to self-critique as the cheapest, weakest layer when the other two are unavailable or too slow.</p>
+
+                <h3>Reflection Closes the Loop That Planning Opens</h3>
+                <p>Chapter 4 introduced verification as the trigger for replanning — "the subtask's own check" — without specifying how that check is implemented. Reflection is the answer: it is the mechanism that turns "did this subtask succeed?" from a hand-wave into a concrete, runnable step. Every verification hook in a plan-and-execute system is, mechanically, one of the three reflection patterns above.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>Reflection does not make a model smarter at generation. It gives a <strong>second, differently-biased pass</strong> a chance to catch what the first pass missed — and it is only worth the extra cost when that second pass's errors are not perfectly correlated with the first pass's errors. If both passes fail the same way for the same reason, reflection adds cost without adding reliability.</p>
+                </div>
+            </section>
+
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Writing, Then Proofreading</h3>
+                <p>Nobody proofreads a document while writing the first sentence — proofreading requires the whole draft to exist and requires reading it with different intent (looking for errors, not producing content). Self-critique asks the same "writer" to also be the "proofreader," which works, but a writer's blind spots and a proofreader's blind spots overlap more than a genuinely independent reviewer's would. A verifier model or LLM-as-judge is closer to handing the draft to someone else.</p>
+
+                <h3>Why "Just Ask It to Check Its Work" Sometimes Fails</h3>
+                <p>If a model made an error because it misunderstood the problem, asking it to "check your work" invokes the same misunderstanding a second time — it will confidently confirm the wrong answer, because from its point of view nothing looks wrong. This is the central limitation of self-critique: it catches slips (arithmetic mistakes, a missed edge case it would recognize as a mistake if pointed at it) far more reliably than it catches conceptual errors (the wrong approach entirely), because the latter requires a genuinely different perspective, not just a second look with the same one.</p>
+
+                <div class="ascii-diagram">
+Self-critique (same lens, twice):
+  generate -&gt; "check your own work" -&gt; same blind spots likely to recur
+
+Independent verifier (different lens):
+  generate -&gt; hand to a differently-specialized checker -&gt; blind spots
+              are less likely to be identical, so more errors are caught
+                </div>
+            </section>
+
+            <section id="history">
+                <h2>History</h2>
+
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Year</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2022</td><td>Self-consistency (Wang et al.) samples multiple reasoning paths and takes a majority vote — an early, non-generative form of "checking" an answer by generating alternatives rather than critiquing one</td></tr>
+                        <tr><td>2023 (Mar)</td><td><strong>Reflexion</strong> (Shinn et al.) formalizes verbal self-reflection: an agent that fails a task generates a natural-language critique of what went wrong, stores it in memory, and retries with that critique as added context — reflection as a named, reusable agent component</td></tr>
+                        <tr><td>2023 (Mar)</td><td><strong>Self-Refine</strong> (Madaan et al.) shows iterative self-feedback-and-revision loops improve output quality across many tasks without any additional training, using the same model for both roles</td></tr>
+                        <tr><td>2023</td><td>Constitutional AI and RLHF-adjacent work popularize using one model to critique another model's output against a written set of principles — an early production-grade instance of LLM-as-judge</td></tr>
+                        <tr><td>2023&ndash;2024</td><td>LLM-as-judge becomes a standard evaluation technique for benchmarking chatbots (e.g. MT-Bench, Chatbot Arena's automated pairwise comparisons), and simultaneously the subject of a growing body of research on its own failure modes and biases</td></tr>
+                        <tr><td>2024</td><td>Position bias, verbosity bias, and self-preference bias in LLM judges are documented and named as distinct, measurable failure modes (this chapter's Engineering section)</td></tr>
+                        <tr><td>2024&ndash;2025</td><td>Coding agents adopt deterministic verifiers wherever possible (run the test suite, run the linter, run the compiler) specifically because they do not share LLM-as-judge's failure modes, reserving LLM judgment for properties no deterministic check can capture</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Reflexion's original benchmarks showed an agent using verbal self-reflection improving from roughly 12% to over 90% success on some coding tasks across repeated attempts — not because the underlying model got smarter, but because failed attempts left behind a written diagnosis the next attempt could read and act on, rather than starting from zero each time.</p>
+                </div>
+            </section>
+
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Prefer a Deterministic Check Whenever One Exists</h3>
+                <p>Before reaching for an LLM to judge anything, ask whether the property you care about can be checked with ordinary code: does this JSON parse and match its schema (Chapter 2), does this generated code compile and pass its tests, does this SQL query execute without error, does this number match an independently computed value. Deterministic checks are faster, cheaper, perfectly reproducible, and immune to every LLM-as-judge failure mode below. Reserve LLM judgment for properties that genuinely have no deterministic test — tone, faithfulness to a source document, whether an explanation is actually clear.</p>
+
+                <h3>LLM-as-Judge Failure Modes</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Failure mode</th><th scope="col">What happens</th><th scope="col">Mitigation</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Position bias</td><td>When comparing two answers, the judge favors whichever is shown first (or second), regardless of quality</td><td>Randomize or run the comparison in both orders and check for agreement</td></tr>
+                        <tr><td>Verbosity bias</td><td>Judge rates longer answers as higher quality even when the extra length adds no value</td><td>Explicitly instruct the judge to penalize unnecessary length; test with length-matched pairs</td></tr>
+                        <tr><td>Self-preference bias</td><td>A model judges outputs from its own family more favorably than outputs from a different model, for the same quality</td><td>Where feasible, use a judge from a different model family than the generator</td></tr>
+                        <tr><td>Criteria drift</td><td>Without an explicit, written rubric, the judge's standard shifts between calls, making scores incomparable</td><td>Give the judge an explicit, fixed rubric with concrete pass/fail examples, not just "rate the quality"</td></tr>
+                        <tr><td>Confident wrongness</td><td>The judge states a confident verdict even on borderline or ambiguous cases where it should express uncertainty</td><td>Ask for reasoning before the verdict (not after), and allow an explicit "uncertain" category</td></tr>
+                        <tr><td>Gameable by surface features</td><td>Outputs that pattern-match "looks thorough" (headers, bullet points, hedging language) score higher independent of actual correctness</td><td>Combine with a deterministic check wherever the property allows one; do not rely on judge score alone for high-stakes gates</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Designing a Reflection Loop</h3>
+                <p>A reflection step is only useful if it is wired into an actual retry path, not just logged. The pattern: generate &rarr; check (deterministic, verifier, or judge) &rarr; if it fails, feed the <em>specific</em> failure reason back to the generator (not just "try again") &rarr; regenerate &rarr; re-check &rarr; cap attempts (Chapter 1's guard-rail discipline applies here too: an unbounded reflect-and-retry loop is exactly the kind of runaway cost this handbook keeps warning about). The specificity of the feedback matters as much as the retry mechanism itself — "this failed" produces a worse second attempt than "this failed because the SQL query references a column that does not exist in the `orders` table."</p>
+
+                <h3>Reflection Has a Cost Floor</h3>
+                <p>Every reflection pass is at minimum one extra LLM call (the check) and, on failure, a second generation call. For high-volume, low-stakes outputs, this cost is rarely worth paying on every single request; a common production pattern is to reflect only on a sample of outputs for ongoing quality monitoring, and reserve full per-request reflection for high-stakes actions (Chapter 1's blast-radius classification again) where the cost of an error exceeds the cost of an extra LLM call by a wide margin.</p>
+            </section>
+
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>When Reflection Helps vs. When It Does Not</h3>
+                <p>Let <code>p</code> be the probability the generator's first attempt is correct, and <code>q</code> the probability the verifier correctly classifies an attempt (correct-as-correct or incorrect-as-incorrect), assumed independent of the generator's own error mode. After one generate-check-retry cycle, the probability the final output is correct is:</p>
+                <div class="math">
+P(final correct) = P(first attempt correct AND verifier accepts it)
+                  + P(first attempt wrong AND verifier catches it AND retry succeeds)
+
+≈ p*q + (1-p)*q*p        [simplified: retry succeeds with the same
+                           base rate p, verifier accuracy q applies
+                           both times]
+
+Example: p = 0.7, q = 0.9
+  P(final correct) ≈ 0.7*0.9 + 0.3*0.9*0.7 = 0.63 + 0.189 = 0.819
+
+Compare to no reflection at all: P(final correct) = p = 0.7
+Reflection raised end-to-end correctness from 70% to about 82%
+in this example - but only because q (verifier accuracy) was high.
+                </div>
+                <p>Critically, if the verifier's errors are <em>correlated</em> with the generator's errors (the same underlying misunderstanding fools both, as in self-critique's worst case), the independence assumption behind this formula breaks down and the real improvement is smaller than the math suggests — sometimes negligible. This is the quantitative version of the "self-critique catches slips, not conceptual errors" point from Intuition.</p>
+
+                <h3>Cost-Benefit of Sampling Reflection</h3>
+                <div class="math">
+extra_cost_per_request = c_check + P(fail) * c_regenerate
+
+Example: c_check = $0.002, c_regenerate = $0.01, P(fail) = 0.3
+  extra_cost = 0.002 + 0.3 * 0.01 = $0.005 per request
+
+If the value of catching a failure (avoided refund, avoided
+support escalation, avoided reputational cost) exceeds $0.005
+per request in expectation, reflection is worth running on every
+request. If it is a low-stakes, high-volume path, sampling
+(e.g. reflect on 5% of requests for monitoring) may be the
+better cost/reliability trade.
+                </div>
+            </section>
+
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. The Three Reflection Patterns, Side by Side</h3>
+                <div class="ascii-diagram">
+Self-critique:
+  [Model] --generate--&gt; output --"review your own output"--&gt; [same Model] --verdict
+
+Verifier model:
+  [Model A] --generate--&gt; output --&gt; [Model B / deterministic checker] --verdict
+             (A never sees B's internal criteria; B never generates)
+
+LLM-as-judge:
+  [Model A] --generate--&gt; output(s) --&gt; [Judge Model + rubric] --score/ranking
+                                          (often comparing multiple candidates)
+                </div>
+
+                <h3>2. A Wired Reflection Loop</h3>
+                <div class="ascii-diagram">
+generate() ──► output
+                 │
+                 ▼
+             check(output)  (deterministic, verifier, or judge)
+                 │
+        pass ────┼──── fail
+         │                │
+         ▼                ▼
+      return         specific_reason = why it failed
+      output               │
+                            ▼
+                     regenerate(output, specific_reason)
+                            │
+                            ▼
+                   attempts += 1; attempts &gt; MAX? ──yes──► escalate/return best-effort
+                            │ no
+                            └──────────────► check(output) again
+                </div>
+            </section>
+
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Deterministic Verification of Generated SQL</h3>
+                <p>A text-to-SQL agent generates a query. Rather than asking a model "does this SQL look right?", the check runs <code>EXPLAIN</code> against the real schema. If the query references a nonexistent column, the database itself returns a precise error, which is fed back to the generator verbatim: "column 'ordr_date' does not exist; did you mean 'order_date'?" This is far more reliable than any LLM judge could be for this specific, fully-checkable property.</p>
+
+                <h3>Example 2: LLM-as-Judge Catching Position Bias</h3>
+                <p>Two draft email replies (A and B) are shown to a judge model to pick the better one; it picks A. The same two drafts are shown again with B listed first; the judge now picks B — the "better" answer changed solely because of order, revealing pure position bias rather than a real quality difference. Running both orders and requiring agreement is what surfaces this, rather than trusting a single comparison.</p>
+
+                <h3>Example 3: Self-Critique Missing a Conceptual Error</h3>
+                <p>A model asked to summarize a contract clause misreads "the tenant is not liable" as "the tenant is liable" due to a subtle negation it missed. Asked to "double check your summary," it re-reads its own summary — which faithfully restates its own (wrong) understanding — and confirms it is accurate, because the same misreading recurs on the second pass. Only an independent check (re-reading the original clause fresh, or a differently-prompted verifier explicitly told to look for negation errors) catches this.</p>
+            </section>
+
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Spell-Check vs. an Editor</h3>
+                <p>A spell-checker (deterministic verifier) catches typos with perfect reliability and zero judgment calls. A human editor (LLM-as-judge) catches awkward phrasing, tone problems, and unclear arguments — things no deterministic rule can define — but their judgment is itself fallible and can be swayed by how a manuscript is presented. Good publishing pipelines use both, in that order: spell-check first, editorial judgment second.</p>
+
+                <h3>2. A Second Opinion From a Different Doctor</h3>
+                <p>Asking your own doctor "are you sure about this diagnosis?" mostly re-confirms their own reasoning. A second opinion from an independent doctor, who reasons from the symptoms fresh, is far more likely to catch a genuine misdiagnosis — not because the second doctor is smarter, but because their errors, if any, are unlikely to be identical to the first doctor's.</p>
+
+                <h3>3. Code Review by a Colleague</h3>
+                <p>A programmer rarely catches their own logic error by re-reading their own code immediately after writing it — they read what they meant to write, not what is actually there. A colleague's review (or, better, an automated test suite) catches a different class of error because it comes from outside the author's own mental model of the code.</p>
+            </section>
+
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>A Reflection Loop With a Deterministic Checker and a Fallback Judge</h3>
+                <pre><code># Part 10, Chapter 5 - generate -&gt; check -&gt; (on failure) regenerate
+# with a specific reason, capped at max_attempts. Uses a deterministic
+# checker first (fast, reliable) and only falls back to a fake
+# LLM-judge for properties the deterministic checker cannot capture.
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass
+class CheckResult:
+    passed: bool
+    reason: str = ""
+
+
+def deterministic_sql_check(sql: str, known_columns: set[str]) -&gt; CheckResult:
+    """Fast, perfectly reliable check for one specific property:
+    every column referenced actually exists in the schema."""
+    referenced = set(re.findall(r"\b([a-z_]+)\s*(?:=|&lt;|&gt;|,|\)|$)", sql.lower()))
+    unknown = referenced - known_columns
+    if unknown:
+        return CheckResult(False, f"unknown column(s): {', '.join(sorted(unknown))}")
+    return CheckResult(True)
+
+
+def fake_llm_judge(sql: str, rubric: str) -&gt; CheckResult:
+    """Stand-in for an LLM-as-judge call used ONLY for properties the
+    deterministic checker cannot capture (here: 'is this query overly
+    broad'). A real implementation sends sql + rubric to a judge model
+    and asks for a structured PASS/FAIL + reason."""
+    if "select *" in sql.lower():
+        return CheckResult(False, "query selects all columns; rubric requires explicit column lists")
+    return CheckResult(True)
+
+
+def fake_generate(attempt: int, prior_reason: str = "") -&gt; str:
+    """Stand-in for the generator LLM call. Simulates a model that
+    fixes the SPECIFIC issue it was told about on each retry."""
+    if attempt == 0:
+        return "SELECT * FROM orders WHERE ordr_date &gt; '2024-01-01'"
+    if "unknown column" in prior_reason:
+        return "SELECT * FROM orders WHERE order_date &gt; '2024-01-01'"
+    if "select *" in prior_reason:
+        return "SELECT order_id, order_date FROM orders WHERE order_date &gt; '2024-01-01'"
+    return "SELECT order_id, order_date FROM orders WHERE order_date &gt; '2024-01-01'"
+
+
+def reflect_and_retry(known_columns: set[str], rubric: str, max_attempts: int = 3) -&gt; str:
+    reason = ""
+    for attempt in range(max_attempts):
+        sql = fake_generate(attempt, reason)
+        print(f"Attempt {attempt}: {sql}")
+
+        det = deterministic_sql_check(sql, known_columns)
+        if not det.passed:
+            reason = det.reason
+            print(f"  -&gt; deterministic check failed: {reason}")
+            continue
+
+        judged = fake_llm_judge(sql, rubric)
+        if not judged.passed:
+            reason = judged.reason
+            print(f"  -&gt; judge check failed: {reason}")
+            continue
+
+        print("  -&gt; passed both checks")
+        return sql
+
+    return f"FAILED after {max_attempts} attempts; last reason: {reason}"
+
+
+if __name__ == "__main__":
+    schema_columns = {"order_id", "order_date", "customer_id"}
+    result = reflect_and_retry(schema_columns, rubric="avoid SELECT *; use explicit columns")
+    print("\nFinal result:", result)
+</code></pre>
+
+                <h3>Mitigating Position Bias in an LLM-as-Judge Comparison</h3>
+                <pre><code># Demonstrates the position-bias mitigation from Engineering: run
+# the same pairwise comparison in both orders and only trust the
+# verdict if the judge agrees regardless of presentation order.
+
+def fake_judge_compare(first: str, second: str) -&gt; str:
+    """Stand-in for an LLM judge that (deliberately, to demonstrate
+    the bias) slightly favors whichever answer is shown FIRST."""
+    return "first" if len(first) &gt;= len(second) - 5 else "second"
+
+
+def robust_compare(answer_a: str, answer_b: str) -&gt; str:
+    """Runs the comparison twice, swapping order, and only returns a
+    confident winner if both orderings agree; otherwise flags a tie
+    for human review instead of trusting a biased single call."""
+    verdict_1 = fake_judge_compare(answer_a, answer_b)          # a=first, b=second
+    winner_1 = answer_a if verdict_1 == "first" else answer_b
+
+    verdict_2 = fake_judge_compare(answer_b, answer_a)          # b=first, a=second
+    winner_2 = answer_b if verdict_2 == "first" else answer_a
+
+    if winner_1 == winner_2:
+        return f"Confident winner: {winner_1!r}"
+    return "No confident winner - judge disagreed depending on order (position bias detected)"
+
+
+if __name__ == "__main__":
+    a = "Restart the router and check the cable."
+    b = "Restart the router, check that the cable is fully seated, confirm the modem lights are green, and if the issue persists, contact your ISP for a line check."
+    print(robust_compare(a, b))
+</code></pre>
+            </section>
+
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>Why can generation and verification be treated as different skills even when performed by the same model?
+                        <ol type="a">
+                            <li>They always use different weights</li>
+                            <li>Reviewing a completed output with explicit criteria invokes a different mode of reasoning than producing it from nothing</li>
+                            <li>Verification is always faster than generation</li>
+                            <li>They are mathematically identical, no distinction exists</li>
+                        </ol>
+                    </li>
+                    <li>Which reflection pattern is most vulnerable to repeating the exact same conceptual error twice?
+                        <ol type="a">
+                            <li>Deterministic verifier</li>
+                            <li>Self-critique</li>
+                            <li>An independent verifier model</li>
+                            <li>None of these are vulnerable to this</li>
+                        </ol>
+                    </li>
+                    <li>What should you check FIRST, before reaching for an LLM judge?
+                        <ol type="a">
+                            <li>Whether a deterministic check can capture the property instead</li>
+                            <li>The model's temperature setting</li>
+                            <li>Whether the user is satisfied</li>
+                            <li>Nothing - always use an LLM judge first</li>
+                        </ol>
+                    </li>
+                    <li>Position bias in LLM-as-judge refers to:
+                        <ol type="a">
+                            <li>The judge favoring an answer based on its order/position in the comparison, not its quality</li>
+                            <li>The judge's GPU location</li>
+                            <li>A bug in tokenization</li>
+                            <li>The user's position in a queue</li>
+                        </ol>
+                    </li>
+                    <li>Verbosity bias means:
+                        <ol type="a">
+                            <li>The judge always prefers shorter answers</li>
+                            <li>The judge rates longer answers as better even without added value</li>
+                            <li>The judge refuses to answer long prompts</li>
+                            <li>The judge ignores answer length entirely, always</li>
+                        </ol>
+                    </li>
+                    <li>In the reflection probability formula, what happens to the benefit of reflection if the verifier's errors are correlated with the generator's errors?
+                        <ol type="a">
+                            <li>The benefit increases</li>
+                            <li>The benefit is smaller than the independence-assumption formula suggests, sometimes negligible</li>
+                            <li>There is no effect either way</li>
+                            <li>Reflection becomes mathematically impossible</li>
+                        </ol>
+                    </li>
+                    <li>What should be fed back to the generator after a failed check?
+                        <ol type="a">
+                            <li>Nothing, just retry blindly</li>
+                            <li>The specific, concrete reason for failure</li>
+                            <li>A generic "try again" message</li>
+                            <li>The entire conversation from the start with no context</li>
+                        </ol>
+                    </li>
+                    <li>Why should a reflect-and-retry loop have a max_attempts cap?
+                        <ol type="a">
+                            <li>It has no real purpose; loops should run forever</li>
+                            <li>Without it, an unresolvable failure retries indefinitely, burning cost with no guarantee of success</li>
+                            <li>It is required by the JSON Schema specification</li>
+                            <li>It only matters for deterministic checkers</li>
+                        </ol>
+                    </li>
+                    <li>Sampling reflection (e.g. on 5% of requests) instead of on every request is most appropriate when:
+                        <ol type="a">
+                            <li>Every request is extremely high-stakes</li>
+                            <li>Requests are high-volume and low-stakes, so full per-request reflection cost outweighs its benefit</li>
+                            <li>The model has no context window limit</li>
+                            <li>Never - always reflect on every request</li>
+                        </ol>
+                    </li>
+                    <li>Which best describes the relationship between planning (Chapter 4) verification hooks and reflection (this chapter)?
+                        <ol type="a">
+                            <li>They are unrelated concepts</li>
+                            <li>Reflection is the concrete mechanism that implements a plan's "verify this subtask" hook</li>
+                            <li>Planning replaces the need for reflection entirely</li>
+                            <li>Reflection only applies to the final output, never to subtasks</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(b), 3(a), 4(a), 5(b), 6(b), 7(b), 8(b), 9(b), 10(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Extend <code>deterministic_sql_check</code> to also flag a query missing a <code>WHERE</code> clause on a table over some row-count threshold.</li>
+                    <li>Add a third fake judge call to <code>reflect_and_retry</code> that checks for SQL injection risk patterns and wire it in after the rubric check.</li>
+                    <li>Modify <code>robust_compare</code> to run three orderings instead of two and require a 2-of-3 majority instead of unanimous agreement.</li>
+                    <li>Write a test that constructs a generator whose error is identical on every attempt and confirms <code>reflect_and_retry</code> correctly reports failure after <code>max_attempts</code> rather than looping forever.</li>
+                    <li>Instrument <code>reflect_and_retry</code> to record the token/cost estimate of each attempt and print total reflection overhead at the end.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Replace <code>fake_llm_judge</code> and <code>fake_judge_compare</code> with real LLM API calls, using an explicit written rubric, and measure position-bias rate on 20 real comparison pairs.</li>
+                    <li>Build a small evaluation harness that runs a set of generated outputs through both a deterministic checker and an LLM judge, and reports where they disagree.</li>
+                    <li>Integrate <code>reflect_and_retry</code> as the verification step inside the plan-and-execute executor from Chapter 4.</li>
+                </ol>
+            </section>
+
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li>Explain the difference between self-critique, a verifier model, and LLM-as-judge, with a scenario where each is the right choice.</li>
+                    <li>Why does self-critique reliably catch slips but unreliably catch conceptual errors?</li>
+                    <li>List four documented LLM-as-judge failure modes and a mitigation for each.</li>
+                    <li>Why should a deterministic check always be preferred over an LLM judge when one is available?</li>
+                    <li>Walk through the math for when reflection actually improves end-to-end correctness, and the condition under which it does not.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li>An LLM judge consistently rates a competitor's model's outputs lower than your own model's outputs at equal quality. What bias is this, and how would you test for it?</li>
+                    <li>A reflection loop is running to its max_attempts cap on nearly every request, doubling cost with little quality gain. What would you investigate?</li>
+                    <li>You need to verify that a generated summary is "faithful" to its source document, with no deterministic check available. Design a verification step and name its likely failure modes.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li>Design a tiered verification pipeline (deterministic -> verifier model -> LLM judge -> human) for a content-generation product, specifying what routes to each tier.</li>
+                    <li>How would you decide, for a new agent feature, whether to reflect on every request or only a sample, and what monitoring would justify changing that decision later?</li>
+                    <li>Design an A/B-safe way to measure whether adding a reflection step actually improved real-world outcomes, not just internal judge scores.</li>
+                </ol>
+            </section>
+
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Reaching for an LLM judge when a deterministic check would work</td><td>Slower, more expensive, and subject to judge biases for no benefit</td><td>Always check for a deterministic option first</td></tr>
+                        <tr><td>Relying solely on self-critique for conceptual correctness</td><td>The same misunderstanding recurs on the second pass</td><td>Use an independent verifier or judge for anything beyond surface slips</td></tr>
+                        <tr><td>Comparing two outputs with a judge in only one order</td><td>Position bias can flip the verdict depending on presentation order</td><td>Run both orderings and require agreement, or randomize and average over many trials</td></tr>
+                        <tr><td>No written rubric for an LLM judge</td><td>Standards drift between calls, making scores incomparable over time</td><td>Give the judge an explicit, fixed rubric with concrete examples</td></tr>
+                        <tr><td>Feeding back "try again" instead of the specific failure reason</td><td>Regeneration has no new information to act on and often repeats the same mistake</td><td>Always pass the concrete, specific reason for the failure</td></tr>
+                        <tr><td>No cap on reflect-and-retry attempts</td><td>An unresolvable failure loops indefinitely, burning cost</td><td>Cap attempts and escalate to a human or return a best-effort result</td></tr>
+                        <tr><td>Reflecting on every request regardless of stakes</td><td>Doubles cost on high-volume, low-stakes paths for little benefit</td><td>Reserve full reflection for high-impact outputs; sample elsewhere</td></tr>
+                        <tr><td>Trusting a judge score as ground truth for a shipping decision</td><td>Judge biases can silently favor the wrong system</td><td>Validate judge verdicts against real outcomes periodically, not just internally</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                   REFLECTION CHEAT SHEET                        │
+├─────────────────────────────────────────────────────────────┤
+│  Generation and verification are different skills, even from   │
+│  the same model - a second, differently-biased pass helps       │
+│                                                                 │
+│  3 patterns: self-critique (cheap, weak on conceptual errors),  │
+│  verifier model (narrow, reliable), LLM-as-judge (open-ended,   │
+│  biased)                                                        │
+│                                                                 │
+│  Prefer deterministic checks whenever one exists                │
+│  Judge biases: position, verbosity, self-preference, criteria   │
+│  drift, confident wrongness, gameable surface features           │
+│                                                                 │
+│  Loop: generate -&gt; check -&gt; specific reason -&gt; regenerate -&gt;    │
+│  cap attempts -&gt; escalate                                       │
+│                                                                 │
+│  Reflection only helps if checker errors are NOT strongly        │
+│  correlated with generator errors                                │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Deterministic check used wherever the property allows one</li>
+                    <li>LLM-as-judge given an explicit, fixed rubric, not just "rate this"</li>
+                    <li>Pairwise judge comparisons tested for position bias (both orderings)</li>
+                    <li>Regeneration fed the specific failure reason, not a generic retry prompt</li>
+                    <li>Reflect-and-retry loop has a max-attempts cap and an escalation path</li>
+                    <li>Reflection applied selectively (full vs. sampled) based on stakes and volume</li>
+                    <li>Judge verdicts periodically validated against real-world outcomes</li>
+                </ol>
+            </section>
+
+            <div class="nav-links">
+                <a href="chapter4.html" class="prev">&laquo; Previous: Chapter 4 - Planning</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter6.html" class="next">Next: Chapter 6 - Multi-Agent Systems &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

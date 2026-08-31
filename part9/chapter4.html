@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Chapter 4: Chunking - AI Engineering Handbook</title>
+    <meta name="color-scheme" content="dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
+</head>
+<body>
+    <a href="#main" class="skip-link">Skip to content</a>
+
+    <header class="chapter-topbar">
+        <div class="chapter-topbar-inner">
+            <a href="../index.html" class="brand">
+                <span class="brand-mark" aria-hidden="true">AI</span>
+                <span class="brand-name">AI Engineering Handbook</span>
+            </a>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="../index.html">Home</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <a href="../index.html#part9">Part 9 &middot; LLM Engineering</a>
+                <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">Chapter 4: Chunking</span>
+            </nav>
+        </div>
+    </header>
+
+    <div class="chapter-container">
+        <aside class="sidebar">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
+                <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
+                <h3>Part 9: LLM Engineering</h3>
+                <ul>
+                    <li><a href="chapter1.html">Chapter 1: RAG</a></li>
+                    <li><a href="chapter2.html">Chapter 2: Vector Database</a></li>
+                    <li><a href="chapter3.html">Chapter 3: Embeddings</a></li>
+                    <li><a href="chapter4.html" class="active">Chapter 4: Chunking</a></li>
+                    <li><a href="chapter5.html">Chapter 5: Retrieval</a></li>
+                    <li><a href="chapter6.html">Chapter 6: Re-ranking</a></li>
+                    <li><a href="chapter7.html">Chapter 7: Hybrid Search</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content" id="main">
+            <h1>Chapter 4: Chunking</h1>
+
+            <div class="chapter-toc">
+                <h3>Table of Contents</h3>
+                <ul>
+                    <li><a href="#theory">Theory</a></li>
+                    <li><a href="#intuition">Intuition</a></li>
+                    <li><a href="#history">History</a></li>
+                    <li><a href="#engineering">Engineering</a></li>
+                    <li><a href="#mathematics">Mathematics</a></li>
+                    <li><a href="#visual-explanations">Visual Explanations</a></li>
+                    <li><a href="#examples">Examples</a></li>
+                    <li><a href="#analogies">Analogies</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#exercises">Exercises</a></li>
+                    <li><a href="#interview-questions">Interview Questions</a></li>
+                    <li><a href="#common-mistakes">Common Mistakes</a></li>
+                    <li><a href="#revision-notes">Revision Notes</a></li>
+                </ul>
+            </div>
+
+            <!-- Theory -->
+            <section id="theory">
+                <h2>Theory</h2>
+
+                <h3>Why Documents Must Be Split Before Indexing</h3>
+                <p>An embedding model (Chapter 3) compresses its entire input into <em>one</em> fixed-size vector, and has a hard maximum input length. Feeding it a 50-page manual produces a single vector that is an average impression of fifty pages — far too diluted to be useful for retrieving one specific sentence. <strong>Chunking</strong> is the step that splits documents into smaller, retrieval-sized units before embedding, so that each stored vector represents something specific enough to actually match a user's question.</p>
+
+                <p>Chunking is not a preprocessing footnote — in practice it is one of the highest-leverage decisions in a RAG system. A better embedding model or a fancier retrieval algorithm cannot compensate for chunks that split a fact in half or bury it inside a page of unrelated text.</p>
+
+                <h3>The Central Trade-off: Size</h3>
+                <p>Chunk size sits on a trade-off with no universally correct answer:</p>
+                <ul>
+                    <li><strong>Chunks too large</strong> &rarr; each embedding averages together multiple topics, diluting the signal for any single one (the embedding for "refund policy AND shipping AND returns" is not a good match for a query about just refunds); wastes context tokens once retrieved; increases the chance the relevant sentence is present but surrounded by enough irrelevant text that the model under-weights it.</li>
+                    <li><strong>Chunks too small</strong> &rarr; loses surrounding context needed to interpret the chunk correctly (a chunk reading "it must be returned within 30 days" doesn't say what "it" refers to); multiplies the number of chunks (more storage, more embedding cost, more candidates to search); increases the chance a single relevant idea is split across two chunks, neither of which alone answers the question.</li>
+                </ul>
+                <p>There is no chunk size that is correct in the abstract — the right size depends on the embedding model's effective range, the structure of the source documents, and the kinds of questions users actually ask. This chapter measures the trade-off directly rather than asserting a rule of thumb.</p>
+
+                <div class="info-box">
+                    <h4>Key Idea</h4>
+                    <p>A chunk should be the smallest unit of text that is <strong>self-contained</strong> — understandable and answerable on its own, without needing the surrounding document to make sense — while still being small enough that its embedding isn't diluted by unrelated content.</p>
+                </div>
+            </section>
+
+            <!-- Intuition -->
+            <section id="intuition">
+                <h2>Intuition</h2>
+
+                <h3>Cutting a Cake vs. Cutting Mid-Sentence</h3>
+                <p>Good chunking is like cutting a cake along its layers — each slice is a coherent unit you can serve on its own. Bad chunking is like cutting mid-bite: fixed-size chunking with no awareness of sentence or paragraph boundaries can split a sentence exactly in half, so neither resulting chunk is a complete thought, and the embedding for either one is describing something that doesn't quite exist as written.</p>
+
+                <h3>The Overlap Idea</h3>
+                <p>To reduce the damage of unlucky split points, most practical chunkers use <strong>overlapping</strong> windows: each chunk repeats the last N tokens of the previous chunk. If a key fact sits right at a chunk boundary, overlap gives it a second chance to appear whole in the next chunk instead of being severed.</p>
+
+                <div class="ascii-diagram">
+Document:  [ A B C D E F G H I J K L M N O P ]
+
+NO OVERLAP (chunk size 6):
+  chunk 1: [A B C D E F]
+  chunk 2: [G H I J K L]
+  chunk 3: [M N O P]
+  → a fact spanning "F G" is split across chunk 1 and 2,
+    whole in neither.
+
+WITH OVERLAP (chunk size 6, overlap 2):
+  chunk 1: [A B C D E F]
+  chunk 2: [E F G H I J]      ← repeats E F from chunk 1
+  chunk 3: [I J K L M N]
+  chunk 4: [M N O P]
+  → "F G" now appears whole inside chunk 2.
+                </div>
+            </section>
+
+            <!-- History -->
+            <section id="history">
+                <h2>History</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Period</th><th scope="col">Milestone</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Pre-2020</td><td>Classical IR splits documents into fixed passages or paragraphs mainly for indexing efficiency, not for embedding quality — chunking wasn't yet a tuning lever</td></tr>
+                        <tr><td>2020</td><td>Dense Passage Retrieval popularizes fixed-length ("100-word") passage splitting as the default unit for dense retrieval</td></tr>
+                        <tr><td>2022-2023</td><td>RAG frameworks (LangChain, LlamaIndex) ship a <code>RecursiveCharacterTextSplitter</code>-style utility as the default — split on paragraph breaks, then sentences, then words, only falling back to a hard character cut as a last resort</td></tr>
+                        <tr><td>2023</td><td>"Semantic chunking" emerges — split points chosen by measuring embedding similarity between adjacent sentences, cutting where the topic actually shifts rather than at a fixed size</td></tr>
+                        <tr><td>2023-2024</td><td>Structure-aware chunking becomes standard for technical content: splitting respects markdown headers, code blocks, and table boundaries instead of treating all text as undifferentiated prose</td></tr>
+                        <tr><td>2024</td><td>Anthropic's "Contextual Retrieval" shows that prepending a short LLM-generated summary of a chunk's place in the document (its context) before embedding meaningfully improves retrieval, addressing the "loses surrounding context" failure mode directly</td></tr>
+                        <tr><td>2024-2025</td><td>Proposition-based / atomic-fact chunking — an LLM rewrites a document into a list of self-contained factual statements before embedding, trading indexing cost for maximal chunk self-containedness</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <div class="info-box tip">
+                    <h4>Fun Fact</h4>
+                    <p>Despite years of more sophisticated chunking research, simple recursive character/paragraph splitting with modest overlap remains a strong, widely-used default in production — the fancier strategies below earn their added complexity mainly on documents with unusual structure (long technical manuals, legal contracts, dense tables) rather than on general prose.</p>
+                </div>
+            </section>
+
+            <!-- Engineering -->
+            <section id="engineering">
+                <h2>Engineering</h2>
+
+                <h3>Chunking Strategies, Compared</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Strategy</th><th scope="col">Splits on</th><th scope="col">Strength</th><th scope="col">Weakness</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Fixed-size (character/token count)</td><td>A hard count, regardless of content</td><td>Simple, predictable, fast</td><td>Ignores sentence/paragraph boundaries; can split mid-sentence</td></tr>
+                        <tr><td>Recursive character splitting</td><td>Tries paragraph breaks first, then sentences, then words, then falls back to a hard cut</td><td>Respects natural boundaries when possible; still bounded and predictable</td><td>Still somewhat arbitrary about semantic topic boundaries</td></tr>
+                        <tr><td>Sentence-based</td><td>Sentence boundaries, grouped up to a target size</td><td>Every chunk is grammatically complete</td><td>Sentence length varies wildly; can produce very uneven chunk sizes</td></tr>
+                        <tr><td>Semantic chunking</td><td>Embedding similarity between adjacent sentences — cut where similarity drops</td><td>Chunks align with actual topic shifts, not arbitrary size</td><td>Requires embedding every sentence during chunking itself — added cost; less predictable chunk sizes</td></tr>
+                        <tr><td>Structure-aware (markdown/code-aware)</td><td>Document structure: headers, code fences, table boundaries</td><td>Never splits a code block or table mid-way; preserves logical document units</td><td>Needs a parser per document format; doesn't help unstructured prose</td></tr>
+                    </tbody>
+                </table>
+                </div>
+
+                <h3>Matching Chunk Size to the Embedding Model</h3>
+                <p>Chunk size should be chosen relative to the embedding model's effective input range (Chapter 3), not an arbitrary round number. A chunk far shorter than the model's typical training input may be embedded less reliably (the model rarely saw such short inputs during training); a chunk that exceeds the model's max token length is silently truncated (Chapter 3, Example 3) — the truncated tail is never represented in the vector at all.</p>
+
+                <h3>Metadata and "Contextual" Chunking</h3>
+                <p>A chunk read in isolation often loses information that was obvious from its position in the original document — which section it's from, what document it belongs to, what the surrounding heading was. Two complementary fixes are standard:</p>
+                <ul>
+                    <li><strong>Attach metadata</strong> (document title, section heading, page number) to the chunk as structured fields, so it can be surfaced alongside the chunk text even though it wasn't embedded as part of it.</li>
+                    <li><strong>Prepend context into the embedded text itself</strong> — e.g. "This chunk is from the 'International Returns' section of the Refund Policy document: ..." — so the embedding itself reflects the chunk's place in the whole, not just its isolated content. This is the core idea behind Anthropic's 2024 "Contextual Retrieval" approach mentioned in History.</li>
+                </ul>
+
+                <h3>Characters vs. Tokens: a Common Unit Mismatch</h3>
+                <p>Embedding models enforce their limits in <strong>tokens</strong>, not characters, and the two are not interchangeable: English prose averages roughly 4 characters per token, but this ratio shifts significantly for code (more punctuation-heavy, often fewer characters per token), non-English text, and text full of numbers or identifiers. A chunker configured with a character-count limit derived by assuming "4 chars per token" can silently exceed the model's real token limit on token-dense text, triggering exactly the silent truncation described in Chapter 3. Production chunkers should measure length with the <em>same tokenizer</em> the embedding model uses, not an approximate character count, whenever the corpus is not plain uniform English prose.</p>
+            </section>
+
+            <!-- Mathematics -->
+            <section id="mathematics">
+                <h2>Mathematics</h2>
+
+                <h3>Chunk Count as a Function of Size and Overlap</h3>
+                <div class="math">
+Let L = document length (tokens)
+    c = chunk size (tokens)
+    o = overlap (tokens), 0 &le; o &lt; c
+
+Effective stride per chunk:  s = c - o
+
+Number of chunks:  n = ceil( (L - o) / s )   for L &gt; o
+
+As o → c (overlap approaches chunk size):
+  s → 0  →  n → ∞   (chunks barely advance, indexing cost explodes)
+
+As o → 0:
+  n → ceil(L / c)   (the minimum possible chunk count for that size)
+                </div>
+                <p>This is a direct, quantifiable cost: every unit of overlap you add multiplies storage and embedding cost roughly by <code>c / (c - o)</code>, in exchange for reducing the chance a fact is split at an unlucky boundary. There is no "correct" overlap in the abstract — it is a cost you are choosing to pay, and the Code section below measures what it buys in exchange.</p>
+
+                <h3>Redundancy Cost</h3>
+                <div class="math">
+Total tokens embedded across all chunks (with overlap):
+  T_embedded ≈ n &middot; c  =  ceil((L - o) / (c - o)) &middot; c
+
+Redundancy ratio:
+  R = T_embedded / L
+
+  o = 0    →  R ≈ 1     (no wasted re-embedding)
+  o = c/2  →  R ≈ 2     (roughly double the embedding cost)
+  o → c    →  R → ∞
+                </div>
+
+                <h3>Semantic Chunking's Split Criterion</h3>
+                <p>Semantic chunking decides a split point by comparing consecutive sentence embeddings and cutting where similarity drops below a threshold — approximating a topic boundary directly rather than via a fixed size:</p>
+                <div class="math">
+Given sentence embeddings e_1, e_2, ..., e_m (one per sentence):
+
+similarity(i) = cos_sim(e_i, e_{i+1})     for i = 1 .. m-1
+
+Insert a chunk boundary after sentence i whenever:
+  similarity(i) &lt; threshold
+
+Intuition: adjacent sentences on the SAME topic have high
+cosine similarity; a topic shift produces a measurable drop -
+that drop location is a better place to cut than an arbitrary
+character count.
+                </div>
+            </section>
+
+            <!-- Visual Explanations -->
+            <section id="visual-explanations">
+                <h2>Visual Explanations</h2>
+
+                <h3>1. Five Strategies on the Same Paragraph</h3>
+                <div class="ascii-diagram">
+Source text:
+"Refunds are processed within 5-7 business days. Store credit
+never expires. International orders may be returned within 30
+days, but the customer pays return shipping. Damaged items
+receive a full refund with free return shipping."
+
+FIXED-SIZE (40 chars, no boundary awareness):
+  [Refunds are processed within 5-7 bus]
+  [iness days. Store credit never expir]
+  [es. International orders may be retu]
+  ...  ← mid-word cuts, unusable chunks
+
+SENTENCE-BASED:
+  [Refunds are processed within 5-7 business days.]
+  [Store credit never expires.]
+  [International orders may be returned within 30
+   days, but the customer pays return shipping.]
+  [Damaged items receive a full refund with free
+   return shipping.]
+  ← every chunk is a complete sentence
+
+SEMANTIC (cuts where topic shifts):
+  [Refunds are processed within 5-7 business days.
+   Store credit never expires.]              &lt;- "domestic refunds" topic
+  [International orders may be returned within 30
+   days, but the customer pays return shipping.]  &lt;- "international" topic
+  [Damaged items receive a full refund with free
+   return shipping.]                          &lt;- "damaged items" topic
+                </div>
+
+                <h3>2. Where a Fixed-Size Cut Destroys a Fact</h3>
+                <div class="ascii-diagram">
+Source: "...the maximum refund amount is $500 per order,
+         processed to the original payment method..."
+
+Unlucky fixed-size boundary lands exactly here:
+         "...the maximum refund amount is $500 per order,"
+                                                          │
+         "processed to the original payment method..."   │
+                                                    split ─┘
+
+Chunk A: "...the maximum refund amount is $500 per order,"
+  → embeds fine alone, retrievable for "what's the max refund"
+
+Chunk B: "processed to the original payment method..."
+  → orphaned continuation, embeds poorly, NOT retrievable
+    for "what's the max refund" despite containing no new
+    information that chunk A didn't already have
+                </div>
+
+                <h3>3. A Typical Recall vs. Chunk-Size Curve</h3>
+                <div class="ascii-diagram">
+recall@k
+   │
+1.0┤                    ●───●
+   │                ●             ●
+   │            ●                       ●
+0.8┤        ●                                ●
+   │    ●                                          ●
+0.6┤●
+   │
+   └────┬────┬────┬────┬────┬────┬────┬────┬──────▶ chunk size
+       50  100  200  300  400  600  800  1200
+
+Too small (left): chunks lack context, recall suffers.
+A middle range: recall peaks - chunks are self-contained
+  without diluting the embedding.
+Too large (right): recall degrades again as embeddings
+  average together multiple unrelated topics.
+
+The peak's LOCATION is corpus-specific - this is why the
+Code section measures it directly instead of assuming
+a universal "best" chunk size.
+                </div>
+            </section>
+
+            <!-- Examples -->
+            <section id="examples">
+                <h2>Examples</h2>
+
+                <h3>Example 1: Chunking a FAQ Page</h3>
+                <p>An FAQ page with clear Q/A pairs is a case where the "right" chunk boundary is obvious and given for free by document structure: each question-answer pair is naturally one chunk. Splitting by paragraph or by a fixed character count would frequently split a question from its answer, or merge two unrelated Q/A pairs into one diluted chunk. The lesson generalizes: always check whether the source document already has natural structural units before reaching for a generic splitter.</p>
+
+                <h3>Example 2: Chunking a Long Legal Contract</h3>
+                <p>A 40-page contract has deeply nested numbered clauses (1.2.3.a). A chunk that starts mid-clause, without its parent clause's heading, can be actively misleading — "the Vendor shall not be liable" reads very differently depending on which exception clause it lives under. Structure-aware chunking that keeps clause numbering and parent-heading metadata attached to each chunk (or prepended into the embedded text, per Contextual Retrieval) directly addresses this; naive fixed-size chunking does not.</p>
+
+                <h3>Example 3: Measuring the Trade-off, Not Assuming It</h3>
+                <p>The Code section below builds a small toy corpus, chunks it four different ways, and measures recall@k for each — not as a demo of "semantic chunking wins," but to show the trade-off is measurable and can go either way depending on the document. On highly structured text, fixed-size chunking can sometimes match semantic chunking's recall while being far cheaper to compute; the only way to know for a specific corpus is to measure it, per this chapter's guiding theme against trusting "it looks good in the demo."</p>
+
+                <h3>Example 4: A Character/Token Mismatch in Practice</h3>
+                <p>A team chunks a corpus of API reference documentation (heavy with code snippets, parameter names, and symbols) using a 2,000-character limit, assuming this comfortably fits under their embedding model's 512-token limit. Code and identifiers tokenize far less efficiently than prose — often closer to 2 characters per token instead of 4 — so many chunks actually run to 900-1,000 tokens, roughly double the model's stated limit. Every one of those chunks is silently truncated at embedding time, and the truncated (missing) half is never searchable. The fix is measuring chunk length with the real tokenizer, per the Engineering section above, not assuming a fixed characters-per-token ratio.</p>
+            </section>
+
+            <!-- Analogies -->
+            <section id="analogies">
+                <h2>Analogies</h2>
+
+                <h3>1. Slicing Bread vs. Slicing at Random Intervals</h3>
+                <p>Fixed-size chunking with no boundary awareness is like slicing a loaf of bread with a ruler, ignoring where the actual slices of the loaf would naturally fall — you get some slices that are mostly crust and others that crumble apart. Sentence- and structure-aware chunking is slicing along where the bread was already scored to break cleanly.</p>
+
+                <h3>2. Photocopying Book Chapters vs. Random Page Ranges</h3>
+                <p>A chunk should feel like photocopying a complete chapter of a book — self-contained, readable on its own. A fixed-size chunk with no structural awareness is closer to photocopying "pages 47 to 52" regardless of where a chapter begins or ends — you might get the last paragraph of one chapter and the first four pages of the next, with no clear throughline.</p>
+
+                <h3>3. Overlap as a Safety Net</h3>
+                <p>Chunk overlap is like two security cameras with slightly overlapping fields of view instead of exactly adjacent ones — an event happening right at the boundary is still fully captured by at least one camera, instead of being split between two feeds that neither individually shows in full.</p>
+            </section>
+
+            <!-- Code -->
+            <section id="code">
+                <h2>Code</h2>
+
+                <h3>Four Chunkers, Implemented From Scratch</h3>
+                <pre><code># Part 9, Chapter 4 - Four chunking strategies from scratch.
+
+import re
+import numpy as np
+from collections import Counter
+import math
+
+def fixed_size_chunker(text: str, chunk_size: int = 200, overlap: int = 0):
+    """Splits by raw character count, ignoring word/sentence boundaries."""
+    chunks = []
+    stride = chunk_size - overlap
+    for start in range(0, len(text), stride):
+        chunk = text[start:start + chunk_size]
+        if chunk.strip():
+            chunks.append(chunk)
+        if start + chunk_size &gt;= len(text):
+            break
+    return chunks
+
+def recursive_character_chunker(text: str, chunk_size: int = 200, overlap: int = 20):
+    """Tries paragraph breaks, then sentence breaks, then falls back to
+    a hard character cut - the standard production default."""
+    def split_by(seps, s):
+        if not seps:
+            return [s]
+        sep = seps[0]
+        parts = s.split(sep)
+        return [p for p in parts if p != ""]
+
+    paragraphs = split_by(["\n\n"], text)
+    chunks, buffer = [], ""
+    for para in paragraphs:
+        sentences = re.split(r"(?&lt;=[.!?])\s+", para)
+        for sent in sentences:
+            candidate = (buffer + " " + sent).strip() if buffer else sent
+            if len(candidate) &lt;= chunk_size:
+                buffer = candidate
+            else:
+                if buffer:
+                    chunks.append(buffer)
+                # carry overlap forward from the end of the previous chunk
+                tail = buffer[-overlap:] if overlap and buffer else ""
+                buffer = (tail + " " + sent).strip()
+                # hard fallback if a single sentence exceeds chunk_size
+                while len(buffer) &gt; chunk_size:
+                    chunks.append(buffer[:chunk_size])
+                    buffer = buffer[chunk_size - overlap:]
+    if buffer:
+        chunks.append(buffer)
+    return chunks
+
+def sentence_chunker(text: str, target_size: int = 150):
+    """Groups whole sentences until the target size is reached."""
+    sentences = re.split(r"(?&lt;=[.!?])\s+", text.strip())
+    chunks, buffer = [], ""
+    for sent in sentences:
+        candidate = (buffer + " " + sent).strip() if buffer else sent
+        if len(candidate) &lt;= target_size or not buffer:
+            buffer = candidate
+        else:
+            chunks.append(buffer)
+            buffer = sent
+    if buffer:
+        chunks.append(buffer)
+    return chunks
+
+def semantic_chunker(text: str, embed_fn, threshold: float = 0.35):
+    """Cuts where adjacent-sentence similarity drops below `threshold`.
+    embed_fn: a function text -&gt; normalized numpy vector (Chapter 3)."""
+    sentences = re.split(r"(?&lt;=[.!?])\s+", text.strip())
+    sentences = [s for s in sentences if s]
+    if len(sentences) &lt;= 1:
+        return sentences
+    embeddings = [embed_fn(s) for s in sentences]
+
+    chunks, buffer = [], sentences[0]
+    for i in range(1, len(sentences)):
+        sim = float(embeddings[i - 1] @ embeddings[i])   # normalized -&gt; cosine
+        if sim &lt; threshold:
+            chunks.append(buffer)
+            buffer = sentences[i]
+        else:
+            buffer = buffer + " " + sentences[i]
+    chunks.append(buffer)
+    return chunks
+
+# --- a tiny embedder to drive semantic_chunker, reused from Ch. 1/3 ---
+class HashedTfidfEmbedder:
+    def __init__(self, dim=128):
+        self.dim = dim
+    def embed(self, text: str) -&gt; np.ndarray:
+        vec = np.zeros(self.dim)
+        for tok in re.findall(r"[a-z0-9]+", text.lower()):
+            vec[hash(tok) % self.dim] += 1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm &gt; 0 else vec
+
+if __name__ == "__main__":
+    document = (
+        "Refunds are processed within 5-7 business days. Store credit "
+        "never expires and can be combined with future orders.\n\n"
+        "International orders may be returned within 30 days, but the "
+        "customer pays return shipping. Customs fees are non-refundable.\n\n"
+        "Damaged items receive a full refund with free return shipping. "
+        "No restocking fee applies to damaged goods."
+    )
+
+    embedder = HashedTfidfEmbedder()
+
+    print("=== FIXED-SIZE (100 chars, no overlap) ===")
+    for c in fixed_size_chunker(document, 100, 0):
+        print(repr(c))
+
+    print("\n=== RECURSIVE CHARACTER (target 100, overlap 20) ===")
+    for c in recursive_character_chunker(document, 100, 20):
+        print(repr(c))
+
+    print("\n=== SENTENCE-BASED (target 100) ===")
+    for c in sentence_chunker(document, 100):
+        print(repr(c))
+
+    print("\n=== SEMANTIC (threshold 0.15) ===")
+    for c in semantic_chunker(document, embedder.embed, threshold=0.15):
+        print(repr(c))
+</code></pre>
+
+                <h3>Measuring the Trade-off: Recall@k Across Strategies</h3>
+                <p>Comparing chunk counts and sizes is easy; what matters is whether the strategy actually helps retrieval find the right answer. The harness below builds a small labeled evaluation set (question &rarr; the fact it needs) and measures recall@k for each chunking strategy, reusing the brute-force search from Chapter 2.</p>
+                <pre><code># Part 9, Chapter 4 - Measuring chunking strategies by recall@k,
+# not by eyeballing chunk boundaries. Reuses functions defined above.
+
+def build_index_from_chunks(chunks, embedder):
+    vectors = np.stack([embedder.embed(c) for c in chunks])
+    return vectors, chunks
+
+def recall_at_k(query, expected_substring, vectors, chunks, embedder, k=2):
+    q = embedder.embed(query)
+    scores = vectors @ q
+    top_idx = np.argsort(-scores)[:k]
+    return any(expected_substring.lower() in chunks[i].lower() for i in top_idx)
+
+eval_questions = [
+    ("How long do refunds take?", "5-7 business days"),
+    ("Does store credit expire?", "never expires"),
+    ("Who pays for international return shipping?", "customer pays return shipping"),
+    ("Is there a restocking fee for damaged items?", "no restocking fee"),
+]
+
+def evaluate_strategy(name, chunks, embedder, k=2):
+    vectors, chunk_texts = build_index_from_chunks(chunks, embedder)
+    hits = sum(
+        recall_at_k(q, expected, vectors, chunk_texts, embedder, k)
+        for q, expected in eval_questions
+    )
+    total = len(eval_questions)
+    print(f"{name:28s} chunks={len(chunks):3d}  "
+          f"avg_len={np.mean([len(c) for c in chunks]):5.1f}  "
+          f"recall@{k}={hits}/{total}")
+
+if __name__ == "__main__":
+    embedder = HashedTfidfEmbedder()
+    strategies = {
+        "fixed_size(60,0)": fixed_size_chunker(document, 60, 0),
+        "fixed_size(120,20)": fixed_size_chunker(document, 120, 20),
+        "recursive(120,20)": recursive_character_chunker(document, 120, 20),
+        "sentence(120)": sentence_chunker(document, 120),
+        "semantic(0.15)": semantic_chunker(document, embedder.embed, 0.15),
+    }
+    for name, chunks in strategies.items():
+        evaluate_strategy(name, chunks, embedder, k=2)
+    # Run this and read the recall column, not the chunk previews -
+    # a strategy that "looks cleaner" is not necessarily the one
+    # that retrieves the right answer more often.
+</code></pre>
+            </section>
+
+            <!-- Exercises -->
+            <section id="exercises" class="exercise-section">
+                <h2>Exercises</h2>
+
+                <h3>MCQs (Multiple Choice Questions)</h3>
+                <ol>
+                    <li>What is the main risk of chunks that are too large?
+                        <ol type="a">
+                            <li>They cost nothing to embed</li>
+                            <li>The embedding is diluted across multiple topics, weakening the match for any single one</li>
+                            <li>They always improve recall</li>
+                            <li>They cannot be stored in a vector database</li>
+                        </ol>
+                    </li>
+                    <li>What is the main risk of chunks that are too small?
+                        <ol type="a">
+                            <li>They lose surrounding context needed to interpret them, and a single idea may be split across chunks</li>
+                            <li>They are always faster to embed with no downside</li>
+                            <li>They cannot be retrieved at all</li>
+                            <li>They increase the embedding model's max input length</li>
+                        </ol>
+                    </li>
+                    <li>What does chunk overlap protect against?
+                        <ol type="a">
+                            <li>Embedding model downtime</li>
+                            <li>A fact being split exactly at a chunk boundary, appearing whole in neither chunk</li>
+                            <li>Vector database sharding failures</li>
+                            <li>Nothing measurable</li>
+                        </ol>
+                    </li>
+                    <li>How does semantic chunking decide where to cut?
+                        <ol type="a">
+                            <li>Always at exactly 500 characters</li>
+                            <li>Where the cosine similarity between adjacent sentence embeddings drops below a threshold</li>
+                            <li>Randomly</li>
+                            <li>Only at the end of the document</li>
+                        </ol>
+                    </li>
+                    <li>Why should chunk size be chosen relative to the embedding model, not an arbitrary round number?
+                        <ol type="a">
+                            <li>Round numbers are illegal in production systems</li>
+                            <li>Chunks exceeding the model's max input length are silently truncated</li>
+                            <li>All embedding models have the same max input length</li>
+                            <li>It has no relationship to the embedding model</li>
+                        </ol>
+                    </li>
+                    <li>What does the "Contextual Retrieval" idea (prepending context before embedding) address?
+                        <ol type="a">
+                            <li>Slow vector database queries</li>
+                            <li>A chunk losing information about its place in the larger document when read in isolation</li>
+                            <li>GPU memory limits</li>
+                            <li>Tokenizer vocabulary size</li>
+                        </ol>
+                    </li>
+                </ol>
+                <p><strong>Answers</strong>: 1(b), 2(a), 3(b), 4(b), 5(b), 6(b)</p>
+
+                <h3>Coding Exercises</h3>
+                <ol>
+                    <li>Add a fifth chunker: a structure-aware chunker that never splits inside a markdown code fence (text between triple backticks), and test it on a document containing a code block.</li>
+                    <li>Extend the recall@k evaluation harness to also report average chunk count and total embedded character count per strategy, then compute the "redundancy ratio" formula from the Mathematics section and confirm it matches your measured numbers.</li>
+                    <li>Implement the "prepend context" idea: modify any chunker to prepend the document title and the nearest preceding heading to each chunk's text before embedding, and measure whether recall@k improves on a document with ambiguous, context-dependent chunks.</li>
+                    <li>Sweep chunk size from 50 to 500 characters for the fixed-size chunker and plot recall@k against chunk size on your own small evaluation set — find the point of diminishing or negative returns.</li>
+                </ol>
+
+                <h3>Project Exercises</h3>
+                <ol>
+                    <li>Take a real long document you have access to (a manual, a long article, documentation). Chunk it four ways, build a 15-20 question evaluation set with known answer locations, and report which strategy wins on recall@3 for that specific document.</li>
+                    <li>Build a structure-aware chunker for one real document format you use often (markdown, HTML, or a specific report template) that respects that format's natural sections, and compare it against generic recursive character chunking on the same evaluation set.</li>
+                </ol>
+            </section>
+
+            <!-- Interview Questions -->
+            <section id="interview-questions" class="interview-section">
+                <h2>Interview Questions</h2>
+
+                <h3>Technical Questions</h3>
+                <ol>
+                    <li><strong>Why is chunking often described as the highest-leverage tuning decision in a RAG system?</strong><br>Because a fact that is never embedded whole (split across chunk boundaries, or diluted inside an over-large chunk) cannot be retrieved correctly no matter how good the embedding model or retrieval algorithm is downstream — chunking sets a ceiling on what's even possible to retrieve.</li>
+                    <li><strong>Explain the chunk-count formula and what happens as overlap approaches chunk size.</strong><br><code>n = ceil((L - o) / (c - o))</code>; as overlap <code>o</code> approaches chunk size <code>c</code>, the stride <code>c - o</code> approaches zero, so the number of chunks (and embedding/storage cost) grows without bound for diminishing benefit.</li>
+                    <li><strong>How does semantic chunking differ mechanically from recursive character chunking?</strong><br>Recursive character chunking respects syntactic boundaries (paragraphs, sentences) up to a target size, chosen without looking at meaning. Semantic chunking embeds each sentence and cuts specifically where meaning shifts (a drop in adjacent-sentence cosine similarity), aligning boundaries with actual topic changes rather than size or punctuation alone.</li>
+                </ol>
+
+                <h3>Problem Solving Questions</h3>
+                <ol>
+                    <li><strong>Users report that questions about facts near the end of long documents are answered poorly, while questions about facts near the beginning work fine. What would you check first?</strong><br>Whether chunk size combined with the embedding model's max input length is causing later chunks to be truncated, or whether the chunking process itself is dropping content past a certain point (e.g. a buggy pagination or extraction step) — check chunk count and total covered length against the source document's actual length.</li>
+                    <li><strong>A support bot gives correct-sounding but slightly wrong answers, citing chunks that are topically related but don't actually contain the specific number asked for. What's the likely root cause?</strong><br>Chunks are too large or too topically broad — the retrieved chunk is "about" the right subject but the specific fact is embedded alongside enough other content to be diluted, or the model is filling the gap with a plausible guess when the exact figure isn't clearly present. Try smaller, more structure-aware chunks and re-measure recall@k.</li>
+                    <li><strong>How would you decide whether the added cost of semantic chunking (embedding every sentence during chunking) is worth it for a given corpus?</strong><br>Measure recall@k on a labeled evaluation set for both semantic and simpler (recursive/sentence) chunking on that specific corpus; only adopt semantic chunking if it produces a measurable recall improvement that justifies its extra indexing cost — don't assume it wins by default.</li>
+                </ol>
+
+                <h3>System Design Questions</h3>
+                <ol>
+                    <li><strong>Design a chunking pipeline for a corpus containing a mix of plain text articles, markdown documentation, and PDF contracts.</strong><br>Route each document type to a format-aware chunker (structure-aware for markdown respecting headers/code blocks, layout-aware for PDFs respecting page/section structure, recursive character chunking as the general prose fallback), attach consistent metadata (source, section, document type) across all of them, and validate each chunker separately with format-specific evaluation sets.</li>
+                    <li><strong>How would you re-chunk a corpus after switching to a new embedding model with a different max input length?</strong><br>Treat it as a full re-index: re-run the chunking pipeline against the new model's effective input range (not just the old chunk boundaries), re-embed, build the new index in parallel (shadow indexing, as in Chapter 3's model-swap question), validate on the evaluation set, then cut over.</li>
+                </ol>
+            </section>
+
+            <!-- Common Mistakes -->
+            <section id="common-mistakes">
+                <h2>Common Mistakes</h2>
+                <div class="table-scroll">
+                <table class="mistakes-table">
+                    <thead>
+                        <tr><th scope="col">Mistake</th><th scope="col">Explanation</th><th scope="col">Correct Approach</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Picking a chunk size without measuring recall</td><td>"512 tokens" or "1000 characters" as a guess has no basis for a specific corpus</td><td>Measure recall@k across a few candidate sizes on a labeled evaluation set</td></tr>
+                        <tr><td>Splitting purely by character count with no boundary awareness</td><td>Frequently cuts mid-sentence or mid-word, producing unusable chunk halves</td><td>Use recursive/sentence/structure-aware splitting as the default</td></tr>
+                        <tr><td>Using zero overlap "to save cost"</td><td>Facts sitting exactly at a boundary are split and retrievable in neither chunk</td><td>Use a modest overlap (commonly 10-20% of chunk size) unless measured cost outweighs the benefit</td></tr>
+                        <tr><td>Ignoring document structure (headers, code blocks, tables)</td><td>Generic splitters can split a table row or code block in half, destroying its meaning</td><td>Use structure-aware chunking for structured formats</td></tr>
+                        <tr><td>Chunk size exceeding the embedding model's max input length</td><td>The tail is silently truncated with no error</td><td>Check actual token count against the model's documented limit</td></tr>
+                        <tr><td>Assuming semantic chunking is always better</td><td>It adds embedding cost during chunking and isn't universally superior on every corpus</td><td>Measure it against simpler strategies before adopting it</td></tr>
+                        <tr><td>Chunking once and never revisiting it</td><td>Document structure, embedding model, or query patterns can change over time</td><td>Re-evaluate chunking strategy when any of those inputs change materially</td></tr>
+                        <tr><td>Approximating token count from character count</td><td>Chars-per-token ratio varies a lot for code, identifiers, and non-English text, causing unexpected truncation</td><td>Measure length with the embedding model's actual tokenizer</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Revision Notes -->
+            <section id="revision-notes" class="revision-notes">
+                <h2>Revision Notes</h2>
+                <h3>Quick Summary</h3>
+                <div class="ascii-diagram">
+┌─────────────────────────────────────────────────────────────┐
+│                    CHUNKING CHEAT SHEET                       │
+├─────────────────────────────────────────────────────────────┤
+│  Goal: smallest SELF-CONTAINED unit that isn't diluted        │
+│                                                                │
+│  Too large -&gt; diluted embedding, wastes context tokens        │
+│  Too small -&gt; loses context, splits ideas across chunks       │
+│                                                                │
+│  n = ceil((L - overlap) / (chunk_size - overlap))             │
+│  more overlap -&gt; more chunks -&gt; more cost, fewer boundary     │
+│  losses                                                        │
+│                                                                │
+│  STRATEGIES (increasing structure-awareness):                  │
+│    fixed-size &lt; recursive-character &lt; sentence-based &lt;         │
+│    semantic (cuts on similarity drop) &lt; structure-aware        │
+│    (respects headers/code/tables)                              │
+│                                                                │
+│  Always MEASURE recall@k per strategy - don't assume a         │
+│  fancier method wins on your specific corpus.                  │
+└─────────────────────────────────────────────────────────────┘
+                </div>
+                <h3>Checklist</h3>
+                <ol>
+                    <li>Chunk size chosen relative to the embedding model's effective range, and validated against its max token limit</li>
+                    <li>Chunking respects natural document boundaries (paragraphs, sentences, or structure) rather than a blind character cut</li>
+                    <li>Overlap chosen deliberately, with its storage/cost trade-off understood</li>
+                    <li>Chunking strategy validated with recall@k on a labeled evaluation set, not eyeballed</li>
+                    <li>Metadata (source, section, document title) attached to every chunk</li>
+                    <li>Structure-aware chunking used for structured formats (markdown, code, tables)</li>
+                </ol>
+            </section>
+
+            <!-- Navigation Links -->
+            <div class="nav-links">
+                <a href="chapter3.html" class="prev">&laquo; Previous: Chapter 3 - Embeddings</a>
+                <a href="../index.html" class="up">Up: Table of Contents</a>
+                <a href="chapter5.html" class="next">Next: Chapter 5 - Retrieval &raquo;</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

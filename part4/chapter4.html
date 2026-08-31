@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 4: Reinforcement Learning - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 4: Machine Learning</h3>
                 <ul>
@@ -142,7 +145,7 @@ G_t = r_t + &gamma;r_{t+1} + &gamma;&sup2;r_{t+2} + &gamma;&sup3;r_{t+3} + ...
                 <p>Pure exploitation risks getting stuck in a locally good but globally poor strategy. Pure exploration never capitalizes on what's been learned. Nearly every RL algorithm bakes in some explicit mechanism (&epsilon;-greedy, softmax/Boltzmann exploration, upper-confidence bounds, entropy bonuses) to balance the two.</p>
 
                 <div class="ascii-diagram">
-                 Exploration <----------------------> Exploitation
+                 Exploration &lt;----------------------&gt; Exploitation
              (try new things)                    (use best known action)
 
     &epsilon; = 1.0 --------------------------------------------- &epsilon; = 0.0
@@ -164,8 +167,8 @@ G_t = r_t + &gamma;r_{t+1} + &gamma;&sup2;r_{t+2} + &gamma;&sup3;r_{t+3} + ...
                 <table>
                     <thead>
                         <tr>
-                            <th>Year</th>
-                            <th>Milestone</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Milestone</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -232,14 +235,14 @@ G_t = r_t + &gamma;r_{t+1} + &gamma;&sup2;r_{t+2} + &gamma;&sup3;r_{t+3} + ...
 
                 <div class="ascii-diagram">
         +-------------+        action a_t         +-----------------+
-        |             | -------------------------> |                  |
+        |             | -------------------------&gt; |                  |
         |    Agent    |                             |   Environment    |
-        |  (policy)   | <------------------------- |                  |
+        |  (policy)   | &lt;------------------------- |                  |
         |             |   state s_{t+1}, reward r_t +-----------------+
         +-------------+
 
         Loop:
-        1. env.reset()          -> s_0
+        1. env.reset()          -&gt; s_0
         2. a_t = agent.act(s_t)
         3. s_{t+1}, r_t, done   = env.step(a_t)
         4. agent.learn(s_t, a_t, r_t, s_{t+1})
@@ -254,9 +257,9 @@ G_t = r_t + &gamma;r_{t+1} + &gamma;&sup2;r_{t+2} + &gamma;&sup3;r_{t+3} + ...
                 <table>
                     <thead>
                         <tr>
-                            <th>Property</th>
-                            <th>On-Policy (SARSA)</th>
-                            <th>Off-Policy (Q-learning)</th>
+                            <th scope="col">Property</th>
+                            <th scope="col">On-Policy (SARSA)</th>
+                            <th scope="col">Off-Policy (Q-learning)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -306,21 +309,21 @@ P(s_{t+1} | s_t, a_t, s_{t-1}, a_{t-1}, ..., s_0, a_0) = P(s_{t+1} | s_t, a_t)
                 <h3>State-Value and Action-Value Functions</h3>
                 <p>The <strong>state-value function</strong> V<sup>&pi;</sup>(s) is the expected return starting in state s and following policy &pi; thereafter:</p>
                 <div class="math">
-V<sup>&pi;</sup>(s) = E<sub>&pi;</sub>[G_t | s_t = s]
-         = E<sub>&pi;</sub>[&sum;_{k=0}^{&infin;} &gamma;^k r_{t+k} | s_t = s]
+V&lt;sup&gt;&pi;&lt;/sup&gt;(s) = E&lt;sub&gt;&pi;&lt;/sub&gt;[G_t | s_t = s]
+         = E&lt;sub&gt;&pi;&lt;/sub&gt;[&sum;_{k=0}^{&infin;} &gamma;^k r_{t+k} | s_t = s]
                 </div>
 
                 <p>The <strong>action-value function</strong> Q<sup>&pi;</sup>(s,a) is the expected return starting in state s, taking action a, then following &pi;:</p>
                 <div class="math">
-Q<sup>&pi;</sup>(s,a) = E<sub>&pi;</sub>[G_t | s_t = s, a_t = a]
+Q&lt;sup&gt;&pi;&lt;/sup&gt;(s,a) = E&lt;sub&gt;&pi;&lt;/sub&gt;[G_t | s_t = s, a_t = a]
                 </div>
 
                 <h3>The Bellman Equation</h3>
                 <p>Value functions satisfy a recursive relationship — the <strong>Bellman equation</strong> — that expresses the value of a state in terms of the values of successor states:</p>
                 <div class="math">
-V<sup>&pi;</sup>(s) = &sum;_a &pi;(a|s) &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma;V<sup>&pi;</sup>(s') ]
+V&lt;sup&gt;&pi;&lt;/sup&gt;(s) = &sum;_a &pi;(a|s) &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma;V&lt;sup&gt;&pi;&lt;/sup&gt;(s') ]
 
-Q<sup>&pi;</sup>(s,a) = &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma; &sum;_{a'} &pi;(a'|s') Q<sup>&pi;</sup>(s',a') ]
+Q&lt;sup&gt;&pi;&lt;/sup&gt;(s,a) = &sum;_{s'} P(s'|s,a) [ R(s,a,s') + &gamma; &sum;_{a'} &pi;(a'|s') Q&lt;sup&gt;&pi;&lt;/sup&gt;(s',a') ]
                 </div>
 
                 <p>The <strong>Bellman optimality equation</strong> defines the value function of the optimal policy &pi;*:</p>
@@ -373,8 +376,8 @@ Q(s,a) &larr; Q(s,a) + &alpha; [ r + &gamma;Q(s',a') &minus; Q(s,a) ]
                 <table>
                     <thead>
                         <tr>
-                            <th>&gamma; value</th>
-                            <th>Agent behavior</th>
+                            <th scope="col">&gamma; value</th>
+                            <th scope="col">Agent behavior</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -524,10 +527,10 @@ Q(s,a) &larr; Q(s,a) + &alpha; [ r + &gamma;Q(s',a') &minus; Q(s,a) ]
                 <table>
                     <thead>
                         <tr>
-                            <th>State</th>
-                            <th>Action: left</th>
-                            <th>Action: right</th>
-                            <th>Terminal?</th>
+                            <th scope="col">State</th>
+                            <th scope="col">Action: left</th>
+                            <th scope="col">Action: right</th>
+                            <th scope="col">Terminal?</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -563,9 +566,9 @@ Q(s2,right) &larr; 0.3 + 0.1(0.14) = 0.314
                 <table>
                     <thead>
                         <tr>
-                            <th>Arm</th>
-                            <th>True mean reward</th>
-                            <th>Estimated mean (after 100 pulls)</th>
+                            <th scope="col">Arm</th>
+                            <th scope="col">True mean reward</th>
+                            <th scope="col">Estimated mean (after 100 pulls)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -675,7 +678,7 @@ def train_q_learning(env, n_episodes=2000, alpha=0.1, gamma=0.95,
 
         while not done:
             # epsilon-greedy action selection
-            if np.random.rand() < epsilon:
+            if np.random.rand() &lt; epsilon:
                 action = np.random.randint(env.n_actions)
             else:
                 action = int(np.argmax(Q[state]))
@@ -712,7 +715,7 @@ if __name__ == "__main__":
 
 def extract_policy(Q, size=4):
     """Convert a learned Q-table into a printable greedy policy grid."""
-    arrows = {0: "^", 1: "v", 2: "<", 3: ">"}
+    arrows = {0: "^", 1: "v", 2: "&lt;", 3: "&gt;"}
     policy_grid = []
     for row in range(size):
         row_symbols = []
@@ -737,7 +740,7 @@ def train_sarsa(env, n_episodes=2000, alpha=0.1, gamma=0.95,
     epsilon = epsilon_start
 
     def epsilon_greedy(state, eps):
-        if np.random.rand() < eps:
+        if np.random.rand() &lt; eps:
             return np.random.randint(env.n_actions)
         return int(np.argmax(Q[state]))
 
@@ -777,7 +780,7 @@ class EpsilonGreedyBandit:
         self.rng = check_random_state(random_state)
 
     def select_arm(self):
-        if self.rng.rand() < self.epsilon:
+        if self.rng.rand() &lt; self.epsilon:
             return self.rng.randint(self.n_arms)
         return int(np.argmax(self.values))
 
@@ -833,7 +836,7 @@ def policy_evaluation(P, R, policy, gamma=0.9, theta=1e-6):
             )
             delta = max(delta, abs(v_new - V[s]))
             V[s] = v_new
-        if delta < theta:
+        if delta &lt; theta:
             break
 
     return V
@@ -858,7 +861,7 @@ def value_iteration(P, R, n_actions, gamma=0.9, theta=1e-6):
             v_new = np.max(action_values)
             delta = max(delta, abs(v_new - V[s]))
             V[s] = v_new
-        if delta < theta:
+        if delta &lt; theta:
             break
 
     # Derive greedy optimal policy from V*
@@ -1056,7 +1059,7 @@ print(discretize(observation))  # e.g., (3, 2, 6, 6)
                     <li>This agent never improves past random performance even after 10,000 episodes. What's wrong?
                         <pre><code>epsilon = 1.0  # never decayed anywhere in the training loop
 for episode in range(10000):
-    action = np.random.randint(n_actions) if np.random.rand() < epsilon else np.argmax(Q[state])</code></pre>
+    action = np.random.randint(n_actions) if np.random.rand() &lt; epsilon else np.argmax(Q[state])</code></pre>
                     </li>
                     <li>The learned policy always goes straight toward the hazard cell instead of avoiding it. What single line is most likely misconfigured?
                         <pre><code>if state == hazard:
@@ -1074,9 +1077,9 @@ if state == goal:
                 <table class="mistakes-table">
                     <thead>
                         <tr>
-                            <th>Mistake</th>
-                            <th>Explanation</th>
-                            <th>Correct Approach</th>
+                            <th scope="col">Mistake</th>
+                            <th scope="col">Explanation</th>
+                            <th scope="col">Correct Approach</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1144,7 +1147,7 @@ REINFORCEMENT LEARNING CHEAT SHEET
 ===================================
 
 CORE LOOP:
-  agent observes s_t -> chooses a_t -> environment returns (r_t, s_{t+1})
+  agent observes s_t -&gt; chooses a_t -&gt; environment returns (r_t, s_{t+1})
 
 KEY OBJECTS:
   S       states
@@ -1160,10 +1163,10 @@ BELLMAN OPTIMALITY:
   Q*(s,a) = E[ r + gamma * max_a' Q*(s',a') ]
 
 Q-LEARNING UPDATE (off-policy):
-  Q(s,a) <- Q(s,a) + alpha[ r + gamma*max_a' Q(s',a') - Q(s,a) ]
+  Q(s,a) &lt;- Q(s,a) + alpha[ r + gamma*max_a' Q(s',a') - Q(s,a) ]
 
 SARSA UPDATE (on-policy):
-  Q(s,a) <- Q(s,a) + alpha[ r + gamma*Q(s',a') - Q(s,a) ]
+  Q(s,a) &lt;- Q(s,a) + alpha[ r + gamma*Q(s',a') - Q(s,a) ]
 
 EPSILON-GREEDY:
   with prob epsilon:  random action   (explore)

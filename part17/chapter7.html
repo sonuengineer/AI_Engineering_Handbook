@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 7: Performance &amp; Scalability - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 17: Production Interview Guide</h3>
                 <ul>
@@ -594,7 +597,7 @@ def cache_result(ttl_seconds=300, prefix="cache"):
 # ---------- Usage ----------
 
 @cache_result(ttl_seconds=600)
-def get_product(product_id: int) -> dict:
+def get_product(product_id: int) -&gt; dict:
     """Simulate slow database query."""
     import time
     time.sleep(0.5)  # Simulate DB latency
@@ -635,7 +638,7 @@ import threading
 _locks = {}
 
 
-def get_product_safe(product_id: int) -> dict:
+def get_product_safe(product_id: int) -&gt; dict:
     """Cache-aside with lock to prevent stampede."""
     cache_key = f"cache:get_product:{product_id}"
 
@@ -687,7 +690,7 @@ def send_email(self, to: str, subject: str, body: str):
 
 
 @app.task
-def process_image(image_url: str) -> str:
+def process_image(image_url: str) -&gt; str:
     """Resize image in background."""
     print(f"Processing image: {image_url}")
     # Actual processing logic here
@@ -733,16 +736,16 @@ class LoadBalancer:
     def __init__(self, servers: list[Server]):
         self.servers = servers
 
-    def round_robin(self) -> Server:
+    def round_robin(self) -&gt; Server:
         """Simple round-robin distribution."""
         self._cycle = getattr(self, "_cycle", itertools.cycle(self.servers))
         return next(self._cycle)
 
-    def least_connections(self) -> Server:
+    def least_connections(self) -&gt; Server:
         """Route to server with fewest active connections."""
         return min(self.servers, key=lambda s: s.active_connections)
 
-    def weighted_round_robin(self) -> Server:
+    def weighted_round_robin(self) -&gt; Server:
         """Weighted distribution based on server capacity."""
         weighted = []
         for server in self.servers:
@@ -750,7 +753,7 @@ class LoadBalancer:
         self._wcycle = getattr(self, "_wcycle", itertools.cycle(weighted))
         return next(self._wcycle)
 
-    def ip_hash(self, client_ip: str) -> Server:
+    def ip_hash(self, client_ip: str) -&gt; Server:
         """Consistent routing based on client IP."""
         hash_val = hash(client_ip) % len(self.servers)
         return self.servers[hash_val]
@@ -808,7 +811,7 @@ class ConnectionPool:
     def put(self, conn):
         """Return connection to pool."""
         with self._lock:
-            if len(self._pool) < self.max_size:
+            if len(self._pool) &lt; self.max_size:
                 self._pool.append(conn)
         self._semaphore.release()
 
@@ -1042,7 +1045,7 @@ with ThreadPoolExecutor(max_workers=20) as executor:
                 <h3>Quick Summary</h3>
                 <div class="ascii-diagram">
 ┌──────────────────────────────────────────────────────────┐
-│          PERFORMANCE & SCALABILITY CHEAT SHEET            │
+│          PERFORMANCE &amp; SCALABILITY CHEAT SHEET            │
 ├──────────────────────────────────────────────────────────┤
 │  Performance: Speed of individual requests               │
 │  Scalability: Ability to handle increased load           │

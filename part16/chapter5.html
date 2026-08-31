@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <title>Chapter 5: AI Agents - AI Engineering Handbook</title>
     <meta name="color-scheme" content="dark">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../reader.css">
+    <script src="../reader.js"></script>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to content</a>
@@ -31,7 +34,7 @@
 
     <div class="chapter-container">
         <aside class="sidebar">
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Chapters in this part">
                 <a href="../index.html" class="back-link">&laquo; Back to Table of Contents</a>
                 <h3>Part 16: Forward Deploy Engineer</h3>
                 <ul>
@@ -414,7 +417,7 @@ client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # ---------- Tools (functions the agent can call) ----------
 
-def get_order_status(order_id: str) -> dict:
+def get_order_status(order_id: str) -&gt; dict:
     """Customer order lookup (simulated)."""
     db = {
         "ORD-1001": {"status": "shipped",
@@ -424,12 +427,12 @@ def get_order_status(order_id: str) -> dict:
     }
     return db.get(order_id, {"status": "not found"})
 
-def get_refund_policy() -> str:
+def get_refund_policy() -&gt; str:
     """Return the refund policy summary."""
     return ("Full refund within 30 days of purchase. "
             "After 30 days, store credit only.")
 
-# Tool registry: name -> (function, description, param schema)
+# Tool registry: name -&gt; (function, description, param schema)
 TOOLS = [
     {
         "type": "function",
@@ -470,7 +473,7 @@ class SupportAgent:
         self.max_steps = max_steps
         self.history = []
 
-    def run(self, user_message: str) -> str:
+    def run(self, user_message: str) -&gt; str:
         self.history = [{"role": "user", "content": user_message}]
         for step in range(1, self.max_steps + 1):
             print(f"--- step {step} ---")
@@ -484,7 +487,7 @@ class SupportAgent:
             self.history.append(msg)
 
             if not msg.tool_calls:
-                # No tool calls -> final answer
+                # No tool calls -&gt; final answer
                 return msg.content
 
             for call in msg.tool_calls:
@@ -521,7 +524,7 @@ class Guardrail:
 
     blocked_words = ["password", "secret", "ssn"]  # PII examples
 
-    def check_input(self, text: str) -> bool:
+    def check_input(self, text: str) -&gt; bool:
         low = text.lower()
         blocked = [w for w in self.blocked_words if w in low]
         if blocked:
@@ -529,7 +532,7 @@ class Guardrail:
             return False
         return True
 
-    def check_output(self, text: str) -> bool:
+    def check_output(self, text: str) -&gt; bool:
         # Reject outputs that try to leak system prompts etc.
         if "system" in text.lower() and "prompt" in text.lower():
             print("[OUTPUT BLOCKED] prompt leak pattern")
@@ -540,7 +543,7 @@ class Guardrail:
 APPROVAL_ACTIONS = {"send_email", "create_payment", "delete_record"}
 
 
-def requires_approval(tool_name: str) -> bool:
+def requires_approval(tool_name: str) -&gt; bool:
     """Which tools need a human in the loop."""
     return tool_name in APPROVAL_ACTIONS
 
@@ -560,7 +563,7 @@ class GuardedAgent:
                 return {"status": "cancelled by user"}
         return self.inner.execute_tool(tool_name, args)
 
-    def run(self, user_message: str) -> str:
+    def run(self, user_message: str) -&gt; str:
         if not self.guard.check_input(user_message):
             return "Input rejected by guardrails."
         answer = self.inner.run(user_message)
