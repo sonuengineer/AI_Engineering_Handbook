@@ -48,7 +48,7 @@
 
     var prefs = {
         theme:   get('theme', 'dark'),
-        font:    get('font', 'sans'),
+        font:    get('font', 'serif'),
         scaleIx: parseInt(get('scaleIx', '2'), 10),
         spacing: get('spacing', 'normal'),
         width:   get('width', 'medium'),
@@ -161,7 +161,8 @@
             '<button type="button" class="reader-btn" id="readerContents" title="Contents (c)" aria-label="Contents">' + ICON.contents + '</button>' +
             '<button type="button" class="reader-btn" id="readerAa" title="Reading settings" aria-label="Reading settings" aria-expanded="false" aria-controls="readerPanel"><span class="reader-aa">Aa</span></button>' +
             '<button type="button" class="reader-btn" id="readerFocus" title="Focus mode (f)" aria-label="Focus mode" aria-pressed="false">' + ICON.focus + '</button>' +
-            '<button type="button" class="reader-btn" id="readerNext" title="Next chapter (right arrow)" aria-label="Next chapter">' + ICON.next + '</button>';
+            '<button type="button" class="reader-btn" id="readerNext" title="Next chapter (right arrow)" aria-label="Next chapter">' + ICON.next + '</button>' +
+            (isChapter ? '<span class="reader-loc" id="readerLoc" role="status" aria-live="off">0%</span>' : '');
 
         document.body.appendChild(bar);
 
@@ -329,18 +330,24 @@
     function setupChapter(main) {
         var words = (main.textContent || '').trim().split(/\s+/).length;
         var minutes = Math.max(1, Math.round(words / 230));
+        /* ~260 words/page is the usual print-book average — gives a Kindle-style
+           "Page X of Y" even though the chapter itself scrolls continuously. */
+        var totalPages = Math.max(1, Math.round(words / 260));
 
         var meta = document.createElement('p');
         meta.className = 'reader-meta';
         meta.innerHTML =
             '<span id="readerTime">' + minutes + ' min read</span>' +
             '<span id="readerLeft">' + minutes + ' min left</span>' +
+            '<span id="readerPage">Page 1 of ' + totalPages + '</span>' +
             '<span>' + words.toLocaleString() + ' words</span>';
         var h1 = main.querySelector('h1');
         if (h1 && h1.nextSibling) main.insertBefore(meta, h1.nextSibling);
         else main.insertBefore(meta, main.firstChild);
 
         var leftEl = meta.querySelector('#readerLeft');
+        var pageEl = meta.querySelector('#readerPage');
+        var locEl  = document.getElementById('readerLoc');
         var lastSaved = 0;
 
         function scrollPct() {
@@ -356,6 +363,11 @@
                 var left = Math.max(0, Math.round(minutes * (1 - pct)));
                 leftEl.textContent = left === 0 ? 'finished' : left + ' min left';
             }
+            if (pageEl) {
+                var page = Math.min(totalPages, Math.max(1, Math.round(pct * totalPages) || 1));
+                pageEl.textContent = 'Page ' + page + ' of ' + totalPages;
+            }
+            if (locEl) locEl.textContent = Math.round(pct * 100) + '%';
             var now = Date.now();
             if (now - lastSaved > 700) {
                 lastSaved = now;
@@ -477,17 +489,39 @@
             }
         }
 
+        /* Fill in each cover's foot-of-page progress ribbon. */
+        var sections = document.querySelectorAll('.part-section');
+        for (var s = 0; s < sections.length; s++) {
+            var header = sections[s].querySelector('.part-header');
+            if (!header) continue;
+            var chapters = sections[s].querySelectorAll('.chapter-item:not(.is-planned)');
+            if (!chapters.length) continue;
+            var readCount = 0;
+            for (var c = 0; c < chapters.length; c++) {
+                if (chapters[c].classList.contains('is-read')) readCount++;
+            }
+            var pct = readCount / chapters.length;
+            var bar = document.createElement('div');
+            bar.className = 'part-progress';
+            bar.innerHTML = '<div class="part-progress-fill" style="width:' + (pct * 100).toFixed(0) + '%"></div>';
+            header.appendChild(bar);
+        }
+
         var last = getJSON('last', null);
         if (!last || !last.key || last.pct >= 0.95) return;
         var target = document.querySelector('.chapter-item[href="' + last.key + '"]');
         if (!target) return;
+        var partMatch = /^part(\d+)\//.exec(last.key);
 
         var box = document.createElement('div');
         box.className = 'reader-continue';
         box.innerHTML =
-            '<span class="reader-continue-label">Continue reading</span>' +
-            '<span class="reader-continue-title">' + target.textContent.trim() + '</span>' +
-            '<span class="reader-continue-label">' + Math.round(last.pct * 100) + '% in</span>' +
+            '<span class="reader-continue-cover" aria-hidden="true">' + (partMatch ? partMatch[1] : '') + '</span>' +
+            '<span class="reader-continue-text">' +
+                '<span class="reader-continue-label">Continue reading</span>' +
+                '<span class="reader-continue-title">' + target.textContent.trim() + '</span>' +
+                '<span class="reader-continue-label">' + Math.round(last.pct * 100) + '% in</span>' +
+            '</span>' +
             '<a href="' + last.key + '">Resume</a>';
         grid.parentNode.insertBefore(box, grid);
     }
